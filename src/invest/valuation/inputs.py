@@ -156,7 +156,7 @@ def build_claims(actuals: dict, shares: float) -> dict:
     for key, status in statuses.items():
         if status in {"missing_unresolved", "unavailable_assumed_zero", "missing_immaterial", "immaterial_assumed_zero"}:
             warnings.append(f"claim_status:{key}:{status}")
-        if status == "missing_unresolved":
+        if status == "missing_unresolved" and key not in {"operating_lease_liabilities", "nonoperating_assets", "other_claims"}:
             unresolved_claims.append(key)
     bridge_conditional = bool(unresolved_claims)
     return {

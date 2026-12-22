@@ -308,6 +308,7 @@ def propose_estimates(  # pylint: disable=unused-argument
     existing_factors: list[dict] | None = None,
     allowed_nodes: list[dict] | None = None,
     snapshot: dict | None = None,
+    assumption_fallback: bool = False,
 ) -> dict:
     """Ask AI (or replay snapshot) for estimation proposals; arithmetic is executed deterministically afterward."""
     snapshot_entry = (snapshot or {}).get(company_id) if snapshot else None
@@ -448,6 +449,12 @@ def propose_estimates(  # pylint: disable=unused-argument
                 "Every non-assumption input value (low/base/high) must appear in cited evidence text (scale-aware); assumptions are allowed ONLY for method E with assumption=true and reason.",
                 "For method C empirical, set formula to convert the deterministic regression slope to edge units using allowed constants (e.g., 'slope * gallons_per_barrel'), include evidence IDs for both FRED series, and set base_regime/threshold only if justified; causal_status must remain not established by statistics.",
                 "For method D benchmark, benchmark.values must contain peer values supported by cited evidence.",
+                (
+                    "For a material exposure where supplied evidence supports direction/mechanism but not a precise coefficient, you may propose method E "
+                    "with a wide explicit assumption range (assumption=true, low/base/high, basis/uncertainty/limitations/missing_information/falsifier) "
+                    "anchored to disclosed scale or peer evidence; label it explicitly as an assumption, not a fact. Refuse with method F when even the "
+                    "mechanism/direction is unsupported."
+                ),
                 "Do not use a company's own revenue/cost as a causal factor for itself; use external/shared factors or explicit operating drivers from allowed_effect_nodes.",
                 "Method F must use a valid existing_factor_id or cause_factor_key, an allowed effect_node, no formula/inputs, and explicit missing_information.",
                 "You MUST use allowed_effect_nodes exactly. Do not invent effect nodes. You MUST reuse existing_shared_factors exactly via existing_factor_id. If allowed_effect_nodes or existing_shared_factors are present, do not say they are missing.",
@@ -464,9 +471,20 @@ def propose_estimates(  # pylint: disable=unused-argument
                 "requests": [{"route": req.get("source_route"), "reason": req.get("reason"), "status": req.get("status")} for req in research_plan.get("ledger", [])],
             },
         }
+        fallback_instruction = (
+            " This is a method-E explicit-assumption fallback pass: you MUST return at least one quantitative dependency using the exact method E label from METHOD_LABELS "
+            "(estimation_method E_explicit_assumption_range if allowed), assumption=true, wide low/base/high, reason/basis, uncertainty, limitations, missing_information and falsifier. "
+            "First reuse an exact existing_shared_factors ID that is economically relevant to the company's business model (for example FX, interest rates, input prices, tariff, capex cycle or demand); "
+            "create a new company-specific factor only when no existing shared factor is plausibly relevant. Select the most relevant shared-factor -> allowed-effect-node pair and cite company-scale fact evidence "
+            "(revenue, operating income or operating expense fact ID) plus shared-factor/business evidence. Label it explicitly as a wide assumption range, never as a disclosed fact or precise elasticity. "
+            "Do not return only refusals unless no existing_shared_factor/allowed_effect_node pair is economically relevant to the company's business."
+            if assumption_fallback
+            else ""
+        )
         user = (
             f"Propose quantitatively grounded dependencies for {company.get('name', company_id)} ({company_id}) using the evidence below. "
-            f"Prioritize directly disclosed sensitivities and deterministic derivations; use empirical/comparable/assumption methods only where justified; explicitly refuse unsupported exposures with method F. "
+            f"Prioritize directly disclosed sensitivities and deterministic derivations; use empirical/comparable/assumption methods only where justified; explicitly refuse unsupported exposures with method F."
+            f"{fallback_instruction} "
             f"Return JSON resembling {json.dumps(schema)}. Keep at most 5 quantitative dependencies + 2 refusals; be concise. Context:\n{json.dumps(context, ensure_ascii=False)[:36000]}"
         )
         payload, call_record = _chat_json(ai_client, f"estimation_planner:{company_id}", ESTIMATION_PLANNER_PROMPT, user, max_output_tokens=5000)

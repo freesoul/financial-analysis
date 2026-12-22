@@ -37,6 +37,9 @@ SUPPORTED_ASSUMPTION_METRICS = {
     "interest_expense_pct_debt",
     "revenue_level",
     "ebit_level",
+    "terminal_growth",
+    "terminal_roi",
+    "terminal_margin",
 }
 OPERATING_FORECAST_METRICS = (
     "revenue_growth",
@@ -60,6 +63,9 @@ RATE_LIKE_METRICS = {
     "sbc_pct_revenue",
     "share_dilution_pct",
     "dividend_payout_ratio",
+    "terminal_growth",
+    "terminal_roi",
+    "terminal_margin",
 }
 
 
@@ -78,6 +84,7 @@ class ForecastAssumption:
     uncertainty: dict = field(default_factory=dict)
     valid_range: tuple[float, float] | None = None
     source_note: str = ""
+    mechanism: str = ""
 
     def to_dict(self) -> dict:
         """Return a serializable assumption."""
@@ -93,6 +100,7 @@ class ForecastAssumption:
             "uncertainty": dict(self.uncertainty),
             "valid_range": list(self.valid_range) if self.valid_range else None,
             "source_note": self.source_note,
+            "mechanism": self.mechanism,
         }
 
 
@@ -174,9 +182,14 @@ def validate_assumption_bundle(  # pylint: disable=too-many-branches,too-many-st
                         rejected.append({"assumption_id": assumption_id, "reason": "ebit_margin_outside_-300pct_to_100pct"})
                         invalid_bounds = True
                         break
-                elif metric in {"gross_margin", "cash_tax_rate"}:
+                elif metric in {"gross_margin", "cash_tax_rate", "terminal_roi", "terminal_margin"}:
                     if not 0 <= value <= 1:
                         rejected.append({"assumption_id": assumption_id, "reason": f"{metric}_must_be_between_0_and_1"})
+                        invalid_bounds = True
+                        break
+                elif metric == "terminal_growth":
+                    if not -0.05 <= value <= 0.08:
+                        rejected.append({"assumption_id": assumption_id, "reason": "terminal_growth_outside_-5pct_to_8pct"})
                         invalid_bounds = True
                         break
                 elif value < -1 or value > 2:
@@ -216,9 +229,10 @@ def validate_assumption_bundle(  # pylint: disable=too-many-branches,too-many-st
                 evidence_ids=evidence_ids,
                 rationale=rationale,
                 confidence=str(raw.get("confidence") or "medium"),
-                uncertainty=dict(raw.get("uncertainty") or {}),
+                uncertainty=(raw.get("uncertainty") if isinstance(raw.get("uncertainty"), dict) else ({"basis": str(raw.get("uncertainty"))} if raw.get("uncertainty") else {})),
                 valid_range=valid_range,
                 source_note=str(raw.get("source_note") or ""),
+                mechanism=str(raw.get("mechanism") or raw.get("economic_mechanism") or ""),
             ).to_dict()
         )
     return {"accepted": accepted, "rejected": rejected, "warnings": warnings, "horizon": horizon}

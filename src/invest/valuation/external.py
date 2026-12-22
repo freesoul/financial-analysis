@@ -20,12 +20,16 @@ FMP_ESTIMATES_URL = "https://financialmodelingprep.com/stable/analyst-estimates"
 FINNHUB_RECOMMENDATION_URL = "https://finnhub.io/api/v1/stock/recommendation"
 
 
-def fetch_external_analyst_checks(http: CachedHttpClient, *, ticker: str, fmp_key: str, finnhub_key: str | None = None) -> dict:
+def fetch_external_analyst_checks(http: CachedHttpClient, *, ticker: str, fmp_key: str, finnhub_key: str | None = None, skip_fmp: bool = False) -> dict:
     """Fetch available third-party analyst targets, ratings and forward estimates using existing provider keys."""
     warnings = []
     sources = []
     result: dict = {"ticker": ticker, "analyst_targets": None, "grades_consensus": None, "finnhub_recommendations": None, "analyst_estimates": None, "warnings": warnings, "sources": sources}
+    if skip_fmp:
+        warnings.append("FMP plan quota/access unavailable during this run; FMP analyst targets/grades/estimates were skipped and not fabricated")
     try:
+        if skip_fmp:
+            raise ProviderError("skip_fmp requested")
         url = FMP_TARGET_URL + "?" + urllib.parse.urlencode({"symbol": ticker, "apikey": fmp_key})
         response = http.get(url)
         if response.status == 200:
@@ -47,6 +51,8 @@ def fetch_external_analyst_checks(http: CachedHttpClient, *, ticker: str, fmp_ke
     except (ProviderError, ValueError, KeyError, OSError) as exc:
         warnings.append(f"FMP price-target unavailable: {type(exc).__name__}: {exc}")
     try:
+        if skip_fmp:
+            raise ProviderError("skip_fmp requested")
         url = FMP_GRADES_URL + "?" + urllib.parse.urlencode({"symbol": ticker, "apikey": fmp_key})
         response = http.get(url)
         if response.status == 200:
@@ -70,6 +76,8 @@ def fetch_external_analyst_checks(http: CachedHttpClient, *, ticker: str, fmp_ke
     except (ProviderError, ValueError, KeyError, OSError) as exc:
         warnings.append(f"FMP grades unavailable: {type(exc).__name__}: {exc}")
     try:
+        if skip_fmp:
+            raise ProviderError("skip_fmp requested")
         url = FMP_ESTIMATES_URL + "?" + urllib.parse.urlencode({"symbol": ticker, "period": "annual", "limit": 5, "apikey": fmp_key})
         response = http.get(url)
         if response.status == 200:

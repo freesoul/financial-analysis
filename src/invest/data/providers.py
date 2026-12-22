@@ -355,8 +355,155 @@ class FmpClient:
             "industry": item.get("industry"),
             "sector": item.get("sector"),
             "country": item.get("country"),
+            "description": item.get("description"),
+            "employees": item.get("fullTimeEmployees"),
             "beta": item.get("beta"),
             "market_cap": item.get("marketCap"),
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def _stable_list(self, path: str, params: dict, label: str) -> dict:
+        key = self._require_key()
+        query = {**params, "apikey": key}
+        url = f"{FMP_BASE}/{path}?" + urllib.parse.urlencode(query)
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"FMP HTTP {response.status} for {label}")
+        payload = response.json()
+        if not isinstance(payload, list):
+            raise ProviderError(f"FMP returned non-list payload for {label}")
+        return {
+            "provider": "FMP",
+            "rows": payload,
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def income_statement(self, symbol: str, *, limit: int = 5, period: str = "annual") -> dict:
+        """Fetch normalized annual or quarterly income statements."""
+        params = {"symbol": symbol, "limit": limit}
+        if period != "annual":
+            params["period"] = period
+        result = self._stable_list("income-statement", params, f"{symbol} income statement")
+        rows = []
+        for item in result["rows"]:
+            rows.append(
+                {
+                    "date": item.get("date"),
+                    "filing_date": item.get("filingDate"),
+                    "accepted_date": item.get("acceptedDate"),
+                    "fiscal_year": item.get("fiscalYear"),
+                    "period": item.get("period"),
+                    "reported_currency": item.get("reportedCurrency"),
+                    "revenue": item.get("revenue"),
+                    "cost_of_revenue": item.get("costOfRevenue"),
+                    "gross_profit": item.get("grossProfit"),
+                    "operating_income": item.get("operatingIncome"),
+                    "ebitda": item.get("ebitda"),
+                    "net_income": item.get("netIncome"),
+                    "pretax_income": item.get("incomeBeforeTax"),
+                    "income_tax_expense": item.get("incomeTaxExpense"),
+                    "interest_expense": item.get("interestExpense"),
+                    "eps_diluted": item.get("epsDiluted"),
+                    "shares_basic_m": (item.get("weightedAverageShsOut") / 1e6) if item.get("weightedAverageShsOut") is not None else None,
+                    "shares_diluted_m": (item.get("weightedAverageShsOutDil") / 1e6) if item.get("weightedAverageShsOutDil") is not None else None,
+                }
+            )
+        result["rows"] = rows
+        return result
+
+    def balance_sheet(self, symbol: str, *, limit: int = 5) -> dict:
+        """Fetch normalized annual balance sheets."""
+        result = self._stable_list("balance-sheet-statement", {"symbol": symbol, "limit": limit}, f"{symbol} balance sheet")
+        rows = []
+        for item in result["rows"]:
+            rows.append(
+                {
+                    "date": item.get("date"),
+                    "filing_date": item.get("filingDate"),
+                    "reported_currency": item.get("reportedCurrency"),
+                    "cash_and_equivalents": item.get("cashAndCashEquivalents"),
+                    "short_term_investments": item.get("shortTermInvestments"),
+                    "cash_and_short_term_investments": item.get("cashAndShortTermInvestments"),
+                    "total_debt": item.get("totalDebt"),
+                    "long_term_debt": item.get("longTermDebt"),
+                    "current_debt": item.get("currentPortionOfLongTermDebt") if item.get("currentPortionOfLongTermDebt") is not None else item.get("shortTermDebt"),
+                    "minority_interest": item.get("minorityInterest"),
+                    "preferred_stock": item.get("preferredStock"),
+                    "total_stockholders_equity": item.get("totalStockholdersEquity"),
+                    "total_assets": item.get("totalAssets"),
+                    "total_liabilities": item.get("totalLiabilities"),
+                    "net_debt": item.get("netDebt"),
+                    "operating_lease_liabilities": item.get("operatingLeaseLiabilities"),
+                    "finance_lease_liabilities": item.get("capitalLeaseObligations"),
+                    "long_term_investments": item.get("longTermInvestments") if item.get("longTermInvestments") is not None else item.get("investmentsInOtherCompanies"),
+                }
+            )
+        result["rows"] = rows
+        return result
+
+    def cash_flow(self, symbol: str, *, limit: int = 5) -> dict:
+        """Fetch normalized annual cash-flow statements."""
+        result = self._stable_list("cash-flow-statement", {"symbol": symbol, "limit": limit}, f"{symbol} cash flow")
+        rows = []
+        for item in result["rows"]:
+            rows.append(
+                {
+                    "date": item.get("date"),
+                    "filing_date": item.get("filingDate"),
+                    "reported_currency": item.get("reportedCurrency"),
+                    "operating_cash_flow": item.get("operatingCashFlow"),
+                    "capital_expenditure": item.get("capitalExpenditure"),
+                    "free_cash_flow": item.get("freeCashFlow"),
+                    "depreciation_amortization": item.get("depreciationAndAmortization"),
+                    "stock_based_compensation": item.get("stockBasedCompensation"),
+                    "change_in_working_capital": item.get("changeInWorkingCapital"),
+                    "sale_purchase_of_business": item.get("acquisitionsNet"),
+                    "buybacks": item.get("commonStockRepurchased") if item.get("commonStockRepurchased") is not None else item.get("paymentsForRepurchaseOfCommonStock"),
+                    "dividends_paid": item.get("commonDividendsPaid") if item.get("commonDividendsPaid") is not None else item.get("netDividendsPaid"),
+                }
+            )
+        result["rows"] = rows
+        return result
+
+    def price_target_consensus(self, symbol: str) -> dict:
+        """Fetch analyst price-target consensus (external cross-check after internal freeze)."""
+        result = self._stable_list("price-target-consensus", {"symbol": symbol}, f"{symbol} price target consensus")
+        return {**result, "row": result["rows"][0] if result["rows"] else None}
+
+    def grades_consensus(self, symbol: str) -> dict:
+        """Fetch analyst rating distribution."""
+        result = self._stable_list("grades-consensus", {"symbol": symbol}, f"{symbol} grades consensus")
+        return {**result, "row": result["rows"][0] if result["rows"] else None}
+
+    def analyst_estimates(self, symbol: str, *, period: str = "annual", limit: int = 3) -> dict:
+        """Fetch analyst revenue/EPS estimates."""
+        result = self._stable_list("analyst-estimates", {"symbol": symbol, "period": period, "limit": limit}, f"{symbol} analyst estimates")
+        return result
+
+    def fx_quote(self, symbol: str) -> dict:
+        """Fetch a stable-API FX quote when the subscription permits the pair."""
+        key = self._require_key()
+        url = f"{FMP_BASE}/quote?" + urllib.parse.urlencode({"symbol": symbol, "apikey": key})
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"FMP HTTP {response.status} for FX {symbol}")
+        payload = response.json()
+        if not isinstance(payload, list) or not payload:
+            raise ProviderError(f"FMP returned no FX quote for {symbol}")
+        item = payload[0]
+        return {
+            "provider": "FMP",
+            "symbol": symbol,
+            "price": item.get("price"),
+            "timestamp": item.get("timestamp"),
             "source_url": response.url,
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,

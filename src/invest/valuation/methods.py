@@ -105,8 +105,12 @@ def peer_method_for_company(  # pylint: disable=too-many-arguments
     peer_metrics: dict,
 ) -> dict | None:
     """Build a peer relative valuation and refuse consensus multiples below three credible peers."""
-    peer_tickers = [item["peer"] for item in (cost_cap.get("bottom_up_beta") or {}).get("peers", [])]
     available = peer_metrics.get("metrics", {})
+    peer_tickers = [item["peer"] for item in (cost_cap.get("bottom_up_beta") or {}).get("peers", [])]
+    if not peer_tickers:
+        # Discovery may select credible peers even when peer beta acquisition is unavailable;
+        # peer relative valuation still uses the independently discovered peer set.
+        peer_tickers = list(available.keys())
     peers = []
     excluded = []
     for ticker in peer_tickers:

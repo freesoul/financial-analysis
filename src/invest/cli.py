@@ -4,9 +4,13 @@ import argparse
 import copy
 import json
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
+from .analysis.orchestrator import analyze_ticker
+from .analysis.reporting import render_analysis_markdown, render_comparison_table, shared_factor_reuse_summary
+from .artifacts import iso_utc
 from .artifacts import parse_iso as parse_statements_iso
 from .cases.conditions_case import (
     DEFAULT_CONDITIONS_AS_OF,
@@ -50,7 +54,7 @@ from .data.evidence import EvidenceCache
 from .data.http import CachedHttpClient
 from .data.provider_status import build_provider_status_report
 from .dependencies.model import DiscoveryConfig
-from .errors import InvestError
+from .errors import EvidenceError, InvestError, ProviderError, ValidationError
 from .market.identity import IdentityRegistry
 from .reporting.render import (
     render_company_case_text,
@@ -278,6 +282,24 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     valuation_case.add_argument("--xlsx", default=None, help="Optional Excel workbook output path")
     valuation_case.add_argument("--as-of", default=None)
     valuation_case.add_argument("--output", default=None)
+    analyze = subparsers.add_parser(
+        "analyze",
+        help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
+    )
+    analyze.add_argument("ticker", nargs="+", help="Ticker(s), optionally comma-separated (e.g. NVDA or NVDA,V,ASML)")
+    analyze.add_argument("--exchange", default=None, help="Optional listing exchange/venue context")
+    analyze.add_argument("--as-of", default=None, help="Analysis cutoff ISO-8601 with timezone")
+    analyze.add_argument("--reporting-currency", default=None, help="Optional override for SEC reporting currency")
+    analyze.add_argument("--research-depth", choices=("quick", "standard", "deep"), default="standard")
+    analyze.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=5.0, help="Additional live AI budget cap in EUR")
+    analyze.add_argument("--refresh", action="store_true", help="Acquire evidence into a new fresh cache rather than reusing existing cache")
+    analyze.add_argument("--cache-dir", default=None, help="Cache directory for cold/warm research")
+    analyze.add_argument("--output", default=None, help="Write structured comparison JSON to this path")
+    analyze.add_argument("--report", default=None, help="Write complete human-readable Markdown research report to this path")
+    analyze.add_argument("--format", dest="analyze_format", choices=("text", "json"), default="text")
+    analyze.add_argument("--stability-runs", type=int, default=0, help="Repeated independent AI forecast runs per selected stability ticker")
+    analyze.add_argument("--stability-tickers", default=None, help="Comma-separated tickers for AI stability testing (default first 3)")
+    analyze.add_argument("--stability-budget", type=float, default=0.75, help="Live AI budget per stability ticker in EUR")
     valuation_stock = subparsers.add_parser(
         "valuation-stock",
         help="Generic cold-cache stock valuation for arbitrary SEC-supported tickers using the production engine",
@@ -508,6 +530,81 @@ def _handle_valuation_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_analyze(args) -> None:
+    """Run unified generic research and valuation for one or more arbitrary tickers."""
+    tickers = []
+    for raw in args.ticker:
+        tickers.extend([item.strip().upper() for item in raw.split(",") if item.strip()])
+    if not tickers:
+        raise ValueError("at least one ticker is required")
+    as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
+    base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
+    base_cache.mkdir(parents=True, exist_ok=True)
+    ai_cache = base_cache / "_ai_cache"
+    ai_cache.mkdir(parents=True, exist_ok=True)
+    ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
+    ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=args.budget_eur, http=ai_http, cache_dir=ai_cache)
+    stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
+    if args.stability_runs > 1 and not stability_tickers:
+        stability_tickers = tickers[:3]
+    results = []
+    errors = []
+    for ticker in tickers:
+        try:
+            result = analyze_ticker(
+                ticker,
+                exchange=args.exchange,
+                as_of=as_of,
+                reporting_currency=args.reporting_currency,
+                research_depth=args.research_depth,
+                budget_eur=args.budget_eur,
+                refresh=False,
+                cache_dir=base_cache / ticker.lower(),
+                ai_client=ai_client,
+                stability_runs=args.stability_runs if ticker in stability_tickers else 0,
+                stability_budget_eur=args.stability_budget,
+            )
+            results.append(result)
+        except (ValidationError, ProviderError, EvidenceError, ValueError, KeyError, OSError) as exc:
+            errors.append({"ticker": ticker, "error": f"{type(exc).__name__}: {exc}"})
+    usage = ai_client.usage_summary()
+    stability_calls = 0
+    stability_cost_eur = 0.0
+    for result in results:
+        stability = result.get("ai_stability") or {}
+        for run in stability.get("runs", []):
+            stability_calls += int((run.get("usage") or {}).get("calls", 0) or 0)
+            stability_cost_eur += float((run.get("usage") or {}).get("estimated_cost_eur", 0.0) or 0.0)
+    report = {
+        "mode": "unified_generic_analysis_report",
+        "as_of": results[0]["as_of"] if results else (iso_utc(as_of) if as_of else None),
+        "tickers": tickers,
+        "results": results,
+        "errors": errors,
+        "comparison_table": render_comparison_table(results),
+        "shared_factor_reuse_verification": shared_factor_reuse_summary(results),
+        "ai_usage_main": usage,
+        "ai_usage_stability": {"calls": stability_calls, "estimated_cost_eur": round(stability_cost_eur, 6)},
+        "ai_usage_total": {"calls": int(usage.get("calls", 0)) + stability_calls, "estimated_cost_eur": round(float(usage.get("estimated_cost_eur", 0.0)) + stability_cost_eur, 6)},
+        "budget_eur": args.budget_eur,
+        "cache_root": str(base_cache),
+        "refresh": bool(args.refresh),
+        "research_depth": args.research_depth,
+    }
+    if args.report:
+        Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.report).write_text(render_analysis_markdown(results) + "\n## Run errors\n" + (json.dumps(errors, indent=2) if errors else "None") + "\n", encoding="utf-8")
+    if args.output:
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if args.analyze_format == "json":
+        print(report_to_json(report))
+    else:
+        print(render_analysis_markdown(results))
+        if errors:
+            print("\n## Run errors\n" + json.dumps(errors, indent=2))
+
+
 def _handle_valuation_stock(args) -> None:
     """Run genuine generic cold-cache valuations for arbitrary SEC-supported tickers."""
     tickers = [item.strip() for item in args.ticker.split(",") if item.strip()]
@@ -578,6 +675,7 @@ def main(argv: list[str] | None = None) -> int:
         "company-case": lambda: _handle_company_case(args),
         "drivers-case": lambda: _handle_drivers_case(args),
         "drivers-research": lambda: _handle_drivers_research(args),
+        "analyze": lambda: _handle_analyze(args),
         "valuation-case": lambda: _handle_valuation_case(args),
         "valuation-stock": lambda: _handle_valuation_stock(args),
         "valuation-templates": lambda: _handle_valuation_templates(args),

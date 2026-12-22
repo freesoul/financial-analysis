@@ -200,6 +200,21 @@ def _country_exposure(market: dict, cap_data: dict) -> tuple[dict[str, float], s
         "CA": "Canada",
         "TW": "Taiwan",
         "IE": "Ireland",
+        "DK": "Denmark",
+        "SE": "Sweden",
+        "NO": "Norway",
+        "FI": "Finland",
+        "IT": "Italy",
+        "ES": "Spain",
+        "BE": "Belgium",
+        "AT": "Austria",
+        "AU": "Australia",
+        "HK": "Hong Kong",
+        "SG": "Singapore",
+        "KR": "South Korea",
+        "IN": "India",
+        "BR": "Brazil",
+        "MX": "Mexico",
     }
     country = aliases.get(country, country)
     table = cap_data["damodaran"]["ctryprem"]["country_table"]

@@ -1,5 +1,8 @@
 """AI forecasting-assumption proposals with deterministic provenance/evidence validation."""
 
+# ruff: noqa: E501
+# pylint: disable=line-too-long
+
 # pylint: disable=duplicate-code
 
 from __future__ import annotations
@@ -105,6 +108,7 @@ def propose_forecast_assumptions(
     dependencies_summary: dict | None = None,
     horizon: int = 5,
     snapshot: dict | None = None,
+    compact: bool = False,
 ) -> dict:
     """Ask AI (or replay snapshot) for forecast requirements/assumptions, then validate deterministically."""
     if snapshot is not None:
@@ -123,7 +127,17 @@ def propose_forecast_assumptions(
         evidence_by_id = {record["evidence_id"]: record for record in evidence}
         company_evidence = [record for record in evidence if record.get("company_id") in (company_id, "global")]
         # Prefer filing/evidence excerpts, then selected fact records, keeping context compact.
-        excerpts = [record for record in company_evidence if record.get("kind") != "sec_company_fact"]
+        priority = {
+            "filing_excerpt": 0,
+            "earnings_release_excerpt": 1,
+            "news_headline": 2,
+            "shared_condition_event": 3,
+            "shared_condition": 4,
+            "peer_financial_metric": 5,
+            "market_profile_observation": 6,
+            "sec_company_fact_history": 7,
+        }
+        excerpts = sorted([record for record in company_evidence if record.get("kind") not in {"sec_company_fact", "sec_company_fact_history"}], key=lambda record: priority.get(record.get("kind"), 9))
         facts = [record for record in company_evidence if record.get("kind") == "sec_company_fact"]
         selected = (excerpts[:10] + facts[:14])[:22]
         sanitized_profile = {key: value for key, value in (profile or {}).items() if key not in {"price", "market_cap", "market_price", "market_cap_provider", "market_source"}}
@@ -137,13 +151,19 @@ def propose_forecast_assumptions(
             "provenance_labels_allowed": ["historical_observation", "management_guidance", "independent_forecast", "empirical_estimate", "scenario_assumption"],
             "constraints": [
                 (
-                    "Return 5-year paths (or scalar broadcast) for key forecast assumptions: revenue_growth, ebit_margin, cash_tax_rate, "
-                    "dep_amort_pct_revenue, capex_pct_revenue, nwc_pct_incremental_revenue; optional sbc_pct_revenue, share_dilution_pct; "
-                    "for banks return roe_path/terminal_roe/terminal_growth/payout_ratio; for REITs return affo_multiple/noi_cap_rate/noi_growth."
+                    f"Return {horizon}-year paths (or scalar broadcast) for key forecast assumptions: revenue_growth, ebit_margin, cash_tax_rate, "
+                    "dep_amort_pct_revenue, capex_pct_revenue, nwc_pct_incremental_revenue; optional sbc_pct_revenue, share_dilution_pct, "
+                    "terminal_growth, terminal_roi, terminal_margin; for banks return roe_path/terminal_roe/terminal_growth/payout_ratio; "
+                    "for REITs return affo_multiple/noi_cap_rate/noi_growth."
                 ),
-                "All numeric values must be fractions (0.10 = 10%), not percentage points.",
+                f"All numeric values must be fractions (0.10 = 10%), not percentage points; provide exactly {horizon} values for a path.",
                 "Use evidence IDs supplied. Historical/management_guidance/empirical assumptions require valid evidence_ids; do not invent guidance numbers or evidence.",
                 "Independent forecasts/scenario assumptions are allowed only with rationale and confidence/uncertainty; label them clearly.",
+                (
+                    "Every material assumption must include an economic_mechanism explaining how the company achieves it (market size/share, capacity/utilization, "
+                    "pricing, competitive dynamics, capital intensity, working capital or cycle) and why it departs from history or peers where material."
+                ),
+                "Do not anchor assumptions to current share prices, market capitalization or external analyst targets; avoid circular market-price reasoning.",
                 (
                     "Be realistic and grounded in the actuals: margins/capex/tax rates should be near disclosed history unless evidence justifies a change; "
                     "capex may be elevated for AI/semiconductor capacity cycles."
@@ -161,6 +181,7 @@ def propose_forecast_assumptions(
                         "provenance": "independent_forecast",
                         "evidence_ids": ["ID"],
                         "rationale": "why defensible",
+                        "economic_mechanism": "how the economic mechanism produces this path (capacity, share, pricing, costs, capital)",
                         "confidence": "medium",
                         "uncertainty": {"low": 0.05, "high": 0.15, "basis": "..."},
                     }
@@ -170,13 +191,68 @@ def propose_forecast_assumptions(
                 "stop_reason": "why further research not needed",
             },
         }
-        user = (
-            f"Propose forecasting requirements and assumptions for {profile.get('name', company_id)} ({company_id}). "
-            f"Return JSON matching the schema. Keep concise (at most 8 assumptions). Context:\n{json.dumps(context, ensure_ascii=False)[:24000]}"
-        )
+        if compact:
+            compact_ev = [{"evidence_id": r["evidence_id"], "kind": r.get("kind"), "text": (r.get("text") or "")[:550]} for r in selected[:12]]
+            compact_context = {
+                "company": f"{profile.get('name', company_id)} ({profile.get('ticker', company_id)})",
+                "reporting_currency": profile.get("reporting_currency"),
+                "valuation_currency": profile.get("valuation_currency"),
+                "horizon_years": horizon,
+                "actuals": {
+                    key: profile.get("actuals", {}).get(key)
+                    for key in (
+                        "revenue",
+                        "operating_income",
+                        "net_income",
+                        "cash_tax_rate",
+                        "depreciation_amortization",
+                        "capex",
+                        "capex_intangible",
+                        "operating_cash_flow",
+                        "cash_and_equivalents",
+                        "total_debt",
+                        "stockholders_equity",
+                        "minority_interest",
+                        "preferred_stock",
+                    )
+                },
+                "history": (profile.get("history") or [])[-4:],
+                "dependencies": dependencies_summary or {},
+                "evidence": compact_ev,
+            }
+            example = {
+                "assumptions": [
+                    {
+                        "assumption_id": "revenue_growth",
+                        "metric": "revenue_growth",
+                        "values": [0.12, 0.10, 0.08, 0.06, 0.05],
+                        "provenance": "independent_forecast",
+                        "evidence_ids": [compact_ev[0]["evidence_id"] if compact_ev else "ID"],
+                        "rationale": "why defensible",
+                        "economic_mechanism": "how the economic mechanism produces this path",
+                        "confidence": "medium",
+                        "uncertainty": {"low": 0.05, "high": 0.20, "basis": "range"},
+                    }
+                ]
+            }
+            user = (
+                "Return ONLY valid JSON with the top-level array field 'assumptions'. Every item MUST have: "
+                "'metric' exactly one of revenue_growth, ebit_margin, cash_tax_rate, dep_amort_pct_revenue, capex_pct_revenue, nwc_pct_incremental_revenue, sbc_pct_revenue, share_dilution_pct "
+                "(optional terminal_growth, terminal_roi, terminal_margin); 'values' as decimal fractions with exactly "
+                f"{horizon} numbers (never percentages or annual_pct); 'provenance' one of historical_observation, management_guidance, independent_forecast, empirical_estimate, scenario_assumption; "
+                "'evidence_ids' drawn only from supplied evidence IDs; 'rationale'; 'economic_mechanism'; 'confidence'; 'uncertainty'. "
+                "Do NOT use topic, assumption, classification, annual_pct or basis fields. Include all eight operating metrics; omit terminal metrics only if no view. "
+                "Anchor to history/evidence, label independent judgments explicitly, do not use share price or analyst targets, and explain material departures through capacity/share/pricing/competition/capital mechanisms. "
+                f"Context: {json.dumps(compact_context, ensure_ascii=False)[:11000]} Example schema: {json.dumps(example)}"
+            )
+        else:
+            user = (
+                f"Propose forecasting requirements and assumptions for {profile.get('name', company_id)} ({company_id}). "
+                f"Return JSON matching the schema. Keep concise (at most 8 assumptions). Context:\n{json.dumps(context, ensure_ascii=False)[:24000]}"
+            )
         before = ai_client.usage_summary()
         try:
-            payload = ai_client.chat_json(f"forecast_planner:{company_id}", FORECAST_SYSTEM_PROMPT, user, max_output_tokens=4200)
+            payload = ai_client.chat_json(f"forecast_planner:{company_id}", FORECAST_SYSTEM_PROMPT, user, max_output_tokens=5200)
             after = ai_client.usage_summary()
             call = {
                 "role": f"forecast_planner:{company_id}",
@@ -210,4 +286,40 @@ def propose_forecast_assumptions(
         }
     evidence_by_id = {record["evidence_id"]: record for record in evidence}
     validation = validate_ai_forecast_proposal(payload, horizon=horizon, evidence_by_id=evidence_by_id)
-    return {"company_id": company_id, "mode": mode, "payload": payload, "call": call, "validation": validation}
+    repair_call = None
+    if ai_client is not None and mode == "live" and not validation["accepted"] and validation["rejected"]:
+        # One concise schema-repair attempt when the model returns aliases/percentage points instead of the contract.
+        repair_user = (
+            "Your previous JSON failed schema validation. Return ONLY valid JSON with exact fields: "
+            "assumptions: [{assumption_id, metric, values: [fractions], provenance: one of historical_observation|management_guidance|independent_forecast|empirical_estimate|scenario_assumption, "
+            "evidence_ids: [supplied IDs], rationale, economic_mechanism, confidence, uncertainty}]. "
+            "Do NOT use classification, annual_pct, basis or percentage points; numeric paths must be decimal fractions with exactly "
+            f"{horizon} values. Allowed metrics: {sorted(SUPPORTED_ASSUMPTION_METRICS)}. "
+            f"Validation errors: {json.dumps(validation['rejected'][:8])}. "
+            f"Your previous payload: {json.dumps(payload)[:3500]}"
+        )
+        try:
+            before_repair = ai_client.usage_summary()
+            repaired = ai_client.chat_json(f"forecast_planner_repair:{company_id}", FORECAST_SYSTEM_PROMPT, repair_user, max_output_tokens=4500)
+            after_repair = ai_client.usage_summary()
+            repair_call = {
+                "role": f"forecast_planner_repair:{company_id}",
+                "ok": True,
+                "input_tokens": int(after_repair.get("input_tokens", 0)) - int(before_repair.get("input_tokens", 0)),
+                "output_tokens": int(after_repair.get("output_tokens", 0)) - int(before_repair.get("output_tokens", 0)),
+                "estimated_cost_usd": float(after_repair.get("estimated_cost_usd", 0.0)) - float(before_repair.get("estimated_cost_usd", 0.0)),
+                "estimated_cost_eur": float(after_repair.get("estimated_cost_eur", 0.0)) - float(before_repair.get("estimated_cost_eur", 0.0)),
+            }
+            repaired_validation = validate_ai_forecast_proposal(repaired, horizon=horizon, evidence_by_id=evidence_by_id)
+            if repaired_validation["accepted"]:
+                payload = repaired
+                validation = repaired_validation
+                mode = "live_repaired"
+                for key in ("input_tokens", "output_tokens", "estimated_cost_usd", "estimated_cost_eur"):
+                    call[key] = float(call.get(key, 0.0)) + float(repair_call.get(key, 0.0))
+                call["repair_used"] = True
+            else:
+                validation["repair_rejected"] = repaired_validation.get("rejected", [])
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
+            repair_call = {"role": f"forecast_planner_repair:{company_id}", "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    return {"company_id": company_id, "mode": mode, "payload": payload, "call": call, "repair_call": repair_call, "validation": validation}

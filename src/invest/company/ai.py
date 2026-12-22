@@ -323,7 +323,8 @@ class OpenAIClient:
         return {
             "model": self.model,
             "calls": len(self.calls),
-            "successful_calls": sum(1 for c in self.calls if c.status == "ok"),
+            "successful_calls": sum(1 for c in self.calls if c.status in {"ok", "cached"}),
+            "cached_calls": sum(1 for c in self.calls if c.status == "cached"),
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
             "total_tokens": input_tokens + output_tokens,
@@ -376,10 +377,11 @@ class OpenAIClient:
             input_tokens = int(usage.get("prompt_tokens", 0))
             output_tokens = int(usage.get("completion_tokens", 0))
             input_price, output_price = MODEL_PRICES_USD_PER_M.get(self.model, (1.00, 5.00))
-            cost_usd = input_tokens / 1_000_000 * input_price + output_tokens / 1_000_000 * output_price
-            cost_eur = cost_usd * self.eur_per_usd
+            cached = bool(getattr(response, "from_cache", False))
+            cost_usd = 0.0 if cached else input_tokens / 1_000_000 * input_price + output_tokens / 1_000_000 * output_price
+            cost_eur = 0.0 if cached else cost_usd * self.eur_per_usd
             self.spent_eur += cost_eur
-            self.calls.append(AICallRecord(role, self.model, "ok", input_tokens, output_tokens, cost_usd, cost_eur))
+            self.calls.append(AICallRecord(role, self.model, "cached" if cached else "ok", input_tokens, output_tokens, cost_usd, cost_eur))
             content = data["choices"][0]["message"]["content"]
             return json.loads(content)
         except AuthenticationError as exc:

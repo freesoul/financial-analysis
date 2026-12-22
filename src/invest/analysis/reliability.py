@@ -1,0 +1,227 @@
+"""Claim-bound reliability and confidence/uncertainty assessment for generic analysis."""
+
+# ruff: noqa: E501
+# pylint: disable=line-too-long
+
+from __future__ import annotations
+
+
+def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valuation: dict) -> dict:
+    claims = profile["claims"]
+    unresolved = list(claims.get("unresolved_claims", []))
+    peer_rows = [row for row in (peers.get("peer_metrics") or {}).values() if row.get("included") and row.get("revenue_m")]
+    revenue = float((profile.get("actuals") or {}).get("revenue") or 0.0)
+    rate = float(profile.get("reporting_to_valuation_rate") or 1.0)
+    stale_key_map = {
+        "lease_claim": ("lease_liabilities", "operating_lease_liabilities", "finance_lease_liabilities"),
+        "minority_interest": ("minority_interest",),
+        "preferred_stock": ("preferred_stock",),
+        "short_term_investments": ("short_term_investments",),
+        "finance_lease_liabilities": ("finance_lease_liabilities",),
+    }
+    peer_ratio_map = {
+        "lease_claim": lambda peer: ((peer.get("leases_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
+        "finance_lease_liabilities": lambda peer: ((peer.get("leases_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
+        "minority_interest": lambda peer: ((peer.get("minority_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
+        "preferred_stock": lambda peer: ((peer.get("preferred_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
+        "short_term_investments": lambda peer: (
+            ((peer.get("short_term_investments_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") and peer.get("short_term_investments_m") is not None else None
+        ),
+    }
+    claim_bounds = []
+    asset_bounds = []
+    unbounded = []
+    for key in unresolved:
+        if key == "operating_lease_liabilities":
+            claim_bounds.append({"item": key, "bound": 0.0, "basis": "US GAAP operating lease remains operating expense; not an EV claim", "status": "not_a_claim"})
+            continue
+        is_asset = key in {"short_term_investments", "nonoperating_assets"}
+        stale_value = None
+        for stale_key in stale_key_map.get(key, (key,)):
+            if stale_key in stale_metrics and stale_metrics[stale_key].get("value_m") is not None:
+                stale_value = float(stale_metrics[stale_key]["value_m"]) / rate
+                stale_source = f"stale_metric:{stale_key}:{stale_metrics[stale_key].get('period_end')}"
+                break
+        peer_values = []
+        if key in peer_ratio_map and peer_rows:
+            for peer in peer_rows:
+                ratio = peer_ratio_map[key](peer)
+                if ratio is not None:
+                    peer_values.append(float(ratio))
+        if stale_value is not None and stale_value > 0:
+            bound = stale_value
+            basis = f"last stale observation ({stale_source}) used as conservative bound; not treated as current verified value"
+            method = "stale_observed_bound"
+        elif peer_values:
+            ordered_ratios = sorted(peer_values)
+            p75 = ordered_ratios[min(len(ordered_ratios) - 1, int(0.75 * (len(ordered_ratios) - 1) + 0.5))]
+            bound = p75 * revenue * 1.25
+            basis = f"peer 75th-percentile {key} ratio {p75:.2%} of revenue x company revenue x 1.25 conservatism; peer count {len(peer_values)}"
+            method = "peer_ratio_bound"
+        elif peer_rows:
+            bound = 0.0
+            basis = "all comparable peers report zero/near-zero for this item; peer-evidence zero bound"
+            method = "peer_zero_bound"
+        else:
+            bound = None
+            basis = "no stale observation and no peer evidence to bound unresolved item"
+            method = "unbounded"
+        record = {"item": key, "bound": bound, "basis": basis, "method": method, "role": "asset" if is_asset else "claim"}
+        if bound is None:
+            unbounded.append(record)
+        elif is_asset:
+            record["bound"] = max(0.0, float(bound))
+            asset_bounds.append(record)
+        else:
+            record["bound"] = max(0.0, float(bound))
+            claim_bounds.append(record)
+    total_claim_bound = sum(max(0.0, float(row["bound"] or 0.0)) for row in claim_bounds)
+    total_asset_bound = sum(max(0.0, float(row["bound"] or 0.0)) for row in asset_bounds)
+    shares = float(profile.get("shares") or 1.0)
+    base_equity = valuation.get("base_equity_value") or (float(valuation.get("base_value_per_share") or 0.0) * shares)
+    low_equity = base_equity - total_claim_bound
+    high_equity = base_equity + total_asset_bound
+    low_ps = low_equity / shares
+    high_ps = high_equity / shares
+    material_bound = abs(total_claim_bound) > max(1e-6, 0.15 * abs(base_equity)) if base_equity else False
+    refusal = bool(unbounded)
+    return {
+        "unresolved_items": unresolved,
+        "claim_bounds": claim_bounds,
+        "asset_bounds": asset_bounds,
+        "unbounded_items": unbounded,
+        "total_claim_bound": total_claim_bound,
+        "total_asset_bound": total_asset_bound,
+        "base_equity_value": base_equity,
+        "low_equity_value": low_equity,
+        "high_equity_value": high_equity,
+        "low_value_per_share": low_ps,
+        "high_value_per_share": high_ps,
+        "claim_bounds_material": material_bound,
+        "point_estimate_refused": refusal,
+        "refusal_reasons": [f"unbounded_claim:{item['item']}" for item in unbounded] if refusal else [],
+        "method": "Unresolved optional/senior claims assumed zero in reported analytic point value; bounded range deducts stale/peer-derived upper bound from equity and adds bounded omitted investment assets; unbounded items trigger refusal.",
+    }
+
+
+def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-statements,unused-argument
+    *,
+    profile: dict,
+    financial_package: dict,
+    research: dict,
+    peers: dict,
+    dependencies: dict,
+    valuation: dict,
+    economic_validation: dict,
+    adversarial: dict,
+    claims_bounds: dict,
+    stability: dict | None,
+    market: dict,
+) -> dict:
+    fq = financial_package.get("financial_data_quality") or {}
+    data_score = 100.0
+    data_issues = []
+    data_score -= 4.0 * min(5, fq.get("missing_metric_count", 0))
+    data_score -= 4.0 * min(4, fq.get("stale_metric_count", 0))
+    if (fq.get("annual_reconciliation") or {}).get("warnings"):
+        data_score -= 8.0
+        data_issues.append("annual/SEC-FMP reconciliation warnings")
+    if not (fq.get("interim_reconciliation") or {}).get("available"):
+        data_score -= 10.0
+        data_issues.append("interim quarterly numeric statements unavailable")
+    elif (fq.get("interim_reconciliation") or {}).get("ttm_supersedes_annual"):
+        data_issues.append("valuation uses TTM income with annual cash-flow ratios")
+    if claims_bounds.get("unresolved_items"):
+        data_score -= min(20.0, 5.0 * len(claims_bounds["unresolved_items"]))
+        data_issues.append(f"{len(claims_bounds['unresolved_items'])} unresolved claim/bridge items bounded/assumed")
+    if claims_bounds.get("point_estimate_refused"):
+        data_score -= 35.0
+        data_issues.append("point estimate refused due to unbounded claim")
+    if claims_bounds.get("claim_bounds_material"):
+        data_score -= 12.0
+        data_issues.append(f"bounded unresolved claims are material ({claims_bounds.get('total_claim_bound', 0):,.1f} valuation-currency million)")
+    model_score_beta_penalty = 6.0 if (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited" else 0.0
+    if fq.get("fx_translation", {}).get("status") != "verified" and fq.get("reporting_currency") != market.get("price_currency"):
+        data_score -= 10.0
+        data_issues.append("FX translation approximated")
+    if (fq.get("listing_security") or {}).get("ads_ratio_estimate", {}).get("confidence") == "low":
+        data_score -= 8.0
+        data_issues.append("ADS ratio estimate low confidence")
+    if fq.get("subsequent_filings"):
+        data_issues.append(f"{len(fq['subsequent_filings'])} subsequent filings captured")
+    data_score = max(0.0, min(100.0, data_score))
+
+    model_score = 100.0
+    model_issues = []
+    terminal_share = (valuation.get("terminal_value_dependence") or {}).get("terminal_value_share") or 0.0
+    if terminal_share:
+        penalty = max(0.0, (terminal_share - 0.65) * 100.0)
+        model_score -= min(25.0, penalty)
+        if terminal_share > 0.75:
+            model_issues.append(f"terminal value {terminal_share:.0%} of EV")
+    if economic_validation.get("material_departures"):
+        count = len(economic_validation["material_departures"])
+        model_score -= min(20.0, 5.0 * count)
+        model_issues.append(f"{count} material forecast departures from history/peers")
+    if economic_validation.get("revisions"):
+        model_score -= min(15.0, 5.0 * len(economic_validation["revisions"]))
+        model_issues.append(f"{len(economic_validation['revisions'])} forecasts revised/rejected by economic validation")
+    high_challenges = [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]
+    if high_challenges:
+        model_score -= min(20.0, 7.0 * len(high_challenges))
+        model_issues.append(f"{len(high_challenges)} high-severity adversarial challenges")
+    if adversarial.get("verdict") in {"challenged", "insufficient_evidence"}:
+        model_score -= 8.0
+        model_issues.append(f"adversarial verdict: {adversarial.get('verdict')}")
+    if not peers.get("baskets") or not any(basket.get("adequate") for basket in (peers.get("baskets") or {}).values()):
+        model_score -= 10.0
+        model_issues.append("inadequate peer sample")
+    if dependencies.get("coverage", {}).get("quantitative_edges", 0) == 0:
+        model_score -= 8.0
+        model_issues.append("no quantitatively integrated dependency edges")
+    if stability and stability.get("material_instability_detected"):
+        model_score -= 15.0
+        model_issues.append(f"AI generation instability: {', '.join(stability.get('material_unstable_metrics', []))}")
+    model_score -= model_score_beta_penalty
+    if model_score_beta_penalty:
+        model_issues.append("short-window fallback beta used (FMP beta unavailable)")
+    model_score = max(0.0, min(100.0, model_score))
+
+    business_score = 100.0
+    business_issues = []
+    capex_ratio = ((research.get("financial_position") or {}).get("metrics") or {}).get("capex_intensity")
+    if capex_ratio is not None and capex_ratio > 0.20:
+        business_score -= 15.0
+        business_issues.append(f"capital intensity {capex_ratio:.0%} of revenue")
+    severity_count = sum(1 for flag in research.get("red_flags", []) if flag.get("status") == "flagged")
+    if severity_count:
+        business_score -= min(25.0, 4.0 * severity_count)
+        business_issues.append(f"{severity_count} flagged risk/red-flag indicators")
+    sector = str(market.get("sector") or "").lower()
+    if any(term in sector for term in ("energy", "materials", "semiconductor", "auto")):
+        business_score -= 8.0
+        business_issues.append(f"cyclical/regulatory sector exposure: {market.get('sector')}")
+    business_score = max(0.0, min(100.0, business_score))
+
+    overall = round(0.35 * data_score + 0.40 * model_score + 0.25 * business_score, 1)
+    confidence_label = "high" if overall >= 75 else ("medium" if overall >= 50 else "low")
+    if claims_bounds.get("point_estimate_refused"):
+        confidence_label = "refused"
+    drivers = []
+    for row in (valuation.get("driver_contributions") or {}).get("drivers", []):
+        drivers.append({"input": row.get("driver"), "value_change_per_share": row.get("value_change"), "sensitivity": row.get("sensitivity")})
+    drivers.sort(key=lambda row: abs(float(row.get("value_change_per_share") or 0.0)), reverse=True)
+    return {
+        "overall_score_0_100": overall,
+        "confidence_label": confidence_label,
+        "category_assessment": {
+            "financial_data_quality": {"score": round(data_score, 1), "label": "high" if data_score >= 75 else "medium" if data_score >= 50 else "low", "issues": data_issues},
+            "model_uncertainty": {"score": round(model_score, 1), "label": "low" if model_score >= 75 else "medium" if model_score >= 50 else "high", "issues": model_issues},
+            "company_business_risk": {"score": round(business_score, 1), "label": "low" if business_score >= 75 else "medium" if business_score >= 50 else "high", "issues": business_issues},
+        },
+        "dominant_uncertainty_inputs": drivers[:5],
+        "terminal_value_share": terminal_share,
+        "investment_attractiveness_is_separate": True,
+        "investment_attractiveness_note": "Valuation upside/downside vs price is reported separately and is not the same as confidence, business risk or data quality.",
+        "uncertainty_interval_note": "Valuation range combines scenarios, method outputs, claim-bound adjustments and explicit AI/economic challenges; intervals widen rather than average incompatible theses.",
+    }

@@ -697,6 +697,8 @@ def fetch_market_snapshot(
         "industry": profile.get("industry"),
         "sector": profile.get("sector"),
         "country": profile.get("country") or "United States",
+        "description": profile.get("description"),
+        "employees": profile.get("employees"),
         "beta": float(profile["beta"]) if profile.get("beta") is not None else None,
         "currency": currency,
         "source_url": sanitize_url(profile.get("source_url", "")),
