@@ -1137,3 +1137,48 @@ def render_valuation_templates_text(templates: list[dict]) -> str:
             f"required={item['required_inputs']} refusal_conditions={item['refusal_conditions']} fixture={item['test_fixture_reference']}"
         )
     return "\n".join(lines) + "\n"
+
+
+def render_stock_valuation_text(report: dict) -> str:
+    """Render generic cold-cache stock valuation outputs for CLI inspection."""
+    lines = [
+        "Generic cold-cache stock valuation",
+        f"as_of={report.get('as_of')} tickers={report.get('tickers')} budget_eur={report.get('budget_eur')} remaining_eur={report.get('budget_remaining_eur')}",
+        f"cache_root={report.get('cache_root')}",
+    ]
+    usage = report.get("ai_usage", {})
+    lines.append(
+        f"AI usage: calls={usage.get('calls')} input_tokens={usage.get('input_tokens')} output_tokens={usage.get('output_tokens')} "
+        f"cost_usd={usage.get('estimated_cost_usd')} cost_eur={usage.get('estimated_cost_eur')}"
+    )
+    for error in report.get("errors", []):
+        lines.append(f"ERROR {error.get('ticker')}: {error.get('error')}")
+    for item in report.get("results", []):
+        valuation = item.get("valuation", {})
+        profile = valuation.get("profile", {})
+        cc = item.get("cost_of_capital", {})
+        lines.append("")
+        lines.append(
+            f"{item.get('ticker')} {profile.get('name')} [{profile.get('archetype')}] "
+            f"price={profile.get('price'):.2f} {profile.get('valuation_currency')} base={valuation.get('base_value_per_share'):.2f} "
+            f"upside={valuation.get('base_upside_downside_pct'):.1f}% confidence={(valuation.get('confidence') or {}).get('confidence_label')}"
+        )
+        lines.append(
+            f"  methods={[(m.get('template_id'), round((m.get('outputs') or {}).get('value_per_share', 0.0), 2) if m.get('applicable', True) else 'refused') for m in valuation.get('methods', [])]}"
+        )
+        lines.append(
+            f"  scenarios={ {k: round(v.get('value_per_share', 0.0), 2) for k, v in (valuation.get('scenarios') or {}).items() if isinstance(v, dict) and v.get('value_per_share') is not None} }"
+        )
+        lines.append(
+            f"  cost_of_capital: beta={cc.get('selected_beta')} basis={cc.get('beta_choice_basis')} "
+            f"coe={cc.get('cost_of_equity'):.2%} wacc={cc.get('wacc'):.2%} country_crp={cc.get('country_risk_premium_weighted'):.2%}"
+        )
+        lines.append(
+            f"  assumptions_fixture={item.get('assumptions_fixture', {}).get('terminal_growth')} terminal_roi={item.get('assumptions_fixture', {}).get('terminal_roi')} terminal_margin={item.get('assumptions_fixture', {}).get('terminal_margin')}"
+        )
+        lines.append(f"  stale_metrics={item.get('company_inputs', {}).get('stale_metrics')}")
+        lines.append(f"  interventions={item.get('manual_or_deterministic_interventions')}")
+        lines.append(f"  unavailable_inputs={item.get('unavailable_inputs')}")
+        lines.append(f"  frozen_fingerprint={item.get('frozen_valuation', {}).get('fingerprint')}")
+        lines.append(f"  cache={item.get('cache')}")
+    return "\n".join(lines) + "\n"

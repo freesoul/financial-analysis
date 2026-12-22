@@ -1,0 +1,1828 @@
+{
+  "snapshot_version": 1,
+  "as_of": "2026-12-22T12:00:00Z",
+  "freeze_order": "all internal valuations frozen before any external analyst data fetched/revealed",
+  "frozen_valuations": {
+    "microsoft": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "230f2f3e43c932bf941f500a8c412b8caea5f7cba2b9fa8db372c40ce132aec0",
+      "payload": {
+        "company_id": "microsoft",
+        "ticker": "MSFT",
+        "company": "Microsoft Corporation",
+        "valuation_currency": "USD",
+        "base_value_per_share": 297.4279559882828,
+        "base_equity_value": 2208564.81748614,
+        "market_price": 458.76,
+        "base_upside_downside_pct": -35.166981430751854,
+        "scenario_values": {
+          "base": 297.4279559882828,
+          "bear": 283.875260409866,
+          "bull": 305.7261369611155,
+          "GLOBAL_INFLATION_SHOCK": 296.84032780709583,
+          "SUPPLY_DISRUPTION": 294.464810827427,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 295.7412466475646,
+          "CHIP_CYCLE_DOWN": 287.61518533507723
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 297.4279559882828
+          },
+          {
+            "template_id": "multi_stage_fade_fcff",
+            "value_per_share": 149.66206433075956
+          },
+          {
+            "template_id": "peer_valuation",
+            "value_per_share": 476.34565528916704
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "ferrari": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "a6144ed563617fafca295e74127b7fd5380804ebba23f27aed9b9a3a1700e947",
+      "payload": {
+        "company_id": "ferrari",
+        "ticker": "RACE",
+        "company": "Ferrari N.V.",
+        "valuation_currency": "EUR",
+        "base_value_per_share": 399.10645131511745,
+        "base_equity_value": 73734.07476585568,
+        "market_price": 378.25680351631917,
+        "base_upside_downside_pct": 5.512035105509683,
+        "scenario_values": {
+          "base": 399.10645131511745,
+          "bear": 371.9608481947039,
+          "bull": 415.39139675860014,
+          "GLOBAL_INFLATION_SHOCK": 388.9268501449624,
+          "SUPPLY_DISRUPTION": 399.10645131511745,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 399.10645131511745,
+          "CHIP_CYCLE_DOWN": 399.10645131511745
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 399.10645131511745
+          },
+          {
+            "template_id": "multi_stage_fade_fcff",
+            "value_per_share": 449.6654779497051
+          },
+          {
+            "template_id": "peer_valuation",
+            "value_per_share": 151.96243540545402
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "xom": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "a744da1a9455ebc737728e1908f2342301b79e0e6b9257e0ca6b047777445a87",
+      "payload": {
+        "company_id": "xom",
+        "ticker": "XOM",
+        "company": "Exxonmobil Holdings Corporation",
+        "valuation_currency": "USD",
+        "base_value_per_share": 126.28662239007768,
+        "base_equity_value": 526206.4827777871,
+        "market_price": 155.9,
+        "base_upside_downside_pct": -18.99511071835941,
+        "scenario_values": {
+          "base": 126.28662239007768,
+          "bear": 122.75145722357131,
+          "bull": 128.5723027386978,
+          "GLOBAL_INFLATION_SHOCK": 129.82178755658404,
+          "SUPPLY_DISRUPTION": 127.9729338864497,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 126.28662239007768,
+          "CHIP_CYCLE_DOWN": 126.28662239007768
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 126.28662239007768
+          },
+          {
+            "template_id": "peer_valuation",
+            "value_per_share": 118.5320008991091
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "delta": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "b81c35e0e84c4dc86363f0db12aef576990654ea2de69d87878fcae9e2c96463",
+      "payload": {
+        "company_id": "delta",
+        "ticker": "DAL",
+        "company": "Delta Air Lines, Inc.",
+        "valuation_currency": "USD",
+        "base_value_per_share": 84.60827279997838,
+        "base_equity_value": 55260.26111650703,
+        "market_price": 82.21,
+        "base_upside_downside_pct": 2.917251915799035,
+        "scenario_values": {
+          "base": 84.60827279997838,
+          "bear": 87.26390409926856,
+          "bull": 82.90848961562953,
+          "GLOBAL_INFLATION_SHOCK": 80.47788585120227,
+          "SUPPLY_DISRUPTION": 83.00747636618355,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 84.60827279997838,
+          "CHIP_CYCLE_DOWN": 84.60827279997838
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 84.60827279997838
+          },
+          {
+            "template_id": "multi_stage_fade_fcff",
+            "value_per_share": 66.99584573407063
+          },
+          {
+            "template_id": "peer_valuation",
+            "value_per_share": 83.56321164212865
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "tsmc": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "0ca77d31b97831bf0f9416d239156a9c3066a64ffee151ff3e5cf747216f9439",
+      "payload": {
+        "company_id": "tsmc",
+        "ticker": "TSM",
+        "company": "Taiwan Semiconductor Manufacturing Company Limited",
+        "valuation_currency": "USD",
+        "base_value_per_share": 128.0373104721272,
+        "base_equity_value": 664066.0229129295,
+        "market_price": 358.04,
+        "base_upside_downside_pct": -64.23938373585992,
+        "scenario_values": {
+          "base": 128.0373104721272,
+          "bear": 128.20029977673468,
+          "bull": 127.77945932681767,
+          "GLOBAL_INFLATION_SHOCK": 128.2817944290384,
+          "SUPPLY_DISRUPTION": 128.0373104721272,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 128.0373104721272,
+          "CHIP_CYCLE_DOWN": 128.0373104721272
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 128.0373104721272
+          },
+          {
+            "template_id": "multi_stage_fade_fcff",
+            "value_per_share": 84.7066717867075
+          },
+          {
+            "template_id": "peer_valuation",
+            "value_per_share": 258.0445369487651
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "salesforce": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "3c2b989c054a7e02c5675df82d37d8a42bef5f25ba1f66400957edeaf7b9d2c3",
+      "payload": {
+        "company_id": "salesforce",
+        "ticker": "CRM",
+        "company": "Salesforce, Inc.",
+        "valuation_currency": "USD",
+        "base_value_per_share": 169.2496045502728,
+        "base_equity_value": 156217.3849999018,
+        "market_price": 155.35,
+        "base_upside_downside_pct": 8.947283263773942,
+        "scenario_values": {
+          "base": 169.2496045502728,
+          "bear": 160.3194500645319,
+          "bull": 174.73429002846643,
+          "GLOBAL_INFLATION_SHOCK": 168.7109892047377,
+          "SUPPLY_DISRUPTION": 167.22601405204685,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 168.0530427236335,
+          "CHIP_CYCLE_DOWN": 162.7050562490432
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 169.2496045502728
+          },
+          {
+            "template_id": "multi_stage_fade_fcff",
+            "value_per_share": 188.72656342459206
+          },
+          {
+            "template_id": "high_growth_valuation",
+            "value_per_share": 202.63018874361495
+          },
+          {
+            "template_id": "peer_valuation",
+            "value_per_share": 125.20121709237372
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "jpmorgan": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "4c442371249fffa69bc11eade3d300d64da840ef0fe024dd99698c94ab3870a8",
+      "payload": {
+        "company_id": "jpmorgan",
+        "ticker": "JPM",
+        "company": "JPMorgan Chase & Co.",
+        "valuation_currency": "USD",
+        "base_value_per_share": 302.91041448802804,
+        "base_equity_value": 816959.1945988806,
+        "market_price": 305.93,
+        "base_upside_downside_pct": -0.98701843950314,
+        "scenario_values": {
+          "base": 302.91041448802804,
+          "bear": 267.8996518231231,
+          "bull": 327.3065393653997,
+          "GLOBAL_INFLATION_SHOCK": 291.0316878089022,
+          "SUPPLY_DISRUPTION": 291.0316878089022,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 295.75790876570323,
+          "CHIP_CYCLE_DOWN": 291.0316878089022
+        },
+        "method_values": [
+          {
+            "template_id": "bank_residual_income",
+            "value_per_share": 302.91041448802804
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "vici": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "0d98386f5c8450f9186208c3deaae729b99806ce7e3eced6395f21f5661bfa20",
+      "payload": {
+        "company_id": "vici",
+        "ticker": "VICI",
+        "company": "VICI Properties Inc.",
+        "valuation_currency": "USD",
+        "base_value_per_share": 28.365316741883454,
+        "base_equity_value": 30315.072,
+        "market_price": 23.52,
+        "base_upside_downside_pct": 20.600836487599715,
+        "scenario_values": {
+          "base": 28.365316741883454,
+          "bear": 26.663397737370442,
+          "bull": 29.499929411558792,
+          "GLOBAL_INFLATION_SHOCK": 27.798010407045783,
+          "SUPPLY_DISRUPTION": 28.081663574464613,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 28.081663574464613,
+          "CHIP_CYCLE_DOWN": 28.081663574464613
+        },
+        "method_values": [
+          {
+            "template_id": "reit_nav_affo",
+            "value_per_share": 28.365316741883454
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    },
+    "caterpillar": {
+      "frozen_at": "2026-12-22T12:00:00Z",
+      "fingerprint": "cfc009cc9d439eff3a0ee7550c5b215ee0161f35b1bca526fc0f3e072c44f820",
+      "payload": {
+        "company_id": "caterpillar",
+        "ticker": "CAT",
+        "company": "Caterpillar Inc.",
+        "valuation_currency": "USD",
+        "base_value_per_share": 264.1653635401435,
+        "base_equity_value": 124765.3012000098,
+        "market_price": 581.44,
+        "base_upside_downside_pct": -54.567046721907076,
+        "scenario_values": {
+          "base": 264.1653635401435,
+          "bear": 247.1580291019026,
+          "bull": 274.657951850928,
+          "GLOBAL_INFLATION_SHOCK": 262.6330997158898,
+          "SUPPLY_DISRUPTION": 260.09699361071256,
+          "TARIFF_ESCALATION_PARTIAL_YEAR": 261.60878309894764,
+          "CHIP_CYCLE_DOWN": 251.4409973976531
+        },
+        "method_values": [
+          {
+            "template_id": "consolidated_fcff_dcf",
+            "value_per_share": 264.1653635401435
+          },
+          {
+            "template_id": "multi_stage_fade_fcff",
+            "value_per_share": 286.6061987734228
+          }
+        ],
+        "as_of": "2026-12-22T12:00:00Z"
+      },
+      "freeze_rule": "Independent valuation is computed and frozen before external analyst targets/ratings are revealed; external comparisons reference this fingerprint and never modify the frozen valuation."
+    }
+  },
+  "raw_external": {
+    "microsoft": {
+      "ticker": "MSFT",
+      "analyst_targets": {
+        "targetHigh": 750,
+        "targetLow": 440,
+        "targetConsensus": 617.97,
+        "targetMedian": 630,
+        "source_url": "https://financialmodelingprep.com/stable/price-target-consensus?symbol=MSFT&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T13:53:52.981719Z",
+        "sha256": "bc4b66db8eb6588e3be2e3ac6d6da08ff0edfea6f936b58c976cdd7104cf32ef",
+        "provider": "FMP"
+      },
+      "grades_consensus": {
+        "strongBuy": 0,
+        "buy": 68,
+        "hold": 15,
+        "sell": 0,
+        "strongSell": 0,
+        "consensus": "Buy",
+        "source_url": "https://financialmodelingprep.com/stable/grades-consensus?symbol=MSFT&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T13:53:53.340057Z",
+        "sha256": "8ef1ec80b59ed93bcdb7cb1e0ccd706cbb5281619f33fbb942f6a5e8a45f646c",
+        "provider": "FMP"
+      },
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "MSFT",
+            "period": "2026-12-01",
+            "strongBuy": 22,
+            "buy": 40,
+            "hold": 2,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "MSFT",
+            "period": "2026-11-01",
+            "strongBuy": 22,
+            "buy": 40,
+            "hold": 3,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "MSFT",
+            "period": "2026-10-01",
+            "strongBuy": 22,
+            "buy": 40,
+            "hold": 3,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=MSFT&token=REDACTED",
+        "retrieved_at": "2026-12-22T13:53:53.612299Z",
+        "sha256": "5957e3dee6ca9ae0799185d3d4aba66f74829083066c24f4bc5508485f752370",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": {
+        "rows": [
+          {
+            "symbol": "MSFT",
+            "date": "2031-06-30",
+            "revenueLow": 842053341066,
+            "revenueHigh": 944133287683,
+            "revenueAvg": 900712500000,
+            "ebitdaLow": 488506869372,
+            "ebitdaHigh": 550115785068,
+            "ebitdaAvg": 523909773752,
+            "ebitLow": 385551167874,
+            "ebitHigh": 447160083570,
+            "ebitAvg": 420954072254,
+            "netIncomeLow": 315893094570,
+            "netIncomeHigh": 366739025700,
+            "netIncomeAvg": 345111165000,
+            "sgaExpenseLow": 106933182983,
+            "sgaExpenseHigh": 119896415925,
+            "sgaExpenseAvg": 114382367339,
+            "epsAvg": 46.305,
+            "epsHigh": 49.2069,
+            "epsLow": 42.38469,
+            "numAnalystsRevenue": 28,
+            "numAnalystsEps": 9
+          },
+          {
+            "symbol": "MSFT",
+            "date": "2030-06-30",
+            "revenueLow": 637911498781,
+            "revenueHigh": 715243858344,
+            "revenueAvg": 682349719222,
+            "ebitdaLow": 368418092720,
+            "ebitdaHigh": 413898558080,
+            "ebitdaAvg": 394552942599,
+            "ebitLow": 285348732732,
+            "ebitHigh": 330829198092,
+            "ebitAvg": 311483582611,
+            "netIncomeLow": 233195873580,
+            "netIncomeHigh": 270730970300,
+            "netIncomeAvg": 254765004639,
+            "sgaExpenseLow": 81009009405,
+            "sgaExpenseHigh": 90829521898,
+            "sgaExpenseAvg": 86652262779,
+            "epsAvg": 34.18288,
+            "epsHigh": 36.3251,
+            "epsLow": 31.28886,
+            "numAnalystsRevenue": 19,
+            "numAnalystsEps": 12
+          },
+          {
+            "symbol": "MSFT",
+            "date": "2029-06-30",
+            "revenueLow": 526240000686,
+            "revenueHigh": 647001085425,
+            "revenueAvg": 586882572576,
+            "ebitdaLow": 318436296031,
+            "ebitdaHigh": 368565734349,
+            "ebitdaAvg": 342502441553,
+            "ebitLow": 249163775014,
+            "ebitHigh": 299293213332,
+            "ebitAvg": 273229920536,
+            "netIncomeLow": 203332373350,
+            "netIncomeHigh": 244704274470,
+            "netIncomeAvg": 223194199580,
+            "sgaExpenseLow": 66827735895,
+            "sgaExpenseHigh": 82163304964,
+            "sgaExpenseAvg": 74528795816,
+            "epsAvg": 29.60904,
+            "epsHigh": 32.83299,
+            "epsLow": 27.28195,
+            "numAnalystsRevenue": 30,
+            "numAnalystsEps": 18
+          },
+          {
+            "symbol": "MSFT",
+            "date": "2028-06-30",
+            "revenueLow": 443103303223,
+            "revenueHigh": 500419997299,
+            "revenueAvg": 478044110723,
+            "ebitdaLow": 260816464708,
+            "ebitdaHigh": 284590344328,
+            "ebitdaAvg": 278908425883,
+            "ebitLow": 203954138518,
+            "ebitHigh": 227728018138,
+            "ebitAvg": 222046099693,
+            "netIncomeLow": 166020792100,
+            "netIncomeHigh": 185641410840,
+            "netIncomeAvg": 180952114970,
+            "sgaExpenseLow": 56270124816,
+            "sgaExpenseHigh": 63548828239,
+            "sgaExpenseAvg": 60707292368,
+            "epsAvg": 24.10838,
+            "epsHigh": 24.90828,
+            "epsLow": 22.2757,
+            "numAnalystsRevenue": 41,
+            "numAnalystsEps": 30
+          },
+          {
+            "symbol": "MSFT",
+            "date": "2027-06-30",
+            "revenueLow": 385808759907,
+            "revenueHigh": 399946197195,
+            "revenueAvg": 395707971843,
+            "ebitdaLow": 229301758019,
+            "ebitdaHigh": 233492335741,
+            "ebitdaAvg": 231034515688,
+            "ebitLow": 182439002324,
+            "ebitHigh": 186629580046,
+            "ebitAvg": 184171759993,
+            "netIncomeLow": 148264317720,
+            "netIncomeHigh": 151722807840,
+            "netIncomeAvg": 149694365240,
+            "sgaExpenseLow": 48994234340,
+            "sgaExpenseHigh": 50789561423,
+            "sgaExpenseAvg": 50251345012,
+            "epsAvg": 20.08491,
+            "epsHigh": 20.35728,
+            "epsLow": 19.89324,
+            "numAnalystsRevenue": 39,
+            "numAnalystsEps": 26
+          }
+        ],
+        "source_url": "https://financialmodelingprep.com/stable/analyst-estimates?symbol=MSFT&period=annual&limit=5&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:05.064398Z",
+        "sha256": "501ed9aa31b25d2e3898a114bca02ab5403dde28e1f5f9f95973051c9ac480db",
+        "provider": "FMP"
+      },
+      "warnings": [],
+      "sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=MSFT&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=MSFT&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=MSFT&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=MSFT&token=REDACTED"
+      ]
+    },
+    "ferrari": {
+      "ticker": "RACE",
+      "analyst_targets": null,
+      "grades_consensus": null,
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "RACE.MI",
+            "period": "2026-12-01",
+            "strongBuy": 7,
+            "buy": 14,
+            "hold": 6,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "RACE.MI",
+            "period": "2026-11-01",
+            "strongBuy": 5,
+            "buy": 14,
+            "hold": 6,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "RACE.MI",
+            "period": "2026-10-01",
+            "strongBuy": 7,
+            "buy": 15,
+            "hold": 6,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=RACE&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:23.977994Z",
+        "sha256": "336531cb40b9031c0db541d49ed587d5de26875a81a08f4441c907a727e938b8",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": null,
+      "warnings": [
+        "FMP price-target status 402",
+        "FMP grades status 402",
+        "FMP analyst estimates status 402"
+      ],
+      "sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=RACE&token=REDACTED"
+      ]
+    },
+    "xom": {
+      "ticker": "XOM",
+      "analyst_targets": {
+        "targetHigh": 199,
+        "targetLow": 90,
+        "targetConsensus": 173.55,
+        "targetMedian": 181,
+        "source_url": "https://financialmodelingprep.com/stable/price-target-consensus?symbol=XOM&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:24.593842Z",
+        "sha256": "0404e90bb29218f1b9f16dd644adaf608dbba6a0cbbe31eea3a3059ca796670c",
+        "provider": "FMP"
+      },
+      "grades_consensus": {
+        "strongBuy": 1,
+        "buy": 19,
+        "hold": 31,
+        "sell": 4,
+        "strongSell": 0,
+        "consensus": "Hold",
+        "source_url": "https://financialmodelingprep.com/stable/grades-consensus?symbol=XOM&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:24.980215Z",
+        "sha256": "6103e2950cbda976292bb36f862dc5af9450039e1ef0788e3be9e87fe93d6ce3",
+        "provider": "FMP"
+      },
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "XOM",
+            "period": "2026-12-01",
+            "strongBuy": 5,
+            "buy": 8,
+            "hold": 18,
+            "sell": 0,
+            "strongSell": 1
+          },
+          {
+            "symbol": "XOM",
+            "period": "2026-11-01",
+            "strongBuy": 5,
+            "buy": 8,
+            "hold": 19,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "XOM",
+            "period": "2026-10-01",
+            "strongBuy": 5,
+            "buy": 9,
+            "hold": 17,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=XOM&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:25.498431Z",
+        "sha256": "74c7771dc7693c7deb325baceeeb5f859acbd5e35d0b575254c4174e04ca752d",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": {
+        "rows": [
+          {
+            "symbol": "XOM",
+            "date": "2030-12-31",
+            "revenueLow": 317661177276,
+            "revenueHigh": 462830588607,
+            "revenueAvg": 394686333333,
+            "ebitdaLow": 77871112207,
+            "ebitdaHigh": 110887010266,
+            "ebitdaAvg": 95388948159,
+            "ebitLow": 52347071772,
+            "ebitHigh": 85362969831,
+            "ebitAvg": 69864907724,
+            "netIncomeLow": 36327828600,
+            "netIncomeHigh": 59603026350,
+            "netIncomeAvg": 48677366850,
+            "sgaExpenseLow": 10243795116,
+            "sgaExpenseHigh": 14925153158,
+            "sgaExpenseAvg": 12727667789,
+            "epsAvg": 11.30717,
+            "epsHigh": 13.84507,
+            "epsLow": 8.43852,
+            "numAnalystsRevenue": 5,
+            "numAnalystsEps": 4
+          },
+          {
+            "symbol": "XOM",
+            "date": "2029-12-31",
+            "revenueLow": 313579273577,
+            "revenueHigh": 456883277363,
+            "revenueAvg": 389614666667,
+            "ebitdaLow": 74819090468,
+            "ebitdaHigh": 105767766027,
+            "ebitdaAvg": 91240111363,
+            "ebitLow": 49120502137,
+            "ebitHigh": 80069177696,
+            "ebitAvg": 65541523032,
+            "netIncomeLow": 34053195750,
+            "netIncomeHigh": 55871064900,
+            "netIncomeAvg": 45629512950,
+            "sgaExpenseLow": 10112163717,
+            "sgaExpenseHigh": 14733366933,
+            "sgaExpenseAvg": 12564118958,
+            "epsAvg": 10.59919,
+            "epsHigh": 12.97818,
+            "epsLow": 7.91015,
+            "numAnalystsRevenue": 5,
+            "numAnalystsEps": 2
+          },
+          {
+            "symbol": "XOM",
+            "date": "2028-12-31",
+            "revenueLow": 384402221426,
+            "revenueHigh": 399429094839,
+            "revenueAvg": 391915658133,
+            "ebitdaLow": 77532145789,
+            "ebitdaHigh": 102141387865,
+            "ebitdaAvg": 94567437036,
+            "ebitLow": 51535620378,
+            "ebitHigh": 76144862454,
+            "ebitAvg": 68570911625,
+            "netIncomeLow": 35755780200,
+            "netIncomeHigh": 53104542750,
+            "netIncomeAvg": 47765139200,
+            "sgaExpenseLow": 12396030362,
+            "sgaExpenseHigh": 12880610234,
+            "sgaExpenseAvg": 12638320298,
+            "epsAvg": 10.2938,
+            "epsHigh": 12.33555,
+            "epsLow": 8.30564,
+            "numAnalystsRevenue": 10,
+            "numAnalystsEps": 7
+          },
+          {
+            "symbol": "XOM",
+            "date": "2027-12-31",
+            "revenueLow": 321277843631,
+            "revenueHigh": 512012939916,
+            "revenueAvg": 420259767515,
+            "ebitdaLow": 91699086854,
+            "ebitdaHigh": 118808024247,
+            "ebitdaAvg": 92447958879,
+            "ebitLow": 65366323299,
+            "ebitHigh": 92475260692,
+            "ebitAvg": 66115195324,
+            "netIncomeLow": 45506002500,
+            "netIncomeHigh": 64616973750,
+            "netIncomeAvg": 46033934360,
+            "sgaExpenseLow": 10360423750,
+            "sgaExpenseHigh": 16511163556,
+            "sgaExpenseAvg": 13552348420,
+            "epsAvg": 12.22612,
+            "epsHigh": 15.00975,
+            "epsLow": 10.5705,
+            "numAnalystsRevenue": 11,
+            "numAnalystsEps": 15
+          },
+          {
+            "symbol": "XOM",
+            "date": "2026-12-31",
+            "revenueLow": 403165387069,
+            "revenueHigh": 451708389699,
+            "revenueAvg": 438229831357,
+            "ebitdaLow": 104491343081,
+            "ebitdaHigh": 115209487487,
+            "ebitdaAvg": 109850415284,
+            "ebitLow": 78183994374,
+            "ebitHigh": 88902138780,
+            "ebitAvg": 83543066577,
+            "netIncomeLow": 54542068350,
+            "netIncomeHigh": 62098032150,
+            "netIncomeAvg": 58320050250,
+            "sgaExpenseLow": 13001096509,
+            "sgaExpenseHigh": 14566489478,
+            "sgaExpenseAvg": 14131838976,
+            "epsAvg": 13.47644,
+            "epsHigh": 14.42463,
+            "epsLow": 12.66947,
+            "numAnalystsRevenue": 11,
+            "numAnalystsEps": 13
+          }
+        ],
+        "source_url": "https://financialmodelingprep.com/stable/analyst-estimates?symbol=XOM&period=annual&limit=5&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:25.341947Z",
+        "sha256": "72f774f115ba544bd2d8c123a0168afea1ea050ebb40d8b5286f4a3017955975",
+        "provider": "FMP"
+      },
+      "warnings": [],
+      "sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=XOM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=XOM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=XOM&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=XOM&token=REDACTED"
+      ]
+    },
+    "delta": {
+      "ticker": "DAL",
+      "analyst_targets": {
+        "targetHigh": 125,
+        "targetLow": 95,
+        "targetConsensus": 103.5,
+        "targetMedian": 100.5,
+        "source_url": "https://financialmodelingprep.com/stable/price-target-consensus?symbol=DAL&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:25.864424Z",
+        "sha256": "2a71c8319e9de646ffdbae92b4354472ba9682d3382cdb464012a4099a249248",
+        "provider": "FMP"
+      },
+      "grades_consensus": {
+        "strongBuy": 1,
+        "buy": 36,
+        "hold": 8,
+        "sell": 0,
+        "strongSell": 0,
+        "consensus": "Buy",
+        "source_url": "https://financialmodelingprep.com/stable/grades-consensus?symbol=DAL&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:26.227664Z",
+        "sha256": "a1d1fc5d65c5a6143a83e4bda5e95a7dfe3b0bbc93c92e4bc8b60d1005394217",
+        "provider": "FMP"
+      },
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "DAL",
+            "period": "2026-12-01",
+            "strongBuy": 7,
+            "buy": 21,
+            "hold": 2,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "DAL",
+            "period": "2026-11-01",
+            "strongBuy": 7,
+            "buy": 20,
+            "hold": 3,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "DAL",
+            "period": "2026-10-01",
+            "strongBuy": 7,
+            "buy": 20,
+            "hold": 3,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=DAL&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:26.733490Z",
+        "sha256": "240472190cadbc322b767428f3b45338b15013d82c6e5a695fc033eb973624e0",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": {
+        "rows": [
+          {
+            "symbol": "DAL",
+            "date": "2030-12-31",
+            "revenueLow": 79236287769,
+            "revenueHigh": 89356037304,
+            "revenueAvg": 85232000000,
+            "ebitdaLow": 12993760443,
+            "ebitdaHigh": 14583536688,
+            "ebitdaAvg": 13935662551,
+            "ebitLow": 10111138032,
+            "ebitHigh": 11700914277,
+            "ebitAvg": 11053040140,
+            "netIncomeLow": 7047118140,
+            "netIncomeHigh": 8244337079,
+            "netIncomeAvg": 7756440000,
+            "sgaExpenseLow": 3667086274,
+            "sgaExpenseHigh": 4135432226,
+            "sgaExpenseAvg": 3944570173,
+            "epsAvg": 11.86,
+            "epsHigh": 12.60602,
+            "epsLow": 10.77541,
+            "numAnalystsRevenue": 6,
+            "numAnalystsEps": 4
+          },
+          {
+            "symbol": "DAL",
+            "date": "2029-12-31",
+            "revenueLow": 73757835499,
+            "revenueHigh": 83177898485,
+            "revenueAvg": 79339000000,
+            "ebitdaLow": 12614321227,
+            "ebitdaHigh": 14161995468,
+            "ebitdaAvg": 13531281719,
+            "ebitLow": 9863363213,
+            "ebitHigh": 11411037454,
+            "ebitAvg": 10780323705,
+            "netIncomeLow": 6860525400,
+            "netIncomeHigh": 8026038420,
+            "netIncomeAvg": 7551064380,
+            "sgaExpenseLow": 3413541368,
+            "sgaExpenseHigh": 3849505554,
+            "sgaExpenseAvg": 3671839836,
+            "epsAvg": 11.54597,
+            "epsHigh": 12.27223,
+            "epsLow": 10.4901,
+            "numAnalystsRevenue": 10,
+            "numAnalystsEps": 2
+          },
+          {
+            "symbol": "DAL",
+            "date": "2028-12-31",
+            "revenueLow": 62871842292,
+            "revenueHigh": 81167121409,
+            "revenueAvg": 74341797441,
+            "ebitdaLow": 7800957859,
+            "ebitdaHigh": 13335573920,
+            "ebitdaAvg": 11599054326,
+            "ebitLow": 5155650342,
+            "ebitHigh": 10690266403,
+            "ebitAvg": 8953746809,
+            "netIncomeLow": 3315269879,
+            "netIncomeHigh": 7483244580,
+            "netIncomeAvg": 6175517060,
+            "sgaExpenseLow": 2909733361,
+            "sgaExpenseHigh": 3756446008,
+            "sgaExpenseAvg": 3440567355,
+            "epsAvg": 9.76249,
+            "epsHigh": 11.44227,
+            "epsLow": 5.06922,
+            "numAnalystsRevenue": 12,
+            "numAnalystsEps": 7
+          },
+          {
+            "symbol": "DAL",
+            "date": "2027-12-31",
+            "revenueLow": 70178324506,
+            "revenueHigh": 72177706971,
+            "revenueAvg": 71387950898,
+            "ebitdaLow": 8047840790,
+            "ebitdaHigh": 10765009396,
+            "ebitdaAvg": 9796148590,
+            "ebitLow": 5484624368,
+            "ebitHigh": 8201792974,
+            "ebitAvg": 7232932168,
+            "netIncomeLow": 3563011620,
+            "netIncomeHigh": 5609240280,
+            "netIncomeAvg": 4879616530,
+            "sgaExpenseLow": 3247880205,
+            "sgaExpenseHigh": 3340412404,
+            "sgaExpenseAvg": 3303862186,
+            "epsAvg": 7.55942,
+            "epsHigh": 8.57682,
+            "epsLow": 5.44803,
+            "numAnalystsRevenue": 10,
+            "numAnalystsEps": 9
+          },
+          {
+            "symbol": "DAL",
+            "date": "2026-12-31",
+            "revenueLow": 66559955187,
+            "revenueHigh": 68409395233,
+            "revenueAvg": 66967627456,
+            "ebitdaLow": 7684072229,
+            "ebitdaHigh": 8032351691,
+            "ebitdaAvg": 7916802906,
+            "ebitLow": 5193931210,
+            "ebitHigh": 5542210672,
+            "ebitAvg": 5426661887,
+            "netIncomeLow": 3344098200,
+            "netIncomeHigh": 3606378360,
+            "netIncomeAvg": 3519361590,
+            "sgaExpenseLow": 3080420663,
+            "sgaExpenseHigh": 3166013469,
+            "sgaExpenseAvg": 3099287894,
+            "epsAvg": 5.3439,
+            "epsHigh": 5.51434,
+            "epsLow": 5.1133,
+            "numAnalystsRevenue": 10,
+            "numAnalystsEps": 13
+          }
+        ],
+        "source_url": "https://financialmodelingprep.com/stable/analyst-estimates?symbol=DAL&period=annual&limit=5&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:26.596509Z",
+        "sha256": "24c895997028ec6a42afeffbe595398896cb7a368be3a3abcfdf87c8e17997cb",
+        "provider": "FMP"
+      },
+      "warnings": [],
+      "sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=DAL&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=DAL&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=DAL&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=DAL&token=REDACTED"
+      ]
+    },
+    "tsmc": {
+      "ticker": "TSM",
+      "analyst_targets": {
+        "targetHigh": 670,
+        "targetLow": 500,
+        "targetConsensus": 565.57,
+        "targetMedian": 560,
+        "source_url": "https://financialmodelingprep.com/stable/price-target-consensus?symbol=TSM&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:27.093478Z",
+        "sha256": "e95a0503e433e4a1c075785297a00acfdfee1cf43c4024207f9a3f3c772ef605",
+        "provider": "FMP"
+      },
+      "grades_consensus": {
+        "strongBuy": 0,
+        "buy": 18,
+        "hold": 7,
+        "sell": 0,
+        "strongSell": 0,
+        "consensus": "Buy",
+        "source_url": "https://financialmodelingprep.com/stable/grades-consensus?symbol=TSM&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:27.450794Z",
+        "sha256": "348b86814869b775c2f58ccbf27fa36eefe1a09438642ba792a33eeae4773f78",
+        "provider": "FMP"
+      },
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "2330.TW",
+            "period": "2026-12-01",
+            "strongBuy": 12,
+            "buy": 28,
+            "hold": 2,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "2330.TW",
+            "period": "2026-11-01",
+            "strongBuy": 12,
+            "buy": 28,
+            "hold": 2,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "2330.TW",
+            "period": "2026-10-01",
+            "strongBuy": 12,
+            "buy": 28,
+            "hold": 2,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=TSM&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:27.942395Z",
+        "sha256": "306c31a70414ecc61778997c351d6473beb284a95720d383e1f41bcacbf97c13",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": {
+        "rows": [
+          {
+            "symbol": "TSM",
+            "date": "2029-12-31",
+            "revenueLow": 11038859465516,
+            "revenueHigh": 12928655562317,
+            "revenueAvg": 12003399338000,
+            "ebitdaLow": 7212286301457,
+            "ebitdaHigh": 8458936020449,
+            "ebitdaAvg": 7848568391082,
+            "ebitLow": 5466364884564,
+            "ebitHigh": 6713014603556,
+            "ebitAvg": 6102646974189,
+            "netIncomeLow": 4586893515870,
+            "netIncomeHigh": 5635201264571,
+            "netIncomeAvg": 5121943125036,
+            "sgaExpenseLow": 328149664104,
+            "sgaExpenseHigh": 384327202764,
+            "sgaExpenseAvg": 356822321470,
+            "epsAvg": 987.6269,
+            "epsHigh": 1086.59472,
+            "epsLow": 884.45719,
+            "numAnalystsRevenue": 11,
+            "numAnalystsEps": 4
+          },
+          {
+            "symbol": "TSM",
+            "date": "2028-12-31",
+            "revenueLow": 9145017294823,
+            "revenueHigh": 10710597329874,
+            "revenueAvg": 9944079357618,
+            "ebitdaLow": 6776816501486,
+            "ebitdaHigh": 8004079451848,
+            "ebitdaAvg": 7403203658311,
+            "ebitLow": 5381537641959,
+            "ebitHigh": 6608800592321,
+            "ebitAvg": 6007924798784,
+            "netIncomeLow": 4515562287564,
+            "netIncomeHigh": 5547567702523,
+            "netIncomeAvg": 5042291247738,
+            "sgaExpenseLow": 271851848725,
+            "sgaExpenseHigh": 318391490274,
+            "sgaExpenseAvg": 295605384888,
+            "epsAvg": 972.26821,
+            "epsHigh": 1069.69698,
+            "epsLow": 870.70291,
+            "numAnalystsRevenue": 13,
+            "numAnalystsEps": 5
+          },
+          {
+            "symbol": "TSM",
+            "date": "2027-12-31",
+            "revenueLow": 7456085479989,
+            "revenueHigh": 8515809329274,
+            "revenueAvg": 7876001911542,
+            "ebitdaLow": 5498695263472,
+            "ebitdaHigh": 6178955997148,
+            "ebitdaAvg": 5795797094942,
+            "ebitLow": 4406679692939,
+            "ebitHigh": 5086940426615,
+            "ebitAvg": 4703781524409,
+            "netIncomeLow": 3695804238233,
+            "netIncomeHigh": 4267835489181,
+            "netIncomeAvg": 3945637168316,
+            "sgaExpenseLow": 221645356880,
+            "sgaExpenseHigh": 253147526672,
+            "sgaExpenseAvg": 234128117115,
+            "epsAvg": 760.80841,
+            "epsHigh": 822.93556,
+            "epsLow": 712.63495,
+            "numAnalystsRevenue": 23,
+            "numAnalystsEps": 11
+          },
+          {
+            "symbol": "TSM",
+            "date": "2026-12-31",
+            "revenueLow": 5375590302928,
+            "revenueHigh": 5848589547720,
+            "revenueAvg": 5681919897397,
+            "ebitdaLow": 4202350175781,
+            "ebitdaHigh": 4463301005548,
+            "ebitdaAvg": 4344869500259,
+            "ebitLow": 3353799537964,
+            "ebitHigh": 3614750367731,
+            "ebitAvg": 3496318862442,
+            "netIncomeLow": 2810437315914,
+            "netIncomeHigh": 3029870868665,
+            "netIncomeAvg": 2930281815868,
+            "sgaExpenseLow": 159798950043,
+            "sgaExpenseHigh": 173859690991,
+            "sgaExpenseAvg": 168905140211,
+            "epsAvg": 565.02485,
+            "epsHigh": 584.22788,
+            "epsLow": 541.91611,
+            "numAnalystsRevenue": 23,
+            "numAnalystsEps": 10
+          },
+          {
+            "symbol": "TSM",
+            "date": "2025-12-31",
+            "revenueLow": 3755686262402,
+            "revenueHigh": 3850858373927,
+            "revenueAvg": 3804685765366,
+            "ebitdaLow": 2609797759676,
+            "ebitdaHigh": 2722683721322,
+            "ebitdaAvg": 2693489102653,
+            "ebitLow": 1921701359676,
+            "ebitHigh": 2034587321322,
+            "ebitAvg": 2005392702653,
+            "netIncomeLow": 1605556403992,
+            "netIncomeHigh": 1700482209140,
+            "netIncomeAvg": 1675932454301,
+            "sgaExpenseLow": 111644431142,
+            "sgaExpenseHigh": 114473590851,
+            "sgaExpenseAvg": 113101028220,
+            "epsAvg": 323.15782,
+            "epsHigh": 327.89157,
+            "epsLow": 309.58772,
+            "numAnalystsRevenue": 19,
+            "numAnalystsEps": 8
+          }
+        ],
+        "source_url": "https://financialmodelingprep.com/stable/analyst-estimates?symbol=TSM&period=annual&limit=5&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:27.808451Z",
+        "sha256": "49ea4e5e2eb23ef46b0e737f5729fb1f284621a166c23fd394cecbd1da9dbd2f",
+        "provider": "FMP"
+      },
+      "warnings": [],
+      "sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=TSM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=TSM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=TSM&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=TSM&token=REDACTED"
+      ]
+    },
+    "salesforce": {
+      "ticker": "CRM",
+      "analyst_targets": null,
+      "grades_consensus": null,
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "CRM",
+            "period": "2026-12-01",
+            "strongBuy": 15,
+            "buy": 26,
+            "hold": 14,
+            "sell": 0,
+            "strongSell": 1
+          },
+          {
+            "symbol": "CRM",
+            "period": "2026-11-01",
+            "strongBuy": 15,
+            "buy": 26,
+            "hold": 14,
+            "sell": 0,
+            "strongSell": 1
+          },
+          {
+            "symbol": "CRM",
+            "period": "2026-10-01",
+            "strongBuy": 14,
+            "buy": 26,
+            "hold": 14,
+            "sell": 1,
+            "strongSell": 1
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=CRM&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:29.139589Z",
+        "sha256": "a6fd1400c60e3840433bc4464d90e7ec62fc0544f7f547329fd3a4a57bd4486b",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": null,
+      "warnings": [
+        "FMP price-target status 402",
+        "FMP grades status 402",
+        "FMP analyst estimates status 402"
+      ],
+      "sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=CRM&token=REDACTED"
+      ]
+    },
+    "jpmorgan": {
+      "ticker": "JPM",
+      "analyst_targets": {
+        "targetHigh": 425,
+        "targetLow": 312,
+        "targetConsensus": 371.42,
+        "targetMedian": 372.5,
+        "source_url": "https://financialmodelingprep.com/stable/price-target-consensus?symbol=JPM&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:29.494719Z",
+        "sha256": "f5f77a65548d2162020bc85785edfb96bf21cc850245bc3ed339c5959390bb43",
+        "provider": "FMP"
+      },
+      "grades_consensus": {
+        "strongBuy": 1,
+        "buy": 31,
+        "hold": 27,
+        "sell": 2,
+        "strongSell": 0,
+        "consensus": "Buy",
+        "source_url": "https://financialmodelingprep.com/stable/grades-consensus?symbol=JPM&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:29.850529Z",
+        "sha256": "d77b600dd513f35626d4db7dafbda7d9ad28224b1d6bbe116d59e110d7d548a4",
+        "provider": "FMP"
+      },
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "JPM",
+            "period": "2026-12-01",
+            "strongBuy": 3,
+            "buy": 16,
+            "hold": 13,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "JPM",
+            "period": "2026-11-01",
+            "strongBuy": 3,
+            "buy": 15,
+            "hold": 13,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "JPM",
+            "period": "2026-10-01",
+            "strongBuy": 3,
+            "buy": 15,
+            "hold": 12,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=JPM&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:30.342944Z",
+        "sha256": "85cd1605999632e698d7a7ffb3be94d176f953957623eb48323079d68709dd4c",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": {
+        "rows": [
+          {
+            "symbol": "JPM",
+            "date": "2029-12-31",
+            "revenueLow": 250685355948,
+            "revenueHigh": 264796375076,
+            "revenueAvg": 256700929948,
+            "ebitdaLow": 118078763794,
+            "ebitdaHigh": 126515741399,
+            "ebitdaAvg": 121675471584,
+            "ebitLow": 114465682194,
+            "ebitHigh": 122902659799,
+            "ebitAvg": 118062389984,
+            "netIncomeLow": 91491490090,
+            "netIncomeHigh": 98235097765,
+            "netIncomeAvg": 94366309414,
+            "sgaExpenseLow": 63259342070,
+            "sgaExpenseHigh": 66820195406,
+            "sgaExpenseAvg": 64777345593,
+            "epsAvg": 33.92641,
+            "epsHigh": 35.31731,
+            "epsLow": 32.89286,
+            "numAnalystsRevenue": 11,
+            "numAnalystsEps": 13
+          },
+          {
+            "symbol": "JPM",
+            "date": "2028-12-31",
+            "revenueLow": 222543443618,
+            "revenueHigh": 241790418735,
+            "revenueAvg": 228416654152,
+            "ebitdaLow": 91273829777,
+            "ebitdaHigh": 112423118860,
+            "ebitdaAvg": 91972340784,
+            "ebitLow": 86757477777,
+            "ebitHigh": 107906766860,
+            "ebitAvg": 87455988784,
+            "netIncomeLow": 69344547345,
+            "netIncomeHigh": 86249002335,
+            "netIncomeAvg": 69902861520,
+            "sgaExpenseLow": 56157854822,
+            "sgaExpenseHigh": 61014743961,
+            "sgaExpenseAvg": 57639933553,
+            "epsAvg": 27.53073,
+            "epsHigh": 31.00809,
+            "epsLow": 24.93063,
+            "numAnalystsRevenue": 13,
+            "numAnalystsEps": 16
+          },
+          {
+            "symbol": "JPM",
+            "date": "2027-12-31",
+            "revenueLow": 212437285231,
+            "revenueHigh": 225508037575,
+            "revenueAvg": 217445236321,
+            "ebitdaLow": 92855903557,
+            "ebitdaHigh": 99087668294,
+            "ebitdaAvg": 95971785926,
+            "ebitLow": 87210463557,
+            "ebitHigh": 93442228294,
+            "ebitAvg": 90326345926,
+            "netIncomeLow": 69706615200,
+            "netIncomeHigh": 74687614140,
+            "netIncomeAvg": 72197114670,
+            "sgaExpenseLow": 53607610401,
+            "sgaExpenseHigh": 56905957010,
+            "sgaExpenseAvg": 54871344734,
+            "epsAvg": 25.59506,
+            "epsHigh": 26.85156,
+            "epsLow": 25.0608,
+            "numAnalystsRevenue": 12,
+            "numAnalystsEps": 14
+          },
+          {
+            "symbol": "JPM",
+            "date": "2026-12-31",
+            "revenueLow": 202506573462,
+            "revenueHigh": 209795684065,
+            "revenueAvg": 208046297521,
+            "ebitdaLow": 90264862578,
+            "ebitdaHigh": 95042180001,
+            "ebitdaAvg": 92653521290,
+            "ebitLow": 83208062578,
+            "ebitHigh": 87985380001,
+            "ebitAvg": 85596721290,
+            "netIncomeLow": 66507528605,
+            "netIncomeHigh": 70325999620,
+            "netIncomeAvg": 68416764112.5,
+            "sgaExpenseLow": 51101639159,
+            "sgaExpenseHigh": 52941014017,
+            "sgaExpenseAvg": 52499564051,
+            "epsAvg": 24.64152,
+            "epsHigh": 25.28348,
+            "epsLow": 23.91067,
+            "numAnalystsRevenue": 12,
+            "numAnalystsEps": 12
+          },
+          {
+            "symbol": "JPM",
+            "date": "2025-12-31",
+            "revenueLow": 181703698546,
+            "revenueHigh": 185212501223,
+            "revenueAvg": 183543557830,
+            "ebitdaLow": 78866062091,
+            "ebitdaHigh": 79452643355,
+            "ebitdaAvg": 79159352723,
+            "ebitLow": 70045062091,
+            "ebitHigh": 70631643355,
+            "ebitAvg": 70338352723,
+            "netIncomeLow": 55986449225,
+            "netIncomeHigh": 56455298865,
+            "netIncomeAvg": 56220874045,
+            "sgaExpenseLow": 45852125579,
+            "sgaExpenseHigh": 46737556433,
+            "sgaExpenseAvg": 46316405941,
+            "epsAvg": 20.19756,
+            "epsHigh": 20.29671,
+            "epsLow": 20.12815,
+            "numAnalystsRevenue": 7,
+            "numAnalystsEps": 4
+          }
+        ],
+        "source_url": "https://financialmodelingprep.com/stable/analyst-estimates?symbol=JPM&period=annual&limit=5&apikey=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:30.208288Z",
+        "sha256": "4502fe8af88cb88467900c06767f9783655da4afca1ab35b6d9fa12eaca1f0e5",
+        "provider": "FMP"
+      },
+      "warnings": [],
+      "sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=JPM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=JPM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=JPM&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=JPM&token=REDACTED"
+      ]
+    },
+    "vici": {
+      "ticker": "VICI",
+      "analyst_targets": null,
+      "grades_consensus": null,
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "VICI",
+            "period": "2026-12-01",
+            "strongBuy": 8,
+            "buy": 13,
+            "hold": 11,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "VICI",
+            "period": "2026-11-01",
+            "strongBuy": 8,
+            "buy": 14,
+            "hold": 10,
+            "sell": 0,
+            "strongSell": 0
+          },
+          {
+            "symbol": "VICI",
+            "period": "2026-10-01",
+            "strongBuy": 8,
+            "buy": 14,
+            "hold": 10,
+            "sell": 0,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=VICI&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:31.540524Z",
+        "sha256": "0519fd3a1417c3eb6a219ad89346e9884c5f319eb6900fc8cc0d6db6775560d4",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": null,
+      "warnings": [
+        "FMP price-target status 402",
+        "FMP grades status 402",
+        "FMP analyst estimates status 402"
+      ],
+      "sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=VICI&token=REDACTED"
+      ]
+    },
+    "caterpillar": {
+      "ticker": "CAT",
+      "analyst_targets": null,
+      "grades_consensus": null,
+      "finnhub_recommendations": {
+        "rows": [
+          {
+            "symbol": "CAT",
+            "period": "2026-12-01",
+            "strongBuy": 8,
+            "buy": 13,
+            "hold": 12,
+            "sell": 1,
+            "strongSell": 0
+          },
+          {
+            "symbol": "CAT",
+            "period": "2026-11-01",
+            "strongBuy": 8,
+            "buy": 12,
+            "hold": 13,
+            "sell": 1,
+            "strongSell": 0
+          },
+          {
+            "symbol": "CAT",
+            "period": "2026-10-01",
+            "strongBuy": 8,
+            "buy": 12,
+            "hold": 13,
+            "sell": 1,
+            "strongSell": 0
+          }
+        ],
+        "source_url": "https://finnhub.io/api/v1/stock/recommendation?symbol=CAT&token=REDACTED",
+        "retrieved_at": "2026-12-22T14:23:32.738776Z",
+        "sha256": "c45cd4ef03bf0d0ccdba2896a880e65e7153d127b4c42624e9e6f47e5b8033b6",
+        "provider": "Finnhub"
+      },
+      "analyst_estimates": null,
+      "warnings": [
+        "FMP price-target status 402",
+        "FMP grades status 402",
+        "FMP analyst estimates status 402"
+      ],
+      "sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=CAT&token=REDACTED"
+      ]
+    }
+  },
+  "comparisons": {
+    "microsoft": {
+      "frozen_fingerprint": "19e8b3957499962934b54b3fce3191704b5f7ff23971143fa2c6bba1a9b1d630",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": 617.97,
+        "external_target_median": 630.0,
+        "internal_value_per_share": 297.4279559882828,
+        "internal_vs_external_pct": -51.87016263114993,
+        "difference_per_share": -320.5420440117172,
+        "direction": "internal_below_external"
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": "Buy",
+        "external_estimate_rows": 5,
+        "data_limitations": [
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=MSFT&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=MSFT&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=MSFT&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=MSFT&token=REDACTED"
+      ]
+    },
+    "ferrari": {
+      "frozen_fingerprint": "865b43d50295063e0d1d1a573a2e333eeafcac0b0f62a90e55434c5faf5de575",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": null,
+        "internal_value_per_share": 399.10645131511745,
+        "note": "External analyst target consensus unavailable; difference not computed."
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": null,
+        "external_estimate_rows": 0,
+        "data_limitations": [
+          "FMP price-target status 402",
+          "FMP grades status 402",
+          "FMP analyst estimates status 402",
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=RACE&token=REDACTED"
+      ]
+    },
+    "xom": {
+      "frozen_fingerprint": "7fe1dc2915280b414647861785e9561807d710cf21c3b276b1dda4c8900fe001",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": 173.55,
+        "external_target_median": 181.0,
+        "internal_value_per_share": 126.28662239007768,
+        "internal_vs_external_pct": -27.233291621966195,
+        "difference_per_share": -47.26337760992233,
+        "direction": "internal_below_external"
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": "Hold",
+        "external_estimate_rows": 5,
+        "data_limitations": [
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=XOM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=XOM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=XOM&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=XOM&token=REDACTED"
+      ]
+    },
+    "delta": {
+      "frozen_fingerprint": "fd26395b4b730dde7f63095a00267fed4c8ad3a2128fcdca6ba473543330607b",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": 103.5,
+        "external_target_median": 100.5,
+        "internal_value_per_share": 84.60827279997838,
+        "internal_vs_external_pct": -18.25287652176002,
+        "difference_per_share": -18.89172720002162,
+        "direction": "internal_below_external"
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": "Buy",
+        "external_estimate_rows": 5,
+        "data_limitations": [
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=DAL&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=DAL&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=DAL&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=DAL&token=REDACTED"
+      ]
+    },
+    "tsmc": {
+      "frozen_fingerprint": "3b8f84690033406c23f8913290d5a8064ddb14e94373dffe763c2631abadc8d9",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": 565.57,
+        "external_target_median": 560.0,
+        "internal_value_per_share": 128.0373104721272,
+        "internal_vs_external_pct": -77.36136809375901,
+        "difference_per_share": -437.5326895278729,
+        "direction": "internal_below_external"
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": "Buy",
+        "external_estimate_rows": 5,
+        "data_limitations": [
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=TSM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=TSM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=TSM&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=TSM&token=REDACTED"
+      ]
+    },
+    "salesforce": {
+      "frozen_fingerprint": "f8f58f0793541567a33bb39e04f29ef41fef745d1276eed97395beb2fc2d519a",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": null,
+        "internal_value_per_share": 169.2496045502728,
+        "note": "External analyst target consensus unavailable; difference not computed."
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": null,
+        "external_estimate_rows": 0,
+        "data_limitations": [
+          "FMP price-target status 402",
+          "FMP grades status 402",
+          "FMP analyst estimates status 402",
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=CRM&token=REDACTED"
+      ]
+    },
+    "jpmorgan": {
+      "frozen_fingerprint": "bc82c9a709d0a502cf8576ab2c7fc7e69fb1667412651ab68cf2926255b6df18",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": 371.42,
+        "external_target_median": 372.5,
+        "internal_value_per_share": 302.91041448802804,
+        "internal_vs_external_pct": -18.445314068163256,
+        "difference_per_share": -68.50958551197198,
+        "direction": "internal_below_external"
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": "Buy",
+        "external_estimate_rows": 5,
+        "data_limitations": [
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://financialmodelingprep.com/stable/price-target-consensus?symbol=JPM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/grades-consensus?symbol=JPM&apikey=REDACTED",
+        "https://financialmodelingprep.com/stable/analyst-estimates?symbol=JPM&period=annual&limit=5&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=JPM&token=REDACTED"
+      ]
+    },
+    "vici": {
+      "frozen_fingerprint": "c727f9dfedbc428779859e7eb91ac79324e69bda34fc331ac02bc0e3a337310a",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": null,
+        "internal_value_per_share": 28.365316741883454,
+        "note": "External analyst target consensus unavailable; difference not computed."
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": null,
+        "external_estimate_rows": 0,
+        "data_limitations": [
+          "FMP price-target status 402",
+          "FMP grades status 402",
+          "FMP analyst estimates status 402",
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=VICI&token=REDACTED"
+      ]
+    },
+    "caterpillar": {
+      "frozen_fingerprint": "089ce85d4366ee6b58d91a20fa9c9912eae2ca3580335e990b701c497294d4d3",
+      "internal_value_preserved": true,
+      "frozen_verification": true,
+      "currency": "USD",
+      "difference": {
+        "external_target_consensus": null,
+        "internal_value_per_share": 264.1653635401435,
+        "note": "External analyst target consensus unavailable; difference not computed."
+      },
+      "explanation": {
+        "rule": "External targets/ratings are revealed only after the independent valuation is frozen; the frozen payload is not changed.",
+        "observable_differences": [
+          "External target methodology is not disclosed with this data feed; differences may reflect different revenue growth, margin, WACC, terminal growth, dilution or scenario assumptions.",
+          "Internal valuation uses cited evidence, deterministic formulas, explicit scenario paths and disclosed limitations; external consensus is a market expectation snapshot, not a truth claim.",
+          "If internal and external differ materially, inspect growth/margin/WACC/terminal assumptions and timing of data; no automatic adjustment is applied to the frozen valuation."
+        ],
+        "external_grades_consensus": null,
+        "external_estimate_rows": 0,
+        "data_limitations": [
+          "FMP price-target status 402",
+          "FMP grades status 402",
+          "FMP analyst estimates status 402",
+          "Third-party target methodology/underlying models are not available; comparison is at the target/rating level only."
+        ]
+      },
+      "external_sources": [
+        "https://finnhub.io/api/v1/stock/recommendation?symbol=CAT&token=REDACTED"
+      ]
+    }
+  },
+  "sources_retrieved": [
+    "https://financialmodelingprep.com/stable/analyst-estimates?symbol=DAL&period=annual&limit=5&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/analyst-estimates?symbol=JPM&period=annual&limit=5&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/analyst-estimates?symbol=MSFT&period=annual&limit=5&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/analyst-estimates?symbol=TSM&period=annual&limit=5&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/analyst-estimates?symbol=XOM&period=annual&limit=5&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/grades-consensus?symbol=DAL&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/grades-consensus?symbol=JPM&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/grades-consensus?symbol=MSFT&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/grades-consensus?symbol=TSM&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/grades-consensus?symbol=XOM&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/price-target-consensus?symbol=DAL&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/price-target-consensus?symbol=JPM&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/price-target-consensus?symbol=MSFT&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/price-target-consensus?symbol=TSM&apikey=REDACTED",
+    "https://financialmodelingprep.com/stable/price-target-consensus?symbol=XOM&apikey=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=CAT&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=CRM&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=DAL&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=JPM&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=MSFT&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=RACE&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=TSM&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=VICI&token=REDACTED",
+    "https://finnhub.io/api/v1/stock/recommendation?symbol=XOM&token=REDACTED"
+  ],
+  "required_data_subscriptions_before_purchase": [
+    "No new subscription purchased. Existing FMP/Finnhub configured keys used; analyst estimates/targets/ratings available for covered tickers; any premium/missing coverage gaps are reported rather than purchased.",
+    "Full analyst model methodology and historical consensus revision data are not available; subscription only if budgeted and decision-critical."
+  ]
+}

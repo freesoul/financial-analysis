@@ -18,6 +18,8 @@ METRIC_TAGS = {
         ("us-gaap", "SalesRevenueNet"),
         ("us-gaap", "RevenuesNetOfInterestExpense"),
         ("ifrs-full", "Revenue"),
+        ("ifrs-full", "RevenueFromContractsWithCustomers"),
+        ("ifrs-full", "RevenueFromSaleOfGoods"),
     ],
     "operating_income": [
         ("us-gaap", "OperatingIncomeLoss"),
@@ -52,11 +54,33 @@ METRIC_TAGS = {
         ("ifrs-full", "DepreciationExpense"),
         ("us-gaap", "Depreciation"),
     ],
+    "depreciation_ppe": [
+        ("ifrs-full", "DepreciationPropertyPlantAndEquipment"),
+        ("ifrs-full", "DepreciationAndAmortisationExpense"),
+        ("us-gaap", "Depreciation"),
+    ],
+    "depreciation_rou": [
+        ("ifrs-full", "DepreciationRightofuseAssets"),
+        ("us-gaap", "FinanceLeaseRightOfUseAssetAmortization"),
+    ],
+    "amortization_intangible": [
+        ("ifrs-full", "AmortisationIntangibleAssetsOtherThanGoodwill"),
+        ("ifrs-full", "AmortizationIntangibleAssetsOtherThanGoodwill"),
+        ("us-gaap", "AmortizationOfIntangibleAssets"),
+    ],
     "capex": [
         ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
         ("us-gaap", "PaymentsToAcquireProductiveAssets"),
         ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
         ("ifrs-full", "PurchaseOfPropertyPlantAndEquipment"),
+    ],
+    "capex_intangible": [
+        ("us-gaap", "PaymentsToAcquireIntangibleAssets"),
+        ("us-gaap", "PaymentsToAcquireOtherIntangibleAssets"),
+        ("us-gaap", "PaymentsToDevelopSoftware"),
+        ("us-gaap", "PaymentsForSoftware"),
+        ("ifrs-full", "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"),
+        ("ifrs-full", "PurchaseOfIntangibleAssets"),
     ],
     "operating_cash_flow": [
         ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
@@ -65,6 +89,7 @@ METRIC_TAGS = {
     ],
     "cash_and_equivalents": [
         ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),
+        ("us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
         ("ifrs-full", "CashAndCashEquivalents"),
     ],
     "short_term_investments": [
@@ -73,18 +98,26 @@ METRIC_TAGS = {
         ("us-gaap", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
     ],
     "total_debt": [
+        ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"),
         ("us-gaap", "LongTermDebt"),
         ("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
         ("us-gaap", "LongTermDebtNoncurrent"),
-        ("ifrs-full", "LongtermBorrowings"),
         ("ifrs-full", "Borrowings"),
+        ("ifrs-full", "LongtermBorrowings"),
     ],
     "short_term_debt": [
         ("us-gaap", "LongTermDebtCurrent"),
+        ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),
+        ("ifrs-full", "CurrentPortionOfLongtermBorrowings"),
+    ],
+    "short_term_borrowings": [
         ("us-gaap", "ShortTermBorrowings"),
         ("us-gaap", "CommercialPaper"),
-        ("ifrs-full", "CurrentPortionOfLongtermBorrowings"),
         ("ifrs-full", "ShorttermBorrowings"),
+    ],
+    "debt_and_capital_leases": [
+        ("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
+        ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"),
     ],
     "stockholders_equity": [
         ("us-gaap", "StockholdersEquity"),
@@ -94,7 +127,13 @@ METRIC_TAGS = {
     ],
     "preferred_stock": [
         ("us-gaap", "PreferredStockValue"),
+        ("us-gaap", "PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount"),
         ("us-gaap", "PreferredStockValueOutstanding"),
+        ("ifrs-full", "PreferenceShares"),
+    ],
+    "minority_interest": [
+        ("us-gaap", "MinorityInterest"),
+        ("ifrs-full", "NoncontrollingInterests"),
     ],
     "total_assets": [
         ("us-gaap", "Assets"),
@@ -103,14 +142,22 @@ METRIC_TAGS = {
     "interest_expense": [
         ("us-gaap", "InterestExpense"),
         ("us-gaap", "InterestExpenseNonoperating"),
+        ("us-gaap", "InterestExpenseDebt"),
         ("ifrs-full", "InterestExpense"),
         ("ifrs-full", "InterestExpenseOnBorrowings"),
+    ],
+    "interest_expense_long_term": [
+        ("us-gaap", "InterestExpenseLongTermDebt"),
+    ],
+    "interest_expense_short_term": [
+        ("us-gaap", "InterestExpenseShortTermBorrowings"),
     ],
     "sbc": [
         ("us-gaap", "ShareBasedCompensation"),
         ("us-gaap", "AllocatedShareBasedCompensationExpense"),
         ("ifrs-full", "AdjustmentsForSharebasedPayments"),
         ("ifrs-full", "ExpenseFromSharebasedPaymentTransactionsWithEmployees"),
+        ("ifrs-full", "ExpenseFromSharebasedPaymentTransactionsInWhichGoodsOrServicesReceivedDidNotQualifyForRecognitionAsAssets"),
     ],
     "receivables": [
         ("us-gaap", "AccountsReceivableNetCurrent"),
@@ -127,11 +174,13 @@ METRIC_TAGS = {
     ],
     "diluted_shares": [
         ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+        ("ifrs-full", "AdjustedWeightedAverageShares"),
         ("ifrs-full", "WeightedAverageNumberOfDilutedSharesOutstanding"),
     ],
     "shares_outstanding": [
         ("dei", "EntityCommonStockSharesOutstanding"),
         ("us-gaap", "CommonStockSharesOutstanding"),
+        ("ifrs-full", "NumberOfSharesOutstanding"),
     ],
     "dividends_paid": [
         ("us-gaap", "PaymentsOfDividendsCommonStock"),
@@ -142,10 +191,75 @@ METRIC_TAGS = {
         ("us-gaap", "PaymentsForRepurchaseOfCommonStock"),
         ("ifrs-full", "PaymentsForRepurchaseOfEquity"),
     ],
-    "lease_liabilities": [
+    "operating_lease_liabilities": [
         ("us-gaap", "OperatingLeaseLiability"),
+    ],
+    "operating_lease_current": [
+        ("us-gaap", "OperatingLeaseLiabilityCurrent"),
+    ],
+    "operating_lease_noncurrent": [
+        ("us-gaap", "OperatingLeaseLiabilityNoncurrent"),
+    ],
+    "finance_lease_liabilities": [
+        ("us-gaap", "FinanceLeaseLiability"),
+    ],
+    "finance_lease_current": [
+        ("us-gaap", "FinanceLeaseLiabilityCurrent"),
+    ],
+    "finance_lease_noncurrent": [
+        ("us-gaap", "FinanceLeaseLiabilityNoncurrent"),
+    ],
+    "lease_liabilities": [
         ("ifrs-full", "LeaseLiabilities"),
     ],
+    "lease_current": [
+        ("ifrs-full", "LeaseLiabilitiesCurrent"),
+    ],
+    "lease_noncurrent": [
+        ("ifrs-full", "LeaseLiabilitiesNoncurrent"),
+    ],
+}
+CAPEX_COMPONENTS = ("capex", "capex_intangible")
+INSTANT_METRICS = {
+    "cash_and_equivalents",
+    "short_term_investments",
+    "total_debt",
+    "short_term_debt",
+    "short_term_borrowings",
+    "debt_and_capital_leases",
+    "stockholders_equity",
+    "preferred_stock",
+    "minority_interest",
+    "total_assets",
+    "receivables",
+    "inventory",
+    "payables",
+    "operating_lease_liabilities",
+    "operating_lease_current",
+    "operating_lease_noncurrent",
+    "finance_lease_liabilities",
+    "finance_lease_current",
+    "finance_lease_noncurrent",
+    "lease_liabilities",
+    "lease_current",
+    "lease_noncurrent",
+}
+COVER_METRICS = {"shares_outstanding"}
+COMPONENT_METRICS = {
+    "capex",
+    "capex_intangible",
+    "operating_lease_current",
+    "operating_lease_noncurrent",
+    "finance_lease_current",
+    "finance_lease_noncurrent",
+    "lease_current",
+    "lease_noncurrent",
+    "interest_expense_long_term",
+    "interest_expense_short_term",
+    "debt_and_capital_leases",
+    "depreciation_ppe",
+    "depreciation_rou",
+    "amortization_intangible",
 }
 
 
@@ -154,13 +268,67 @@ def _raw_fact_records(facts: dict, taxonomy: str, tag: str, unit: str | None) ->
     if not payload:
         return []
     units = payload.get("units", {})
-    selected_units = [unit] if unit and unit in units else list(units)
+    if unit and unit not in units:
+        return []
+    selected_units = [unit] if unit else list(units)
     rows = []
     for selected_unit in selected_units:
         for record in units.get(selected_unit, []):
             if "val" in record and "end" in record and "form" in record and "filed" in record:
                 rows.append({**record, "unit": selected_unit})
     return rows
+
+
+def _eligible_record(  # pylint: disable=too-many-return-statements
+    record: dict,
+    *,
+    forms: tuple[str, ...],
+    as_of_date: date,
+    kind: str,
+    report_date: date | None,
+) -> tuple[bool, bool]:
+    """Return (eligible, fresh) for one XBRL fact anchored to the latest annual filing."""
+    if record.get("form") not in forms:
+        return False, False
+    try:
+        filed_date = date.fromisoformat(str(record["filed"]))
+        end_date = date.fromisoformat(str(record["end"]))
+    except ValueError:
+        return False, False
+    if filed_date > as_of_date or end_date > as_of_date:
+        return False, False
+    if kind == "flow":
+        if "start" not in record:
+            return False, False
+        try:
+            start_date = date.fromisoformat(str(record["start"]))
+        except ValueError:
+            return False, False
+        if not 300 <= (end_date - start_date).days <= 400:
+            return False, False
+    elif "start" in record:
+        return False, False
+    if report_date is None:
+        return True, True
+    drift = (end_date - report_date).days
+    fresh = (-14 <= drift <= 120) if kind == "cover" else abs(drift) <= 14
+    return True, fresh
+
+
+def _to_millions(record: dict, local_unit: str, _kind: str) -> float:
+    scaled = float(record["val"])
+    unit = str(record.get("unit") or "")
+    if unit == "shares" or unit == local_unit or unit in {"USD", "EUR", "TWD"}:
+        return scaled / 1_000_000.0
+    return scaled
+
+
+def _metric_kind(metric: str) -> str:
+    if metric in COVER_METRICS:
+        return "cover"
+    if metric in INSTANT_METRICS:
+        return "instant"
+    return "flow"
 
 
 def _select_metric(
@@ -171,6 +339,7 @@ def _select_metric(
     as_of: datetime,
     local_unit: str,
     kind: str,
+    report_date: date | None = None,
 ) -> dict | None:
     as_of_date = as_of.date()
     best_candidate = None
@@ -178,28 +347,11 @@ def _select_metric(
         records = _raw_fact_records(facts, taxonomy, tag, local_unit)
         selected = None
         for record in records:
-            if record.get("form") not in forms:
+            eligible, fresh = _eligible_record(record, forms=forms, as_of_date=as_of_date, kind=kind, report_date=report_date)
+            if not eligible or not fresh:
                 continue
-            try:
-                filed_date = date.fromisoformat(str(record["filed"]))
-                end_date = date.fromisoformat(str(record["end"]))
-            except ValueError:
-                continue
-            if filed_date > as_of_date or end_date > as_of_date:
-                continue
-            if kind == "flow":
-                if "start" not in record:
-                    continue
-                try:
-                    start_date = date.fromisoformat(str(record["start"]))
-                except ValueError:
-                    continue
-                days = (end_date - start_date).days
-                if not 300 <= days <= 400:
-                    continue
-            else:
-                if "start" in record:
-                    continue
+            end_date = date.fromisoformat(str(record["end"]))
+            filed_date = date.fromisoformat(str(record["filed"]))
             key = (end_date, filed_date, -candidate_index, record.get("accn", ""))
             if selected is None or key > selected[0]:
                 selected = (key, record)
@@ -210,17 +362,13 @@ def _select_metric(
             best_candidate = (key, taxonomy, tag, record, candidate_index)
     if best_candidate is None:
         return None
-    key, taxonomy, tag, record, candidate_index = best_candidate
-    scaled = float(record["val"])
-    # Convert raw currency/shares to millions; preserve ratios.
-    if record.get("unit") in (local_unit, "USD") and kind in ("flow", "instant"):
-        scaled = scaled / 1_000_000.0 if record.get("unit") in (local_unit, "USD", "shares") else scaled
+    _, taxonomy, tag, record, candidate_index = best_candidate
     return {
         "metric": tag,
         "taxonomy": taxonomy,
         "original_tag": f"{taxonomy}:{tag}",
         "raw_value": float(record["val"]),
-        "value_m": scaled,
+        "value_m": _to_millions(record, local_unit, kind),
         "unit": record.get("unit"),
         "period_end": str(record["end"]),
         "period_start": str(record.get("start")) if record.get("start") else None,
@@ -228,7 +376,245 @@ def _select_metric(
         "form": record.get("form"),
         "accession": record.get("accn"),
         "priority_index": candidate_index,
+        "freshness": "current_annual_period",
     }
+
+
+def _latest_stale_candidate(
+    facts: dict,
+    candidates: list[tuple[str, str]],
+    *,
+    forms: tuple[str, ...],
+    as_of: datetime,
+    local_unit: str,
+    kind: str,
+    report_date: date | None,
+) -> dict | None:
+    as_of_date = as_of.date()
+    latest = None
+    for taxonomy, tag in candidates:
+        for record in _raw_fact_records(facts, taxonomy, tag, local_unit):
+            eligible, fresh = _eligible_record(record, forms=forms, as_of_date=as_of_date, kind=kind, report_date=report_date)
+            if not eligible or fresh:
+                continue
+            key = (str(record["end"]), str(record["filed"]), f"{taxonomy}:{tag}")
+            if latest is None or key > latest[0]:
+                latest = (key, taxonomy, tag, record)
+    if latest is None:
+        return None
+    _, taxonomy, tag, record = latest
+    return {
+        "metric": tag,
+        "taxonomy": taxonomy,
+        "original_tag": f"{taxonomy}:{tag}",
+        "period_end": str(record["end"]),
+        "filed": str(record["filed"]),
+        "form": record.get("form"),
+        "reason": "stale_vs_latest_annual_report_date",
+        "value_m": _to_millions(record, local_unit, kind),
+    }
+
+
+def select_valuation_metrics(
+    facts: dict,
+    *,
+    annual_report_date: date,
+    as_of: datetime,
+    forms: tuple[str, ...] = ("10-K", "20-F"),
+    reporting_currency: str = "USD",
+) -> tuple[dict, dict]:
+    """Select current annual-period facts for all valuation metrics plus stale candidates."""
+    local_unit = reporting_currency.upper()
+    metrics = {}
+    stale = {}
+    for metric, candidates in METRIC_TAGS.items():
+        kind = _metric_kind(metric)
+        unit = "shares" if metric in {"diluted_shares", "shares_outstanding"} else local_unit
+        selected = _select_metric(
+            facts,
+            candidates,
+            forms=forms,
+            as_of=as_of,
+            local_unit=unit,
+            kind=kind,
+            report_date=annual_report_date,
+        )
+        if selected is not None:
+            metrics[metric] = selected
+        else:
+            old = _latest_stale_candidate(
+                facts,
+                candidates,
+                forms=forms,
+                as_of=as_of,
+                local_unit=unit,
+                kind=kind,
+                report_date=annual_report_date,
+            )
+            if old is not None:
+                stale[metric] = old
+    return metrics, stale
+
+
+def infer_reporting_currency(facts: dict) -> str | None:
+    """Infer reporting currency from recent annual revenue/assets units in companyfacts."""
+    preferred_tags = [
+        ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
+        ("us-gaap", "Revenues"),
+        ("ifrs-full", "Revenue"),
+        ("us-gaap", "Assets"),
+        ("ifrs-full", "Assets"),
+    ]
+    found = []
+    for taxonomy, tag in preferred_tags:
+        for record in _raw_fact_records(facts, taxonomy, tag, None):
+            unit = str(record.get("unit") or "")
+            if len(unit) == 3 and unit.isalpha():
+                found.append((str(record.get("end") or ""), unit))
+    if not found:
+        return None
+    found.sort(reverse=True)
+    return found[0][1]
+
+
+def _combine_debt(metrics: dict) -> None:
+    total = metrics.get("total_debt")
+    borrowings = metrics.get("short_term_borrowings")
+    current_portion = metrics.get("short_term_debt")
+    components = []
+    total_value = total["value_m"] if total else 0.0
+    if total:
+        components.append({"tag": total["original_tag"], "value_m": total_value})
+        # A noncurrent-only tag is a component, not total debt: add the current portion when available.
+        if total.get("metric") in {"LongTermDebtNoncurrent", "LongtermBorrowings"} and current_portion:
+            components.append({"tag": current_portion["original_tag"], "value_m": current_portion["value_m"]})
+            total_value += current_portion["value_m"]
+        if borrowings:
+            components.append({"tag": borrowings["original_tag"], "value_m": borrowings["value_m"]})
+            total_value += borrowings["value_m"]
+        if len(components) > 1:
+            total["value_m"] = total_value
+            total["components"] = components
+    elif borrowings is not None:
+        metrics["total_debt"] = borrowings
+    elif current_portion is not None and total is None:
+        metrics["total_debt"] = current_portion
+
+
+def _combine_components(metrics: dict, total_key: str, current_key: str, noncurrent_key: str, label: str) -> None:
+    if total_key in metrics:
+        return
+    current = metrics.get(current_key)
+    noncurrent = metrics.get(noncurrent_key)
+    if current and noncurrent:
+        metrics[total_key] = {
+            **current,
+            "metric": label,
+            "original_tag": f"{current['original_tag']}+{noncurrent['original_tag']}",
+            "value_m": current["value_m"] + noncurrent["value_m"],
+            "period_end": max(current["period_end"], noncurrent["period_end"]),
+        }
+
+
+def _combine_interest(metrics: dict) -> None:
+    if "interest_expense" in metrics:
+        return
+    long_term = metrics.get("interest_expense_long_term")
+    short_term = metrics.get("interest_expense_short_term")
+    if long_term and short_term:
+        metrics["interest_expense"] = {
+            **long_term,
+            "metric": "InterestExpenseLongTermDebt+InterestExpenseShortTermBorrowings",
+            "original_tag": f"{long_term['original_tag']}+{short_term['original_tag']}",
+            "value_m": long_term["value_m"] + short_term["value_m"],
+            "period_end": max(long_term["period_end"], short_term["period_end"]),
+        }
+    elif long_term:
+        metrics["interest_expense"] = long_term
+
+
+def build_actuals_from_metrics(metrics: dict) -> dict:
+    """Combine selected facts into valuation actuals, including capex, debt, leases and claim statuses."""
+    metrics = {key: dict(value) for key, value in metrics.items()}
+    _combine_debt(metrics)
+    _combine_components(metrics, "operating_lease_liabilities", "operating_lease_current", "operating_lease_noncurrent", "OperatingLeaseLiability")
+    _combine_components(metrics, "finance_lease_liabilities", "finance_lease_current", "finance_lease_noncurrent", "FinanceLeaseLiability")
+    _combine_components(metrics, "lease_liabilities", "lease_current", "lease_noncurrent", "LeaseLiabilities")
+    _combine_interest(metrics)
+    if "depreciation_amortization" not in metrics:
+        da_parts = [metrics[key] for key in ("depreciation_ppe", "depreciation_rou", "amortization_intangible") if key in metrics]
+        if da_parts:
+            metrics["depreciation_amortization"] = {
+                **da_parts[0],
+                "metric": "D&A component sum",
+                "original_tag": "+".join(part["original_tag"] for part in da_parts),
+                "value_m": sum(part["value_m"] for part in da_parts),
+                "period_end": max(part["period_end"] for part in da_parts),
+            }
+    actuals = {}
+    for metric, selected in metrics.items():
+        if metric in COMPONENT_METRICS and metric not in {"capex", "capex_intangible"}:
+            continue
+        actuals[metric] = selected["value_m"]
+    capex_rows = [metrics[key] for key in CAPEX_COMPONENTS if key in metrics]
+    if capex_rows:
+        actuals["capex_tangible"] = metrics.get("capex", {}).get("value_m")
+        actuals["capex_intangible"] = metrics.get("capex_intangible", {}).get("value_m")
+        actuals["capex"] = sum(row["value_m"] for row in capex_rows)
+    uses_ifrs = any(row.get("taxonomy") == "ifrs-full" for row in metrics.values())
+    actuals["reporting_standard"] = "IFRS" if uses_ifrs else "US_GAAP"
+    if "cash_and_equivalents" in actuals:
+        actuals["cash_and_investments"] = actuals["cash_and_equivalents"] + actuals.get("short_term_investments", 0.0)
+    pretax = actuals.get("pretax_income")
+    if pretax and pretax > 0:
+        if "cash_taxes_paid" in actuals:
+            actuals["cash_tax_rate"] = actuals["cash_taxes_paid"] / pretax
+        elif "income_tax_expense" in actuals:
+            actuals["cash_tax_rate"] = actuals["income_tax_expense"] / pretax
+    elif pretax and "income_tax_expense" in actuals:
+        actuals["cash_tax_rate"] = 0.0
+    if "diluted_shares" in metrics:
+        actuals["diluted_shares"] = metrics["diluted_shares"]["value_m"]
+        actuals["share_basis"] = "diluted_weighted_average"
+    elif "shares_outstanding" in metrics:
+        actuals["diluted_shares"] = metrics["shares_outstanding"]["value_m"]
+        actuals["share_basis"] = "shares_outstanding_fallback"
+    if "shares_outstanding" in metrics:
+        actuals["shares_outstanding"] = metrics["shares_outstanding"]["value_m"]
+    actuals.pop("short_term_debt", None)
+    total_tag = metrics.get("total_debt", {}).get("metric", "")
+    debt_and_leases = metrics.get("debt_and_capital_leases")
+    finance_lease = actuals.get("finance_lease_liabilities")
+    includes_finance_lease = "CapitalLeaseObligations" in total_tag
+    if (
+        not includes_finance_lease
+        and finance_lease
+        and debt_and_leases
+        and total_tag == "LongTermDebt"
+        and abs((actuals.get("total_debt", 0.0) - finance_lease) - debt_and_leases["value_m"]) <= max(15.0, 0.02 * debt_and_leases["value_m"])
+    ):
+        includes_finance_lease = True
+    actuals["debt_includes_finance_leases"] = includes_finance_lease
+    actuals["lease_policy"] = "IFRS16_lease_liability_debt" if uses_ifrs else "US_GAAP_operating_expense_finance_lease_debt"
+
+    def _status(key: str) -> str:
+        if key not in actuals or actuals.get(key) is None:
+            return "missing_unresolved"
+        return "verified" if float(actuals[key]) != 0 else "verified_zero"
+
+    actuals["claim_statuses"] = {
+        "cash_and_equivalents": _status("cash_and_equivalents"),
+        "short_term_investments": _status("short_term_investments"),
+        "total_debt": _status("total_debt"),
+        "operating_lease_liabilities": _status("operating_lease_liabilities"),
+        "finance_lease_liabilities": _status("finance_lease_liabilities"),
+        "lease_liabilities": _status("lease_liabilities"),
+        "minority_interest": _status("minority_interest"),
+        "preferred_stock": _status("preferred_stock"),
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero",
+    }
+    return actuals
 
 
 def extract_sec_company_inputs(
@@ -241,7 +627,7 @@ def extract_sec_company_inputs(
     http: CachedHttpClient,
     forms: tuple[str, ...] = ("10-K", "20-F"),
 ) -> dict:
-    """Fetch SEC facts/submissions and select latest annual valuation inputs with provenance."""
+    """Fetch SEC facts/submissions and select current annual valuation inputs with provenance."""
     sec = SecEdgarClient(http)
     facts, facts_response = sec.fetch_companyfacts(cik)
     submissions, submissions_response = sec.fetch_submissions(cik)
@@ -249,68 +635,15 @@ def extract_sec_company_inputs(
     annual = snapshot.latest_filing(as_of, forms=forms)
     if annual is None:
         raise EvidenceError(f"no annual filing found for {ticker} CIK {cik} before {as_of.isoformat()}")
-    local_unit = {"USD": "USD", "EUR": "EUR", "TWD": "TWD"}.get(reporting_currency.upper(), reporting_currency.upper())
-    metrics = {}
-    for metric, candidates in METRIC_TAGS.items():
-        if metric in {"diluted_shares", "shares_outstanding"}:
-            local_unit_for_metric = "shares"
-        elif metric == "preferred_stock":
-            local_unit_for_metric = local_unit
-        else:
-            local_unit_for_metric = local_unit
-        kind = (
-            "instant"
-            if metric
-            in {
-                "cash_and_equivalents",
-                "short_term_investments",
-                "total_debt",
-                "short_term_debt",
-                "stockholders_equity",
-                "preferred_stock",
-                "total_assets",
-                "receivables",
-                "inventory",
-                "payables",
-                "shares_outstanding",
-                "lease_liabilities",
-            }
-            else "flow"
-        )
-        selected = _select_metric(facts, candidates, forms=forms, as_of=as_of, local_unit=local_unit_for_metric, kind=kind)
-        if selected is not None:
-            metrics[metric] = selected
-    # Combine short-term + long-term debt where separate.
-    actuals = {}
-    for metric, selected in metrics.items():
-        actuals[metric] = selected["value_m"]
-    # If total_debt selected is only non-current and short-term debt is available, add.
-    if "total_debt" in metrics and metrics["total_debt"]["original_tag"].endswith("LongTermDebtNoncurrent") and "short_term_debt" in metrics:
-        actuals["total_debt"] = actuals["total_debt"] + actuals["short_term_debt"]
-    # Add short-term investments to cash when available.
-    if "cash_and_equivalents" in actuals and "short_term_investments" in actuals:
-        actuals["cash_and_investments"] = actuals["cash_and_equivalents"] + actuals["short_term_investments"]
-    elif "cash_and_equivalents" in actuals:
-        actuals["cash_and_investments"] = actuals["cash_and_equivalents"]
-    if "short_term_debt" in actuals:
-        actuals.pop("short_term_debt", None)
-    # Derived tax rate and NWC change (if current/prior balance data unavailable mark as explicit gap).
-    pretax = metrics.get("pretax_income", {}).get("value_m")
-    if pretax and pretax > 0:
-        if "cash_taxes_paid" in actuals:
-            actuals["cash_tax_rate"] = actuals["cash_taxes_paid"] / pretax
-        elif "income_tax_expense" in actuals:
-            actuals["cash_tax_rate"] = actuals["income_tax_expense"] / pretax
-    elif "income_tax_expense" in actuals and pretax:
-        actuals["cash_tax_rate"] = 0.0
-    # Prefer the most recent share count; tie-break to diluted weighted average shares.
-    share_candidates = [metrics[name] for name in ("diluted_shares", "shares_outstanding") if name in metrics]
-    if share_candidates:
-        shares_metric = max(
-            share_candidates,
-            key=lambda row: (row["period_end"], row["filed"], 1 if row.get("metric") == "WeightedAverageNumberOfDilutedSharesOutstanding" else 0),
-        )
-        actuals["diluted_shares"] = shares_metric["value_m"]
+    report_date = annual.report_date if isinstance(annual.report_date, date) else date.fromisoformat(str(annual.report_date))
+    metrics, stale = select_valuation_metrics(
+        facts,
+        annual_report_date=report_date,
+        as_of=as_of,
+        forms=forms,
+        reporting_currency=reporting_currency,
+    )
+    actuals = build_actuals_from_metrics(metrics)
     return {
         "company_id": company_id,
         "ticker": ticker,
@@ -322,6 +655,7 @@ def extract_sec_company_inputs(
         "actuals": actuals,
         "facts": metrics,
         "missing_metrics": sorted(set(METRIC_TAGS) - set(metrics)),
+        "stale_metrics": stale,
         "source_urls": {
             "companyfacts": sanitize_url(facts_response.url),
             "submissions": sanitize_url(submissions_response.url),
@@ -331,8 +665,13 @@ def extract_sec_company_inputs(
             "submissions_sha256": submissions_response.sha256,
         },
         "retrieved_at": max(facts_response.retrieved_at, submissions_response.retrieved_at).isoformat().replace("+00:00", "Z"),
-        "notes": "Annual facts selected from companyfacts by metric tag priority, annual duration (~300-400 days) or instant, "
-        "latest period_end/filed before as_of, restricted to annual form types. Values converted to reporting-currency millions; shares in millions.",
+        "notes": (
+            "Annual facts selected from companyfacts by period freshness relative to the latest annual filing, "
+            "then tag priority, annual duration (~300-400 days) or instant, filed before as_of. "
+            "Obsolete preferred tags are rejected when stale; stale candidates are reported in stale_metrics. "
+            "Capex combines PP&E/product assets with capitalised intangibles/software outflows. "
+            "Values converted to reporting-currency millions; shares in millions."
+        ),
     }
 
 
@@ -356,6 +695,9 @@ def fetch_market_snapshot(
         "cik": profile.get("cik"),
         "exchange": profile.get("exchange"),
         "industry": profile.get("industry"),
+        "sector": profile.get("sector"),
+        "country": profile.get("country") or "United States",
+        "beta": float(profile["beta"]) if profile.get("beta") is not None else None,
         "currency": currency,
         "source_url": sanitize_url(profile.get("source_url", "")),
         "retrieved_at": profile.get("retrieved_at"),
@@ -377,3 +719,63 @@ def fetch_price_history_snapshot(ticker: str, *, http: CachedHttpClient, from_da
         "sha256": payload.get("sha256"),
         "provider": "EODHD",
     }
+
+
+def extract_annual_history(
+    facts: dict,
+    *,
+    as_of: datetime,
+    forms: tuple[str, ...] = ("10-K", "20-F"),
+    reporting_currency: str = "USD",
+    max_years: int = 5,
+) -> list[dict]:
+    """Extract up to five annual observations per metric from companyfacts for deterministic fallbacks."""
+    local_unit = reporting_currency.upper()
+    by_period: dict[str, dict] = {}
+    for metric, candidates in METRIC_TAGS.items():
+        if metric in {
+            "operating_lease_current",
+            "operating_lease_noncurrent",
+            "finance_lease_current",
+            "finance_lease_noncurrent",
+            "lease_current",
+            "lease_noncurrent",
+            "interest_expense_long_term",
+            "interest_expense_short_term",
+            "debt_and_capital_leases",
+        }:
+            continue
+        kind = _metric_kind(metric)
+        unit = "shares" if metric in {"diluted_shares", "shares_outstanding"} else local_unit
+        for candidate_index, (taxonomy, tag) in enumerate(candidates):
+            for record in _raw_fact_records(facts, taxonomy, tag, unit):
+                eligible, _fresh = _eligible_record(record, forms=forms, as_of_date=as_of.date(), kind=kind, report_date=None)
+                if not eligible:
+                    continue
+                try:
+                    period_end = str(record["end"])
+                    filed = str(record["filed"])
+                except KeyError:
+                    continue
+                row = by_period.setdefault(period_end, {"period_end": period_end, "metrics": {}, "sources": {}})
+                existing = row["metrics"].get(metric)
+                key = (filed, -candidate_index)
+                if existing is None or key > existing["_key"]:
+                    row["metrics"][metric] = {
+                        "value": _to_millions(record, local_unit, kind),
+                        "tag": f"{taxonomy}:{tag}",
+                        "filed": filed,
+                        "_key": key,
+                    }
+    periods = sorted(by_period, reverse=True)[:max_years]
+    history = []
+    for period_end in sorted(periods):
+        row = by_period[period_end]
+        history.append(
+            {
+                "period_end": period_end,
+                "metrics": {metric: data["value"] for metric, data in row["metrics"].items()},
+                "sources": {metric: {"tag": data["tag"], "filed": data["filed"]} for metric, data in row["metrics"].items()},
+            }
+        )
+    return history

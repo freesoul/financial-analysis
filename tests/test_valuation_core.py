@@ -365,8 +365,9 @@ class ConsistencyAndForecastTests(unittest.TestCase):
         case = self.fixtures["forecast_case"]
         forecast = build_fcff_forecast(case["actuals"], case["assumptions"], horizon=2, scenario="base", evidence_by_id=case["evidence"])
         self.assertEqual(forecast["metric_safeguards"]["double_tax_guard_violations"], 0)
-        self.assertTrue(forecast["sbc_treatment"]["sbc_added_back_to_fcff"])
-        self.assertTrue(forecast["sbc_treatment"]["share_dilution_modeled"])
+        self.assertFalse(forecast["sbc_treatment"]["sbc_added_back_to_fcff"])
+        self.assertEqual(forecast["sbc_treatment"]["policy"], "sbc_as_expense_no_addback")
+        self.assertFalse(forecast["sbc_treatment"]["share_dilution_applied_to_denominator"])
         # Year1 hand check:
         revenue = 1100.0
         ebit = 1100.0 * 0.20
@@ -375,8 +376,7 @@ class ConsistencyAndForecastTests(unittest.TestCase):
         da = revenue * 0.05
         capex = revenue * 0.08
         nwc = (1100.0 - 1000.0) * 0.10
-        sbc = revenue * 0.02
-        expected_fcff = nopat + da - capex - nwc + sbc
+        expected_fcff = nopat + da - capex - nwc
         self.assertAlmostEqual(forecast["rows"][0]["fcff"], expected_fcff, places=9)
         self.assertEqual(forecast["provenance_counts"]["historical_observation"], 1)
         # After-tax earnings adjustment applies once after tax and never enters EBIT.
@@ -422,7 +422,7 @@ class ConsistencyAndForecastTests(unittest.TestCase):
         forecast_pre = build_fcff_forecast(case["actuals"], case["assumptions"], horizon=2, dependency_schedule=pretax_schedule, evidence_by_id=case["evidence"])
         ebit_adjusted = ebit - 50.0
         nopat_adjusted = ebit_adjusted - ebit_adjusted * 0.25
-        expected_adjusted_fcff = nopat_adjusted + da - capex - nwc + sbc
+        expected_adjusted_fcff = nopat_adjusted + da - capex - nwc
         self.assertAlmostEqual(forecast_pre["rows"][0]["ebit"], ebit_adjusted, places=9)
         self.assertAlmostEqual(forecast_pre["rows"][0]["fcff"], expected_adjusted_fcff, places=9)
         # Dependency schedule from M5.1 simulation converts four quarters to annual and fades.

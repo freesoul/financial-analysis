@@ -38,6 +38,16 @@ SUPPORTED_ASSUMPTION_METRICS = {
     "revenue_level",
     "ebit_level",
 }
+OPERATING_FORECAST_METRICS = (
+    "revenue_growth",
+    "ebit_margin",
+    "cash_tax_rate",
+    "dep_amort_pct_revenue",
+    "capex_pct_revenue",
+    "nwc_pct_incremental_revenue",
+    "sbc_pct_revenue",
+    "share_dilution_pct",
+)
 RATE_LIKE_METRICS = {
     "revenue_growth",
     "ebit_margin",
@@ -317,17 +327,21 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
     dilution = assumption_map["share_dilution_pct"]["values"] if "share_dilution_pct" in assumption_map else tuple([0.0] * horizon)
     schedule_lines = (dependency_schedule or {}).get("lines", {})
     if sbc_addback is None:
-        # Avoid double counting: add back SBC only when dilution is modeled; otherwise treat as cash cost.
-        sbc_addback = any(value > 1e-6 for value in dilution)
+        # Consistent production policy: treat stock-based compensation as a cash-equivalent
+        # operating expense (no FCFF addback) and do not also apply a separate share-issuance
+        # denominator roll-forward. Explicit callers may still opt into addback when they model
+        # dated issuance/repurchase financing separately.
+        sbc_addback = False
     if share_dilution_path is not None:
         dilution = tuple(share_dilution_path[:horizon] if len(share_dilution_path) >= horizon else list(share_dilution_path) + [share_dilution_path[-1]] * (horizon - len(share_dilution_path)))
-    revenue = base_revenue
+    base_revenue_state = base_revenue
+    previous_adjusted_revenue = base_revenue
     rows = []
     adjustments_audit = []
     for year_index in range(horizon):
         year = year_index + 1
-        previous_revenue = revenue if year_index == 0 else rows[-1]["adjusted_revenue"]
-        base_revenue_year = previous_revenue * (1.0 + revenue_growth[year_index])
+        previous_base_revenue = base_revenue_state
+        base_revenue_year = previous_base_revenue * (1.0 + revenue_growth[year_index])
         base_ebit_year = base_revenue_year * ebit_margin[year_index]
         adjustment_values = {name: float(values["values"][year_index]) for name, values in schedule_lines.items()}
         revenue_adjustment = 0.0
@@ -375,6 +389,11 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
                     "treatment": "after_tax_no_second_tax" if basis == "after_tax" else "pre_tax_flow",
                 }
             )
+        # Flow revenue dependency adjustments do not permanently reset the base revenue level.
+        # They affect EBIT at the forecast operating margin in their year and reverse as scheduled.
+        revenue_margin_effect = revenue_adjustment * ebit_margin[year_index]
+        ebit_adjustment += revenue_margin_effect
+        pre_tax_taxable_adjustment += revenue_margin_effect
         adjusted_revenue = base_revenue_year + revenue_adjustment
         ebit = base_ebit_year + ebit_adjustment
         tax_rate = float(cash_tax_rate[year_index])
@@ -382,7 +401,7 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
         nopat = ebit - cash_taxes
         da = adjusted_revenue * float(da_pct[year_index]) + da_adjustment
         capex = adjusted_revenue * float(capex_pct[year_index]) + capex_adjustment
-        nwc_change = (adjusted_revenue - previous_revenue) * float(nwc_pct[year_index]) + nwc_adjustment
+        nwc_change = (adjusted_revenue - previous_adjusted_revenue) * float(nwc_pct[year_index]) + nwc_adjustment
         sbc = adjusted_revenue * float(sbc_pct[year_index])
         sbc_addback_value = sbc if sbc_addback else 0.0
         fcff = nopat + da - capex - nwc_change + sbc_addback_value + after_tax_adjustment
@@ -397,7 +416,7 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
                 "year": year,
                 "revenue_growth": revenue_growth[year_index],
                 "ebit_margin": ebit_margin[year_index],
-                "previous_revenue": previous_revenue,
+                "previous_revenue": previous_base_revenue,
                 "revenue": base_revenue_year,
                 "revenue_adjustment": revenue_adjustment,
                 "adjusted_revenue": adjusted_revenue,
@@ -419,7 +438,8 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
                 "qualitative_dependency_count": len((dependency_schedule or {}).get("qualitative", [])),
             }
         )
-        revenue = adjusted_revenue
+        base_revenue_state = base_revenue_year
+        previous_adjusted_revenue = adjusted_revenue
     checks = check_cash_taxes(rows)
     provenance_counts: dict[str, int] = {}
     for item in evaluated["accepted"]:
@@ -438,9 +458,12 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
         "empirical_model_usage": (dependency_schedule or {}).get("empirical_model_usage", []),
         "checks": checks,
         "sbc_treatment": {
+            "policy": "sbc_as_expense_no_addback" if not sbc_addback else "explicit_sbc_addback_with_share_rollforward_required",
             "sbc_added_back_to_fcff": bool(sbc_addback),
-            "share_dilution_modeled": any(value > 1e-6 for value in dilution),
-            "note": "SBC is added back to FCFF only when dilution is modeled to avoid double counting; otherwise treated as a cash cost.",
+            "share_dilution_input_present": any(value > 1e-6 for value in dilution),
+            "share_dilution_applied_to_denominator": bool(sbc_addback),
+            "share_dilution_path": list(dilution[:horizon]),
+            "note": "SBC is treated as a cash-equivalent compensation expense unless caller explicitly models share issuance/repurchase timing and financing.",
         },
         "metric_safeguards": {
             "after_tax_adjustments_excluded_from_ebit": True,

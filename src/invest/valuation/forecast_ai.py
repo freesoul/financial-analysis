@@ -71,7 +71,7 @@ def build_valuation_evidence(
             records.append(record)
             existing_ids.add(record["evidence_id"])
     msft_excerpt_path = Path("fixtures/real/msft_10k_fy2026_excerpt.htm")
-    if "VAL_MSFT_10K_EXCERPT" not in existing_ids and msft_excerpt_path.exists():
+    if "microsoft" in company_inputs.get("companies", {}) and "VAL_MSFT_10K_EXCERPT" not in existing_ids and msft_excerpt_path.exists():
         raw = msft_excerpt_path.read_text(encoding="utf-8", errors="replace")
         text = re.sub(r"(?is)<script.*?</script>|<style.*?</style>", " ", raw)
         text = re.sub(r"(?is)<[^>]+>", " ", text)
@@ -126,9 +126,10 @@ def propose_forecast_assumptions(
         excerpts = [record for record in company_evidence if record.get("kind") != "sec_company_fact"]
         facts = [record for record in company_evidence if record.get("kind") == "sec_company_fact"]
         selected = (excerpts[:10] + facts[:14])[:22]
+        sanitized_profile = {key: value for key, value in (profile or {}).items() if key not in {"price", "market_cap", "market_price", "market_cap_provider", "market_source"}}
         context = {
             "company_id": company_id,
-            "profile": profile,
+            "profile": sanitized_profile,
             "evidence": [{"evidence_id": r["evidence_id"], "kind": r.get("kind"), "text": (r.get("text") or "")[:900]} for r in selected],
             "dependencies_summary": dependencies_summary or {},
             "horizon_years": horizon,

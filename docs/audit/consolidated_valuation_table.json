@@ -1,0 +1,1319 @@
+{
+  "microsoft": {
+    "name": "Microsoft Corporation",
+    "ticker": "MSFT",
+    "price": 458.76,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:31.928779Z",
+    "currency": "USD",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        284.98
+      ],
+      [
+        "multi_stage_fade_fcff",
+        true,
+        222.05
+      ],
+      [
+        "peer_valuation",
+        false,
+        0
+      ]
+    ],
+    "scenarios": {
+      "base": 284.98,
+      "bear": 271.71,
+      "bull": 293.11
+    },
+    "base_upside": -37.9,
+    "upsides": {
+      "base": -37.9,
+      "bear": -40.8,
+      "bull": -36.1
+    },
+    "revenue_growth": [
+      14.0,
+      13.0,
+      12.0,
+      10.0,
+      9.0
+    ],
+    "ebit_margin": [
+      46.0,
+      46.0,
+      46.0,
+      47.0,
+      47.0
+    ],
+    "special_assumptions": null,
+    "wacc": 9.84,
+    "coe": 9.99,
+    "beta": 1.103,
+    "beta_basis": "bottom-up peer beta (median unlevered relevered to target market D/E); peer count >=3 and within 35% of company beta",
+    "terminal_growth": 0.03,
+    "terminal_roi": 0.2,
+    "terminal_margin": 0.45,
+    "tv_share": 80.0,
+    "external_target": 617.97,
+    "internal_vs_external_pct": -53.9,
+    "external_warnings": [],
+    "confidence": "low",
+    "confidence_reasons": [
+      "5_consistency_checks_failed_or_warned",
+      "5_missing_information_items",
+      "data_completeness_low:60%",
+      "conditional_claim_bridge:minority_interest,preferred_stock"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -40.11,
+        -14.1
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        12.09,
+        4.2
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        12.07,
+        4.2
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        7.18,
+        2.5
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        2.4,
+        0.8
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "minority_interest",
+      "preferred_stock"
+    ],
+    "claims": {
+      "excess_cash": 76843.0,
+      "total_debt": 40294.0,
+      "leases": 66594.0,
+      "minority_interest": 0.0,
+      "preferred_stock": 0.0,
+      "diluted_shares": 7425.545491,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "verified",
+        "total_debt": "verified",
+        "lease_claim": "verified",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "missing_unresolved",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 9,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      },
+      "bull": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      }
+    }
+  },
+  "ferrari": {
+    "name": "Ferrari N.V.",
+    "ticker": "RACE",
+    "price": 378.26,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:32.290577Z",
+    "currency": "EUR",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        294.02
+      ],
+      [
+        "multi_stage_fade_fcff",
+        true,
+        263.08
+      ],
+      [
+        "peer_valuation",
+        false,
+        0
+      ]
+    ],
+    "scenarios": {
+      "base": 294.02,
+      "bear": 293.48,
+      "bull": 294.35
+    },
+    "base_upside": -22.3,
+    "upsides": {
+      "base": -22.3,
+      "bear": -22.4,
+      "bull": -22.2
+    },
+    "revenue_growth": [
+      7.0,
+      7.0,
+      6.0,
+      6.0,
+      5.0
+    ],
+    "ebit_margin": [
+      29.5,
+      29.6,
+      29.7,
+      29.8,
+      29.8
+    ],
+    "special_assumptions": null,
+    "wacc": 6.27,
+    "coe": 6.4,
+    "beta": 0.636,
+    "beta_basis": "credibility-weighted beta: 50% company beta + 50% bottom-up peer beta because bottom_up_vs_company_beta_difference_46%; no single noisy beta dominates",
+    "terminal_growth": 0.03,
+    "terminal_roi": 0.18,
+    "terminal_margin": 0.31,
+    "tv_share": 87.2,
+    "external_target": null,
+    "internal_vs_external_pct": null,
+    "external_warnings": [
+      "FMP price-target status 402",
+      "FMP grades status 402",
+      "FMP analyst estimates status 402"
+    ],
+    "confidence": "low",
+    "confidence_reasons": [
+      "5_consistency_checks_failed_or_warned",
+      "5_missing_information_items",
+      "data_completeness_low:68%",
+      "conditional_claim_bridge:short_term_investments,operating_lease_liabilities,preferred_stock"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -71.95,
+        -24.5
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        38.62,
+        13.1
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        13.64,
+        4.6
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        10.13,
+        3.4
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        2.02,
+        0.7
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "short_term_investments",
+      "operating_lease_liabilities",
+      "preferred_stock"
+    ],
+    "claims": {
+      "excess_cash": 1467.711,
+      "total_debt": 2884.22,
+      "leases": 0.0,
+      "minority_interest": 7.849,
+      "preferred_stock": 0.0,
+      "diluted_shares": 178.321,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_unresolved",
+        "total_debt": "verified",
+        "lease_claim": "missing_immaterial",
+        "operating_lease_liabilities": "missing_unresolved",
+        "minority_interest": "verified",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 11,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "revenue"
+        ]
+      },
+      "bull": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "revenue"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "revenue"
+        ]
+      }
+    }
+  },
+  "xom": {
+    "name": "Exxonmobil Holdings Corporation",
+    "ticker": "XOM",
+    "price": 155.9,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:33.015781Z",
+    "currency": "USD",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        122.59
+      ],
+      [
+        "peer_valuation",
+        false,
+        0
+      ]
+    ],
+    "scenarios": {
+      "base": 122.59,
+      "bear": 119.05,
+      "bull": 124.87
+    },
+    "base_upside": -21.4,
+    "upsides": {
+      "base": -21.4,
+      "bear": -23.6,
+      "bull": -19.9
+    },
+    "revenue_growth": [
+      1.0,
+      2.0,
+      2.0,
+      2.0,
+      2.0
+    ],
+    "ebit_margin": [
+      12.5,
+      12.5,
+      12.5,
+      12.5,
+      12.5
+    ],
+    "special_assumptions": null,
+    "wacc": 6.97,
+    "coe": 7.13,
+    "beta": 0.312,
+    "beta_basis": "bottom-up peer beta (median unlevered relevered to target market D/E); peer count >=3 and within 35% of company beta",
+    "terminal_growth": 0.025,
+    "terminal_roi": 0.12,
+    "terminal_margin": 0.126,
+    "tv_share": 78.4,
+    "external_target": 173.55,
+    "internal_vs_external_pct": -29.4,
+    "external_warnings": [],
+    "confidence": "low",
+    "confidence_reasons": [
+      "single_method_only",
+      "6_consistency_checks_failed_or_warned",
+      "6_missing_information_items",
+      "data_completeness_low:68%",
+      "conditional_claim_bridge:preferred_stock"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -23.31,
+        -19.0
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        10.61,
+        8.7
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        7.38,
+        6.0
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        5.78,
+        4.7
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        3.43,
+        2.8
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "preferred_stock"
+    ],
+    "claims": {
+      "excess_cash": 10681.0,
+      "total_debt": 37300.0,
+      "leases": 0.0,
+      "minority_interest": 7240.0,
+      "preferred_stock": 0.0,
+      "diluted_shares": 4166.763453,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_immaterial",
+        "total_debt": "verified",
+        "lease_claim": "verified_embedded_in_total_debt",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "verified",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 10,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "upstream_earnings_after_tax"
+        ]
+      },
+      "bull": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "upstream_earnings_after_tax"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "upstream_earnings_after_tax"
+        ]
+      }
+    }
+  },
+  "delta": {
+    "name": "Delta Air Lines, Inc.",
+    "ticker": "DAL",
+    "price": 82.21,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:33.375728Z",
+    "currency": "USD",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        64.3
+      ],
+      [
+        "multi_stage_fade_fcff",
+        true,
+        61.54
+      ],
+      [
+        "peer_valuation",
+        false,
+        0
+      ]
+    ],
+    "scenarios": {
+      "base": 64.3,
+      "bear": 66.9,
+      "bull": 62.64
+    },
+    "base_upside": -21.8,
+    "upsides": {
+      "base": -21.8,
+      "bear": -18.6,
+      "bull": -23.8
+    },
+    "revenue_growth": [
+      3.5,
+      3.5,
+      3.0,
+      3.0,
+      3.0
+    ],
+    "ebit_margin": [
+      9.0,
+      9.0,
+      9.0,
+      9.0,
+      9.0
+    ],
+    "special_assumptions": null,
+    "wacc": 9.83,
+    "coe": 10.76,
+    "beta": 1.257,
+    "beta_basis": "credibility-weighted beta: 67% company beta + 33% bottom-up peer beta because fewer_than_three_peers; no single noisy beta dominates",
+    "terminal_growth": 0.025,
+    "terminal_roi": 0.11,
+    "terminal_margin": 0.1,
+    "tv_share": 77.7,
+    "external_target": 103.5,
+    "internal_vs_external_pct": -37.9,
+    "external_warnings": [],
+    "confidence": "low",
+    "confidence_reasons": [
+      "2_consistency_checks_failed_or_warned",
+      "4_missing_information_items",
+      "conditional_claim_bridge:minority_interest,preferred_stock"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -10.11,
+        -15.7
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        9.3,
+        14.5
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        4.05,
+        6.3
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        3.42,
+        5.3
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        0.91,
+        1.4
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "minority_interest",
+      "preferred_stock"
+    ],
+    "claims": {
+      "excess_cash": 4310.0,
+      "total_debt": 13308.0,
+      "leases": 0.0,
+      "minority_interest": 0.0,
+      "preferred_stock": 0.0,
+      "diluted_shares": 653.130708,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_immaterial",
+        "total_debt": "verified",
+        "lease_claim": "verified_embedded_in_total_debt",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "missing_unresolved",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 9,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "operating_profit"
+        ]
+      },
+      "bull": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "operating_profit"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "operating_profit"
+        ]
+      }
+    }
+  },
+  "tsmc": {
+    "name": "Taiwan Semiconductor Manufacturing Company Limited",
+    "ticker": "TSM",
+    "price": 358.04,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:32.656190Z",
+    "currency": "USD",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        125.34
+      ],
+      [
+        "multi_stage_fade_fcff",
+        true,
+        99.94
+      ],
+      [
+        "peer_valuation",
+        false,
+        0
+      ]
+    ],
+    "scenarios": {
+      "base": 125.34,
+      "bear": 125.5,
+      "bull": 125.08
+    },
+    "base_upside": -65.0,
+    "upsides": {
+      "base": -65.0,
+      "bear": -64.9,
+      "bull": -65.1
+    },
+    "revenue_growth": [
+      15.0,
+      13.0,
+      11.0,
+      9.0,
+      8.0
+    ],
+    "ebit_margin": [
+      49.0,
+      48.0,
+      47.0,
+      47.0,
+      47.0
+    ],
+    "special_assumptions": null,
+    "wacc": 12.36,
+    "coe": 12.5,
+    "beta": 1.697,
+    "beta_basis": "bottom-up peer beta (median unlevered relevered to target market D/E); peer count >=3 and within 35% of company beta",
+    "terminal_growth": 0.03,
+    "terminal_roi": 0.2,
+    "terminal_margin": 0.49,
+    "tv_share": 74.2,
+    "external_target": 565.57,
+    "internal_vs_external_pct": -77.8,
+    "external_warnings": [],
+    "confidence": "low",
+    "confidence_reasons": [
+      "3_consistency_checks_failed_or_warned",
+      "7_missing_information_items",
+      "data_completeness_low:60%",
+      "conditional_claim_bridge:short_term_investments,operating_lease_liabilities,minority_interest,preferred_stock"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -12.47,
+        -10.0
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        4.67,
+        3.7
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        2.75,
+        2.2
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        2.61,
+        2.1
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        1.18,
+        0.9
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "short_term_investments",
+      "operating_lease_liabilities",
+      "minority_interest",
+      "preferred_stock"
+    ],
+    "claims": {
+      "excess_cash": 88969.97749919641,
+      "total_debt": 39532.594021215045,
+      "leases": 1268.7238829958212,
+      "minority_interest": 0.0,
+      "preferred_stock": 0.0,
+      "diluted_shares": 5186.504,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_unresolved",
+        "total_debt": "verified",
+        "lease_claim": "verified",
+        "operating_lease_liabilities": "missing_unresolved",
+        "minority_interest": "missing_unresolved",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 13,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "operating_profit"
+        ]
+      },
+      "bull": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "operating_profit"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "named_factor_shock",
+        "channels_modeled": [
+          "operating_profit"
+        ]
+      }
+    }
+  },
+  "salesforce": {
+    "name": "Salesforce, Inc.",
+    "ticker": "CRM",
+    "price": 155.35,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:33.742340Z",
+    "currency": "USD",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        167.36
+      ],
+      [
+        "multi_stage_fade_fcff",
+        true,
+        188.54
+      ],
+      [
+        "peer_valuation",
+        false,
+        0
+      ]
+    ],
+    "scenarios": {
+      "base": 167.36,
+      "bear": 158.62,
+      "bull": 172.72
+    },
+    "base_upside": 7.7,
+    "upsides": {
+      "base": 7.7,
+      "bear": 2.1,
+      "bull": 11.2
+    },
+    "revenue_growth": [
+      9.0,
+      8.0,
+      7.5,
+      7.0,
+      6.5
+    ],
+    "ebit_margin": [
+      20.0,
+      20.5,
+      21.0,
+      21.5,
+      22.0
+    ],
+    "special_assumptions": null,
+    "wacc": 9.74,
+    "coe": 10.23,
+    "beta": 1.168,
+    "beta_basis": "bottom-up peer beta (median unlevered relevered to target market D/E); peer count >=3 and within 35% of company beta",
+    "terminal_growth": 0.03,
+    "terminal_roi": 0.22,
+    "terminal_margin": 0.3,
+    "tv_share": 76.4,
+    "external_target": null,
+    "internal_vs_external_pct": null,
+    "external_warnings": [
+      "FMP price-target status 402",
+      "FMP grades status 402",
+      "FMP analyst estimates status 402"
+    ],
+    "confidence": "low",
+    "confidence_reasons": [
+      "3_consistency_checks_failed_or_warned",
+      "4_missing_information_items",
+      "conditional_claim_bridge:minority_interest"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -23.29,
+        -13.9
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        7.52,
+        4.5
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        7.5,
+        4.5
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        6.2,
+        3.7
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        2.15,
+        1.3
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "minority_interest"
+    ],
+    "claims": {
+      "excess_cash": 9565.0,
+      "total_debt": 14439.0,
+      "leases": 535.0,
+      "minority_interest": 0.0,
+      "preferred_stock": 0.0,
+      "diluted_shares": 923.0,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "verified",
+        "total_debt": "verified",
+        "lease_claim": "verified",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "missing_unresolved",
+        "preferred_stock": "verified_zero",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 7,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      },
+      "bull": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      }
+    }
+  },
+  "jpmorgan": {
+    "name": "JPMorgan Chase & Co.",
+    "ticker": "JPM",
+    "price": 305.93,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:34.103126Z",
+    "currency": "USD",
+    "method": "bank_residual_income",
+    "methods": [
+      [
+        "bank_residual_income",
+        true,
+        183.53
+      ]
+    ],
+    "scenarios": {
+      "base": 183.53,
+      "bear": 162.29,
+      "bull": 198.31
+    },
+    "base_upside": -40.0,
+    "upsides": {
+      "base": -40.0,
+      "bear": -47.0,
+      "bull": -35.2
+    },
+    "revenue_growth": null,
+    "ebit_margin": null,
+    "special_assumptions": {
+      "roe_path": [
+        0.15,
+        0.145,
+        0.14,
+        0.135,
+        0.13
+      ],
+      "terminal_roe": 0.12,
+      "terminal_growth": 0.03,
+      "payout_ratio": 0.5,
+      "provenance": "independent_forecast",
+      "rationale": "Fallback normalized bank ROE path anchored to reported FY2025 ROE; scenario overlays explicit."
+    },
+    "wacc": 8.32,
+    "coe": 9.9,
+    "beta": 1.043,
+    "beta_basis": "financial_institution_company_equity_beta; industrial Hamada relevering not applied to bank/insurer balance sheets",
+    "terminal_growth": 0.03,
+    "terminal_roi": 0.12,
+    "terminal_margin": null,
+    "tv_share": 18.4,
+    "external_target": 371.42,
+    "internal_vs_external_pct": -50.6,
+    "external_warnings": [],
+    "confidence": "low",
+    "confidence_reasons": [
+      "single_method_only",
+      "1_consistency_checks_failed_or_warned",
+      "10_missing_information_items",
+      "data_completeness_low:65%",
+      "conditional_claim_bridge:short_term_investments,lease_claim"
+    ],
+    "driver_contributions": [],
+    "sensitivity_keys": [
+      "roe_vs_coe"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "short_term_investments",
+      "lease_claim"
+    ],
+    "claims": {
+      "excess_cash": 343338.0,
+      "total_debt": 499982.0,
+      "leases": 0.0,
+      "minority_interest": 0.0,
+      "preferred_stock": 20045.0,
+      "diluted_shares": 2697.032375,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_unresolved",
+        "total_debt": "verified",
+        "lease_claim": "missing_unresolved",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "verified_zero",
+        "preferred_stock": "verified",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Bank regulatory capital/asset-quality details not acquired; template status production but real case inputs lack reserve/capital details.",
+      "Historical/forward relative bank P/B peer multiples not acquired; residual income and implied P/B used."
+    ],
+    "missing_count": 10,
+    "scenarios_meta": {
+      "base": {
+        "type": null,
+        "channels_modeled": null
+      },
+      "bear": {
+        "type": null,
+        "channels_modeled": null
+      },
+      "bull": {
+        "type": null,
+        "channels_modeled": null
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": null,
+        "channels_modeled": null
+      }
+    }
+  },
+  "vici": {
+    "name": "VICI Properties Inc.",
+    "ticker": "VICI",
+    "price": 23.52,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:34.464059Z",
+    "currency": "USD",
+    "method": "reit_nav_affo",
+    "methods": [
+      [
+        "reit_nav_affo",
+        true,
+        28.37
+      ]
+    ],
+    "scenarios": {
+      "base": 28.37,
+      "bear": 26.66,
+      "bull": 29.5
+    },
+    "base_upside": 20.6,
+    "upsides": {
+      "base": 20.6,
+      "bear": 13.4,
+      "bull": 25.4
+    },
+    "revenue_growth": null,
+    "ebit_margin": null,
+    "special_assumptions": {
+      "affo_multiple": 12.0,
+      "noi_cap_rate": 0.07,
+      "noi_proxy_basis": "Adjusted EBITDA used as NOI proxy; property-level NOI not disclosed in acquired excerpts",
+      "provenance": "explicit_assumption_anchored_on_reported_AFFO/Adjusted_EBITDA"
+    },
+    "wacc": 7.52,
+    "coe": 8.48,
+    "beta": 0.772,
+    "beta_basis": "credibility-weighted beta: 50% company beta + 50% bottom-up peer beta because bottom_up_vs_company_beta_difference_69%; no single noisy beta dominates",
+    "terminal_growth": 0.02,
+    "terminal_roi": 0.08,
+    "terminal_margin": null,
+    "tv_share": null,
+    "external_target": null,
+    "internal_vs_external_pct": null,
+    "external_warnings": [
+      "FMP price-target status 402",
+      "FMP grades status 402",
+      "FMP analyst estimates status 402"
+    ],
+    "confidence": "low",
+    "confidence_reasons": [
+      "single_method_only",
+      "3_consistency_checks_failed_or_warned",
+      "7_missing_information_items",
+      "data_completeness_low:60%"
+    ],
+    "driver_contributions": [],
+    "sensitivity_keys": [
+      "nav_cap_rate",
+      "affo_multiple"
+    ],
+    "claims_status": "complete_claims_observed",
+    "unresolved_claims": [],
+    "claims": {
+      "excess_cash": 607.9630000000001,
+      "total_debt": 16773.241,
+      "leases": 862.845,
+      "minority_interest": 424.947,
+      "preferred_stock": 0.0,
+      "diluted_shares": 1068.737299,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "verified",
+        "total_debt": "verified",
+        "lease_claim": "verified",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "verified",
+        "preferred_stock": "verified_zero",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": 27.495653073487418,
+    "data_gaps": [
+      "REIT real estate depreciation is reported as zero in 10-K FFO reconciliation; AFFO uses reported reconciliation and other adjustments. Property-level NOI/cap rates absent; NAV experimental/assumption-based.",
+      "AFFO multiple/cap rate assumptions are explicit and market-implied values are provided for comparison."
+    ],
+    "missing_count": 7,
+    "scenarios_meta": {
+      "base": {
+        "type": null,
+        "channels_modeled": null
+      },
+      "bear": {
+        "type": null,
+        "channels_modeled": null
+      },
+      "bull": {
+        "type": null,
+        "channels_modeled": null
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": null,
+        "channels_modeled": null
+      }
+    }
+  },
+  "caterpillar": {
+    "name": "Caterpillar Inc.",
+    "ticker": "CAT",
+    "price": 581.44,
+    "price_currency": "USD",
+    "price_date": "2026-12-22T14:02:35.396493Z",
+    "currency": "USD",
+    "method": "consolidated_fcff_dcf",
+    "methods": [
+      [
+        "consolidated_fcff_dcf",
+        true,
+        183.49
+      ],
+      [
+        "multi_stage_fade_fcff",
+        true,
+        208.1
+      ]
+    ],
+    "scenarios": {
+      "base": 183.49,
+      "bear": 170.38,
+      "bull": 191.59
+    },
+    "base_upside": -68.4,
+    "upsides": {
+      "base": -68.4,
+      "bear": -70.7,
+      "bull": -67.0
+    },
+    "revenue_growth": [
+      3.0,
+      4.0,
+      4.0,
+      3.0,
+      3.0
+    ],
+    "ebit_margin": [
+      16.5,
+      16.7,
+      16.8,
+      16.8,
+      16.8
+    ],
+    "special_assumptions": null,
+    "wacc": 10.17,
+    "coe": 10.72,
+    "beta": 1.154,
+    "beta_basis": "credibility-weighted beta: 50% company beta + 50% bottom-up peer beta because bottom_up_vs_company_beta_difference_59%; no single noisy beta dominates",
+    "terminal_growth": 0.03,
+    "terminal_roi": 0.15,
+    "terminal_margin": 0.17,
+    "tv_share": 68.9,
+    "external_target": null,
+    "internal_vs_external_pct": null,
+    "external_warnings": [
+      "FMP price-target status 402",
+      "FMP grades status 402",
+      "FMP analyst estimates status 402"
+    ],
+    "confidence": "low",
+    "confidence_reasons": [
+      "7_consistency_checks_failed_or_warned",
+      "4_missing_information_items",
+      "conditional_claim_bridge:short_term_investments,lease_claim,preferred_stock"
+    ],
+    "driver_contributions": [
+      [
+        "wacc_plus_1pp",
+        -28.57,
+        -15.6
+      ],
+      [
+        "ebit_margin_plus_1pp",
+        14.56,
+        7.9
+      ],
+      [
+        "revenue_growth_plus_1pp",
+        9.69,
+        5.3
+      ],
+      [
+        "capex_minus_1pct_revenue",
+        6.04,
+        3.3
+      ],
+      [
+        "terminal_growth_plus_50bp",
+        5.82,
+        3.2
+      ]
+    ],
+    "sensitivity_keys": [
+      "wacc_terminal_growth",
+      "revenue_growth_ebit_margin"
+    ],
+    "claims_status": "conditional_on_unresolved_claims",
+    "unresolved_claims": [
+      "short_term_investments",
+      "lease_claim",
+      "preferred_stock"
+    ],
+    "claims": {
+      "excess_cash": 9980.0,
+      "total_debt": 36210.0,
+      "leases": 0.0,
+      "minority_interest": 0.0,
+      "preferred_stock": 0.0,
+      "diluted_shares": 465.287332,
+      "claim_statuses": {
+        "cash_and_equivalents": "verified",
+        "short_term_investments": "missing_unresolved",
+        "total_debt": "verified",
+        "lease_claim": "missing_unresolved",
+        "operating_lease_liabilities": "verified",
+        "minority_interest": "verified_zero",
+        "preferred_stock": "missing_unresolved",
+        "nonoperating_assets": "unavailable_assumed_zero",
+        "other_claims": "unavailable_assumed_zero"
+      }
+    },
+    "nav": null,
+    "data_gaps": [
+      "Historical own-multiple time series not acquired for historical relative valuation; peer/forward multiple template used where peer metrics available.",
+      "Capacity/demand and segment-level utilization disclosures are incomplete; some consistency checks remain warnings."
+    ],
+    "missing_count": 9,
+    "scenarios_meta": {
+      "base": {
+        "type": "base",
+        "channels_modeled": []
+      },
+      "bear": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      },
+      "bull": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      },
+      "GLOBAL_INFLATION_SHOCK": {
+        "type": "generic_macro_overlay",
+        "channels_modeled": [
+          "revenue_growth",
+          "ebit_margin"
+        ]
+      }
+    }
+  }
+}

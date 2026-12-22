@@ -12,14 +12,11 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from invest.cases.valuation_case import (
-    build_valuation_report,
-    export_valuation_workbook,
-    replay_valuation_report,
-)
+from invest.cases.valuation_report import build_valuation_report, replay_valuation_report
 from invest.errors import EvidenceError, ProviderError
 from invest.reporting.render import report_to_json
 from invest.valuation.external import compare_frozen_to_external
+from invest.valuation.workbook import export_valuation_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -128,12 +125,21 @@ class RealValuationCaseTests(unittest.TestCase):
         external = self.report["external_crosschecks"]
         self.assertEqual(external["status"], "recorded")
         self.assertIn("before", external["freeze_order"].lower())
+        # The original frozen report remains pre-reveal; corrected values are explicitly post-reveal.
+        self.assertTrue(any(check["name"] == "original_frozen_valuations_preserved_and_pre_reveal" and check["passed"] for check in self.report["validation_checks"]))
+        self.assertTrue(any(check["name"] == "corrected_valuations_disclosed_as_post_reveal" and check["passed"] for check in self.report["validation_checks"]))
         any_target = False
         for cid in self.report["company_order"]:
             company = self.report["companies"][cid]
             ext = company["external_crosscheck"]
-            self.assertTrue(ext["frozen_before_external_verified"])
-            self.assertTrue(ext["external_frozen_fingerprint_matches"])
+            self.assertFalse(ext["frozen_before_external_verified"])
+            self.assertFalse(ext["external_frozen_fingerprint_matches"])
+            self.assertTrue(ext["correction_after_external_reveal"])
+            self.assertEqual(ext["comparison_stage"], "post_reveal_corrected_valuation_vs_external")
+            self.assertEqual(ext["freeze_protocol_status"], "post_reveal_correction_not_independent")
+            self.assertIsNotNone(ext.get("original_frozen_fingerprint"))
+            self.assertEqual(ext["current_frozen_fingerprint"], company["frozen_valuation"]["fingerprint"])
+            self.assertNotEqual(ext["original_frozen_fingerprint"], company["frozen_valuation"]["fingerprint"])
             comp = ext["comparison"]
             self.assertTrue(comp["frozen_verification"])
             self.assertTrue(comp["internal_value_preserved"])

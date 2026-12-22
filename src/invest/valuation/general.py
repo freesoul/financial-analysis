@@ -7,6 +7,7 @@ from __future__ import annotations
 import itertools
 import math
 import statistics
+from collections.abc import Callable
 
 from ..errors import ModelValidationError
 from .dcf import validate_discount_rates
@@ -53,13 +54,14 @@ def _equity_bridge(enterprise_value: float, bridge: dict) -> dict:
     total_debt = _finite(bridge.get("total_debt", 0.0), "total_debt")
     leases = _finite(bridge.get("leases", 0.0), "leases")
     minority_interest = _finite(bridge.get("minority_interest", 0.0), "minority_interest")
+    preferred_stock = _finite(bridge.get("preferred_stock", 0.0), "preferred_stock")
     other_claims = _finite(bridge.get("other_claims", 0.0), "other_claims")
-    equity_value = enterprise_value + excess_cash + nonoperating_assets - total_debt - leases - minority_interest - other_claims
+    equity_value = enterprise_value + excess_cash + nonoperating_assets - total_debt - leases - minority_interest - preferred_stock - other_claims
     diluted_shares = _finite(bridge.get("diluted_shares"), "diluted_shares")
     if diluted_shares <= 0:
         raise ModelValidationError("diluted_shares must be positive")
     per_share = equity_value / diluted_shares
-    check_passed = abs((enterprise_value + excess_cash + nonoperating_assets - total_debt - leases - minority_interest - other_claims) - equity_value) < 1e-6
+    check_passed = abs((enterprise_value + excess_cash + nonoperating_assets - total_debt - leases - minority_interest - preferred_stock - other_claims) - equity_value) < 1e-6
     return {
         "enterprise_value": enterprise_value,
         "excess_cash": excess_cash,
@@ -67,6 +69,7 @@ def _equity_bridge(enterprise_value: float, bridge: dict) -> dict:
         "total_debt": total_debt,
         "leases": leases,
         "minority_interest": minority_interest,
+        "preferred_stock": preferred_stock,
         "other_claims": other_claims,
         "equity_value": equity_value,
         "diluted_shares": diluted_shares,
@@ -285,8 +288,13 @@ def reverse_dcf_fcff(
     bounds: tuple[float, float] | None = None,
     currency: str = "USD",
     terminal_fcf_normalizer=None,
+    valuation_callback: Callable[[float], float] | None = None,
 ) -> dict:
-    """Solve for one unknown growth/margin/terminal-growth/WACC that matches a market price."""
+    """Solve for one unknown growth/margin/terminal-growth/WACC that matches a market price.
+
+    When ``valuation_callback`` is supplied it must rebuild the complete forecast and terminal value
+    through the same valuation model as the base case; this avoids approximate re-derivation drift.
+    """
     target = _finite(target_value_per_share, "target_value_per_share")
     if target <= 0:
         raise ModelValidationError("target_value_per_share must be positive")
@@ -294,6 +302,8 @@ def reverse_dcf_fcff(
         raise ModelValidationError("unsupported reverse DCF unknown")
 
     def objective(param: float) -> float:
+        if valuation_callback is not None:
+            return float(valuation_callback(float(param))) - target
         adjusted_rows = []
         for row in forecast["rows"]:
             row_copy = dict(row)

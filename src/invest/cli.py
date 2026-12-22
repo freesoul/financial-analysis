@@ -40,12 +40,8 @@ from .cases.statements_case import (
     build_statements_case_report,
     replay_statements_case_report,
 )
-from .cases.valuation_case import (
-    DEFAULT_VALUATION_AS_OF,
-    build_valuation_report,
-    export_valuation_workbook,
-    replay_valuation_report,
-)
+from .cases.stock_valuation import run_stock_valuation_report
+from .cases.valuation_report import DEFAULT_VALUATION_AS_OF, build_valuation_report, replay_valuation_report
 from .company.ai import OpenAIClient
 from .company.analysis import DEFAULT_COMPANY_AS_OF, build_company_case_report, replay_company_case_report
 from .config import env, fixtures_dir, load_dotenv, sec_user_agent
@@ -68,12 +64,14 @@ from .reporting.render import (
     render_identity_text,
     render_provider_status_text,
     render_statements_text,
+    render_stock_valuation_text,
     render_text,
     render_valuation_report_text,
     render_valuation_templates_text,
     report_to_json,
 )
 from .valuation.library import build_template_registry
+from .valuation.workbook import export_valuation_workbook
 
 
 def _json_text(payload: object) -> str:
@@ -280,6 +278,16 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     valuation_case.add_argument("--xlsx", default=None, help="Optional Excel workbook output path")
     valuation_case.add_argument("--as-of", default=None)
     valuation_case.add_argument("--output", default=None)
+    valuation_stock = subparsers.add_parser(
+        "valuation-stock",
+        help="Generic cold-cache stock valuation for arbitrary SEC-supported tickers using the production engine",
+    )
+    valuation_stock.add_argument("--ticker", required=True, help="Comma-separated ticker(s), e.g. ADBE,KO,NVS")
+    valuation_stock.add_argument("--format", dest="stock_format", choices=("text", "json"), default="text")
+    valuation_stock.add_argument("--as-of", default=None)
+    valuation_stock.add_argument("--cache-dir", default=None, help="Fresh cache directory for cold-cache evidence acquisition")
+    valuation_stock.add_argument("--budget-eur", type=float, default=3.0, help="Additional live AI budget cap (max 3.0 EUR for this audit)")
+    valuation_stock.add_argument("--output", default=None)
     valuation_templates = subparsers.add_parser("valuation-templates", help="List versioned valuation template contracts and status")
     valuation_templates.add_argument("--format", choices=("text", "json"), default="text")
     valuation_templates.add_argument("--output", default=None)
@@ -500,6 +508,22 @@ def _handle_valuation_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_valuation_stock(args) -> None:
+    """Run genuine generic cold-cache valuations for arbitrary SEC-supported tickers."""
+    tickers = [item.strip() for item in args.ticker.split(",") if item.strip()]
+    if not tickers:
+        raise ValueError("--ticker must contain at least one ticker")
+    as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
+    report = run_stock_valuation_report(
+        tickers,
+        as_of=as_of,
+        cache_root=Path(args.cache_dir) if args.cache_dir else None,
+        budget_eur=args.budget_eur,
+    )
+    payload = report_to_json(report) if args.stock_format == "json" else render_stock_valuation_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_valuation_templates(args) -> None:
     """List versioned valuation templates."""
     specs = build_template_registry().specs()
@@ -555,6 +579,7 @@ def main(argv: list[str] | None = None) -> int:
         "drivers-case": lambda: _handle_drivers_case(args),
         "drivers-research": lambda: _handle_drivers_research(args),
         "valuation-case": lambda: _handle_valuation_case(args),
+        "valuation-stock": lambda: _handle_valuation_stock(args),
         "valuation-templates": lambda: _handle_valuation_templates(args),
         "providers": lambda: _handle_providers(args),
         "replay": lambda: _handle_replay(args),

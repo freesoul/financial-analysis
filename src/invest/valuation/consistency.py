@@ -286,10 +286,11 @@ def check_balance_claims(
     minority_interest: float,
     other_claims: float,
     equity_value: float,
+    preferred_stock: float = 0.0,
     tolerance: float = 1.0,
 ) -> list[dict]:
-    """Reconcile enterprise value to equity value net of all senior/minority claims."""
-    expected_equity = enterprise_value + excess_cash + nonoperating_assets - total_debt - leases - minority_interest - other_claims
+    """Reconcile enterprise value to equity value net of all senior/minority/preferred claims."""
+    expected_equity = enterprise_value + excess_cash + nonoperating_assets - total_debt - leases - minority_interest - preferred_stock - other_claims
     passed = abs(expected_equity - equity_value) <= max(tolerance, abs(expected_equity) * 0.002)
     return [
         {
@@ -297,7 +298,7 @@ def check_balance_claims(
             "status": "passed" if passed else "error",
             "passed": passed,
             "severity": "info" if passed else "error",
-            "message": f"EV + non-operating assets - debt/leases/minorities/other claims = {expected_equity:.3f} versus reported equity value {equity_value:.3f}",
+            "message": f"EV + non-operating assets - debt/leases/minorities/preferred/other claims = {expected_equity:.3f} versus reported equity value {equity_value:.3f}",
             "expected_equity_value": expected_equity,
             "difference": expected_equity - equity_value,
         }

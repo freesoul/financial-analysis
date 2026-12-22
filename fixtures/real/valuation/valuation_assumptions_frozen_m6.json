@@ -1,0 +1,726 @@
+{
+  "snapshot_version": 1,
+  "description": "Explicit fallback/assumption fixture for Milestone 6 valuation cases; AI proposals may override where validated. Scenario overlays are explicit assumptions, not probabilities.",
+  "horizon_years": 5,
+  "companies": {
+    "microsoft": {
+      "archetype": "operating company",
+      "template_set": [
+        "consolidated_fcff_dcf",
+        "multi_stage_fade_fcff",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.12,
+          0.11,
+          0.1,
+          0.09,
+          0.08
+        ],
+        "ebit_margin": [
+          0.46,
+          0.47,
+          0.47,
+          0.47,
+          0.47
+        ],
+        "cash_tax_rate": [
+          0.13,
+          0.13,
+          0.13,
+          0.13,
+          0.13
+        ],
+        "dep_amort_pct_revenue": [
+          0.13,
+          0.13,
+          0.12,
+          0.12,
+          0.12
+        ],
+        "capex_pct_revenue": [
+          0.28,
+          0.25,
+          0.22,
+          0.2,
+          0.18
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05
+        ],
+        "sbc_pct_revenue": [
+          0.035,
+          0.035,
+          0.035,
+          0.035,
+          0.035
+        ],
+        "share_dilution_pct": [
+          0.005,
+          0.005,
+          0.005,
+          0.005,
+          0.005
+        ]
+      },
+      "terminal_growth": 0.03,
+      "terminal_roi": 0.2,
+      "terminal_margin": 0.45
+    },
+    "ferrari": {
+      "archetype": "luxury manufacturer",
+      "template_set": [
+        "consolidated_fcff_dcf",
+        "multi_stage_fade_fcff",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.07,
+          0.06,
+          0.06,
+          0.05,
+          0.05
+        ],
+        "ebit_margin": [
+          0.295,
+          0.3,
+          0.305,
+          0.31,
+          0.31
+        ],
+        "cash_tax_rate": [
+          0.19,
+          0.19,
+          0.19,
+          0.19,
+          0.19
+        ],
+        "dep_amort_pct_revenue": [
+          0.093,
+          0.093,
+          0.093,
+          0.093,
+          0.093
+        ],
+        "capex_pct_revenue": [
+          0.068,
+          0.068,
+          0.068,
+          0.068,
+          0.068
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.03,
+          0.03,
+          0.03,
+          0.03,
+          0.03
+        ],
+        "sbc_pct_revenue": [
+          0.0023,
+          0.0023,
+          0.0023,
+          0.0023,
+          0.0023
+        ],
+        "share_dilution_pct": [
+          0.002,
+          0.002,
+          0.002,
+          0.002,
+          0.002
+        ]
+      },
+      "terminal_growth": 0.03,
+      "terminal_roi": 0.18,
+      "terminal_margin": 0.31
+    },
+    "xom": {
+      "archetype": "commodity producer",
+      "template_set": [
+        "consolidated_fcff_dcf",
+        "multi_stage_fade_fcff",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation",
+        "commodity_normalized_cycle"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02
+        ],
+        "ebit_margin": [
+          0.126,
+          0.126,
+          0.126,
+          0.126,
+          0.126
+        ],
+        "cash_tax_rate": [
+          0.28,
+          0.28,
+          0.28,
+          0.28,
+          0.28
+        ],
+        "dep_amort_pct_revenue": [
+          0.078,
+          0.078,
+          0.078,
+          0.078,
+          0.078
+        ],
+        "capex_pct_revenue": [
+          0.085,
+          0.085,
+          0.085,
+          0.085,
+          0.085
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02
+        ],
+        "sbc_pct_revenue": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "share_dilution_pct": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "terminal_growth": 0.025,
+      "terminal_roi": 0.12,
+      "terminal_margin": 0.126
+    },
+    "delta": {
+      "archetype": "airline",
+      "template_set": [
+        "consolidated_fcff_dcf",
+        "multi_stage_fade_fcff",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.04,
+          0.03,
+          0.03,
+          0.03,
+          0.03
+        ],
+        "ebit_margin": [
+          0.092,
+          0.095,
+          0.098,
+          0.1,
+          0.1
+        ],
+        "cash_tax_rate": [
+          0.19,
+          0.19,
+          0.19,
+          0.19,
+          0.19
+        ],
+        "dep_amort_pct_revenue": [
+          0.0386,
+          0.0386,
+          0.0386,
+          0.0386,
+          0.0386
+        ],
+        "capex_pct_revenue": [
+          0.071,
+          0.071,
+          0.071,
+          0.071,
+          0.071
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.01
+        ],
+        "sbc_pct_revenue": [
+          0.0025,
+          0.0025,
+          0.0025,
+          0.0025,
+          0.0025
+        ],
+        "share_dilution_pct": [
+          0.005,
+          0.005,
+          0.005,
+          0.005,
+          0.005
+        ]
+      },
+      "terminal_growth": 0.025,
+      "terminal_roi": 0.11,
+      "terminal_margin": 0.1
+    },
+    "tsmc": {
+      "archetype": "semiconductor manufacturer",
+      "template_set": [
+        "consolidated_fcff_dcf",
+        "multi_stage_fade_fcff",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.15,
+          0.12,
+          0.1,
+          0.08,
+          0.07
+        ],
+        "ebit_margin": [
+          0.508,
+          0.5,
+          0.49,
+          0.48,
+          0.47
+        ],
+        "cash_tax_rate": [
+          0.1685,
+          0.1685,
+          0.1685,
+          0.1685,
+          0.1685
+        ],
+        "dep_amort_pct_revenue": [
+          0.18,
+          0.18,
+          0.17,
+          0.16,
+          0.16
+        ],
+        "capex_pct_revenue": [
+          0.334,
+          0.3,
+          0.27,
+          0.24,
+          0.22
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02
+        ],
+        "sbc_pct_revenue": [
+          0.001,
+          0.001,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "share_dilution_pct": [
+          0.002,
+          0.002,
+          0.002,
+          0.002,
+          0.002
+        ]
+      },
+      "terminal_growth": 0.03,
+      "terminal_roi": 0.2,
+      "terminal_margin": 0.49
+    },
+    "salesforce": {
+      "archetype": "high-growth software",
+      "template_set": [
+        "high_growth_valuation",
+        "multi_stage_fade_fcff",
+        "consolidated_fcff_dcf",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.09,
+          0.08,
+          0.07,
+          0.06,
+          0.05
+        ],
+        "ebit_margin": [
+          0.2,
+          0.22,
+          0.24,
+          0.26,
+          0.28
+        ],
+        "cash_tax_rate": [
+          0.15,
+          0.15,
+          0.15,
+          0.15,
+          0.15
+        ],
+        "dep_amort_pct_revenue": [
+          0.029,
+          0.029,
+          0.029,
+          0.029,
+          0.029
+        ],
+        "capex_pct_revenue": [
+          0.014,
+          0.014,
+          0.014,
+          0.014,
+          0.014
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sbc_pct_revenue": [
+          0.085,
+          0.085,
+          0.085,
+          0.085,
+          0.085
+        ],
+        "share_dilution_pct": [
+          0.012,
+          0.012,
+          0.012,
+          0.012,
+          0.012
+        ]
+      },
+      "terminal_growth": 0.03,
+      "terminal_roi": 0.22,
+      "terminal_margin": 0.3
+    },
+    "caterpillar": {
+      "archetype": "industrial manufacturer",
+      "template_set": [
+        "consolidated_fcff_dcf",
+        "multi_stage_fade_fcff",
+        "reverse_dcf_fcff",
+        "forward_relative_valuation",
+        "peer_valuation"
+      ],
+      "assumptions": {
+        "revenue_growth": [
+          0.04,
+          0.035,
+          0.03,
+          0.03,
+          0.03
+        ],
+        "ebit_margin": [
+          0.165,
+          0.168,
+          0.17,
+          0.17,
+          0.17
+        ],
+        "cash_tax_rate": [
+          0.19,
+          0.19,
+          0.19,
+          0.19,
+          0.19
+        ],
+        "dep_amort_pct_revenue": [
+          0.0335,
+          0.0335,
+          0.0335,
+          0.0335,
+          0.0335
+        ],
+        "capex_pct_revenue": [
+          0.0417,
+          0.0417,
+          0.0417,
+          0.0417,
+          0.0417
+        ],
+        "nwc_pct_incremental_revenue": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02
+        ],
+        "sbc_pct_revenue": [
+          0.0036,
+          0.0036,
+          0.0036,
+          0.0036,
+          0.0036
+        ],
+        "share_dilution_pct": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "terminal_growth": 0.03,
+      "terminal_roi": 0.15,
+      "terminal_margin": 0.17
+    },
+    "jpmorgan": {
+      "archetype": "bank",
+      "template_set": [
+        "bank_residual_income"
+      ],
+      "assumptions": {
+        "roe_path": [
+          0.15,
+          0.145,
+          0.14,
+          0.135,
+          0.13
+        ],
+        "terminal_roe": 0.12,
+        "terminal_growth": 0.03,
+        "payout_ratio": 0.5
+      },
+      "terminal_growth": 0.03,
+      "terminal_roi": 0.12,
+      "terminal_margin": null
+    },
+    "vici": {
+      "archetype": "reit",
+      "template_set": [
+        "reit_nav_affo"
+      ],
+      "assumptions": {
+        "affo_multiple": [
+          12.0
+        ],
+        "noi_cap_rate": [
+          0.07
+        ],
+        "noi_growth": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02
+        ],
+        "recurring_capex_pct_noi": [
+          0.001
+        ]
+      },
+      "terminal_growth": 0.02,
+      "terminal_roi": 0.08,
+      "terminal_margin": null
+    }
+  },
+  "scenarios": {
+    "base": {
+      "description": "Independent base case assumptions; no macro shock.",
+      "basis": "independent_forecast",
+      "generic_overlay": {}
+    },
+    "bear": {
+      "description": "Bear case: contraction demand/pricing pressure, no probability weight.",
+      "basis": "explicit_assumption",
+      "maps_to_shared": "GLOBAL_CONTRACTION",
+      "generic_overlay": {
+        "revenue_growth_shift_y1": -0.03,
+        "revenue_growth_shift_y2": -0.02,
+        "margin_shift_y1": -0.015,
+        "margin_shift_y2": -0.01,
+        "roe_shift": -0.015,
+        "affo_shift": -0.06,
+        "cap_rate_shift": 0.0025
+      }
+    },
+    "bull": {
+      "description": "Bull case: stronger demand and operating leverage, no probability weight.",
+      "basis": "explicit_assumption",
+      "maps_to_shared": "GLOBAL_STRONGER_GROWTH",
+      "generic_overlay": {
+        "revenue_growth_shift_y1": 0.02,
+        "revenue_growth_shift_y2": 0.01,
+        "margin_shift_y1": 0.01,
+        "margin_shift_y2": 0.005,
+        "roe_shift": 0.01,
+        "affo_shift": 0.04,
+        "cap_rate_shift": -0.0015
+      }
+    },
+    "GLOBAL_INFLATION_SHOCK": {
+      "description": "Shared inflation/rate shock from Milestone 5.1.",
+      "basis": "explicit_assumption",
+      "generic_overlay": {
+        "revenue_growth_shift_y1": 0.005,
+        "revenue_growth_shift_y2": -0.005,
+        "margin_shift_y1": -0.01,
+        "margin_shift_y2": -0.005,
+        "roe_shift": -0.005,
+        "affo_shift": -0.02,
+        "cap_rate_shift": 0.001
+      }
+    },
+    "SUPPLY_DISRUPTION": {
+      "description": "Shared energy/product supply disruption lasting two quarters.",
+      "basis": "explicit_assumption",
+      "generic_overlay": {
+        "revenue_growth_shift_y1": -0.01,
+        "margin_shift_y1": -0.01,
+        "roe_shift": -0.005,
+        "affo_shift": -0.01,
+        "cap_rate_shift": 0.0
+      }
+    },
+    "TARIFF_ESCALATION_PARTIAL_YEAR": {
+      "description": "Shared tariff escalation starting Q2.",
+      "basis": "explicit_assumption",
+      "generic_overlay": {
+        "revenue_growth_shift_y1": -0.005,
+        "margin_shift_y1": -0.005,
+        "margin_shift_y2": -0.005,
+        "roe_shift": -0.003,
+        "affo_shift": -0.01,
+        "cap_rate_shift": 0.0
+      }
+    },
+    "CHIP_CYCLE_DOWN": {
+      "description": "Shared semiconductor cycle downturn with delayed capex cuts.",
+      "basis": "explicit_assumption",
+      "generic_overlay": {
+        "revenue_growth_shift_y1": -0.02,
+        "revenue_growth_shift_y2": -0.015,
+        "margin_shift_y1": -0.015,
+        "margin_shift_y2": -0.01,
+        "roe_shift": -0.005,
+        "affo_shift": -0.01,
+        "cap_rate_shift": 0.001
+      }
+    }
+  },
+  "dependency_scenario_schedule": {
+    "GLOBAL_INFLATION_SHOCK": {
+      "duration_years": 1,
+      "fade_years": 1
+    },
+    "GLOBAL_CONTRACTION": {
+      "duration_years": 1,
+      "fade_years": 1
+    },
+    "GLOBAL_STRONGER_GROWTH": {
+      "duration_years": 2,
+      "fade_years": 1
+    },
+    "SUPPLY_DISRUPTION": {
+      "duration_years": 1,
+      "fade_years": 0
+    },
+    "TARIFF_ESCALATION_PARTIAL_YEAR": {
+      "duration_years": 2,
+      "fade_years": 1
+    },
+    "CHIP_CYCLE_DOWN": {
+      "duration_years": 2,
+      "fade_years": 1
+    }
+  },
+  "country_exposures": {
+    "microsoft": {
+      "United States": 0.55,
+      "Netherlands": 0.2,
+      "Japan": 0.15,
+      "Taiwan": 0.1
+    },
+    "ferrari": {
+      "United States": 0.5217391304347826,
+      "China": 0.07652173913043478,
+      "Hong Kong": 0.019130434782608695,
+      "Taiwan": 0.12000000000000002,
+      "Japan": 0.12173913043478263,
+      "Germany": 0.14086956521739133
+    },
+    "xom": {
+      "United States": 0.35,
+      "Netherlands": 0.2,
+      "United Kingdom": 0.1,
+      "Japan": 0.1,
+      "China": 0.1,
+      "Brazil": 0.15
+    },
+    "delta": {
+      "United States": 0.75,
+      "United Kingdom": 0.1,
+      "Mexico": 0.05,
+      "Japan": 0.1
+    },
+    "tsmc": {
+      "United States": 0.7,
+      "Taiwan": 0.05,
+      "China": 0.1,
+      "Japan": 0.05,
+      "Netherlands": 0.1
+    },
+    "salesforce": {
+      "United States": 0.65,
+      "Netherlands": 0.15,
+      "United Kingdom": 0.1,
+      "Japan": 0.05,
+      "Taiwan": 0.05
+    },
+    "jpmorgan": {
+      "United States": 0.75,
+      "United Kingdom": 0.1,
+      "Japan": 0.1,
+      "Brazil": 0.05
+    },
+    "vici": {
+      "United States": 1.0
+    },
+    "caterpillar": {
+      "United States": 0.45,
+      "Netherlands": 0.15,
+      "Japan": 0.1,
+      "China": 0.1,
+      "Brazil": 0.1,
+      "Mexico": 0.1
+    }
+  },
+  "country_exposure_basis": "Approximated economic exposure weights used only for country risk premium weighting; annotated as explicit assumptions unless filing geography available (Ferrari 20-F revenue geography, Salesforce M4 geographic mix, TSMC North America-heavy revenue assumption). Not probabilities of cash flow."
+}
