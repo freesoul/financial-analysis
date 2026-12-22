@@ -1,0 +1,98 @@
+{
+  "snapshot_version": 1,
+  "description": "Independently hand-calculated positive and refusal cases for Milestone 6 general valuation templates and supporting modules. Not company data.",
+  "consolidated_fcff": {
+    "inputs": {
+      "forecast": {"rows": [{"year": 1, "fcff": 92.0}, {"year": 2, "fcff": 96.0}]},
+      "wacc": 0.09,
+      "terminal_growth": 0.03,
+      "claims": {"excess_cash": 0.0, "nonoperating_assets": 0.0, "total_debt": 200.0, "leases": 0.0, "minority_interest": 0.0, "other_claims": 0.0, "diluted_shares": 200.0},
+      "currency": "EUR"
+    },
+    "expected": {"pv_explicit": 165.20494907836039, "terminal_value": 1648.0, "pv_terminal": 1387.0886289032908, "enterprise_value": 1552.2935779816512, "equity_value": 1352.2935779816512, "value_per_share": 6.761467889908256}
+  },
+  "segment_fcff": {
+    "inputs": {
+      "segments": [
+        {"name": "Segment A", "base_revenue": 1000.0, "base_units": 100.0, "price_per_unit": 10.0, "base_ebit_margin": 0.2, "unit_growth": [0.10, 0.05], "capex": [50.0, 60.0], "depreciation_amortization": [30.0, 32.0], "nwc_pct_incremental_revenue": 0.10},
+        {"name": "Segment B", "base_revenue": 500.0, "base_units": 50.0, "price_per_unit": 10.0, "base_ebit_margin": 0.1, "unit_growth": [0.02, 0.02], "capex": [20.0, 20.0], "depreciation_amortization": [10.0, 10.0], "nwc_pct_incremental_revenue": 0.05}
+      ],
+      "corporate": {"annual_cost": 30.0},
+      "horizon": 2,
+      "wacc": 0.10,
+      "terminal_growth": 0.02,
+      "tax_rate": 0.25,
+      "claims": {"excess_cash": 20.0, "total_debt": 100.0, "leases": 0.0, "minority_interest": 0.0, "other_claims": 0.0, "nonoperating_assets": 0.0, "diluted_shares": 100.0},
+      "currency": "USD"
+    },
+    "expected": {"year1_fcff": 140.25, "year2_fcff": 145.755, "terminal_value": 1858.37625, "enterprise_value": 1783.8068181818192, "equity_value": 1703.8068181818192, "value_per_share": 17.03806818181819}
+  },
+  "multi_stage_fade": {
+    "inputs": {
+      "actuals": {"revenue": 1000.0, "operating_income": 150.0, "cash_tax_rate": 0.25},
+      "horizon": 5,
+      "starting_growth": 0.20,
+      "mature_growth": 0.03,
+      "fade_years": 3,
+      "starting_margin": 0.15,
+      "mature_margin": 0.10,
+      "margin_fade_years": 3,
+      "cash_tax_rate": 0.25,
+      "dep_amort_pct_revenue": 0.04,
+      "capex_pct_revenue": 0.06,
+      "nwc_pct_incremental_revenue": 0.10,
+      "wacc": 0.09,
+      "terminal_growth": 0.03,
+      "terminal_roic": 0.12,
+      "claims": {"excess_cash": 50.0, "total_debt": 200.0, "leases": 0.0, "minority_interest": 0.0, "other_claims": 0.0, "nonoperating_assets": 0.0, "diluted_shares": 100.0},
+      "currency": "USD"
+    },
+    "expected": {"growth_path": [0.14333333333333334, 0.08666666666666667, 0.03, 0.03, 0.03], "margin_path": [0.13333333333333333, 0.11666666666666667, 0.1, 0.1, 0.1], "fcffs": [77.13333333333334, 73.95461111111112, 66.65595222222221, 68.6556307888889, 70.71529971255558], "enterprise_value": 1068.0603328688508, "equity_value": 918.0603328688508, "value_per_share": 9.180603328688507}
+  },
+  "reverse_dcf": {
+    "inputs": {
+      "forecast": {"rows": [{"year": 1, "fcff": 92.0}, {"year": 2, "fcff": 96.0}]},
+      "wacc": 0.09,
+      "terminal_growth": 0.03,
+      "claims": {"excess_cash": 0.0, "nonoperating_assets": 0.0, "total_debt": 200.0, "leases": 0.0, "minority_interest": 0.0, "other_claims": 0.0, "diluted_shares": 200.0},
+      "target_value_per_share": 6.761467889908256,
+      "unknown": "terminal_growth",
+      "bounds": [0.0, 0.08]
+    },
+    "expected": {"implied_terminal_growth": 0.03}
+  },
+  "relative": {
+    "inputs": {"metric_name": "eps", "subject_metric_value": 5.0, "historical_multiples": [12.0, 14.0, 16.0, 18.0], "shares_or_units": 1.0, "currency": "USD"},
+    "expected": {"median": 15.0, "implied_value": 75.0, "range": [60.0, 90.0]}
+  },
+  "forward_relative": {
+    "inputs": {"metric_name": "forward_eps", "subject_metric_value": 6.0, "historical_multiples": [12.0, 14.0, 16.0, 18.0], "shares_or_units": 1.0, "currency": "USD", "forward_metric": true},
+    "expected": {"implied_value": 90.0}
+  },
+  "peer": {
+    "inputs": {"metric_name": "ev_ebitda", "subject_metric_value": 100.0, "peers": [{"name": "P1", "multiple": 8, "source": "fixture", "quality": "verified"}, {"name": "P2", "multiple": 10, "source": "fixture", "quality": "verified"}, {"name": "P3", "multiple": 12, "source": "fixture", "quality": "verified"}, {"name": "P4", "multiple": 14, "source": "fixture", "quality": "verified"}], "shares_or_units": 1.0, "currency": "USD"},
+    "expected": {"median": 11.0, "implied_value": 1100.0, "range": [800.0, 1400.0]}
+  },
+  "sotp": {
+    "inputs": {"parts": [{"name": "Core", "basis": "enterprise_value", "value": 1000.0, "ownership": 0.8, "method": "dcf"}, {"name": "Investment", "basis": "equity_value", "value": 500.0, "ownership": 1.0, "method": "market"}], "shares_or_units": 100.0, "excess_cash": 100.0, "nonoperating_assets": 50.0, "parent_debt": 300.0, "leases": 50.0, "minority_claims": 20.0, "other_claims": 10.0, "corporate_cost_capitalized": 200.0, "tax_leakage": 30.0, "currency": "USD"},
+    "expected": {"equity_value": 840.0, "value_per_share": 8.4}
+  },
+  "cost_of_capital": {
+    "inputs": {"risk_free_rate": 0.04, "equity_risk_premium": 0.05, "beta": 1.1, "pre_tax_cost_of_debt": 0.06, "tax_rate": 0.25, "market_value_equity": 900.0, "market_value_debt": 100.0},
+    "expected": {"cost_of_equity": 0.095, "after_tax_cost_of_debt": 0.045, "wacc": 0.09}
+  },
+  "forecast_case": {
+    "actuals": {"revenue": 1000.0, "operating_income": 200.0, "cash_tax_rate": 0.25, "depreciation_amortization": 50.0, "capex": 80.0, "nwc_change": 10.0, "sbc": 20.0},
+    "assumptions": [
+      {"assumption_id": "growth", "metric": "revenue_growth", "values": [0.1, 0.08], "provenance": "independent_forecast", "rationale": "fixture path"},
+      {"assumption_id": "margin", "metric": "ebit_margin", "values": [0.20, 0.21], "provenance": "independent_forecast", "rationale": "fixture path"},
+      {"assumption_id": "tax", "metric": "cash_tax_rate", "values": [0.25], "provenance": "independent_forecast", "rationale": "statutory rate"},
+      {"assumption_id": "da", "metric": "dep_amort_pct_revenue", "values": [0.05], "provenance": "historical_observation", "evidence_ids": ["FIXTURE_DA"], "rationale": "historical ratio"},
+      {"assumption_id": "capex", "metric": "capex_pct_revenue", "values": [0.08], "provenance": "independent_forecast", "rationale": "fixture path"},
+      {"assumption_id": "nwc", "metric": "nwc_pct_incremental_revenue", "values": [0.10], "provenance": "independent_forecast", "rationale": "fixture path"},
+      {"assumption_id": "sbc", "metric": "sbc_pct_revenue", "values": [0.02], "provenance": "independent_forecast", "rationale": "fixture path"},
+      {"assumption_id": "dilution", "metric": "share_dilution_pct", "values": [0.01], "provenance": "independent_forecast", "rationale": "fixture dilution"}
+    ],
+    "evidence": {"FIXTURE_DA": {"evidence_id": "FIXTURE_DA", "text": "Historical depreciation and amortization was 5% of revenue."}}
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "snapshot_version": 1,
+  "description": "Independently hand-calculated positive and refusal cases for Milestone 6 specialised valuation templates. Not company data.",
+  "bank": {
+    "inputs": {"book_value_common_equity": 1000.0, "shares": 100.0, "cost_of_equity": 0.10, "roe_path": [0.12, 0.11], "terminal_roe": 0.11, "terminal_growth": 0.03, "payout_ratio": 0.5, "capital_ratio": 0.12, "minimum_capital_ratio": 0.08, "nonperforming_loan_ratio": 0.02, "coverage_ratio": 0.8, "currency": "USD"},
+    "expected": {"equity_value": 1158.9728453364817, "value_per_share": 11.589728453364817, "justified_pb": 1.1428571428571428, "pv_ri": 26.94214876033056, "pv_terminal_ri": 132.030696576151}
+  },
+  "reit": {
+    "inputs": {"property_segments": [{"name": "Net lease A", "noi": 100.0, "cap_rate": 0.05}, {"name": "Net lease B", "noi": 50.0, "cap_rate": 0.0625}], "cash": 100.0, "other_assets": 200.0, "total_debt": 900.0, "leases": 0.0, "minority_interest": 100.0, "shares": 100.0, "net_income": 200.0, "depreciation_amortization": 120.0, "gains_on_real_estate_sales": 20.0, "recurring_capex": 50.0, "straight_line_rent_adjustment": -10.0, "other_adjustments": 0.0, "affo_multiple": 15.0, "occupancy": 0.95, "currency": "USD"},
+    "expected": {"gross_property_value": 2800.0, "nav_equity_value": 2100.0, "nav_per_share": 21.0, "ffo": 300.0, "affo": 240.0, "affo_per_share": 2.4, "affo_equity_value": 3600.0, "affo_value_per_share": 36.0}
+  },
+  "commodity_normalized": {
+    "inputs": {"normalized_volume": 10.0, "normalized_price": 70.0, "normalized_unit_cost": 35.0, "royalty_rate": 0.125, "sustaining_capex": 40.0, "tax_rate": 0.30, "discount_rate": 0.10, "net_debt_claims": {"net_debt": 200.0}, "shares": 100.0, "price_history_range": [30.0, 110.0], "currency": "USD"},
+    "expected": {"revenue": 700.0, "royalty_cost": 87.5, "operating_cost": 350.0, "ebitda": 262.5, "ebit": 222.5, "taxes": 66.75, "normalized_fcff": 155.75, "enterprise_value": 1557.5, "equity_value": 1357.5, "value_per_share": 13.575}
+  },
+  "finite_resource": {
+    "inputs": {"production_schedule": [100.0, 80.0, 60.0], "price_path": [60.0, 62.0, 65.0], "unit_operating_cost": [20.0, 21.0, 22.0], "royalty_rate": 0.10, "sustaining_capex_per_unit": 5.0, "closure_cost": 50.0, "tax_rate": 0.25, "discount_rate": 0.10, "net_debt": 100.0, "shares": 50.0, "currency": "USD"},
+    "expected": {"pv_operating_cash_flows": 4519.947407963936, "pv_closure_cost": -37.565740045078876, "asset_value": 4482.381667918857, "equity_value": 4382.381667918857, "value_per_share": 87.64763335837713}
+  },
+  "high_growth": {
+    "inputs": {"actuals": {"revenue": 100.0, "operating_income": -20.0, "cash_tax_rate": 0.25, "depreciation_amortization": 5.0, "capex": 8.0, "nwc_change": 2.0}, "horizon": 3, "revenue_growth": [0.40, 0.30, 0.20], "gross_margin": [0.60, 0.65, 0.70], "operating_expense_pct_revenue": [0.85, 0.70, 0.55], "cash_tax_rate": 0.25, "dep_amort_pct_revenue": 0.03, "capex_pct_revenue": 0.04, "nwc_pct_incremental_revenue": 0.10, "wacc": 0.12, "terminal_growth": 0.03, "terminal_margin": 0.20, "claims": {"excess_cash": 50.0, "nonoperating_assets": 0.0, "total_debt": 0.0, "leases": 0.0, "minority_interest": 0.0, "other_claims": 0.0, "diluted_shares": 100.0}, "funding_rounds": [{"year": 1, "amount": 100.0, "price_per_share": 10.0}], "currency": "USD"},
+    "expected": {"funding_need": 55.51999999999998, "funding_supplied": 100.0, "new_shares": 10.0, "final_shares": 110.0, "terminal_fcff": 30.838079999999998, "pv_explicit_fcff": -34.7819674744898, "terminal_value": 342.6453333333333, "pv_terminal_value": 243.88818027210877, "enterprise_value": 209.10621279761898, "equity_value": 259.106212797619, "value_per_share": 2.3555110254328997}
+  },
+  "insurer": {
+    "inputs": {"book_value_common_equity": 1000.0, "shares": 100.0, "normalized_roe": 0.12, "cost_of_equity": 0.09, "growth": 0.03, "combined_ratio": 0.95, "reserve_development_ratio": 0.01, "solvency_ratio": 1.8, "minimum_solvency_ratio": 1.5, "payout_ratio": 0.5, "currency": "USD"},
+    "expected": {"justified_pb_multiple": 1.5, "equity_value": 1500.0, "value_per_share": 15.0}
+  },
+  "utility": {
+    "inputs": {"rab_opening": 2000.0, "capex_path": [100.0, 100.0, 100.0], "depreciation_path": [80.0, 80.0, 80.0], "allowed_return": 0.08, "regulatory_lag_years": 1, "disallowance_rate": 0.05, "opex": 50.0, "tax_rate": 0.25, "wacc": 0.07, "terminal_growth": 0.02, "net_debt": 800.0, "shares": 100.0, "currency": "USD"},
+    "expected": {"terminal_value": 2453.9999999999995, "pv_terminal_value": 2003.1949898901503, "enterprise_value": 2318.84758330932, "equity_value": 1518.8475833093198, "value_per_share": 15.188475833093198}
+  },
+  "project_finance": {
+    "inputs": {"capex": [500.0, 0.0, 0.0], "revenue": [0.0, 450.0, 520.0], "operating_cost": [0.0, 120.0, 130.0], "depreciation": [0.0, 100.0, 100.0], "tax_rate": 0.25, "debt_amount": 300.0, "debt_rate": 0.06, "debt_repayment": [0.0, 100.0, 200.0], "discount_rate": 0.10, "target_dscr": 1.2, "contingency": 20.0, "currency": "USD"},
+    "expected": {"project_npv": -8.978211870773919, "equity_npv": -265.77761081893317, "minimum_dscr": 1.4976415094339623}
+  },
+  "distressed_zero": {
+    "inputs": {"recovery_value": 1000.0, "cash": 100.0, "administrative_claims": 50.0, "secured_claims": [{"name": "Term loan", "claim": 600.0}], "priority_unsecured_claims": [{"name": "Trade", "claim": 100.0}], "unsecured_claims": [{"name": "Bonds", "claim": 500.0}], "subordinated_claims": [{"name": "Sub", "claim": 200.0}], "shares": 100.0, "currency": "USD"},
+    "expected": {"equity_recovery": 0.0, "value_per_share": 0.0, "equity_impaired_zero_case": true, "unsecured_recovery": 350.0}
+  },
+  "distressed_recovery": {
+    "inputs": {"recovery_value": 1600.0, "cash": 100.0, "administrative_claims": 50.0, "secured_claims": [{"name": "Term loan", "claim": 600.0}], "priority_unsecured_claims": [{"name": "Trade", "claim": 100.0}], "unsecured_claims": [{"name": "Bonds", "claim": 500.0}], "subordinated_claims": [{"name": "Sub", "claim": 200.0}], "shares": 100.0, "currency": "USD"},
+    "expected": {"equity_recovery": 250.0, "value_per_share": 2.5, "equity_impaired_zero_case": false, "unsecured_recovery": 500.0}
+  }
+}
