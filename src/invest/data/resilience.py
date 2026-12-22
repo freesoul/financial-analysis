@@ -54,13 +54,9 @@ class QuotaStore:
                 state["month"] = month_key
                 state["month_count"] = 0
             if policy.daily_quota is not None and state["day_count"] + amount > policy.daily_quota:
-                raise QuotaExhaustedError(
-                    f"daily quota exhausted for {provider}: {state['day_count']}/{policy.daily_quota}"
-                )
+                raise QuotaExhaustedError(f"daily quota exhausted for {provider}: {state['day_count']}/{policy.daily_quota}")
             if policy.monthly_quota is not None and state["month_count"] + amount > policy.monthly_quota:
-                raise QuotaExhaustedError(
-                    f"monthly quota exhausted for {provider}: {state['month_count']}/{policy.monthly_quota}"
-                )
+                raise QuotaExhaustedError(f"monthly quota exhausted for {provider}: {state['month_count']}/{policy.monthly_quota}")
             state["day_count"] += amount
             state["month_count"] += amount
             self._persist()
@@ -223,10 +219,7 @@ class CircuitBreaker:
                     self._state = "half_open"
                     self._half_open_in_flight = True
                     return
-                raise CircuitOpenError(
-                    f"circuit open for {policy.provider}; cooldown remaining "
-                    f"{policy.circuit_cooldown_seconds - (now - self._opened_at):.1f}s"
-                )
+                raise CircuitOpenError(f"circuit open for {policy.provider}; cooldown remaining {policy.circuit_cooldown_seconds - (now - self._opened_at):.1f}s")
             if self._state == "half_open":
                 if self._half_open_in_flight:
                     raise CircuitOpenError(f"circuit half-open probe already active for {policy.provider}")

@@ -1,6 +1,7 @@
 """Dated series helpers, freshness and percentile assessments."""
 
 import calendar
+import re
 from datetime import UTC, date, datetime, timedelta
 
 from .model import percentile_rank, uncertainty_interval
@@ -29,6 +30,23 @@ def _clean_frequency(frequency: str | None) -> str:
     if text.startswith("annual") or text.startswith("yearly"):
         return "annual"
     return "monthly"
+
+
+def _series_available_at(series: dict) -> datetime | None:
+    raw = series.get("available_at") or series.get("last_updated")
+    if not raw:
+        return None
+    text = str(raw).strip()
+    if "T" in text or text.endswith("Z"):
+        try:
+            return datetime.fromisoformat(text).astimezone(UTC)
+        except ValueError:
+            return None
+    normalized = re.sub(r"([+-]\d{2})$", r"\g<1>00", text)
+    try:
+        return datetime.strptime(normalized, "%Y-%m-%d %H:%M:%S%z").astimezone(UTC)
+    except ValueError:
+        return None
 
 
 def period_end(period_date: date, frequency: str | None) -> date:
@@ -120,16 +138,21 @@ def summarize_series(
     source: dict | None = None,
 ) -> dict:
     """Summarize a dated series with level, change, percentile and freshness."""
+    snapshot_available_at = _series_available_at(series)
+    if snapshot_available_at is not None and as_of.astimezone(UTC) < snapshot_available_at:
+        return {
+            "series_id": series.get("series_id"),
+            "title": series.get("title"),
+            "status": "not_point_in_time_current_snapshot",
+            "reason": (f"current-only FRED snapshot cannot enter a cutoff before its last update {snapshot_available_at.isoformat()}; use ALFRED vintages for historical analysis"),
+            "snapshot_available_at": snapshot_available_at.isoformat(),
+        }
     dates_raw = series.get("dates", [])
     values = [float(v) for v in series.get("values", [])]
     dates = [_parse_date(d) for d in dates_raw]
     frequency_name = _clean_frequency(series.get("frequency"))
     if frequency_name in ("daily", "weekly"):
-        pairs = [
-            (d, v)
-            for d, v in zip(dates, values, strict=True)
-            if availability_at(d.isoformat()) <= as_of.astimezone(UTC)
-        ]
+        pairs = [(d, v) for d, v in zip(dates, values, strict=True) if availability_at(d.isoformat()) <= as_of.astimezone(UTC)]
     else:
         pairs = [(d, v) for d, v in zip(dates, values, strict=True) if d <= as_of.date()]
     if not pairs:
@@ -189,11 +212,7 @@ def summarize_series(
         "percentile_sufficient": percentile is not None,
         "sample_size": len(values),
         "min_percentile_sample": min_percentile_sample,
-        "percentile_note": (
-            "percentile computed from available history"
-            if percentile is not None
-            else f"insufficient sample ({len(values)} < {min_percentile_sample}); percentile omitted"
-        ),
+        "percentile_note": ("percentile computed from available history" if percentile is not None else f"insufficient sample ({len(values)} < {min_percentile_sample}); percentile omitted"),
         "history_start": dates[0].isoformat(),
         "freshness": fresh,
         "stale": fresh["stale"],

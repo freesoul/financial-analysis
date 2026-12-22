@@ -203,10 +203,7 @@ class SecCompanySnapshot:
             report_raw = recent.get("reportDate", [None] * len(forms))[index]
             report_date = date.fromisoformat(report_raw) if report_raw else None
             accepted_raw = recent.get("acceptanceDateTime", [None] * len(forms))[index]
-            if accepted_raw:
-                accepted_at = parse_iso(accepted_raw)
-            else:
-                accepted_at = datetime.combine(filing_date + timedelta(days=1), datetime.min.time(), UTC)
+            accepted_at = parse_iso(accepted_raw) if accepted_raw else datetime.combine(filing_date + timedelta(days=1), datetime.min.time(), UTC)
             primary_document = recent.get("primaryDocument", [""] * len(forms))[index]
             items = recent.get("items", [""] * len(forms))[index] or ""
             is_xbrl = bool(recent.get("isXBRL", [0] * len(forms))[index])
@@ -330,11 +327,7 @@ class SecCompanySnapshot:
         if as_of.tzinfo is None:
             raise ValidationError("as_of requires an explicit timezone")
         cutoff = as_of.astimezone(UTC)
-        result = [
-            filing
-            for filing in self._filings
-            if filing.accepted_at <= cutoff and (forms is None or filing.form in forms)
-        ]
+        result = [filing for filing in self._filings if filing.accepted_at <= cutoff and (forms is None or filing.form in forms)]
         return result
 
     def latest_filing(
@@ -370,10 +363,7 @@ class SecCompanySnapshot:
         facts = [
             fact
             for fact in self._facts
-            if fact.metric == metric
-            and fact.available_at <= cutoff
-            and (accession is None or fact.accession == accession)
-            and (not annual_only or fact.form in ("10-K", "20-F"))
+            if fact.metric == metric and fact.available_at <= cutoff and (accession is None or fact.accession == accession) and (not annual_only or fact.form in ("10-K", "20-F"))
         ]
         return sorted(
             facts,
@@ -438,11 +428,7 @@ def reconcile_balance_sheet(facts: dict[str, NormalizedFact]) -> dict:
         "difference": difference,
         "tolerance": tolerance,
         "unit": assets.standard_unit,
-        "message": (
-            "Assets reconcile to liabilities plus equity"
-            if passed
-            else "Material balance-sheet difference; show both versions"
-        ),
+        "message": ("Assets reconcile to liabilities plus equity" if passed else "Material balance-sheet difference; show both versions"),
     }
 
 
@@ -509,11 +495,7 @@ class SecEdgarClient:
         result["companyfacts_bytes"] = len(facts_response.body)
         if facts_response.status == 200:
             facts_payload = facts_response.json()
-            counts = {
-                taxonomy: len(tags)
-                for taxonomy, tags in facts_payload.get("facts", {}).items()
-                if isinstance(tags, dict)
-            }
+            counts = {taxonomy: len(tags) for taxonomy, tags in facts_payload.get("facts", {}).items() if isinstance(tags, dict)}
             tags = set()
             for taxonomy, mapping in facts_payload.get("facts", {}).items():
                 if isinstance(mapping, dict):
@@ -521,25 +503,9 @@ class SecEdgarClient:
                         tags.add((taxonomy, tag))
             result["tag_counts"] = counts
             result["core_fields"] = {
-                "revenue": any(
-                    (taxonomy, tag) in tags
-                    for taxonomy, tag in TAG_TO_METRIC
-                    if TAG_TO_METRIC[(taxonomy, tag)] == "revenue"
-                ),
-                "net_income": any(
-                    (taxonomy, tag) in tags
-                    for taxonomy, tag in TAG_TO_METRIC
-                    if TAG_TO_METRIC[(taxonomy, tag)] == "net_income"
-                ),
-                "assets": any(
-                    (taxonomy, tag) in tags
-                    for taxonomy, tag in TAG_TO_METRIC
-                    if TAG_TO_METRIC[(taxonomy, tag)] == "assets"
-                ),
-                "operating_cash_flow": any(
-                    (taxonomy, tag) in tags
-                    for taxonomy, tag in TAG_TO_METRIC
-                    if TAG_TO_METRIC[(taxonomy, tag)] == "operating_cash_flow"
-                ),
+                "revenue": any((taxonomy, tag) in tags for taxonomy, tag in TAG_TO_METRIC if TAG_TO_METRIC[(taxonomy, tag)] == "revenue"),
+                "net_income": any((taxonomy, tag) in tags for taxonomy, tag in TAG_TO_METRIC if TAG_TO_METRIC[(taxonomy, tag)] == "net_income"),
+                "assets": any((taxonomy, tag) in tags for taxonomy, tag in TAG_TO_METRIC if TAG_TO_METRIC[(taxonomy, tag)] == "assets"),
+                "operating_cash_flow": any((taxonomy, tag) in tags for taxonomy, tag in TAG_TO_METRIC if TAG_TO_METRIC[(taxonomy, tag)] == "operating_cash_flow"),
             }
         return result

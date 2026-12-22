@@ -144,10 +144,7 @@ class NetTests(unittest.TestCase):
             "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=5&format=csvdata": (
                 200,
                 "text/csv",
-                (
-                    "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
-                    "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-18,1.0704\n"
-                ),
+                ("KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\nEXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-18,1.0704\n"),
             ),
             submissions_url("0000789019"): (
                 200,
@@ -285,9 +282,7 @@ class SecTests(unittest.TestCase):
         self.assertEqual(filing_early.accession, "0000950170-25-100235")
         revenue_early = self.snapshot.select_fact("revenue", early, accession=filing_early.accession, annual_only=True)
         self.assertAlmostEqual(revenue_early.value, 281724.0, places=3)
-        self.assertIsNone(
-            self.snapshot.select_fact("revenue", early, accession="0001193125-26-323660", annual_only=True)
-        )
+        self.assertIsNone(self.snapshot.select_fact("revenue", early, accession="0001193125-26-323660", annual_only=True))
         self.assertEqual(
             self.snapshot.latest_filing(before_acceptance).accession,
             "0000950170-25-100235",

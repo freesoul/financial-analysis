@@ -35,23 +35,11 @@ DEFAULT_CONDITIONS_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 FORMULAS = {
     "returns": "total_return = adjusted_close_t / adjusted_close_{t-N} - 1",
     "realized_volatility": "annualized_sigma = stdev(log returns over 20 sessions) * sqrt(252) * 100",
-    "vix_percentile": (
-        "share of trailing 3-year VIX closes less than or equal to current close; omitted if sample < 252"
-    ),
-    "event_duration": (
-        "expected_duration = sum(weight_i * resolution_month_i); survival(H) = sum(weight_i for resolution_month_i > H)"
-    ),
-    "sector_cycle": (
-        "classifications contraction/stabilization/recovery/expansion/insufficient_evidence "
-        "use operating indicators only; market returns are shown separately"
-    ),
-    "macro_series": (
-        "inflation YoY = index_t / index_{12m prior} - 1; divergences/percentiles use each "
-        "series own history; stale primary uses fresh fallback if available"
-    ),
-    "point_in_time": (
-        "ALFRED vintage dates and daily market closes are date-only; conservative availability is next UTC day 00:00"
-    ),
+    "vix_percentile": ("share of trailing 3-year VIX closes less than or equal to current close; omitted if sample < 252"),
+    "event_duration": ("expected_duration = sum(weight_i * resolution_month_i); survival(H) = sum(weight_i for resolution_month_i > H)"),
+    "sector_cycle": ("classifications contraction/stabilization/recovery/expansion/insufficient_evidence use operating indicators only; market returns are shown separately"),
+    "macro_series": ("inflation YoY = index_t / index_{12m prior} - 1; divergences/percentiles use each series own history; stale primary uses fresh fallback if available"),
+    "point_in_time": ("ALFRED vintage dates and daily market closes are date-only; conservative availability is next UTC day 00:00"),
 }
 
 MODEL_IDENTIFIERS = {
@@ -106,18 +94,14 @@ def _structured_inputs(macro: dict, volatility: dict, risk: dict, sectors: dict)
             "us.inflation.core_pce_yoy": us["inflation"]["core_pce_yoy"].get("value"),
             "us.employment.unemployment_rate": us["employment"]["unemployment_rate"].get("value"),
             "us.employment.initial_claims": us["employment"]["initial_claims"].get("value"),
-            "us.activity.industrial_production_yoy": us["activity_and_demand"]["industrial_production_yoy"].get(
-                "value"
-            ),
+            "us.activity.industrial_production_yoy": us["activity_and_demand"]["industrial_production_yoy"].get("value"),
             "us.rates.slope_10y_2y": us["yield_curve_and_real_rates"]["slope_10y_2y"].get("value"),
             "us.rates.ten_year_real_yield": us["yield_curve_and_real_rates"]["ten_year_real_yield"].get("value"),
             "us.credit.hy_oas": us["credit_and_lending"]["hy_oas"].get("value"),
             "us.stress.nfci": us["financial_stress_and_liquidity"]["nfci"].get("value"),
             "us.recession.sahm": us["recession_indicators"]["sahm_realtime"].get("value"),
             "europe.policy_rate": europe["policy_rate"].get("value"),
-            "europe.hicp_selected": (europe["hicp_selection"]["selected"] or {}).get("value")
-            if isinstance(europe["hicp_selection"].get("selected"), dict)
-            else None,
+            "europe.hicp_selected": (europe["hicp_selection"]["selected"] or {}).get("value") if isinstance(europe["hicp_selection"].get("selected"), dict) else None,
         },
         "risk_bands": {
             "current_recession": risk["current_recession"]["band"],
@@ -170,16 +154,8 @@ def _cache_demo() -> dict:
         "changed_condition": "us.credit.hy_oas",
         "new_version": "v2",
         "invalidated_keys": invalidated,
-        "unaffected_keys": sorted(
-            key
-            for key in ("us_recession_panel", "europe_macro_panel", "sector_financials_panel")
-            if key not in invalidated
-        ),
-        "remaining_valid": sorted(
-            key
-            for key in ("us_recession_panel", "europe_macro_panel", "sector_financials_panel")
-            if cache.get(key) is not None
-        ),
+        "unaffected_keys": sorted(key for key in ("us_recession_panel", "europe_macro_panel", "sector_financials_panel") if key not in invalidated),
+        "remaining_valid": sorted(key for key in ("us_recession_panel", "europe_macro_panel", "sector_financials_panel") if cache.get(key) is not None),
         "cache_snapshot": cache.snapshot(),
     }
 
@@ -234,10 +210,7 @@ def build_conditions_case_report(
         },
         {
             "name": "hicp_freshness_fallback_visible",
-            "status": "passed"
-            if macro["europe"]["hicp_selection"]["fallback_used"]
-            and macro["europe"]["hicp_selection"]["selected"] is not None
-            else "limited",
+            "status": "passed" if macro["europe"]["hicp_selection"]["fallback_used"] and macro["europe"]["hicp_selection"]["selected"] is not None else "limited",
             "passed": True,
             "message": "Stale primary HICP is flagged and a fresh FRED fallback is selected where available",
         },
@@ -255,26 +228,14 @@ def build_conditions_case_report(
         },
         {
             "name": "shared_condition_scoped_invalidation",
-            "status": "passed"
-            if cache_demo["invalidated_keys"] == ["sector_financials_panel", "us_recession_panel"]
-            and cache_demo["unaffected_keys"] == ["europe_macro_panel"]
-            else "quarantined",
-            "passed": cache_demo["invalidated_keys"] == ["sector_financials_panel", "us_recession_panel"]
-            and cache_demo["unaffected_keys"] == ["europe_macro_panel"],
-            "message": (
-                "Changing a US credit condition invalidates only dependent US and financial-sector cached results"
-            ),
+            "status": "passed" if cache_demo["invalidated_keys"] == ["sector_financials_panel", "us_recession_panel"] and cache_demo["unaffected_keys"] == ["europe_macro_panel"] else "quarantined",
+            "passed": cache_demo["invalidated_keys"] == ["sector_financials_panel", "us_recession_panel"] and cache_demo["unaffected_keys"] == ["europe_macro_panel"],
+            "message": ("Changing a US credit condition invalidates only dependent US and financial-sector cached results"),
         },
     ]
     diagnostics = [
-        (
-            "Shared conditions are dated, sourced and kept separate from company valuations; "
-            "US, Europe and Asia panels are computed independently."
-        ),
-        (
-            f"FRED/ALFRED panel includes {len(fred_doc.get('series', {}))} real series; "
-            f"Euro area HICP fallback status {macro['europe']['hicp_selection']['status']}."
-        ),
+        ("Shared conditions are dated, sourced and kept separate from company valuations; US, Europe and Asia panels are computed independently."),
+        (f"FRED/ALFRED panel includes {len(fred_doc.get('series', {}))} real series; Euro area HICP fallback status {macro['europe']['hicp_selection']['status']}."),
         (
             f"Risk bands: current recession {risk['current_recession']['band']}; "
             f"6m {risk['recession_risk_6m']['band']}; 12m {risk['recession_risk_12m']['band']}; "
@@ -287,18 +248,9 @@ def build_conditions_case_report(
             f"VIX options put/call volume ratio "
             f"{volatility['vix_options'].get('put_call_volume_ratio')}."
         ),
-        (
-            f"Sector operating coverage: {len(sectors['sectors'])} sectors with per-sector "
-            "operating indicators, price separation and valuation gap flags."
-        ),
-        (
-            "Point-in-time validation records real PAYEMS vintage revisions and hides market "
-            "closes until the next UTC day; shared-condition cache invalidation is scoped."
-        ),
-        (
-            "Optional credentials: FRED key is configured and used; EDINET_API_KEY remains "
-            "missing, OPENAI_API_KEY is present but unused, no subscription was purchased."
-        ),
+        (f"Sector operating coverage: {len(sectors['sectors'])} sectors with per-sector operating indicators, price separation and valuation gap flags."),
+        ("Point-in-time validation records real PAYEMS vintage revisions and hides market closes until the next UTC day; shared-condition cache invalidation is scoped."),
+        ("Optional credentials: FRED key is configured and used; EDINET_API_KEY remains missing, OPENAI_API_KEY is present but unused, no subscription was purchased."),
     ]
     cost_summary = build_cost_summary()
     skipped = [
@@ -341,10 +293,7 @@ def build_conditions_case_report(
         costs=cost_summary,
         diagnostics=diagnostics,
         skipped=skipped,
-        rights=(
-            "ECB, US Treasury, World Bank, FRED/ALFRED, Cboe public data, Federal Register API "
-            "and existing configured EODHD data; internal research use; verify redistribution terms"
-        ),
+        rights=("ECB, US Treasury, World Bank, FRED/ALFRED, Cboe public data, Federal Register API and existing configured EODHD data; internal research use; verify redistribution terms"),
         extra={
             "input_digests": input_digests,
             "verification": {
@@ -366,9 +315,7 @@ def build_conditions_case_report(
             "separation": {
                 "statement": "Condition outputs are shared context and do not alter company intrinsic valuations.",
                 "shared_path_ids": [path["path_id"] for path in SCENARIO_PATHS],
-                "regional_independence": (
-                    "US, Europe and Asia panels are independent; US readings are not applied universally."
-                ),
+                "regional_independence": ("US, Europe and Asia panels are independent; US readings are not applied universally."),
             },
             "macro_conditions": macro,
             "regional_conditions": {

@@ -52,9 +52,7 @@ DEFAULT_PROVIDER_POLICIES = {
         max_concurrency=2,
         freshness_seconds=21600,
         stale_retention_seconds=1209600,
-        usage_policy=(
-            "SEC public data policy: declared User-Agent contact, below 10 requests/second, respect fair-access limits."
-        ),
+        usage_policy=("SEC public data policy: declared User-Agent contact, below 10 requests/second, respect fair-access limits."),
     ),
     "gleif": ProviderPolicy(
         provider="gleif",
@@ -173,6 +171,22 @@ DEFAULT_PROVIDER_POLICIES = {
         stale_retention_seconds=7776000,
         usage_policy="ESEF public filing index; avoid aggressive polling of flaky endpoints.",
     ),
+    "openai": ProviderPolicy(
+        provider="openai",
+        display_name="OpenAI",
+        min_interval_seconds=0.5,
+        requests_per_minute=60,
+        daily_quota=500,
+        monthly_quota=5000,
+        max_concurrency=2,
+        connect_timeout_seconds=10,
+        read_timeout_seconds=60,
+        max_retries=1,
+        freshness_seconds=86400,
+        stale_retention_seconds=604800,
+        cost_note="paid_token_usage_budget_guarded",
+        usage_policy="OpenAI API paid usage; budget guard and token/cost logging required; do not log secrets.",
+    ),
     "fred": ProviderPolicy(
         provider="fred",
         display_name="FRED / ALFRED",
@@ -254,6 +268,7 @@ PROVIDER_HOSTS = {
     "api.worldbank.org": "worldbank",
     "www.federalregister.gov": "federalregister",
     "api.stlouisfed.org": "fred",
+    "api.openai.com": "openai",
 }
 
 

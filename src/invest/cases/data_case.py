@@ -31,15 +31,9 @@ FORMULAS = {
     "sec_fact_normalization": "value_in_millions = raw_value / 1_000_000; preserve raw tag, unit and period",
     "balance_sheet_identity": "Assets = Liabilities + StockholdersEquity within tolerance",
     "fx_conversion": "reporting_value = local_value * FX_rate(base=listing_currency, quote=reporting_currency, as_of)",
-    "lot_aggregation": (
-        "ordinary_units = units * ordinary_shares_per_unit; "
-        "issuer exposure = sum of lot reporting values once by issuer; lots preserved"
-    ),
+    "lot_aggregation": ("ordinary_units = units * ordinary_shares_per_unit; issuer exposure = sum of lot reporting values once by issuer; lots preserved"),
     "split_adjustment": "adjusted_quantity = quantity * ratio; adjusted_price = price / ratio",
-    "point_in_time": (
-        "a filing or fact is available only when accepted_at/available_at <= cutoff; "
-        "date-only fact availability is deferred to the next UTC day unless linked to an accepted filing"
-    ),
+    "point_in_time": ("a filing or fact is available only when accepted_at/available_at <= cutoff; date-only fact availability is deferred to the next UTC day unless linked to an accepted filing"),
 }
 
 MODEL_IDENTIFIERS = {
@@ -109,11 +103,7 @@ def _point_in_time_checks(snapshot: SecCompanySnapshot, cutoff: datetime) -> dic
             accession=filing.accession,
             annual_only=True,
         )
-    latest_fy2026 = [
-        fact
-        for fact in snapshot.facts_as_of("revenue", cutoff, annual_only=True)
-        if fact.period_end == date(2026, 6, 30)
-    ]
+    latest_fy2026 = [fact for fact in snapshot.facts_as_of("revenue", cutoff, annual_only=True) if fact.period_end == date(2026, 6, 30)]
     return {
         "cutoff": iso_utc(cutoff),
         "latest_annual_filing": filing.to_dict() if filing else None,
@@ -124,10 +114,7 @@ def _point_in_time_checks(snapshot: SecCompanySnapshot, cutoff: datetime) -> dic
 
 def _safe_resolution(registry: IdentityRegistry, kind: str, **kwargs) -> dict:
     try:
-        if kind == "isin":
-            resolution = registry.resolve_by_isin(kwargs["isin"], kwargs["on_date"])
-        else:
-            resolution = registry.resolve_by_ticker(kwargs["ticker"], kwargs.get("mic"), kwargs["on_date"])
+        resolution = registry.resolve_by_isin(kwargs["isin"], kwargs["on_date"]) if kind == "isin" else registry.resolve_by_ticker(kwargs["ticker"], kwargs.get("mic"), kwargs["on_date"])
         return {"status": "resolved", "resolution": resolution.to_dict()}
     except AmbiguousIdentityError as exc:
         return {
@@ -157,14 +144,10 @@ def _identity_cases(registry: IdentityRegistry, registry_payload: dict, fixtures
         "two_listings_same_issuer_ferrari": {
             "by_isin": _safe_resolution(registry, "isin", isin="NL0011585146", on_date=current),
             "same_security_two_currencies": (
-                "LST_RACE_XNYS"
-                in {listing.listing_id for listing in registry.resolve_by_isin("NL0011585146", current).active_listings}
-                and "LST_RACE_XMIL"
-                in {listing.listing_id for listing in registry.resolve_by_isin("NL0011585146", current).active_listings}
+                "LST_RACE_XNYS" in {listing.listing_id for listing in registry.resolve_by_isin("NL0011585146", current).active_listings}
+                and "LST_RACE_XMIL" in {listing.listing_id for listing in registry.resolve_by_isin("NL0011585146", current).active_listings}
             ),
-            "ambiguous_ticker_without_mic": _safe_resolution(
-                registry, "ticker", ticker="RACE", mic=None, on_date=current
-            ),
+            "ambiguous_ticker_without_mic": _safe_resolution(registry, "ticker", ticker="RACE", mic=None, on_date=current),
             "ticker_with_mic": _safe_resolution(registry, "ticker", ticker="RACE", mic="XNYS", on_date=current),
         },
         "depositary_receipt_tsmc": {
@@ -224,9 +207,7 @@ def _identity_cases(registry: IdentityRegistry, registry_payload: dict, fixtures
             "ratio": 4.0,
             "adjusted_quantity": apply_split(100.0, 480.0, 4.0)[0],
             "adjusted_price": apply_split(100.0, 480.0, 4.0)[1],
-            "source_url": next(
-                action["source_url"] for action in actions if action["action_id"] == "CA_APPLE_SPLIT_2020"
-            ),
+            "source_url": next(action["source_url"] for action in actions if action["action_id"] == "CA_APPLE_SPLIT_2020"),
         },
     }
 
@@ -254,9 +235,7 @@ def _lots_case(
         "price_sources": lots_payload.get("price_sources"),
         "fx_sources": lots_payload.get("fx_sources"),
         "valuation": valued,
-        "one_issuer_two_currencies_lots_preserved": (
-            len(valued["issuers"]) == 1 and len(valued["issuers"][0]["lots"]) == 2
-        ),
+        "one_issuer_two_currencies_lots_preserved": (len(valued["issuers"]) == 1 and len(valued["issuers"][0]["lots"]) == 2),
     }
 
 
@@ -321,29 +300,13 @@ def build_data_case_report(
     scorecard = coverage.get("scorecard", [])
     gaps = coverage_gaps(coverage)
     diagnostics = [
-        (
-            "Milestone 1 data and identity report uses recorded real provider "
-            "responses; no new subscription or AI call; zero external calls at report time."
-        ),
-        (
-            f"Pilot coverage: {len(coverage.get('pilot', []))} issuers, "
-            f"{len(scorecard)} field rows, {len(gaps)} visible gaps with fallback or limitation."
-        ),
-        (
-            f"Real SEC filing: {filing.form} accession {filing.accession} "
-            f"accepted {iso_utc(filing.accepted_at)}; source {filing.source_url}."
-        ),
-        (
-            f"Balance-sheet reconciliation: {filing_case['reconciliation']['message']} "
-            f"(difference {filing_case['reconciliation']['difference']})."
-        ),
+        ("Milestone 1 data and identity report uses recorded real provider responses; no new subscription or AI call; zero external calls at report time."),
+        (f"Pilot coverage: {len(coverage.get('pilot', []))} issuers, {len(scorecard)} field rows, {len(gaps)} visible gaps with fallback or limitation."),
+        (f"Real SEC filing: {filing.form} accession {filing.accession} accepted {iso_utc(filing.accepted_at)}; source {filing.source_url}."),
+        (f"Balance-sheet reconciliation: {filing_case['reconciliation']['message']} (difference {filing_case['reconciliation']['difference']})."),
         "Point-in-time check at 2026-07-29T19:00Z cannot see FY2026 facts; at 20:30Z it can.",
         ("TSMC ADR ratio of 5 ordinary shares per ADS verified from the real FY2025 20-F cover text excerpt."),
-        (
-            "Meta FB->META ticker change verified from real SEC 8-K "
-            "0001326801-22-000070 effective 2022-06-09; SEC submissions verifies "
-            "former name Facebook Inc."
-        ),
+        ("Meta FB->META ticker change verified from real SEC 8-K 0001326801-22-000070 effective 2022-06-09; SEC submissions verifies former name Facebook Inc."),
         "Twitter delisting recorded from SEC Form 25-NSE (2022-10-28) and Form 15-12G (2022-11-07).",
         "Apple 4-for-1 split verified from real SEC 8-K Exhibit 99.1.",
         (

@@ -9,7 +9,8 @@ Last updated: 2026-12-22
 - Milestone 2: complete.
 - Milestone 3: complete.
 - Milestone 3.1: complete (analytical coverage improvement).
-- Test suite: 115 tests pass.
+- Milestone 4: complete (live OpenAI integration tested; one credential issue resolved by user).
+- Test suite: 123 tests pass.
 - Static checks: `ruff check .`, `ruff format --check .` and `pylint src tests` pass cleanly; tooling is configured in `pyproject.toml`.
 - Milestone 3 fixtures use recorded real public macro, Cboe volatility, Federal Register event and EODHD sector snapshots; uncertainty and missingness are explicit.
 - Cost incurred: €0.00 new subscriptions and €0.00 paid AI calls; existing configured keys were reused.
@@ -111,6 +112,17 @@ Verified from recorded real snapshots under `fixtures/real/conditions/`:
 - **Point-in-time validation**: real ALFRED PAYEMS vintage checks reproduce revisions 159044 → 159128 → 159071 at three cutoffs, hide the observation before first publication, and market-close filtering hides 2026-12-21 closes before 2026-12-22 00:00 UTC.
 - **Shared condition invalidation**: dependency-cache demonstration updates US HY OAS and invalidates only `us_recession_panel` and `sector_financials_panel`, leaving `europe_macro_panel` valid; structured condition IDs/risk bands/sector inputs are emitted for downstream company and portfolio use.
 
+## Milestone 4 Company Intelligence
+
+- **Preconditions addressed**: current-only FRED snapshot observations now return `not_point_in_time_current_snapshot` before their last-update timestamp (ALFRED vintages required for historical macro); sector indicators carry explicit economic relevance, geography, reliability and limitations; sector and regional outputs separate instrument currency conversion from underlying geographic exposure.
+- **Generic evidence workflow**: works for unseen issuers from fixture evidence without ticker-specific branches; every deterministic claim carries evidence IDs, category labels fact/estimate/assumption/hypothesis/unknown and calculations remain deterministic.
+- **Business, segments and competition**: Ferrari classified as luxury automotive/manufacturer (84.0% cars & spare parts, 11.5% sponsorship/brand, 4.5% other; 2025 revenue €7,145.768m) and Salesforce as subscription enterprise cloud software (94.9% subscription/support, 5.1% professional services; FY2026 revenue $41,525m; geography Americas 65%, Europe 25%, Asia Pacific 10%).
+- **Financials, management, guidance and red flags**: deterministic metrics computed from real ESEF/SEC facts; management/capital-allocation evidence; guidance ranges extracted (Ferrari FY2026 revenue ~€7.50bn/39.0% EBITDA margin; Salesforce FY27 revenue $45.8-46.2bn) and realized TSM guidance accuracy hit (actual FY2025 revenue growth 31.6% vs ~30% corrected guidance); red flags cover cash conversion, leverage, capex intensity, restructuring and segment concentration with unknown checks where evidence missing.
+- **Peer discovery test case**: Ferrari subject excluded; generic business-tag scoring over candidate descriptions yields luxury basket Hermès and automotive basket Toyota, rejects VICI/ASML/Microsoft with reasons; financial sample is explicitly weak (no verified peer metrics) so individual differences are emphasized.
+- **News/conditions**: issuer developments from real filings/releases; third-party news feed gap explicit; shared macro/sector/risk/event conditions integrated per company region and sector, with condition IDs/driver hypotheses emitted for Milestone 5/6.
+- **AI integration**: model `gpt-6.1-terra` (no pre-GPT-6 models) with 7 research roles per company, strict system guard treating evidence as untrusted data, JSON structured responses, citation validator rejecting invented/empty material citations, one repair attempt, budget reserve guard and actual token/cost logging. Live controlled testing succeeded: final run 14/14 calls, 62,225 input + 11,339 output = 73,564 tokens, estimated cost $0.11892 / €0.11107 (plus earlier development retry/setup runs total estimated ~€0.161); final live report saved at `fixtures/real/company_intelligence/live_ai_report.json`. No subscriptions purchased.
+- **Tests/linters**: 123 tests pass, ruff and pylint 10/10; tests cover contrasting business models/geographies, Ferrari peers, unseen Salesforce, red flags, guidance accuracy, citation rejection, prompt-injection guard, budget/auth handling, replay/tamper and preconditions.
+
 ## Commands
 
 ```bash
@@ -141,6 +153,10 @@ PYTHONPATH=src python3 -m invest replay runs/m2.json --format text
 PYTHONPATH=src python3 -m invest conditions-case --format text
 PYTHONPATH=src python3 -m invest conditions-case --format json --output runs/m3.json
 PYTHONPATH=src python3 -m invest replay runs/m3.json --format text
+
+PYTHONPATH=src python3 -m invest company-case --companies ferrari,salesforce --format text
+PYTHONPATH=src python3 -m invest company-case --companies ferrari,salesforce --live-ai --format json --output runs/company-case.json
+PYTHONPATH=src python3 -m invest replay runs/company-case.json --format text
 
 PYTHONPATH=src python3 -m invest providers status --format text
 PYTHONPATH=src python3 -m invest providers status --format json
@@ -207,7 +223,7 @@ No paid credential or new subscription was required for milestones 0–3. `.env`
 | EDINET | Needed for Japan local route | https://disclosure2.edinet-fsa.go.jp/guide/static/disclosure/WEEK0060.html | Free registration/API key | `EDINET_API_KEY` (placeholder) | JPX/TDnet permitted public pages |
 | OpenDART | Needed for Korea local route | https://opendart.fss.or.kr/ | Free API key | `OPENDART_API_KEY` (placeholder) | DART public viewer permitted import |
 | FRED / ALFRED | Free key configured and used for macro series/vintages | https://fred.stlouisfed.org/docs/api/api_key.html | Free | `FRED_API_KEY` (configured) | ECB/BIS/World Bank public APIs |
-| OpenAI | Optional | https://platform.openai.com/api-keys | Paid pay-as-you-go under €15/month AI allowance | `OPENAI_API_KEY` | Deterministic model with no AI; not used so far |
+| OpenAI | Configured/validated for live AI | https://platform.openai.com/api-keys | Paid token usage: gpt-6.1-terra $1 input/$5 output per 1M tokens; budget guard ≤ €3/run and €15 monthly allowance | `OPENAI_API_KEY` | Deterministic evidence fallback |
 | Alpha Vantage | Optional | https://www.alphavantage.co/support/#api-key | Current key refused `OVERVIEW` (premium-only); premium plans paid | `ALPHA_VANTAGE_API_KEY` | EODHD/FMP/Finnhub already provide needed fields |
 
 Budget controls in `.env.example`: `INVEST_MONTHLY_BUDGET_EUR=50`, `INVEST_FEED_CEILING_EUR=27`, `INVEST_AI_ALLOWANCE_EUR=15`, `INVEST_AI_RESERVE_EUR=5`.
@@ -225,17 +241,8 @@ Budget controls in `.env.example`: `INVEST_MONTHLY_BUDGET_EUR=50`, `INVEST_FEED_
 - Snapshot refresh is manual; add retry/backoff and recording of source response timestamps for flaky public endpoints.
 - `.env` exists locally and is ignored; never commit it or print its values.
 
-## Next milestone: 4 — Company intelligence (step 6)
+## Next milestone: 5 — Recursive drivers (step 7)
 
-Acceptance gate: produce evidence-based segment, guidance, management, red-flag and peer reports for an unfamiliar stock.
+Acceptance gate: demonstrate two businesses sharing one cause, independent sensitivities, a prohibited cycle and selective invalidation.
 
-Detailed tasks:
-
-1. **Unfamiliar issuer selection**: pick a real pilot issuer with rich filings (e.g. a European/Asian filer from the existing identity registry); record identity, currency, period and source permissions.
-2. **Segments and business economics**: extract revenue/segment tables and drivers from real filings/ESEF/MOPS with source locators, units and translation evidence; define explicit segment exposure mapping and allocate shared costs without double counting.
-3. **Guidance and management**: extract dated guidance ranges/revisions/withdrawals, management commentary and tone discipline; compare original guidance with realized results and record authority/time/forward terms.
-4. **Red flags and accounting checks**: compute accruals, cash conversion, revenue-growth vs receivables/inventory, leverage/liquidity, auditor/accounting changes and unusual items; quarantine material discrepancies with visible evidence.
-5. **Peers and external contrast**: build a dated peer set from the identity registry, compare margins/returns/growth/leverage/valuation with sample size and missing share; keep proxy limitations visible.
-6. **Report and CLI**: add a `company-case` report/CLI and replay manifest with evidence quality, unanswered questions, catalysts/invalidators and explicit observed/calculated/assumed/uncertain labels; keep previous commands working.
-7. **Tests and documentation**: offline real snapshots, missing/partial-data refusals, segment aggregation, guidance versioning, red-flag quarantine, peer sample tests, replay tests and PROGRESS update.
-8. **Credentials**: no paid subscription required; EDINET/OpenDART remain optional free keys for Japan/Korea local filings, and OpenAI key is present but AI extraction remains optional with deterministic parsing first.
+Detailed tasks: build a reviewed dependency graph from company driver hypotheses; model upstream shared causes (rates, tariffs, energy, consumer demand, sector conditions); quantify independent sensitivities and break-even unknowns without double counting; reject same-period cycles; demonstrate selective invalidation and replay when a shared condition changes; connect to company/peer evidence IDs and structured outputs; tests, CLI `drivers-case`, docs/PROGRESS.

@@ -332,20 +332,12 @@ class IdentityRegistry:
         return cls(issuers=issuers, securities=securities, listings=listings)
 
     def _active_listings_for_security(self, security_id: str, on_date: date) -> tuple[Listing, ...]:
-        active = [
-            pair.listing
-            for pair in self._security_listings
-            if pair.security.security_id == security_id and pair.listing.is_active(on_date)
-        ]
+        active = [pair.listing for pair in self._security_listings if pair.security.security_id == security_id and pair.listing.is_active(on_date)]
         return tuple(sorted(active, key=lambda listing: (listing.mic, listing.listing_id)))
 
     def resolve_by_isin(self, isin: str, on_date: date) -> IdentityResolution:
         """Resolve an issuer, security and listing by ISIN."""
-        matches = [
-            security
-            for security in self.securities.values()
-            if security.isin is not None and security.isin.upper() == isin.upper()
-        ]
+        matches = [security for security in self.securities.values() if security.isin is not None and security.isin.upper() == isin.upper()]
         if not matches:
             raise IdentityError(f"no security with ISIN {isin!r}")
         if len(matches) > 1:
@@ -390,10 +382,7 @@ class IdentityRegistry:
         if len(unique_listings) > 1:
             raise AmbiguousIdentityError(
                 f"ticker {target!r} is ambiguous without a venue or MIC",
-                tuple(
-                    f"{pair.listing.mic}:{pair.listing.currency}:{pair.listing.listing_id}"
-                    for pair, _ in sorted(matches, key=lambda item: item[0].listing.listing_id)
-                ),
+                tuple(f"{pair.listing.mic}:{pair.listing.currency}:{pair.listing.listing_id}" for pair, _ in sorted(matches, key=lambda item: item[0].listing.listing_id)),
             )
         pair, matched_ticker = matches[0]
         issuer = self.issuers[pair.security.issuer_id]

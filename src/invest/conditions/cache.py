@@ -37,9 +37,7 @@ class ConditionDependencyCache:
         self._entries[key] = CachedConditionResult(
             key=key,
             dependencies=tuple(sorted(dependencies)),
-            condition_versions=tuple(
-                (condition_id, self._versions.get(condition_id, "missing")) for condition_id in sorted(dependencies)
-            ),
+            condition_versions=tuple((condition_id, self._versions.get(condition_id, "missing")) for condition_id in sorted(dependencies)),
             value=value,
         )
 
@@ -48,9 +46,7 @@ class ConditionDependencyCache:
         entry = self._entries.get(key)
         if entry is None:
             return None
-        current = tuple(
-            (condition_id, self._versions.get(condition_id, "missing")) for condition_id in entry.dependencies
-        )
+        current = tuple((condition_id, self._versions.get(condition_id, "missing")) for condition_id in entry.dependencies)
         if current != entry.condition_versions:
             return None
         return entry.value
@@ -59,9 +55,7 @@ class ConditionDependencyCache:
         """Return keys whose dependency versions no longer match."""
         stale = []
         for key, entry in self._entries.items():
-            current = tuple(
-                (condition_id, self._versions.get(condition_id, "missing")) for condition_id in entry.dependencies
-            )
+            current = tuple((condition_id, self._versions.get(condition_id, "missing")) for condition_id in entry.dependencies)
             if current != entry.condition_versions:
                 stale.append(key)
         return sorted(stale)

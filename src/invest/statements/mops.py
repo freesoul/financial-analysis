@@ -15,10 +15,7 @@ from .model import (
     normalize_statement_fact,
 )
 
-MOPS_REPORT_URL = (
-    "https://mopsov.twse.com.tw/server-java/t164sb01"
-    "?step=1&CO_ID={company_id}&SYEAR={year}&SSEASON={season}&REPORT_ID=C"
-)
+MOPS_REPORT_URL = "https://mopsov.twse.com.tw/server-java/t164sb01?step=1&CO_ID={company_id}&SYEAR={year}&SSEASON={season}&REPORT_ID=C"
 
 MOPS_METRIC_MAP = {
     **COMMON_IFRS_METRIC_MAP,

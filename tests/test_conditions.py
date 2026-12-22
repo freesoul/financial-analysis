@@ -26,6 +26,7 @@ from invest.conditions.model import (
     trailing_return,
     uncertainty_interval,
 )
+from invest.conditions.series import summarize_series
 from invest.config import fixtures_dir
 from invest.errors import EvidenceError
 from invest.reporting.render import render_conditions_text, report_to_json
@@ -416,6 +417,20 @@ class ConditionsCaseTests(unittest.TestCase):
         self.assertEqual(earlier["volatility_conditions"]["observation_date"], "2026-12-18")
         self.assertEqual(earlier["sector_conditions"]["observation_date"], "2026-12-18")
         self.assertEqual(self.report["volatility_conditions"]["observation_date"], "2026-12-21")
+
+    def test_macro_pit_guard_and_sector_metadata_currency_separation(self):
+        series = {"series_id": "X", "title": "test", "frequency": "monthly", "last_updated": "2026-12-20 10:00:00-06", "dates": ["2026-10-01", "2026-11-01"], "values": [1.0, 2.0]}
+        early = summarize_series(series, as_of=datetime(2026, 12, 20, 12, 0, tzinfo=UTC), mode="level")
+        self.assertEqual(early["status"], "not_point_in_time_current_snapshot")
+        self.assertIn("ALFRED vintages", early["reason"])
+        for sector in self.report["sector_conditions"]["sectors"]:
+            self.assertIn("geographical_scope", sector)
+            self.assertIn("currency_basis", sector)
+            self.assertIn("instrument_currency", sector["currency_basis"])
+            for indicator in sector["operating_cycle_view"]["indicators"]:
+                if indicator.get("status") == "available":
+                    for field in ("economic_relevance", "geography", "reliability"):
+                        self.assertTrue(indicator.get(field), (sector["proxy_etf"], field))
 
     def test_shared_condition_cache_and_structured_inputs(self):
         demo = self.report["shared_condition_cache_demo"]

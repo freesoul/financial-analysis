@@ -169,11 +169,7 @@ def actual_cash_flow_drivers(actuals: ConsolidatedActuals) -> dict:
         "status": "passed" if passed else "quarantined",
         "passed": passed,
         "net_debt": float(actuals.total_debt) - float(actuals.cash_and_investments),
-        "check_message": (
-            "FCFF from NOPAT drivers reconciles to OCF-based FCFF within 5% tolerance"
-            if passed
-            else "Material difference between FCFF drivers and reported OCF bridge"
-        ),
+        "check_message": ("FCFF from NOPAT drivers reconciles to OCF-based FCFF within 5% tolerance" if passed else "Material difference between FCFF drivers and reported OCF bridge"),
     }
 
 
@@ -190,9 +186,7 @@ def run_consolidated_fcff(
     wacc = float(assumptions.wacc)
     terminal_growth = float(assumptions.terminal_growth)
     rows = []
-    for year, (growth, margin) in enumerate(
-        zip(assumptions.revenue_growth, assumptions.ebit_margin, strict=False), start=1
-    ):
+    for year, (growth, margin) in enumerate(zip(assumptions.revenue_growth, assumptions.ebit_margin, strict=False), start=1):
         previous_revenue = revenue
         revenue = revenue * (1.0 + growth)
         ebit = revenue * margin

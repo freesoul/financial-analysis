@@ -104,11 +104,7 @@ def _worldbank_panel(worldbank: dict) -> dict:
 def _inversion_days(series: dict, as_of: datetime, lookback: int = 63) -> int:
     dates = series.get("dates", [])
     values = series.get("values", [])
-    selected = [
-        float(value)
-        for date_raw, value in zip(dates, values, strict=True)
-        if date.fromisoformat(str(date_raw)[:10]) <= as_of.date()
-    ]
+    selected = [float(value) for date_raw, value in zip(dates, values, strict=True) if date.fromisoformat(str(date_raw)[:10]) <= as_of.date()]
     return sum(1 for value in selected[-lookback:] if value < 0)
 
 
@@ -157,7 +153,6 @@ def _ecb_policy_and_hicp(ecb: dict, fred_doc: dict, as_of: datetime) -> dict:
         "title": ecb["hicp"]["title"],
         "units": "% yoy",
         "frequency": "monthly",
-        "last_updated": ecb["provider_metadata"]["sources"]["hicp"].get("retrieved_at"),
         "dates": hicp_dates,
         "values": [float(row["value"]) for row in hicp_rows],
     }
@@ -171,11 +166,7 @@ def _ecb_policy_and_hicp(ecb: dict, fred_doc: dict, as_of: datetime) -> dict:
         {
             "latest": hicp_rows[-1],
             "staleness_days": primary["freshness"]["age_days"],
-            "staleness_note": (
-                "Latest ECB HICP observation is older than 90 days; flagged stale."
-                if primary["stale"]
-                else "Latest HICP observation is within freshness window."
-            ),
+            "staleness_note": ("Latest ECB HICP observation is older than 90 days; flagged stale." if primary["stale"] else "Latest HICP observation is within freshness window."),
         }
     )
     # Preserve the old 3m comparison on primary while adding fallback selection.
@@ -208,11 +199,7 @@ def _ecb_policy_and_hicp(ecb: dict, fred_doc: dict, as_of: datetime) -> dict:
             "status": selection_status,
             "primary_stale": primary["stale"],
             "fallback_used": fallback_used,
-            "fallback_reason": (
-                "ECB HICP observation is stale beyond the frequency-aware freshness window"
-                if primary["stale"]
-                else None
-            ),
+            "fallback_reason": ("ECB HICP observation is stale beyond the frequency-aware freshness window" if primary["stale"] else None),
             "selected": selected,
         },
     }
@@ -326,9 +313,7 @@ def build_regional_macro(
             "hicp_fallback": europe["hicp_fallback"],
             "hicp_selection": europe["hicp_selection"],
             "worldbank": europe["worldbank"],
-            "coverage_note": (
-                "Euro area policy and HICP series; ECB HICP primary stale fallback selected from FRED index."
-            ),
+            "coverage_note": ("Euro area policy and HICP series; ECB HICP primary stale fallback selected from FRED index."),
         },
         "asia": asia,
         "global": {

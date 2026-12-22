@@ -425,12 +425,7 @@ class EodhdClient:
     def search(self, query: str, limit: int = 10) -> dict:
         """Search EODHD symbols by query."""
         key = self._require_key()
-        url = (
-            f"{EODHD_BASE}/search/"
-            + urllib.parse.quote(query)
-            + "?"
-            + urllib.parse.urlencode({"api_token": key, "fmt": "json", "limit": limit})
-        )
+        url = f"{EODHD_BASE}/search/" + urllib.parse.quote(query) + "?" + urllib.parse.urlencode({"api_token": key, "fmt": "json", "limit": limit})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             self.http.raise_for_status(response)

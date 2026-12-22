@@ -52,9 +52,7 @@ def render_text(report: dict) -> str:
             f"value_per_share={duty['value_per_share']:.6f}"
         )
         lines.append(
-            f"  duty horizons: 1y={duty['one_year_impact_per_share']:.6f}/share  "
-            f"3y={duty['three_year_impact_per_share']:.6f}/share  "
-            f"terminal_unchanged={duty['terminal_value_unchanged']:.4f}"
+            f"  duty horizons: 1y={duty['one_year_impact_per_share']:.6f}/share  3y={duty['three_year_impact_per_share']:.6f}/share  terminal_unchanged={duty['terminal_value_unchanged']:.4f}"
         )
         lines.append(f"  evidence: {', '.join(company['evidence_ids'])}")
         lines.append("")
@@ -64,18 +62,10 @@ def render_text(report: dict) -> str:
         lines.append(f"  - {message}")
     manifest = report["manifest"]
     lines.append("")
-    lines.append(
-        f"Manifest: fingerprint={manifest['fingerprint']}  formulas={len(manifest['formulas'])}  "
-        f"evidence_records={len(manifest['evidence'])}  skipped={len(manifest['skipped'])}"
-    )
+    lines.append(f"Manifest: fingerprint={manifest['fingerprint']}  formulas={len(manifest['formulas'])}  evidence_records={len(manifest['evidence'])}  skipped={len(manifest['skipped'])}")
     replay_verification = manifest.get("replay_verification")
     if replay_verification:
-        lines.append(
-            "Replay verification: "
-            f"verified={replay_verification['verified']} "
-            f"source_run={replay_verification['source_run_id']} "
-            f"external_calls={replay_verification['external_calls']}"
-        )
+        lines.append(f"Replay verification: verified={replay_verification['verified']} source_run={replay_verification['source_run_id']} external_calls={replay_verification['external_calls']}")
     return "\n".join(lines) + "\n"
 
 
@@ -83,10 +73,7 @@ def render_coverage_text(snapshot: dict) -> str:
     """Render a coverage snapshot as human-readable text."""
     lines: list[str] = []
     lines.append("Pilot worldwide coverage scorecard")
-    lines.append(
-        f"generated_at={snapshot.get('generated_at')}  mode={snapshot.get('mode')}  "
-        f"cost_eur={snapshot.get('cost_incurred_eur', 0.0):.2f}"
-    )
+    lines.append(f"generated_at={snapshot.get('generated_at')}  mode={snapshot.get('mode')}  cost_eur={snapshot.get('cost_incurred_eur', 0.0):.2f}")
     lines.append("")
     lines.append("Summary by field:")
     for field, counts in sorted(snapshot.get("summary", {}).items()):
@@ -106,25 +93,16 @@ def render_coverage_text(snapshot: dict) -> str:
                 detail = f"{detail} | fallback: {row['fallback']}"
             lines.append(f"    {row['field']}: {row['status']} via {row['provider']} — {detail}")
     lines.append("")
-    gaps = [
-        row
-        for row in snapshot.get("scorecard", [])
-        if row["status"] in ("missing", "limited", "not_integrated", "requires_credentials")
-    ]
+    gaps = [row for row in snapshot.get("scorecard", []) if row["status"] in ("missing", "limited", "not_integrated", "requires_credentials")]
     lines.append(f"Visible gaps: {len(gaps)}")
     for row in gaps:
         if row["field"] in ("prices_ohlcv", "analyst_views", "fx_rates"):
             continue
-        lines.append(
-            f"  - {row['company']} / {row['field']}: {row['status']}; {row['limitation']}; fallback: {row['fallback']}"
-        )
+        lines.append(f"  - {row['company']} / {row['field']}: {row['status']}; {row['limitation']}; fallback: {row['fallback']}")
     lines.append("")
     lines.append("Special cases:")
     for case in snapshot.get("special_cases", []):
-        lines.append(
-            f"  - {case.get('case_type')}: {case.get('name')} "
-            f"{case.get('ordinary_shares_per_unit') or case.get('former_names') or ''}"
-        )
+        lines.append(f"  - {case.get('case_type')}: {case.get('name')} {case.get('ordinary_shares_per_unit') or case.get('former_names') or ''}")
     lines.append("")
     lines.append("Limitations:")
     for limitation in snapshot.get("limitations", []):
@@ -134,10 +112,7 @@ def render_coverage_text(snapshot: dict) -> str:
 
 def _render_coverage_section(coverage: dict) -> list[str]:
     lines = [
-        (
-            f"Coverage scorecard: generated_at={coverage['generated_at']} mode={coverage['mode']} "
-            f"rows={len(coverage['scorecard'])} gaps={len(coverage['gaps'])}"
-        ),
+        (f"Coverage scorecard: generated_at={coverage['generated_at']} mode={coverage['mode']} rows={len(coverage['scorecard'])} gaps={len(coverage['gaps'])}"),
         "Summary by field:",
     ]
     for field, counts in sorted(coverage["summary"].items()):
@@ -165,14 +140,8 @@ def _render_filing_section(report: dict) -> list[str]:
     filing = report["sec_filing_case"]
     filing_meta = filing["filing"]
     lines = [
-        (
-            f"Real SEC filing: {filing['issuer_name']} CIK {filing['cik']} "
-            f"{filing_meta['form']} accession {filing_meta['accession']}"
-        ),
-        (
-            f"  accepted_at={filing_meta['accepted_at']} report_date={filing_meta['report_date']} "
-            f"source={filing_meta['source_url']}"
-        ),
+        (f"Real SEC filing: {filing['issuer_name']} CIK {filing['cik']} {filing_meta['form']} accession {filing_meta['accession']}"),
+        (f"  accepted_at={filing_meta['accepted_at']} report_date={filing_meta['report_date']} source={filing_meta['source_url']}"),
         "  Normalized facts (USD_m):",
     ]
     for metric, fact in filing["facts"].items():
@@ -180,15 +149,10 @@ def _render_filing_section(report: dict) -> list[str]:
             lines.append(f"    {metric}: missing")
         else:
             lines.append(
-                f"    {metric}: {fact['value']:.3f} {fact['standard_unit']} "
-                f"period={fact['period_start']}..{fact['period_end']} tag={fact['original_tag']} "
-                f"form={fact['form']} acc={fact['accession']}"
+                f"    {metric}: {fact['value']:.3f} {fact['standard_unit']} period={fact['period_start']}..{fact['period_end']} tag={fact['original_tag']} form={fact['form']} acc={fact['accession']}"
             )
     rec = filing["reconciliation"]
-    lines.append(
-        f"  Balance reconciliation: {rec['status']} difference={rec['difference']} "
-        f"tolerance={rec['tolerance']} — {rec['message']}"
-    )
+    lines.append(f"  Balance reconciliation: {rec['status']} difference={rec['difference']} tolerance={rec['tolerance']} — {rec['message']}")
     primary = filing.get("primary_document") or {}
     if primary:
         lines.append(
@@ -238,38 +202,19 @@ def _render_identity_section(identities: dict) -> list[str]:
             f"FB@2023={meta['old_ticker_after_change']['status']} "
             f"former_names={meta['former_names']}"
         ),
-        (
-            f"  Twitter delisted: before={twitter['before_delisting']['status']} "
-            f"after={twitter['after_delisting']['status']} status={twitter['listing_status']} "
-            f"valid_to={twitter['valid_to']}"
-        ),
-        (
-            f"  Apple split: ratio={split['ratio']} 100@{split['input_price']} -> "
-            f"{split['adjusted_quantity']}@{split['adjusted_price']} verified via {split['source_url']}"
-        ),
+        (f"  Twitter delisted: before={twitter['before_delisting']['status']} after={twitter['after_delisting']['status']} status={twitter['listing_status']} valid_to={twitter['valid_to']}"),
+        (f"  Apple split: ratio={split['ratio']} 100@{split['input_price']} -> {split['adjusted_quantity']}@{split['adjusted_price']} verified via {split['source_url']}"),
     ]
 
 
 def _render_lots_section(lots: dict) -> list[str]:
-    lines = [
-        (
-            f"Lots case: prices_verification={lots['prices_verification']} "
-            f"both_lots_preserved={lots['one_issuer_two_currencies_lots_preserved']}"
-        )
-    ]
+    lines = [(f"Lots case: prices_verification={lots['prices_verification']} both_lots_preserved={lots['one_issuer_two_currencies_lots_preserved']}")]
     for listing_id, source in (lots.get("price_sources") or {}).items():
-        lines.append(
-            f"  price {listing_id}: {source['provider']} {source['symbol']} "
-            f"close={source['close']} date={source['date']} "
-            f"sha256={source['sha256'][:12]} source={source['source_url']}"
-        )
+        lines.append(f"  price {listing_id}: {source['provider']} {source['symbol']} close={source['close']} date={source['date']} sha256={source['sha256'][:12]} source={source['source_url']}")
     for pair, source in (lots.get("fx_sources") or {}).items():
         lines.append(f"  fx {pair}: {source['provider']} rate={source['rate']} date={source['date']}")
     for issuer in lots["valuation"]["issuers"]:
-        lines.append(
-            f"  {issuer['issuer_name']}: ordinary_units={issuer['ordinary_units']:.4f} "
-            f"value_EUR={issuer['value_reporting']:.4f}"
-        )
+        lines.append(f"  {issuer['issuer_name']}: ordinary_units={issuer['ordinary_units']:.4f} value_EUR={issuer['value_reporting']:.4f}")
         for lot in issuer["lots"]:
             lines.append(
                 f"    lot={lot['lot_id']} {lot['units']:g} {lot['local_currency']} "
@@ -310,10 +255,7 @@ def render_data_case_text(report: dict) -> str:
     )
     replay = manifest.get("replay_verification")
     if replay:
-        lines.append(
-            f"Replay verification: verified={replay['verified']} "
-            f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
-        )
+        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
     return "\n".join(lines) + "\n"
 
 
@@ -330,14 +272,8 @@ def render_identity_text(resolution: dict) -> str:
             f"share_class_figi={security.get('share_class_figi')} "
             f"ordinary_per_unit={security['ordinary_shares_per_unit']:g}"
         ),
-        (
-            f"listing {listing['ticker']} MIC={listing['mic']} currency={listing['currency']} "
-            f"venue={listing['venue']} active_from={listing['valid_from']} active_to={listing['valid_to']}"
-        ),
-        (
-            f"method={resolution['method']} matched_ticker={resolution.get('matched_ticker')} "
-            f"active_listings={len(resolution['active_listings'])}"
-        ),
+        (f"listing {listing['ticker']} MIC={listing['mic']} currency={listing['currency']} venue={listing['venue']} active_from={listing['valid_from']} active_to={listing['valid_to']}"),
+        (f"method={resolution['method']} matched_ticker={resolution.get('matched_ticker')} active_listings={len(resolution['active_listings'])}"),
     ]
     return "\n".join(lines) + "\n"
 
@@ -374,10 +310,7 @@ def _render_statements_documents(report: dict) -> list[str]:
             f"liabilities={msft['interim']['facts']['liabilities']['value']:.3f} "
             f"equity={msft['interim']['facts']['equity']['value']:.3f} USD_m"
         ),
-        (
-            f"  European local ESEF: {esef['document']['entity_name']} "
-            f"period_end={esef['period_end']} source={esef['document']['source_url']}"
-        ),
+        (f"  European local ESEF: {esef['document']['entity_name']} period_end={esef['period_end']} source={esef['document']['source_url']}"),
         (
             f"    revenue={esef['facts']['revenue']['standard_value']:.3f} EUR_m "
             f"profit={esef['facts']['profit_loss']['standard_value']:.3f} EUR_m "
@@ -389,11 +322,7 @@ def _render_statements_documents(report: dict) -> list[str]:
             f"EUR_m; balance={esef['balance_check']['status']} "
             f"difference={esef['balance_check']['difference']:.6f}"
         ),
-        (
-            f"  Asian local MOPS annual: {mops['annual']['document']['title']} "
-            f"units={mops['annual']['document']['unit_label_zh']} / "
-            f"{mops['annual']['document']['unit_label_en']}"
-        ),
+        (f"  Asian local MOPS annual: {mops['annual']['document']['title']} units={mops['annual']['document']['unit_label_zh']} / {mops['annual']['document']['unit_label_en']}"),
         (
             f"    revenue={mops['annual']['facts']['revenue']['standard_value']:.3f} TWD_m "
             f"assets={mops['annual']['facts']['assets']['standard_value']:.3f} TWD_m "
@@ -422,32 +351,16 @@ def _render_statements_cash_flow(report: dict) -> list[str]:
             f"NOPAT={bridge['nopat']:.2f} D&A={bridge['depreciation_amortization']:.2f} "
             f"capex={bridge['capex']:.2f} NWC_change={bridge['nwc_change']:.2f}"
         ),
-        (
-            f"  FCFF drivers={bridge['fcff_drivers']:.2f} FCFF OCF bridge="
-            f"{bridge['fcff_ocf_bridge']:.2f} difference={bridge['difference']:.2f} "
-            f"status={bridge['status']}"
-        ),
+        (f"  FCFF drivers={bridge['fcff_drivers']:.2f} FCFF OCF bridge={bridge['fcff_ocf_bridge']:.2f} difference={bridge['difference']:.2f} status={bridge['status']}"),
     ]
     for name, result in cash_flow["scenarios"].items():
         lines.append(
-            f"  scenario {name}: EV={result['enterprise_value']:.2f} "
-            f"equity={result['equity_value']:.2f} per_share={result['value_per_share']:.2f} "
-            f"terminal_share={result['terminal_value_share']:.1%}"
+            f"  scenario {name}: EV={result['enterprise_value']:.2f} equity={result['equity_value']:.2f} per_share={result['value_per_share']:.2f} terminal_share={result['terminal_value_share']:.1%}"
         )
-    lines.append(
-        "  sensitivity (WACC, g -> per share): "
-        + "; ".join(
-            f"{row['wacc']:.0%}/{row['terminal_growth']:.1%}={row['value_per_share']:.2f}"
-            for row in cash_flow["sensitivity"]
-        )
-    )
+    lines.append("  sensitivity (WACC, g -> per share): " + "; ".join(f"{row['wacc']:.0%}/{row['terminal_growth']:.1%}={row['value_per_share']:.2f}" for row in cash_flow["sensitivity"]))
     market = cash_flow.get("market_price_reference")
     if market:
-        lines.append(
-            f"  market reference: {market['provider']} {market['symbol']} "
-            f"close={market['close']} {market['currency']} date={market['date']} "
-            "(not used in intrinsic value)"
-        )
+        lines.append(f"  market reference: {market['provider']} {market['symbol']} close={market['close']} {market['currency']} date={market['date']} (not used in intrinsic value)")
     return lines
 
 
@@ -466,29 +379,17 @@ def render_statements_text(report: dict) -> str:
     lines.extend(_render_statements_documents(report))
     lines.extend(["", "Units:"])
     for unit in report["units_summary"]:
-        lines.append(
-            f"  {unit['source']}: {unit['normalization']} -> {unit['standard_unit']} "
-            f"(example {unit['example_raw_value']} -> {unit['example_standard_value']})"
-        )
+        lines.append(f"  {unit['source']}: {unit['normalization']} -> {unit['standard_unit']} (example {unit['example_raw_value']} -> {unit['example_standard_value']})")
     lines.extend(["", "Translated evidence:"])
     for row in report["asian_local_filing"]["translation_evidence"][:8]:
-        lines.append(
-            f"  {row['metric']}: {row['original_label']} -> {row['translated_label']} "
-            f"[{row['translation_evidence']['review_status']}]"
-        )
+        lines.append(f"  {row['metric']}: {row['original_label']} -> {row['translated_label']} [{row['translation_evidence']['review_status']}]")
     release = report["corrected_release"]
     lines.extend(
         [
             "",
             "Corrected release (TSMC 6-K -> 6-K/A):",
-            (
-                f"  before {release['before_cutoff']}: {release['before_claim']['text']} "
-                f"({release['before_claim']['claim_id']})"
-            ),
-            (
-                f"  after {release['after_cutoff']}: {release['after_claim']['text']} "
-                f"({release['after_claim']['claim_id']})"
-            ),
+            (f"  before {release['before_cutoff']}: {release['before_claim']['text']} ({release['before_claim']['claim_id']})"),
+            (f"  after {release['after_cutoff']}: {release['after_claim']['text']} ({release['after_claim']['claim_id']})"),
             "  history versions: " + ", ".join(str(item["version"]) for item in release["claim_history"]),
             "",
         ]
@@ -509,10 +410,7 @@ def render_statements_text(report: dict) -> str:
     )
     replay = manifest.get("replay_verification")
     if replay:
-        lines.append(
-            f"Replay verification: verified={replay['verified']} "
-            f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
-        )
+        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
     return "\n".join(lines) + "\n"
 
 
@@ -543,10 +441,7 @@ def _render_conditions_macro(macro: dict) -> list[str]:
     ]
     selected_hicp = macro["europe"]["hicp_selection"].get("selected")
     if selected_hicp:
-        lines.append(
-            f"  Euro area HICP selected {selected_hicp.get('value'):.2f}% on "
-            f"{selected_hicp.get('date')} from {selected_hicp.get('source', {}).get('series_id')}"
-        )
+        lines.append(f"  Euro area HICP selected {selected_hicp.get('value'):.2f}% on {selected_hicp.get('date')} from {selected_hicp.get('source', {}).get('series_id')}")
     lines.extend(
         [
             (
@@ -600,10 +495,7 @@ def _render_conditions_macro(macro: dict) -> list[str]:
             f"inflation {inflation_wb['value']:.2f}%, unemployment "
             f"{data['unemployment']['latest']['value']:.2f}% (annual, lagged)"
         )
-    lines.append(
-        "  Regional independence: US panels use US series; Europe/Asia have separate sources and gaps; "
-        "US conditions are not treated as universal."
-    )
+    lines.append("  Regional independence: US panels use US series; Europe/Asia have separate sources and gaps; US conditions are not treated as universal.")
     lines.append("  Scenario path IDs: " + ", ".join(path["path_id"] for path in macro["scenario_paths"]))
     return lines
 
@@ -619,16 +511,8 @@ def _render_conditions_volatility(vol: dict) -> list[str]:
             f"(1d {vol['vix_1d_change']:+.2f}, 5d {vol['vix_5d_change']:+.2f}, "
             f"3y percentile {vol['vix_percentile_3y']:.1%}, band {vol['stress_band']})"
         ),
-        (
-            f"  SPX realized vol 20d {vol['spx_20d_realized_volatility_pct']:.2f}% "
-            f"gap={vol['vix_minus_realized_vol']:.2f} "
-            f"drawdown={vol['spx_drawdown_from_peak']:.2%}"
-        ),
-        (
-            "  VIX 90% statistical 20d band: "
-            f"{vol['vix_uncertainty_90pct_20d']['low']:.2f} to "
-            f"{vol['vix_uncertainty_90pct_20d']['high']:.2f}"
-        ),
+        (f"  SPX realized vol 20d {vol['spx_20d_realized_volatility_pct']:.2f}% gap={vol['vix_minus_realized_vol']:.2f} drawdown={vol['spx_drawdown_from_peak']:.2%}"),
+        (f"  VIX 90% statistical 20d band: {vol['vix_uncertainty_90pct_20d']['low']:.2f} to {vol['vix_uncertainty_90pct_20d']['high']:.2f}"),
         (
             f"  VX futures status={vx.get('status')}: "
             f"front={term.get('front_settle')} second={term.get('second_settle')} "
@@ -641,10 +525,7 @@ def _render_conditions_volatility(vol: dict) -> list[str]:
             f"put={options.get('volume', {}).get('put')} OI call={options.get('open_interest', {}).get('call')} "
             f"put={options.get('open_interest', {}).get('put')}"
         ),
-        (
-            f"  Historical coverage: sessions={vol['historical_coverage'].get('vix_spx_sessions')} "
-            f"3y percentile sufficient={vol['historical_coverage'].get('percentile_3y_sufficient')}"
-        ),
+        (f"  Historical coverage: sessions={vol['historical_coverage'].get('vix_spx_sessions')} 3y percentile sufficient={vol['historical_coverage'].get('percentile_3y_sufficient')}"),
         f"  Missing components: {', '.join(vol.get('missing_components', []))}",
     ]
     return lines
@@ -654,26 +535,13 @@ def _render_conditions_event(event: dict) -> list[str]:
     duration = event["duration_model"]
     lines = [
         "Event duration:",
-        (
-            f"  {event['event_id']} [{event['jurisdiction']}] {event['name']}; "
-            f"age {event['event_age_months']:.1f} months; status {event['status']}"
-        ),
-        (
-            f"  Expected total duration {duration['expected_duration_months']:.1f} months; "
-            f"median {duration['median_duration_months']:.1f}; range "
-            f"{duration['range_months']} months"
-        ),
-        (
-            f"  Conditional remaining {duration.get('conditional_expected_remaining_months', 0):.1f} "
-            f"months; forward survival {duration.get('forward_survival_probabilities', {})}"
-        ),
+        (f"  {event['event_id']} [{event['jurisdiction']}] {event['name']}; age {event['event_age_months']:.1f} months; status {event['status']}"),
+        (f"  Expected total duration {duration['expected_duration_months']:.1f} months; median {duration['median_duration_months']:.1f}; range {duration['range_months']} months"),
+        (f"  Conditional remaining {duration.get('conditional_expected_remaining_months', 0):.1f} months; forward survival {duration.get('forward_survival_probabilities', {})}"),
         f"  Probability basis: {event['probability_basis']}",
     ]
     for document in event["timeline"]:
-        lines.append(
-            f"    {document['publication_date']} {document['document_number']} "
-            f"{document.get('citation') or ''} {document['title']}"
-        )
+        lines.append(f"    {document['publication_date']} {document['document_number']} {document.get('citation') or ''} {document['title']}")
     return lines
 
 
@@ -718,10 +586,7 @@ def _render_conditions_risk(risk: dict) -> list[str]:
     ):
         panel = risk[key]
         triggered = [signal["name"] for signal in panel.get("signals", []) if signal.get("triggered")]
-        lines.append(
-            f"  {label}: band={panel.get('band')} triggered={panel.get('triggered_count')}/"
-            f"{panel.get('signal_count')} [{', '.join(triggered)}]"
-        )
+        lines.append(f"  {label}: band={panel.get('band')} triggered={panel.get('triggered_count')}/{panel.get('signal_count')} [{', '.join(triggered)}]")
     market = risk["market_correction_crash"]
     lines.append(
         f"  market correction/crash: correction_band={market['correction_risk_band']} "
@@ -740,10 +605,7 @@ def _render_conditions_validation(report: dict) -> list[str]:
         f"  macro vintage revisions: {pit.get('macro_revision_checks')}",
         f"  market close check: {pit.get('market_close_checks')}",
         f"  verified: {pit.get('verified')}",
-        (
-            f"  shared condition changed={cache.get('changed_condition')} -> "
-            f"invalidated={cache.get('invalidated_keys')} unaffected={cache.get('unaffected_keys')}"
-        ),
+        (f"  shared condition changed={cache.get('changed_condition')} -> invalidated={cache.get('invalidated_keys')} unaffected={cache.get('unaffected_keys')}"),
     ]
     return lines
 
@@ -785,10 +647,7 @@ def render_conditions_text(report: dict) -> str:
     )
     replay = manifest.get("replay_verification")
     if replay:
-        lines.append(
-            f"Replay verification: verified={replay['verified']} "
-            f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
-        )
+        lines.append(f"Replay verification: verified={replay['verified']} source_run={replay['source_run_id']} external_calls={replay['external_calls']}")
     return "\n".join(lines) + "\n"
 
 
@@ -805,20 +664,42 @@ def render_provider_status_text(report: dict) -> str:
         cache = f"{row['cache_hit_pct']:.0%}" if row.get("cache_hit_pct") is not None else "-"
         errors = str(row["errors"]) if row.get("errors") is not None else "-"
         notes = str(row.get("notes", "")).replace("|", "\\|")
-        lines.append(
-            f"| {row['provider']} | {row['status']} | {row['requests_today']} | {cache} | {errors} | {notes} |"
-        )
+        lines.append(f"| {row['provider']} | {row['status']} | {row['requests_today']} | {cache} | {errors} | {notes} |")
     summary = report.get("summary", {})
     if summary:
         lines.extend(
             [
                 "",
-                (
-                    f"Summary: {summary.get('healthy', 0)} healthy, "
-                    f"{summary.get('degraded', 0)} degraded, "
-                    f"{summary.get('missing_key', 0)} missing key, "
-                    f"{summary.get('unconfigured', 0)} unconfigured."
-                ),
+                (f"Summary: {summary.get('healthy', 0)} healthy, {summary.get('degraded', 0)} degraded, {summary.get('missing_key', 0)} missing key, {summary.get('unconfigured', 0)} unconfigured."),
             ]
         )
+    return "\n".join(lines) + "\n"
+
+
+def render_company_case_text(report: dict) -> str:
+    """Render company intelligence report as concise text."""
+    lines = [
+        report["title"],
+        f"run={report['run_id']} as_of={report['as_of']} ai_mode={report['separation']['ai_mode']}",
+    ]
+    usage = report["separation"].get("ai_usage", {})
+    lines.append(f"AI: calls={usage.get('calls', 0)} input_tokens={usage.get('input_tokens', 0)} output_tokens={usage.get('output_tokens', 0)} cost_eur={usage.get('estimated_cost_eur', 0):.4f}")
+    for company in report["companies"]:
+        lines.extend(
+            [
+                "",
+                f"{company['company']} [{company['company_id']}] {company['reporting_currency']} {company['region']}",
+                f"  business: {company['business_model']['classification']} tags={company['business_model']['tags']}",
+                f"  segments: {[(s['segment_id'], round(s['share'], 3) if s['share'] is not None else None) for s in company['segments']['segments']]}",
+                f"  metrics: {company['financial_metrics']}",
+                f"  red_flags: {[(f['name'], f['status']) for f in company['red_flags']]}",
+                f"  peers: {[p['company_id'] for p in company['peer_discovery']['accepted_peers']]} baskets={company['peer_discovery']['separate_baskets']}",
+                f"  ai_status: {company['ai_analysis']['status'].get('status')} errors={company['ai_analysis']['status'].get('errors')}",
+            ]
+        )
+    lines.append("")
+    lines.append(f"Guidance accuracy: {report['realized_guidance_accuracy']}")
+    lines.append("Diagnostics:")
+    lines.extend(f"  - {m}" for m in report["diagnostics"])
+    lines.append(f"Manifest: fingerprint={report['manifest']['fingerprint']}")
     return "\n".join(lines) + "\n"

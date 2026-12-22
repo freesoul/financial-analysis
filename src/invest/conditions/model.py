@@ -124,12 +124,7 @@ def event_duration_metrics(
         raise ValueError("event duration weights must sum to a positive value")
     weights = [branch.weight / total_weight for branch in branches]
     expected_duration = sum(branch.resolution_month * weight for branch, weight in zip(branches, weights, strict=True))
-    survival = {
-        str(horizon): sum(
-            weight for branch, weight in zip(branches, weights, strict=True) if branch.resolution_month > horizon
-        )
-        for horizon in horizons
-    }
+    survival = {str(horizon): sum(weight for branch, weight in zip(branches, weights, strict=True) if branch.resolution_month > horizon) for horizon in horizons}
     ordered = sorted(branches, key=lambda branch: branch.resolution_month)
     cumulative = 0.0
     median_month = ordered[-1].resolution_month
@@ -146,11 +141,7 @@ def event_duration_metrics(
         "branches": [branch.to_dict() for branch in branches],
     }
     if survived_months > 0:
-        surviving = [
-            (branch, weight)
-            for branch, weight in zip(branches, weights, strict=True)
-            if branch.resolution_month > survived_months
-        ]
+        surviving = [(branch, weight) for branch, weight in zip(branches, weights, strict=True) if branch.resolution_month > survived_months]
         surviving_weight = sum(weight for _, weight in surviving)
         if surviving_weight > 0:
             conditional = [
@@ -166,21 +157,10 @@ def event_duration_metrics(
                     "survived_months": survived_months,
                     "survival_probability_to_date": surviving_weight,
                     "conditional_branches": conditional,
-                    "conditional_expected_total_months": sum(
-                        branch.resolution_month * weight / surviving_weight for branch, weight in surviving
-                    ),
-                    "conditional_expected_remaining_months": sum(
-                        (branch.resolution_month - survived_months) * weight / surviving_weight
-                        for branch, weight in surviving
-                    ),
+                    "conditional_expected_total_months": sum(branch.resolution_month * weight / surviving_weight for branch, weight in surviving),
+                    "conditional_expected_remaining_months": sum((branch.resolution_month - survived_months) * weight / surviving_weight for branch, weight in surviving),
                     "forward_survival_probabilities": {
-                        str(horizon): sum(
-                            weight
-                            for branch, weight in surviving
-                            if branch.resolution_month - survived_months > horizon
-                        )
-                        / surviving_weight
-                        for horizon in horizons
+                        str(horizon): sum(weight for branch, weight in surviving if branch.resolution_month - survived_months > horizon) / surviving_weight for horizon in horizons
                     },
                 }
             )

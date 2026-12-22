@@ -11,6 +11,7 @@ Offline-first Python research engine for auditable fundamental and portfolio ana
 - **Market data**: dated FX and corporate actions (ticker changes, delistings, splits) with multi-currency lot aggregation by issuer.
 - **Valuation**: deterministic FCFF DCF, temporary tariff overlays and dependency graph checks (cycle, unit and WACC validation).
 - **Coverage**: pilot market-by-field scorecard with visible gaps, fallbacks and provider/legal notes.
+- **Company intelligence**: generic evidence-based business-model classification, segment mix, moat/threats, financial analysis, management/capital allocation, guidance extraction and accuracy, red flags, economic peer discovery with separate baskets, developments, shared-condition integration, and citation-validated AI research with budget/token/cost tracking.
 - **Shared conditions**: dated macro, volatility, event-duration and sector-cycle outputs with FRED/ALFRED vintages, recession/crash/financial-stress bands (no uncalibrated probabilities), VX futures and VIX options activity, independent US/Europe/Asia panels, freshness fallbacks, uncertainty bands, staleness/missingness flags and explicit separation from company valuations.
 - **Reports and replay**: text/JSON CLI reports with evidence, diagnostics, cost summary and manifests; replay verifies recorded input digests with zero external calls.
 
@@ -49,6 +50,10 @@ PYTHONPATH=src python3 -m invest statements-case --format json --output runs/sta
 # Shared macro, volatility, event-duration and sector conditions
 PYTHONPATH=src python3 -m invest conditions-case --format text
 PYTHONPATH=src python3 -m invest conditions-case --format json --output runs/conditions-case.json
+
+# Company intelligence (offline deterministic; add --live-ai for controlled OpenAI calls)
+PYTHONPATH=src python3 -m invest company-case --companies ferrari,salesforce --format text
+PYTHONPATH=src python3 -m invest company-case --companies ferrari,salesforce --live-ai --format json --output runs/company-case.json
 
 # Diagnostic provider health, credentials and daily usage
 PYTHONPATH=src python3 -m invest providers status --format text

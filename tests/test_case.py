@@ -144,10 +144,7 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(second["cost_summary"]["estimated_cost_eur"], 0.0)
 
     def test_invalid_units_and_invalid_override_are_rejected(self):
-        broken = [
-            replace(record, unit="EUR_m") if record.factor_key == DUTY_RATE_KEY else record
-            for record in fixture_evidence()
-        ]
+        broken = [replace(record, unit="EUR_m") if record.factor_key == DUTY_RATE_KEY else record for record in fixture_evidence()]
         with self.assertRaises(UnitMismatchError):
             run_offline_case(
                 EARLY_AS_OF,

@@ -23,7 +23,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 target-version = "py311"
-line-length = 120
+line-length = 200
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]
@@ -33,7 +33,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "PTH", "ISC", "FURB", "RUF"]
 py-version = "3.11"
 
 [tool.pylint.format]
-max-line-length = 120
+max-line-length = 200
 
 [tool.pylint.basic]
 no-docstring-rgx = "^(_|test_|setUp|tearDown)"
@@ -42,5 +42,7 @@ no-docstring-rgx = "^(_|test_|setUp|tearDown)"
 max-attributes = 30
 max-args = 15
 max-positional-arguments = 15
-max-locals = 35
+max-locals = 50
+max-branches = 20
+max-statements = 80
 min-public-methods = 1

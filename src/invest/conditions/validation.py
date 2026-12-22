@@ -73,9 +73,7 @@ def build_point_in_time_checks(
         "as_of": iso_utc(as_of),
         "macro_vintage_series": "PAYEMS",
         "macro_observation_date": observation_date,
-        "macro_availability_rule": (
-            "ALFRED vintage date is date-only; conservative availability is deferred to next UTC day 00:00"
-        ),
+        "macro_availability_rule": ("ALFRED vintage date is date-only; conservative availability is deferred to next UTC day 00:00"),
         "macro_revision_checks": vintage_checks,
         "macro_not_yet_published_check": {
             "cutoff": iso_utc(no_data_cutoff),
@@ -89,16 +87,8 @@ def build_point_in_time_checks(
             "market_close_availability_rule": ("daily close dated D becomes available at D+1 00:00 UTC conservatively"),
         },
         "verified": {
-            "revisions_differ_across_vintages": len(
-                {item["selected"]["value"] for item in vintage_checks if item["selected"] is not None}
-            )
-            > 1,
-            "future_observation_not_visible": select_vintage_observation(
-                vintages_doc, "PAYEMS", observation_date, no_data_cutoff
-            )
-            is None,
-            "market_close_not_visible_before_next_utc_day": (
-                before_rows[-1]["date"] != after_rows[-1]["date"] if before_rows and after_rows else False
-            ),
+            "revisions_differ_across_vintages": len({item["selected"]["value"] for item in vintage_checks if item["selected"] is not None}) > 1,
+            "future_observation_not_visible": select_vintage_observation(vintages_doc, "PAYEMS", observation_date, no_data_cutoff) is None,
+            "market_close_not_visible_before_next_utc_day": (before_rows[-1]["date"] != after_rows[-1]["date"] if before_rows and after_rows else False),
         },
     }

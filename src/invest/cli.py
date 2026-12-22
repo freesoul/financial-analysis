@@ -29,6 +29,8 @@ from .cases.statements_case import (
     build_statements_case_report,
     replay_statements_case_report,
 )
+from .company.ai import OpenAIClient
+from .company.analysis import DEFAULT_COMPANY_AS_OF, build_company_case_report, replay_company_case_report
 from .config import env, fixtures_dir, load_dotenv, sec_user_agent
 from .data.coverage import build_coverage_snapshot, load_coverage_snapshot
 from .data.evidence import EvidenceCache
@@ -37,6 +39,7 @@ from .data.provider_status import build_provider_status_report
 from .errors import InvestError
 from .market.identity import IdentityRegistry
 from .reporting.render import (
+    render_company_case_text,
     render_conditions_text,
     render_coverage_text,
     render_data_case_text,
@@ -204,6 +207,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     conditions_case.add_argument("--output", default=None, help="Write the report to a file")
 
+    company_case = subparsers.add_parser(
+        "company-case",
+        help="Evidence-based company intelligence report",
+    )
+    company_case.add_argument("--companies", default="ferrari,salesforce")
+    company_case.add_argument("--as-of", default=DEFAULT_COMPANY_AS_OF.isoformat().replace("+00:00", "Z"))
+    company_case.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
+    company_case.add_argument("--output", default=None)
+    company_case.add_argument("--live-ai", action="store_true")
+    company_case.add_argument("--model", default="gpt-6.1-terra")
+    company_case.add_argument("--ai-budget-eur", type=float, default=3.0)
+
     providers_parser = subparsers.add_parser(
         "providers",
         help="Provider diagnostics and configuration status",
@@ -291,13 +306,8 @@ def _handle_identity(args, parser: argparse.ArgumentParser) -> None:
     registry_payload = json.loads((fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8"))
     registry = IdentityRegistry.from_dict(registry_payload)
     on_date = date.fromisoformat(args.as_of)
-    if args.isin:
-        resolution = registry.resolve_by_isin(args.isin, on_date)
-    else:
-        resolution = registry.resolve_by_ticker(args.ticker, args.mic, on_date)
-    payload = (
-        _json_text(resolution.to_dict()) if args.output_format == "json" else render_identity_text(resolution.to_dict())
-    )
+    resolution = registry.resolve_by_isin(args.isin, on_date) if args.isin else registry.resolve_by_ticker(args.ticker, args.mic, on_date)
+    payload = _json_text(resolution.to_dict()) if args.output_format == "json" else render_identity_text(resolution.to_dict())
     _write_output(payload, args.output)
 
 
@@ -329,12 +339,29 @@ def _handle_providers(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_company_case(args) -> None:
+    """Build company intelligence report, optionally with controlled live AI."""
+    ai_client = None
+    if args.live_ai:
+        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.ai_budget_eur)
+    report = build_company_case_report(
+        company_ids=tuple(x.strip() for x in args.companies.split(",") if x.strip()),
+        as_of=parse_statements_iso(args.as_of),
+        ai_client=ai_client,
+    )
+    payload = report_to_json(report) if args.output_format == "json" else render_company_case_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     milestone = report.get("manifest", {}).get("milestone")
-    if milestone == "3":
+    if milestone == "4":
+        replayed = replay_company_case_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_company_case_text(replayed)
+    elif milestone == "3":
         replayed = replay_conditions_case_report(report)
         payload = report_to_json(replayed) if args.output_format == "json" else render_conditions_text(replayed)
     elif milestone == "2":
@@ -361,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         "data-case": lambda: _handle_data_case(args),
         "statements-case": lambda: _handle_statements_case(args),
         "conditions-case": lambda: _handle_conditions_case(args),
+        "company-case": lambda: _handle_company_case(args),
         "providers": lambda: _handle_providers(args),
         "replay": lambda: _handle_replay(args),
     }

@@ -39,24 +39,15 @@ from ..valuation.fcff_model import (
 DEFAULT_STATEMENTS_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 
 FORMULAS = {
-    "statement_units": (
-        "standard_value_m = raw_value * source_multiplier / 1_000_000; preserve raw unit, multiplier and source locator"
-    ),
+    "statement_units": ("standard_value_m = raw_value * source_multiplier / 1_000_000; preserve raw unit, multiplier and source locator"),
     "balance_sheet_identity": "Assets = Liabilities + Equity or Assets = EquityAndLiabilities",
-    "cash_flow_drivers": (
-        "FCFF = NOPAT + DepreciationAndAmortization - Capex - IncreaseInNWC; "
-        "NOPAT = OperatingIncome * (1 - cash_tax_rate); "
-        "cash_tax_rate = CashTaxesPaid / PretaxIncome"
-    ),
+    "cash_flow_drivers": ("FCFF = NOPAT + DepreciationAndAmortization - Capex - IncreaseInNWC; NOPAT = OperatingIncome * (1 - cash_tax_rate); cash_tax_rate = CashTaxesPaid / PretaxIncome"),
     "fcff_forecast": (
         "NOPAT = EBIT * (1 - cash_tax_rate); FCFF = NOPAT + D&A - Capex - change_in_NWC; "
         "TV_N = FCFF_N * (1 + g) / (WACC - g); "
         "Equity = sum(PV FCFF) + PV(TV) - NetDebt; per_share = Equity / diluted_shares"
     ),
-    "claim_selection": (
-        "select claim with available_at <= cutoff and first_observed_at <= cutoff; "
-        "superseded versions stay in history; later amendment supersedes earlier claim"
-    ),
+    "claim_selection": ("select claim with available_at <= cutoff and first_observed_at <= cutoff; superseded versions stay in history; later amendment supersedes earlier claim"),
 }
 
 MODEL_IDENTIFIERS = {
@@ -353,9 +344,7 @@ def _scenarios(actuals: ConsolidatedActuals) -> dict[str, ForecastAssumptions]:
 def _cash_flow_case(snapshot: SecCompanySnapshot, as_of: datetime, fixtures: Path) -> dict:
     actuals, details = _msft_actuals(snapshot, as_of)
     assumptions_by_scenario = _scenarios(actuals)
-    results = {
-        name: run_consolidated_fcff(actuals, assumptions) for name, assumptions in assumptions_by_scenario.items()
-    }
+    results = {name: run_consolidated_fcff(actuals, assumptions) for name, assumptions in assumptions_by_scenario.items()}
     base = results["base"]
     sensitivity = sensitivity_grid(actuals, assumptions_by_scenario["base"])
     market_reference = None
@@ -412,17 +401,12 @@ def _esef_case(fixtures: Path) -> dict:
         right_metrics=("equity_and_liabilities",),
     )
     liabilities_derived = current["assets"].standard_value - current["equity"].standard_value
-    comparative = {
-        metric: select_statement_fact(facts, metric, period_end=date(2024, 12, 31))
-        for metric in ("revenue", "profit_loss", "operating_cash_flow")
-    }
+    comparative = {metric: select_statement_fact(facts, metric, period_end=date(2024, 12, 31)) for metric in ("revenue", "profit_loss", "operating_cash_flow")}
     return {
         "document": parsed["document"],
         "period_end": period_end.isoformat(),
         "facts": {metric: fact.to_dict() for metric, fact in current.items()},
-        "comparative_facts": {
-            metric: fact.to_dict() if fact is not None else None for metric, fact in comparative.items()
-        },
+        "comparative_facts": {metric: fact.to_dict() if fact is not None else None for metric, fact in comparative.items()},
         "derived": {
             "liabilities_from_equity_and_liabilities_minus_equity": liabilities_derived,
             "net_debt": current["borrowings"].standard_value - current["cash_and_equivalents"].standard_value,
@@ -583,13 +567,8 @@ def _corrected_release_case(fixtures: Path) -> dict:
         },
         {
             "name": "later_cutoff_sees_corrected_claim",
-            "status": "passed"
-            if after_claim is not None and after_claim.version == 2 and after_claim.supersedes == before_claim.claim_id
-            else "quarantined",
-            "passed": after_claim is not None
-            and after_claim.version == 2
-            and before_claim is not None
-            and after_claim.supersedes == before_claim.claim_id,
+            "status": "passed" if after_claim is not None and after_claim.version == 2 and after_claim.supersedes == before_claim.claim_id else "quarantined",
+            "passed": after_claim is not None and after_claim.version == 2 and before_claim is not None and after_claim.supersedes == before_claim.claim_id,
         },
         {
             "name": "superseded_claim_preserved_in_history",
@@ -599,9 +578,7 @@ def _corrected_release_case(fixtures: Path) -> dict:
         },
         {
             "name": "correction_changes_claim_text",
-            "status": "passed"
-            if before_claim is not None and after_claim is not None and before_claim.text != after_claim.text
-            else "quarantined",
+            "status": "passed" if before_claim is not None and after_claim is not None and before_claim.text != after_claim.text else "quarantined",
             "passed": before_claim is not None and after_claim is not None and before_claim.text != after_claim.text,
         },
     ]
@@ -694,20 +671,10 @@ def build_statements_case_report(
         "passed": units_passed,
     }
 
-    all_checks = (
-        msft_case["checks"]
-        + esef_case["checks"]
-        + mops_case["checks"]
-        + release_case["checks"]
-        + cash_flow["checks"]
-        + [units_check]
-    )
+    all_checks = msft_case["checks"] + esef_case["checks"] + mops_case["checks"] + release_case["checks"] + cash_flow["checks"] + [units_check]
     failed_checks = [check for check in all_checks if not check.get("passed", False)]
     diagnostics = [
-        (
-            "Milestone 2 statements report uses recorded real SEC, ESEF and Taiwan MOPS "
-            "filings; zero external calls at report time."
-        ),
+        ("Milestone 2 statements report uses recorded real SEC, ESEF and Taiwan MOPS filings; zero external calls at report time."),
         (
             f"Microsoft annual {msft_case['annual']['filing']['form']} "
             f"{msft_case['annual']['filing']['accession']} and interim "
@@ -725,10 +692,7 @@ def build_statements_case_report(
             "year-to-date while Q2 revenue is standalone quarter."
         ),
         ("Units normalized explicitly: USD_m for SEC, EUR_m for ESEF and TWD_m for MOPS (MOPS scale=3 thousands)."),
-        (
-            "Corrected release verified with real TSMC 6-K/A: earlier cutoff sees 'close to 30%', "
-            "later cutoff sees 'around 30%', and superseded claim remains in history."
-        ),
+        ("Corrected release verified with real TSMC 6-K/A: earlier cutoff sees 'close to 30%', later cutoff sees 'around 30%', and superseded claim remains in history."),
         (
             f"Initial real-issuer FCFF model for Microsoft FY2026: base value per share "
             f"USD {cash_flow['base']['value_per_share']:.2f}; terminal value share "
@@ -779,10 +743,7 @@ def build_statements_case_report(
         costs=cost_summary,
         diagnostics=diagnostics,
         skipped=skipped,
-        rights=(
-            "SEC public filings, ESEF public filing index/issuer filing data, Taiwan MOPS public "
-            "filing pages; original excerpts and digests retained"
-        ),
+        rights=("SEC public filings, ESEF public filing index/issuer filing data, Taiwan MOPS public filing pages; original excerpts and digests retained"),
         extra={
             "input_digests": input_digests,
             "verification": {

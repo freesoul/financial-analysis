@@ -45,14 +45,8 @@ def build_event_duration_conditions(fixtures: Path, as_of: datetime) -> dict:
         "status": "active_amended",
         "timeline": documents,
         "duration_model": metrics,
-        "probability_basis": (
-            "Unweighted labelled resolution scenarios, not calibrated probabilities; "
-            "weights are deliberately equal rather than unsupported judgments."
-        ),
-        "revision_rule": (
-            "If the event survives beyond a horizon, remove resolved branches and renormalize "
-            "the remaining weights; retain prior versions for calibration review."
-        ),
+        "probability_basis": ("Unweighted labelled resolution scenarios, not calibrated probabilities; weights are deliberately equal rather than unsupported judgments."),
+        "revision_rule": ("If the event survives beyond a horizon, remove resolved branches and renormalize the remaining weights; retain prior versions for calibration review."),
         "uncertainty": {
             "range_months": metrics["range_months"],
             "basis": "unweighted_resolution_scenarios",
@@ -64,10 +58,7 @@ def build_event_duration_conditions(fixtures: Path, as_of: datetime) -> dict:
         ],
         "sources": event_fixture["provider_metadata"],
         "limitations": [
-            (
-                "Event start uses the Federal Register publication date; effective dates are not "
-                "uniformly present in the metadata (the September rule has an explicit effective date)."
-            ),
+            ("Event start uses the Federal Register publication date; effective dates are not uniformly present in the metadata (the September rule has an explicit effective date)."),
             "This release models duration only; it does not estimate tariff incidence or company exposure.",
         ],
     }

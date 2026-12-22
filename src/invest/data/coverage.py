@@ -166,11 +166,7 @@ def _gleif_row(issuer: dict, gleif_result: dict | None) -> dict:
         "legal_identity",
         "GLEIF",
         status,
-        (
-            f"LEI {gleif_result.get('lei')}; {gleif_result.get('legal_name')}; "
-            f"{gleif_result.get('jurisdiction')}; "
-            f"{gleif_result.get('registration_status')}"
-        ),
+        (f"LEI {gleif_result.get('lei')}; {gleif_result.get('legal_name')}; {gleif_result.get('jurisdiction')}; {gleif_result.get('registration_status')}"),
         "free_public",
         "registry lookup at retrieval time",
         PROVIDER_INFO["GLEIF"]["legal_use"],
@@ -206,10 +202,7 @@ def _market_instrument_row(
     summaries = []
     for isin, result in openfigi_results.items():
         first = result.get("candidates", [{}])[0] if result.get("candidates") else {}
-        summaries.append(
-            f"OpenFIGI {isin} -> {result.get('result_count', 0)} rows; "
-            f"example {first.get('ticker')}/{first.get('exch_code')}/{first.get('share_class_figi')}"
-        )
+        summaries.append(f"OpenFIGI {isin} -> {result.get('result_count', 0)} rows; example {first.get('ticker')}/{first.get('exch_code')}/{first.get('share_class_figi')}")
     if ms_ok:
         summaries.append(
             f"Marketstack {marketstack_result.get('api_version')} -> "
@@ -235,16 +228,10 @@ def _sec_submissions_row(issuer: dict, sec_probe: dict) -> dict:
     has_periodic = any(form in ("10-K", "10-Q", "20-F") for form in forms)
     if sec_probe.get("submissions_status") == 200 and has_periodic:
         status = "verified"
-        value = (
-            f"CIK {sec_probe.get('cik')}; name {sec_probe.get('submissions_name')}; "
-            f"forms {forms}; latest filing {sec_probe.get('latest_filing_date')}"
-        )
+        value = f"CIK {sec_probe.get('cik')}; name {sec_probe.get('submissions_name')}; forms {forms}; latest filing {sec_probe.get('latest_filing_date')}"
     elif sec_probe.get("submissions_status") == 200:
         status = "limited"
-        value = (
-            f"CIK {sec_probe.get('cik')}; submissions accessible but no recent "
-            "10-K/10-Q/20-F in the fixed recent window"
-        )
+        value = f"CIK {sec_probe.get('cik')}; submissions accessible but no recent 10-K/10-Q/20-F in the fixed recent window"
     else:
         status = "missing"
         value = f"HTTP {sec_probe.get('submissions_status')} for SEC submissions"
@@ -346,11 +333,7 @@ def _fx_row(issuer: dict, eodhd_fx: dict | None) -> dict:
         provider = "ECB Data Portal"
     elif currency == "TWD" and eodhd_fx is not None and eodhd_fx.get("http_status") == 200:
         status = "verified"
-        value = (
-            f"EODHD {eodhd_fx.get('symbol')} close "
-            f"{eodhd_fx.get('latest', {}).get('close')} "
-            f"on {eodhd_fx.get('latest', {}).get('date')}"
-        )
+        value = f"EODHD {eodhd_fx.get('symbol')} close {eodhd_fx.get('latest', {}).get('close')} on {eodhd_fx.get('latest', {}).get('date')}"
         provider = "EODHD"
     else:
         status = "limited"
@@ -381,9 +364,7 @@ def _price_parts(
     if finnhub_quote is not None:
         parts.append(f"Finnhub {finnhub_quote.get('requested_symbol')} quote {finnhub_quote.get('current')}")
     if fmp_profile is not None:
-        parts.append(
-            f"FMP {fmp_profile.get('symbol')} profile price {fmp_profile.get('price')} {fmp_profile.get('currency')}"
-        )
+        parts.append(f"FMP {fmp_profile.get('symbol')} profile price {fmp_profile.get('price')} {fmp_profile.get('currency')}")
     return parts
 
 
@@ -401,9 +382,7 @@ def _prices_row(
     elif price_parts:
         status = "limited"
         provider = "Configured quote/profile routes"
-        limitation = (
-            "Local primary listing EOD unavailable with current plan; US/ADR quote/profile price recorded instead"
-        )
+        limitation = "Local primary listing EOD unavailable with current plan; US/ADR quote/profile price recorded instead"
     elif marketstack is not None and marketstack.get("http_status") == 200:
         status = "limited"
         provider = "Marketstack"
@@ -522,10 +501,7 @@ def _probe_marketstack(issuer: dict, client: MarketstackClient) -> tuple[dict | 
     secondary = None
     if client.api_key and symbols.get("marketstack"):
         try:
-            if symbols.get("marketstack_version") == "v1":
-                primary = client.ticker_v1(symbols["marketstack"])
-            else:
-                primary = client.ticker_v2(symbols["marketstack"])
+            primary = client.ticker_v1(symbols["marketstack"]) if symbols.get("marketstack_version") == "v1" else client.ticker_v2(symbols["marketstack"])
         except ProviderError as exc:
             primary = {
                 "provider": "Marketstack",
@@ -763,15 +739,9 @@ def build_coverage_snapshot(
         "summary": _coverage_summary(scorecard),
         "limitations": [
             "Live probe results are a point-in-time snapshot and are not a claim of full worldwide coverage.",
-            (
-                "Configured market API keys were used for identity, quote and EOD probes; "
-                "no new subscription was purchased."
-            ),
+            ("Configured market API keys were used for identity, quote and EOD probes; no new subscription was purchased."),
             "Local filing routes, analyst feeds, translated evidence and intraday/bid-ask pricing remain unintegrated.",
-            (
-                "Marketstack/OpenFIGI exchange metadata is cross-checked against selected "
-                "symbols; unprobed venues need additional verification."
-            ),
+            ("Marketstack/OpenFIGI exchange metadata is cross-checked against selected symbols; unprobed venues need additional verification."),
             "Companyfacts facts are consolidated legacy XBRL facts and omit custom tags and segment dimensions.",
         ],
     }

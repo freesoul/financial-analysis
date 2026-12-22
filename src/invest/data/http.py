@@ -60,9 +60,7 @@ def sanitize_url(url: str) -> str:
         return url
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     sanitized = [(key, "REDACTED" if key.lower() in _SECRET_QUERY_KEYS else value) for key, value in query]
-    return urllib.parse.urlunsplit(
-        (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(sanitized), parts.fragment)
-    )
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(sanitized), parts.fragment))
 
 
 @dataclass(frozen=True)
@@ -625,11 +623,7 @@ class CachedHttpClient:
         breaker.record_failure(policy, self._monotonic())
         error_name = "QuotaExhaustedError" if status == 429 else "TransientProviderError"
         self.metrics_collector.record_error(provider, error_name)
-        error = (
-            QuotaExhaustedError(f"HTTP 429 from {sanitize_url(response.url)}")
-            if status == 429
-            else TransientProviderError(f"HTTP {status} from {sanitize_url(response.url)}")
-        )
+        error = QuotaExhaustedError(f"HTTP 429 from {sanitize_url(response.url)}") if status == 429 else TransientProviderError(f"HTTP {status} from {sanitize_url(response.url)}")
         if status == 429 and retry_after is not None and retry_after > policy.max_retry_after_seconds:
             fallback = self._stale_fallback(stale_candidate, policy, "retry_after_too_long", provider)
             if fallback is not None:
@@ -707,9 +701,7 @@ class CachedHttpClient:
             try:
                 response = self._call_transport(method, url, request_headers, body, provider, policy)
             except (ResponseTimeoutError, TransientProviderError) as exc:
-                fallback, should_retry = self._handle_transport_error(
-                    exc, attempts, policy, provider, breaker, stale_candidate
-                )
+                fallback, should_retry = self._handle_transport_error(exc, attempts, policy, provider, breaker, stale_candidate)
                 if should_retry:
                     continue
                 return self._resolve_fallback(fallback, key, method, url, policy)

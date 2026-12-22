@@ -27,11 +27,7 @@ from .offline_fixture import (
 )
 
 FORMULAS = {
-    "fcff_dcf": (
-        "TV_N = FCFF_N * (1 + g) / (WACC - g); "
-        "EV = sum(FCFF_t / (1 + WACC)^t) + TV_N / (1 + WACC)^N; "
-        "equity = EV - net_debt; per_share = equity / diluted_shares"
-    ),
+    "fcff_dcf": ("TV_N = FCFF_N * (1 + g) / (WACC - g); EV = sum(FCFF_t / (1 + WACC)^t) + TV_N / (1 + WACC)^N; equity = EV - net_debt; per_share = equity / diluted_shares"),
     "temporary_duty": (
         "annual_ebit_loss = customs_value * duty_rate * (1 - recovery_rate) "
         "+ baseline_ebit * volume_decline_rate; "
@@ -39,9 +35,7 @@ FORMULAS = {
         "per_share_impact = sum_{t=1..duration} annual_cash_loss / (1 + WACC)^t "
         "/ diluted_shares; terminal value unchanged"
     ),
-    "listing_conversion": (
-        "listing_value = ordinary_value_per_share * ordinary_shares_per_unit * fx_to_listing_currency"
-    ),
+    "listing_conversion": ("listing_value = ordinary_value_per_share * ordinary_shares_per_unit * fx_to_listing_currency"),
 }
 
 MODEL_IDENTIFIERS = {
@@ -134,10 +128,7 @@ def _build_company_report(
     if any(security.security_id == "SEC_AURORA_ADR" for security in securities):
         ratio_record = use(evidence[AURORA_ADR_RATIO_KEY])
         ratio = _require_evidence_amount(ratio_record, "shares")
-        securities = [
-            replace(security, ordinary_shares_per_unit=ratio) if security.security_id == "SEC_AURORA_ADR" else security
-            for security in securities
-        ]
+        securities = [replace(security, ordinary_shares_per_unit=ratio) if security.security_id == "SEC_AURORA_ADR" else security for security in securities]
 
     listings = validate_listings(spec.issuer, securities, list(spec.listings))
     base = value_fcff(spec.base_inputs)
@@ -272,23 +263,13 @@ def _build_company_report(
     ]
 
     diagnostics = [
-        (
-            f"{spec.issuer.name}: terminal value is "
-            f"{base.terminal_value_share:.1%} of enterprise value; production use needs "
-            "a longer explicit forecast horizon."
-        ),
-        (
-            f"{spec.issuer.name}: duty overlay runs for {spec.duration_years} year(s); "
-            f"terminal value stays at {base.terminal_value:.2f} EUR_m with no permanent haircut."
-        ),
+        (f"{spec.issuer.name}: terminal value is {base.terminal_value_share:.1%} of enterprise value; production use needs a longer explicit forecast horizon."),
+        (f"{spec.issuer.name}: duty overlay runs for {spec.duration_years} year(s); terminal value stays at {base.terminal_value:.2f} EUR_m with no permanent haircut."),
     ]
     if recovery_rate == 1.0 and spec.volume_decline_rate == 0.0:
         diagnostics.append(f"{spec.issuer.name}: full recovery with fixed volume removes the direct duty cost.")
     if spec.volume_decline_rate > 0.0:
-        diagnostics.append(
-            f"{spec.issuer.name}: volume decline of {spec.volume_decline_rate:.1%} adds a "
-            "demand-driven EBIT loss even when duty is fully recovered."
-        )
+        diagnostics.append(f"{spec.issuer.name}: volume decline of {spec.volume_decline_rate:.1%} adds a demand-driven EBIT loss even when duty is fully recovered.")
     if recovery_origin == "override":
         diagnostics.append(f"{spec.issuer.name}: recovery assumption overridden to {recovery_rate:.2%}.")
     return company_payload, used, inputs, diagnostics

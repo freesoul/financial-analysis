@@ -125,10 +125,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_ordinary_equivalents_do_not_double_count_listings(self):
         company = fixture_companies()[0]
-        listings = {
-            item.listing.ticker: item
-            for item in validate_listings(company.issuer, list(company.securities), list(company.listings))
-        }
+        listings = {item.listing.ticker: item for item in validate_listings(company.issuer, list(company.securities), list(company.listings))}
         ordinary_units = listings["AURA"].ordinary_equivalents(2.0)
         adr_units = listings["AURAY"].ordinary_equivalents(1.0)
         self.assertAlmostEqual(ordinary_units + adr_units, 4.0)

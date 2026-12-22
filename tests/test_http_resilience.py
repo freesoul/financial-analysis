@@ -239,9 +239,7 @@ class RetryAndBackoffTests(unittest.TestCase):
 
         fake_jitter = FakeTime()
         statuses = iter((500, 200))
-        transport_jitter = ScriptedTransport(
-            handler=lambda *_args: (next(statuses), "application/json", '{"ok": true}', {})
-        )
+        transport_jitter = ScriptedTransport(handler=lambda *_args: (next(statuses), "application/json", '{"ok": true}', {}))
         policy_jitter = _policy(max_retries=1, backoff_base_seconds=0.1, jitter_seconds=0.05)
         client_jitter = _client(
             transport_jitter,
@@ -395,9 +393,7 @@ class CacheAndBreakerTests(unittest.TestCase):
             "quota": ((429, "text/plain", "throttled", {"retry-after": "3"}), QuotaExhaustedError),
             "server": ((500, "text/plain", "boom", {}), TransientProviderError),
         }
-        transport = ScriptedTransport(
-            handler=lambda method, url, _call, _timeout: status_map[url.rsplit("/", 1)[-1]][0]
-        )
+        transport = ScriptedTransport(handler=lambda method, url, _call, _timeout: status_map[url.rsplit("/", 1)[-1]][0])
         policy = _policy(
             max_retries=0,
             negative_ttl_missing_seconds=100,

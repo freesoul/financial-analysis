@@ -325,9 +325,7 @@ class StatementsCaseTests(unittest.TestCase):
         )
         self.assertAlmostEqual(report["microsoft"]["annual"]["facts"]["revenue"]["value"], 331839.0)
         self.assertAlmostEqual(report["microsoft"]["interim"]["facts"]["revenue"]["value"], 92279.0)
-        self.assertTrue(
-            all(check["passed"] for check in report["microsoft"]["checks"] + report["european_local_filing"]["checks"])
-        )
+        self.assertTrue(all(check["passed"] for check in report["microsoft"]["checks"] + report["european_local_filing"]["checks"]))
         self.assertAlmostEqual(
             report["european_local_filing"]["facts"]["revenue"]["standard_value"],
             7145.768,

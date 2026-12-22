@@ -1,0 +1,356 @@
+{
+  "snapshot_version": 1,
+  "provider": "SEC EDGAR",
+  "cik": "0001108524",
+  "entity_name": "Salesforce, Inc.",
+  "retrieved_at": "2026-12-22T12:21:03.275886Z",
+  "source_urls": {
+    "companyfacts": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001108524.json"
+  },
+  "source_digests": {
+    "companyfacts_sha256": "b3dcfe9190ea38765fe8752e5cf2a9727b1ee31e9586595521f09dde5fcc29e4"
+  },
+  "transformations": [
+    "trimmed to FY2026 10-K selected tags"
+  ],
+  "companyfacts": {
+    "cik": "0001108524",
+    "entityName": "Salesforce, Inc.",
+    "facts": {
+      "us-gaap": {
+        "RevenueFromContractWithCustomerExcludingAssessedTax": {
+          "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+          "units": {
+            "USD": [
+              {
+                "start": "2023-02-01",
+                "end": "2024-01-31",
+                "val": 34857000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2023"
+              },
+              {
+                "start": "2024-02-01",
+                "end": "2025-01-31",
+                "val": 37895000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024"
+              },
+              {
+                "start": "2025-02-01",
+                "end": "2026-01-31",
+                "val": 41525000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2025"
+              }
+            ]
+          }
+        },
+        "NetIncomeLoss": {
+          "label": "Net Income (Loss) Attributable to Parent",
+          "units": {
+            "USD": [
+              {
+                "start": "2023-02-01",
+                "end": "2024-01-31",
+                "val": 4136000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              },
+              {
+                "start": "2024-02-01",
+                "end": "2025-01-31",
+                "val": 6197000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              },
+              {
+                "start": "2025-02-01",
+                "end": "2026-01-31",
+                "val": 7457000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        },
+        "Assets": {
+          "label": "Assets",
+          "units": {
+            "USD": [
+              {
+                "end": "2025-01-31",
+                "val": 102928000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024Q4I"
+              },
+              {
+                "end": "2026-01-31",
+                "val": 112305000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        },
+        "Liabilities": {
+          "label": "Liabilities",
+          "units": {
+            "USD": [
+              {
+                "end": "2025-01-31",
+                "val": 41755000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024Q4I"
+              },
+              {
+                "end": "2026-01-31",
+                "val": 53163000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        },
+        "StockholdersEquity": {
+          "label": "Stockholders' Equity Attributable to Parent",
+          "units": {
+            "USD": [
+              {
+                "end": "2023-01-31",
+                "val": 58359000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2022Q4I"
+              },
+              {
+                "end": "2024-01-31",
+                "val": 59646000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2023Q4I"
+              },
+              {
+                "end": "2025-01-31",
+                "val": 61173000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              },
+              {
+                "end": "2026-01-31",
+                "val": 59142000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        },
+        "NetCashProvidedByUsedInOperatingActivities": {
+          "label": "Net Cash Provided by (Used in) Operating Activities",
+          "units": {
+            "USD": [
+              {
+                "start": "2023-02-01",
+                "end": "2024-01-31",
+                "val": 10234000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2023"
+              },
+              {
+                "start": "2024-02-01",
+                "end": "2025-01-31",
+                "val": 13092000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024"
+              },
+              {
+                "start": "2025-02-01",
+                "end": "2026-01-31",
+                "val": 14996000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2025"
+              }
+            ]
+          }
+        },
+        "PaymentsToAcquirePropertyPlantAndEquipment": {
+          "label": "Payments to Acquire Property, Plant, and Equipment",
+          "units": {
+            "USD": [
+              {
+                "start": "2023-02-01",
+                "end": "2024-01-31",
+                "val": 736000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2023"
+              },
+              {
+                "start": "2024-02-01",
+                "end": "2025-01-31",
+                "val": 658000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024"
+              },
+              {
+                "start": "2025-02-01",
+                "end": "2026-01-31",
+                "val": 594000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2025"
+              }
+            ]
+          }
+        },
+        "CashAndCashEquivalentsAtCarryingValue": {
+          "label": "Cash and Cash Equivalents, at Carrying Value",
+          "units": {
+            "USD": [
+              {
+                "end": "2025-01-31",
+                "val": 8848000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024Q4I"
+              },
+              {
+                "end": "2026-01-31",
+                "val": 7327000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        },
+        "LongTermDebt": {
+          "label": "Long-term Debt",
+          "units": {
+            "USD": [
+              {
+                "end": "2025-01-31",
+                "val": 8433000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024Q4I"
+              },
+              {
+                "end": "2026-01-31",
+                "val": 14439000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        },
+        "AccountsReceivableNetCurrent": {
+          "label": "Accounts Receivable, after Allowance for Credit Loss, Current",
+          "units": {
+            "USD": [
+              {
+                "end": "2025-01-31",
+                "val": 11945000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02",
+                "frame": "CY2024Q4I"
+              },
+              {
+                "end": "2026-01-31",
+                "val": 14339000000,
+                "accn": "0001108524-26-000060",
+                "fy": 2025,
+                "fp": "FY",
+                "form": "10-K",
+                "filed": "2026-03-02"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

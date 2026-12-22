@@ -1,0 +1,513 @@
+{
+  "snapshot_version": 1,
+  "as_of": "2026-12-22T10:35:13Z",
+  "evidence": [
+    {
+      "evidence_id": "FER_BUSINESS",
+      "company_id": "ferrari",
+      "kind": "filing_text",
+      "source_id": "race-20f-fy2025",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+      "locator": "Item 1 Business / Overview",
+      "text": "Overview Ferrari is one of the world’s leading luxury brands, encompassing racing, sports cars and lifestyle. In each of these, the Prancing Horse is a symbol of exclusivity, innovation and cutting-edge performance. The brand’s heritage and global recognition are closely associated with its Formula 1 racing team, Scuderia Ferrari, the most successful in the sport’s history. Since the inaugural World Championship in 1950, Scuderia Ferrari has claimed 16 Constructors’ and 15 Drivers’ world titles. In the FIA World Endurance Championship, Ferrari won the 24 Hours of Le Mans, one of the world’s most prestigious endurance races, for three consecutive years (2023, 2024, and 2025) and, in 2025, also secured both the World Manufacturers’ and World Drivers’ Championships, bringing a top-class endurance title back to Maranello after 53 years. From its home in Maranello, Italy, Ferrari designs, eng",
+      "published_at": "2026-02-19T17:09:35Z",
+      "language": "en",
+      "content_digest": "229cd9ed68cc5fded95f2095c45afe49ca352969ff948b2a93114b602b066180"
+    },
+    {
+      "evidence_id": "FER_SEGMENTS",
+      "company_id": "ferrari",
+      "kind": "filing_text",
+      "source_id": "race-20f-fy2025",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+      "locator": "MD&A net revenues by product",
+      "text": "2024 and 2023 only, from the sale of engines to Maserati. 2025 compared to 2024 Net revenues for 2025 were €7,146 million, an increase of €469 million or 7.0 percent (an increase of 8.0 percent on a constant currency basis), compared to €6,677 million for 2024. The increase in net revenues was attributable to the combination of (i) a €277 million increase in cars and spare parts, (ii) a €150 million increase in sponsorship, commercial and brand, and (iii) a €42 million increase in other net revenues. Cars and spare parts Net revenues generated from cars and spare parts for 2025 were €6,005 million, an increase of €277 million, or 4.8 percent, compared to €5,728 million for 2024. The increase in net revenues from cars and spare parts was primarily attributable to a richer product and country mix, as well as a higher contribution from personalization. These factors more than offset the lower contribution from the Daytona SP3, for which the limited series deliveries concluded in the third quarter of 2025. Foreign currency exchange impacts, including the effects of hedging transactions, were negative, mainly driven by the U.S. Dollar and the Japanese Yen. Total shipments in 2025 were 13,640 cars, a decrease of 112 units, or 0.8 percent, compared to 13,752 cars in 2024. Despite fewer shipments, the evolution of our product portfolio mix contributed to the growth of our revenues. During the year, our portfolio comprised seven internal combustion engine (ICE) models and six hybrid models, representing 58 percent and 42 percent of shipments, respectively. Shipme",
+      "published_at": "2026-02-19T17:09:35Z",
+      "language": "en",
+      "content_digest": "26b649d0d81d44782864cd3449e26141f78ceaf8864fbea693f38a4977ffc09b"
+    },
+    {
+      "evidence_id": "FER_GEOGRAPHY",
+      "company_id": "ferrari",
+      "kind": "filing_text",
+      "source_id": "race-20f-fy2025",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+      "locator": "MD&A net revenues by geography",
+      "text": "s the progressive completion of the Daytona SP3 Icona series. In the fourth quarter of 2025, we also delivered the first units of our latest Supercar, the F80. The €277 million increase in net revenues f rom cars and spare parts reflected (i) a €284 million increase in EMEA and (ii) a €63 million increase in APAC, partially offset by (iii) a €59 million decrease in Mainland China, Hong Kong and Taiwan, and (iv) an €11 million decrease in Americas. The mix of net revenues by geography primarily reflects our allocation strategy. For additional information on our allocation strategy, see “—Trends, Uncertainties and Opportunities—Controlled volume strategy and brand exclusivity” . 92 Sponsorship, commercial and brand Net revenues generated from sponsorship, commercial agreements and brand management activities for 2025 were €820 million, an increase of €150 million, or 22.4 percent, compared to €670 million for 2024. The increase was primarily attributable to sponsorships and lifestyle activities, as well as higher commercial revenues reflecting th",
+      "published_at": "2026-02-19T17:09:35Z",
+      "language": "en",
+      "content_digest": "981ee1c16b8be951b66e9941d2563783ccecea8382eaa8dbc72bfc98199b1a9c"
+    },
+    {
+      "evidence_id": "FER_CAPITAL_ALLOCATION",
+      "company_id": "ferrari",
+      "kind": "filing_text",
+      "source_id": "race-20f-fy2025",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+      "locator": "Liquidity and capital resources",
+      "text": "of dividends and share repurchases, while maintaining a strong financial position and sufficient financial flexibility. In 2025, we approved dividends to owners of the parent company of €532 million and completed common share repurchases of €785 million. At our Capital Markets Day held on October 9, 2025, we announced a new multi-year share repurchase program of approximately €3.5 billion expected to be executed from 2026 to 2030, as well as the proposed increase in our expected dividend payout ratio from 35 percent to 40 percent of Adjusted Net Profit starting from the 2025 annual results. The execution of these shareholder return initiatives is subject to our financial performance, liquidity position and applicable governance, legal and regulatory considerations. For additional information relating to Adjusted Net Profit, which is a non-GAAP financial measure, see “—Non-GAAP Financial Measures” . We centrally manage our operating cash, liquidity and cash flow requirements with the objective of ensuring effective and efficient management of our funds. Our liquidity management framework is designed to ensure that we have adequate resources to support our operating activities, planned capital investmen",
+      "published_at": "2026-02-19T17:09:35Z",
+      "language": "en",
+      "content_digest": "b846b2569822d71162f9bffba16833f393f01acf835d6ca5cde99fb39fcf8f9d"
+    },
+    {
+      "evidence_id": "FER_TARIFF_RISK",
+      "company_id": "ferrari",
+      "kind": "filing_text",
+      "source_id": "ferrari-fy2025-results",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000018/fnvfy2025results.htm",
+      "locator": "EX-99.1 forward-looking context",
+      "text": "markable performance underscores the resilience of Ferrari’s business model, amidst the geopolitical and macroeconomic context that characterized 2025, when the Company managed the uncertainty related to the incremental tariffs on EU cars imported into the United States, as well as relevant currency swings. 2 These results have been prepared in accordance with the IFRS Accounting Standards (“IFRS Accounting Standards”) as issued by the International Accounting Standards Board (“IASB”) as well as IFRS Accounting Standards as adopted by the European Union 2 Total net revenues Net revenues for 2025 were Euro 7,146 million, up 7% (8% at constant currency (1) ). Revenues from Cars and spare parts were more than Euro 6.0 billion, up nearly 5%, thanks to a richer product and country mix, as well as personalizations. Sponsorship, commercial and brand revenues reached more than Euro 800 million, up 22%, mainly attri",
+      "published_at": "2026-02-10T13:46:52Z",
+      "language": "en",
+      "content_digest": "f523b02e210d48ec404aee56a81a95ba39edc8ce1381f37905738695b6198963"
+    },
+    {
+      "evidence_id": "FER_GUIDANCE_2026",
+      "company_id": "ferrari",
+      "kind": "guidance_release",
+      "source_id": "ferrari-fy2025-results",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000018/fnvfy2025results.htm",
+      "locator": "EX-99.1 2026 guidance",
+      "text": "8.96 • EBITDA (1) of Euro 2,772 million, up 8% versus prior year, with EBITDA margin of 38.8% • Industrial free cash flow (1) of Euro 1,538 million, up 50% versus the prior year • 2026 guidance targeting Euro ~7.50 billion revenues and 39.0% EBITDA margin, supported by strong product mix “In 2025, Ferrari confirmed the strength of its carefully-managed volume strategy, pursuing value” said Benedetto Vigna, CEO of Ferrari. “Our remarkable financial performance – with revenues up 7% to over Euro 7.1 billion, an EBIT margin up 120 basis points to 29.5%, and industrial free cash flow surpassing Euro 1.5 billion – was sustained by product mix, personalizations and sponsorships. Demand for Ferrari remains very solid and is managed with discipline in every market reflecting our exclusivity model: our order book extends towards the end of 2027. We remain true to our identity:",
+      "published_at": "2026-02-10T13:46:52Z",
+      "language": "en",
+      "content_digest": "cce827dfca8db0a20c7471b9db944fba7720e00bcc2460373cb4d7f285782ee6"
+    },
+    {
+      "evidence_id": "SF_BUSINESS",
+      "company_id": "salesforce",
+      "kind": "filing_text",
+      "source_id": "crm-10k-fy2026",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm",
+      "locator": "Item 1 Business / Sources of revenues",
+      "text": "d Significant Accounting Policies” to the consolidated financial statements for further discussion. Sources of Revenues We derive our revenues from two sources: (1) subscription and support revenues and (2) professional services and other revenues. Subscription and support revenues accounted for approximately 95 percent of our total revenues for fiscal 2026. Subscription and support revenues primarily include subscription fees from customers accessing our enterprise cloud computing services (collectively, “Cloud Services”), software license revenues from the sales of term software licenses, and support revenues from the sale of support and updates beyond the basic subscription fees or related to the sales of software licenses. Our Cloud Services allow customers to use our multi-tenant software without taking possession of the software. Revenue is generally recognized ratably over the contract term. Subscription and support revenues also include revenues associated with term software licenses that provide the customer with a right to use the software as it exists when made available. Revenues from term software licenses are generally recognized at the point in time when the software",
+      "published_at": "2026-03-02T21:24:59Z",
+      "language": "en",
+      "content_digest": "eb0cc12ab09e0972d6b6cec08f4a622e7f7be7adc60e56d290757d4df434ebef"
+    },
+    {
+      "evidence_id": "SF_SEGMENTS",
+      "company_id": "salesforce",
+      "kind": "filing_text",
+      "source_id": "crm-q4fy26-results",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000056/crm-q4fy26xexhibit991.htm",
+      "locator": "EX-99.1 revenues by service offering",
+      "text": "and other marks are trademarks of Salesforce, Inc.  Other brands featured herein may be trademarks of their respective owners. # Salesforce, Inc. Consolidated Statements of Operations (in millions, except per share data) 4 Three Months Ended January 31, Fiscal Year Ended January 31, 2026 2025 2026 2025 Revenues: (unaudited) (unaudited) (unaudited) Subscription and support $ 10,675  $ 9,451  $ 39,388  $ 35,679  Professional services and other 526  542  2,137  2,216  Total revenues 11,201  9,993  41,525  37,895  Cost of revenues (1)(2): Subscription and support 1,875  1,581  6,796  6,198  Professional services and other 633  636  2,474  2,445  Total cost of revenues 2,508  2,217  9,270  8,643  Gross profit 8,693  7,776  32,255  29,252  Operating expenses (1)(2): Research and development 1,619  1,420  5,993  5,493  Sales and marketing 4,017  3,471  14,345  13,257  General and administrative 902  767  3,000  2,836  Restructuring 286  298  586  461  Total operating expenses 6,824  5,956  23,924  22,047  Income from operations 1,869  1,820  8,331  7,205  Gains (losses) on strategic investments, net 811  96  1,017  (121) Other income (expense) (52) 72  172  354  Income before provision for income taxes 2,628  1,988  9,520  7,438  Provisi",
+      "published_at": "2026-02-25T21:03:12Z",
+      "language": "en",
+      "content_digest": "8672206842f27e5c3dd039703f8eb3683f880ab59d8c9f4da1d67239bb5e2d61"
+    },
+    {
+      "evidence_id": "SF_GEOGRAPHY",
+      "company_id": "salesforce",
+      "kind": "filing_text",
+      "source_id": "crm-10k-fy2026",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm",
+      "locator": "MD&A revenues by geography",
+      "text": "sult in less revenue in the period the customer transitions but incremental revenues over the remaining term. Revenues by Geography   Fiscal Year Ended January 31, (in millions) 2026 As a % of Total Revenues 2025 As a % of Total Revenues Growth Rate Americas $ 27,193  65  % $ 25,143  67  % 8  % Europe 10,017  25  8,891  23  13  Asia Pacific 4,315  10  3,861  10  12  Total $ 41,525  100  % $ 37,895  100  % 10  % Revenues by geography are determined based on the region of the Salesforce contracting entity, which may be different than the region of the customer. The increase in revenues across all regions was primarily due to the continued execution of our business and growth strategy, including increasing our geographic reach primarily through extending our go-to-market capabilities globally. Foreign currency positively impacted the year over year fluctuations in revenue by approximately one percent. Cost of Revenues   Fiscal Year Ended January 31, Variance Dollars (in millions) 2026 As a % of Total Revenues 2025 As a % of Total Revenue",
+      "published_at": "2026-03-02T21:24:59Z",
+      "language": "en",
+      "content_digest": "4d2afe1e7526d5aa26118fa8820786b00f396785e92659b9648e232ff48b58ac"
+    },
+    {
+      "evidence_id": "SF_CAPITAL_ALLOCATION",
+      "company_id": "salesforce",
+      "kind": "filing_text",
+      "source_id": "crm-q4fy26-results",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000056/crm-q4fy26xexhibit991.htm",
+      "locator": "EX-99.1 shareholder returns",
+      "text": "operating cash flow of $15.0 billion, up 15% Y/Y, and free cash flow of $14.4 billion, up 16% Y/Y • Returned $14.3 billion to shareholders, including $12.7 billion in share repurchases and $1.6 billion in dividends • Announces $50 billion share repurchase program authorization, replacing all previously unused authorizations • Increased quarterly dividend to $0.44 per share of outstanding common stock, up 5.8% Y/Y “We delivered a phenomenal quarter to close out a record fiscal 2026, delivering $41.5 billion in revenue, up 10% year-over-year and we passed an incredible milestone, with $72 billion in total RPO, up 14% year-over-year,” said Marc Benioff, Chair and CEO, Salesforce. “We’ve rebuilt Salesforce to become the operating system for the Agentic Enterprise, bringing humans and agents together on one trusted platform. And the more intelligence moves to where work happens, the more valuable Salesforce becomes. Agentforce ARR reached $800 million, up 169% year-over-year, and we’ve clos",
+      "published_at": "2026-02-25T21:03:12Z",
+      "language": "en",
+      "content_digest": "6903a369acc2e48d8da409cff9e2221e64417539c4c7e109d6246c4a2d4b6d09"
+    },
+    {
+      "evidence_id": "SF_GUIDANCE_FY27",
+      "company_id": "salesforce",
+      "kind": "guidance_release",
+      "source_id": "crm-q4fy26-results",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000056/crm-q4fy26xexhibit991.htm",
+      "locator": "EX-99.1 FY27 guidance",
+      "text": "stockholders of record as of the close of business on April 9, 2026. Guidance • Initiates full year FY27 revenue guidance of $45.8 billion to $46.2 billion, up 10% - 11% Y/Y and in CC, including approximately 3pts Informatica contribution • Expects organic revenue re-acceleration in the second half of FY27 • Initiates full year FY27 subscription & support revenue growth guidance of slightly under 12% Y/Y and approximately 11% in CC, including approximately 3pts Informatica contribution • Initiates full year FY27 GAAP operating margin guidance of 20.9%, and non-GAAP operating margin guidance of 34.3% • Initiates full year FY27 operating cash flow growth guidance of approximately 9% - 10% Y/Y • Raises full year FY30 revenue target to $63 billion including Informatica Salesforce's guidance includes GAAP and non-GAAP financial measures. The following tables summarize Salesforce's guidance for the first quarter fiscal 2027 and full-year fiscal 2027: Q1 FY27 Guidance GAAP Non-GAAP (1) Revenue $11.03 - $11.08 billion N/A Revenue growth (2) 12% - 13% 10% - 11% CC, $175M Y/Y FX Includes slightly above 4pts Informatica contribution Diluted net income per share $1.77 - $1.",
+      "published_at": "2026-02-25T21:03:12Z",
+      "language": "en",
+      "content_digest": "994668e1122e9f31a5f3ed5d6d4831b2c0e4168a861fce2c5ffe38dce2f37ce3"
+    },
+    {
+      "evidence_id": "SF_RESTRUCTURING",
+      "company_id": "salesforce",
+      "kind": "filing_text",
+      "source_id": "crm-10k-fy2026",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm",
+      "locator": "Risk Factors / restructuring",
+      "text": "t new personnel or fail to retain current personnel, our business and future growth prospects could be severely harmed. We have undertaken various restructuring initiatives intended to improve operating margins and continue advancing our ongoing commitment to profitable growth, which have included a workforce reduction, select data center exits, and office space reductions within certain markets. These restructuring actions, or any similar actions taken in the future, could negatively impact our ability to attract, integrate, retain and motivate key employees. In addition, we believe in the importance of our corporate culture, which fosters dialogue, collaboration, recognition, equality and a sense of family. A",
+      "published_at": "2026-03-02T21:24:59Z",
+      "language": "en",
+      "content_digest": "97a2b40fce25dd66b2d34243ca3f7ccfcbfd6c360b9f4ca3633e9c211b806094"
+    }
+  ],
+  "companies": [
+    {
+      "company_id": "ferrari",
+      "name": "Ferrari N.V.",
+      "issuer_id": "lei:549300RIVY5EX8RCON76",
+      "reporting_currency": "EUR",
+      "region": "europe",
+      "sector_id": "consumer_discretionary",
+      "facts_source": {
+        "type": "esef",
+        "path": "statements/ferrari_esef_2025.json",
+        "period_end": "2025-12-31"
+      },
+      "filings": [
+        {
+          "form": "20-F",
+          "accession": "0001648416-26-000024",
+          "accepted_at": "2026-02-19T17:09:35Z",
+          "report_date": "2025-12-31",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+        },
+        {
+          "form": "6-K",
+          "accession": "0001648416-26-000018",
+          "accepted_at": "2026-02-10T13:46:52Z",
+          "report_date": "2025-12-31",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000018/fnvfy2025results.htm"
+        }
+      ],
+      "segments": [
+        {
+          "segment_id": "cars_spare_parts",
+          "name": "Cars and spare parts",
+          "revenue": 6005.0,
+          "currency": "EUR",
+          "unit": "EUR_m",
+          "period": "FY2025",
+          "evidence_ids": [
+            "FER_SEGMENTS"
+          ]
+        },
+        {
+          "segment_id": "sponsorship_brand",
+          "name": "Sponsorship, commercial and brand",
+          "revenue": 820.0,
+          "currency": "EUR",
+          "unit": "EUR_m",
+          "period": "FY2025",
+          "evidence_ids": [
+            "FER_SEGMENTS"
+          ]
+        },
+        {
+          "segment_id": "other",
+          "name": "Other",
+          "revenue": 321.0,
+          "currency": "EUR",
+          "unit": "EUR_m",
+          "period": "FY2025",
+          "evidence_ids": [
+            "FER_SEGMENTS"
+          ]
+        }
+      ],
+      "geographic_composition": [
+        {
+          "region": "EMEA",
+          "evidence_ids": [
+            "FER_GEOGRAPHY"
+          ]
+        },
+        {
+          "region": "Americas",
+          "evidence_ids": [
+            "FER_GEOGRAPHY"
+          ]
+        },
+        {
+          "region": "Mainland China, Hong Kong and Taiwan",
+          "evidence_ids": [
+            "FER_GEOGRAPHY"
+          ]
+        },
+        {
+          "region": "Rest of APAC",
+          "evidence_ids": [
+            "FER_GEOGRAPHY"
+          ]
+        }
+      ],
+      "guidance": [
+        {
+          "guidance_id": "FER_FY2026_REVENUE",
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 7.5,
+          "high": 7.5,
+          "unit": "EUR_bn",
+          "source_date": "2026-02-10",
+          "evidence_ids": [
+            "FER_GUIDANCE_2026"
+          ],
+          "status": "active"
+        },
+        {
+          "guidance_id": "FER_FY2026_EBITDA_MARGIN",
+          "metric": "ebitda_margin",
+          "period": "FY2026",
+          "low": 0.39,
+          "high": 0.39,
+          "unit": "fraction",
+          "source_date": "2026-02-10",
+          "evidence_ids": [
+            "FER_GUIDANCE_2026"
+          ],
+          "status": "active"
+        }
+      ],
+      "developments": [
+        {
+          "date": "2026-02-10",
+          "headline": "FY2025 results and 2026 guidance released",
+          "evidence_ids": [
+            "FER_GUIDANCE_2026"
+          ]
+        },
+        {
+          "date": "2025-10-09",
+          "headline": "New multi-year repurchase program and dividend payout policy announced",
+          "evidence_ids": [
+            "FER_CAPITAL_ALLOCATION"
+          ]
+        }
+      ]
+    },
+    {
+      "company_id": "salesforce",
+      "name": "Salesforce, Inc.",
+      "issuer_id": "cik:0001108524",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "information_technology",
+      "facts_source": {
+        "type": "sec",
+        "path": "company_intelligence/salesforce_facts.json",
+        "accession": "0001108524-26-000060",
+        "period_end": "2026-01-31"
+      },
+      "filings": [
+        {
+          "form": "10-K",
+          "accession": "0001108524-26-000060",
+          "accepted_at": "2026-03-02T21:24:59Z",
+          "report_date": "2026-01-31",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm"
+        },
+        {
+          "form": "8-K",
+          "accession": "0001108524-26-000056",
+          "accepted_at": "2026-02-25T21:03:12Z",
+          "report_date": "2026-01-31",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000056/crm-q4fy26xexhibit991.htm"
+        }
+      ],
+      "segments": [
+        {
+          "segment_id": "subscription_support",
+          "name": "Subscription and support",
+          "revenue": 39388.0,
+          "currency": "USD",
+          "unit": "USD_m",
+          "period": "FY2026",
+          "evidence_ids": [
+            "SF_SEGMENTS"
+          ]
+        },
+        {
+          "segment_id": "professional_services",
+          "name": "Professional services and other",
+          "revenue": 2137.0,
+          "currency": "USD",
+          "unit": "USD_m",
+          "period": "FY2026",
+          "evidence_ids": [
+            "SF_SEGMENTS"
+          ]
+        }
+      ],
+      "geographic_composition": [
+        {
+          "region": "Americas",
+          "revenue": 27193.0,
+          "share_pct": 65.0,
+          "evidence_ids": [
+            "SF_GEOGRAPHY"
+          ]
+        },
+        {
+          "region": "Europe",
+          "revenue": 10017.0,
+          "share_pct": 25.0,
+          "evidence_ids": [
+            "SF_GEOGRAPHY"
+          ]
+        },
+        {
+          "region": "Asia Pacific",
+          "revenue": 4315.0,
+          "share_pct": 10.0,
+          "evidence_ids": [
+            "SF_GEOGRAPHY"
+          ]
+        }
+      ],
+      "guidance": [
+        {
+          "guidance_id": "SF_FY2027_REVENUE",
+          "metric": "revenue",
+          "period": "FY2027",
+          "low": 45.8,
+          "high": 46.2,
+          "unit": "USD_bn",
+          "source_date": "2026-02-25",
+          "evidence_ids": [
+            "SF_GUIDANCE_FY27"
+          ],
+          "status": "active"
+        },
+        {
+          "guidance_id": "SF_FY2027_SUBSCRIPTION_GROWTH",
+          "metric": "subscription_support_growth",
+          "period": "FY2027",
+          "low": 0.11,
+          "high": 0.12,
+          "unit": "fraction",
+          "source_date": "2026-02-25",
+          "evidence_ids": [
+            "SF_GUIDANCE_FY27"
+          ],
+          "status": "active"
+        }
+      ],
+      "developments": [
+        {
+          "date": "2026-02-25",
+          "headline": "Q4 FY2026 results, FY2027 guidance initiated, $50bn repurchase authorization",
+          "evidence_ids": [
+            "SF_GUIDANCE_FY27",
+            "SF_CAPITAL_ALLOCATION"
+          ]
+        },
+        {
+          "date": "2026-03-02",
+          "headline": "FY2026 Form 10-K filed",
+          "evidence_ids": [
+            "SF_BUSINESS"
+          ]
+        }
+      ]
+    }
+  ],
+  "realized_guidance_checks": [
+    {
+      "check_id": "TSM_2025_REVENUE_GROWTH",
+      "company": "Taiwan Semiconductor Manufacturing Company Limited",
+      "metric": "revenue_yoy_growth",
+      "guidance_low": 0.28,
+      "guidance_high": 0.32,
+      "guidance_text": "to increase by around 30%",
+      "guidance_source": "corrected_release_tsmc_2025q2.json",
+      "actual_evidence": "mops_tsmc_2025q4.json",
+      "period": "FY2025"
+    }
+  ],
+  "peer_candidates": [
+    {
+      "company_id": "hermes",
+      "name": "Hermès",
+      "ticker": "RMS",
+      "mic": "XPAR",
+      "region": "europe",
+      "description": "Hermès International S.C.A., using the trade name Hermès Paris or simply Hermès, is a French luxury goods company that was founded in 1837 by Thierry Hermès in Paris, France. At that time, it specialized in the saddlery and harness making trade, producing equipment for horse riders and their horses. The company then branched out into trades including leather goods, followed by silk, ready-to-wear, watchmaking, jewellery, fashion accessories and perfumery. In 2020, the beauty division added a sixteenth business line.",
+      "description_source": {
+        "title": "Hermès",
+        "extract": "Hermès International S.C.A., using the trade name Hermès Paris or simply Hermès, is a French luxury goods company that was founded in 1837 by Thierry Hermès in Paris, France. At that time, it specialized in the saddlery and harness making trade, producing equipment for horse riders and their horses. The company then branched out into trades including leather goods, followed by silk, ready-to-wear, watchmaking, jewellery, fashion accessories and perfumery. In 2020, the beauty division added a sixteenth business line.",
+        "content_url": "https://en.wikipedia.org/wiki/Herm%C3%A8s",
+        "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Herm%C3%A8s",
+        "retrieved_at": "2026-12-22T12:22:54.778616Z",
+        "sha256": "1a05c68aa6d2ca2b7f206c7deb4c8a7bdeeb4c8c66b29c38c218cc32415c3c03",
+        "rights": "Wikipedia summary CC BY-SA; discovery context only"
+      },
+      "metrics_available": false
+    },
+    {
+      "company_id": "toyota",
+      "name": "Toyota Motor Corporation",
+      "ticker": "7203",
+      "mic": "XTKS",
+      "region": "asia",
+      "description": "Toyota Motor Corporation , commonly known as simply Toyota, is a Japanese multinational automotive manufacturer headquartered in Toyota City, Aichi, Japan. Founded in 1937 by Kiichiro Toyoda, Toyota is the largest automobile manufacturer in the world, producing about 10 million vehicles per year.",
+      "description_source": {
+        "title": "Toyota",
+        "extract": "Toyota Motor Corporation , commonly known as simply Toyota, is a Japanese multinational automotive manufacturer headquartered in Toyota City, Aichi, Japan. Founded in 1937 by Kiichiro Toyoda, Toyota is the largest automobile manufacturer in the world, producing about 10 million vehicles per year.",
+        "content_url": "https://en.wikipedia.org/wiki/Toyota",
+        "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Toyota",
+        "retrieved_at": "2026-12-22T12:22:54.877591Z",
+        "sha256": "cff8192bb309f64b1a2831a0491ea1297af66afd9ff53ddb910217e46a544b31",
+        "rights": "Wikipedia summary CC BY-SA; discovery context only"
+      },
+      "metrics_available": false
+    },
+    {
+      "company_id": "microsoft",
+      "name": "Microsoft Corporation",
+      "ticker": "MSFT",
+      "mic": "XNAS",
+      "region": "us",
+      "description": "Microsoft Corporation is an American multinational technology conglomerate headquartered in Redmond, Washington. The company became influential in the rise of personal computers through software like Windows and has since expanded into areas such as Internet services, cloud computing, artificial intelligence, and video gaming, among others. A Big Tech company, Microsoft is the largest software company by revenue, one of the most valuable public companies, and one of the most valuable brands globally.",
+      "description_source": {
+        "title": "Microsoft",
+        "extract": "Microsoft Corporation is an American multinational technology conglomerate headquartered in Redmond, Washington. The company became influential in the rise of personal computers through software like Windows and has since expanded into areas such as Internet services, cloud computing, artificial intelligence, and video gaming, among others. A Big Tech company, Microsoft is the largest software company by revenue, one of the most valuable public companies, and one of the most valuable brands globally.",
+        "content_url": "https://en.wikipedia.org/wiki/Microsoft",
+        "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Microsoft",
+        "retrieved_at": "2026-12-22T12:22:54.978013Z",
+        "sha256": "35e0adf7254a2da9f14c94bbf2a3bcf91a21f921bbfd2426efc49f5b45d38985",
+        "rights": "Wikipedia summary CC BY-SA; discovery context only"
+      },
+      "metrics_available": true,
+      "metrics_source": {
+        "type": "sec_msft",
+        "path": "statements/sec_msft_statements.json",
+        "accession": "0001193125-26-323660",
+        "period_end": "2026-06-30"
+      }
+    },
+    {
+      "company_id": "asml",
+      "name": "ASML Holding N.V.",
+      "ticker": "ASML",
+      "mic": "XAMS",
+      "region": "europe",
+      "description": "ASML is a Dutch multinational corporation and the largest supplier in the world of photolithography systems for the semiconductor industry.",
+      "description_source": {
+        "source_url": "https://en.wikipedia.org/wiki/ASML_Holding",
+        "rights": "public reference context"
+      },
+      "metrics_available": false
+    },
+    {
+      "company_id": "vici",
+      "name": "VICI Properties Inc.",
+      "ticker": "VICI",
+      "mic": "XNYS",
+      "region": "us",
+      "description": "VICI Properties is a real estate investment trust that invests in gaming, hospitality, and entertainment properties.",
+      "description_source": {
+        "source_url": "https://en.wikipedia.org/wiki/VICI_Properties",
+        "rights": "public reference context"
+      },
+      "metrics_available": false
+    }
+  ],
+  "notes": "Real filing excerpts and facts; peer descriptions are discovery context and financial metrics are marked unavailable where not verified."
+}

@@ -58,10 +58,7 @@ class TranslationEvidence:
             "reviewed",
             "reviewed_by_analyst",
         ):
-            message = (
-                f"translation {self.evidence_id} is {self.review_status!r}; "
-                "critical unresolved translation blocks calculation"
-            )
+            message = f"translation {self.evidence_id} is {self.review_status!r}; critical unresolved translation blocks calculation"
             raise TranslationError(message)
         if not self.translated_text.strip():
             raise TranslationError(f"translation {self.evidence_id} is empty")
@@ -246,12 +243,8 @@ def reconcile_statement_identity(
 ) -> dict:
     """Reconcile a balance-sheet identity using facts at one instant."""
     left = select_statement_fact(facts, left_metric, period_end=period_end, instant=period_end)
-    rights = [
-        select_statement_fact(facts, metric, period_end=period_end, instant=period_end) for metric in right_metrics
-    ]
-    missing = [
-        metric for metric, fact in zip((left_metric, *right_metrics), (left, *rights), strict=False) if fact is None
-    ]
+    rights = [select_statement_fact(facts, metric, period_end=period_end, instant=period_end) for metric in right_metrics]
+    missing = [metric for metric, fact in zip((left_metric, *right_metrics), (left, *rights), strict=False) if fact is None]
     if not left or any(fact is None for fact in rights):
         return {
             "name": f"{left_metric}_equals_{'_plus_'.join(right_metrics)}",
@@ -355,11 +348,7 @@ def select_claim_version(
 ) -> ClaimVersion | None:
     """Select the latest claim available to both publication and observation cutoffs."""
     cutoff = as_of.astimezone(UTC)
-    candidates = [
-        claim
-        for claim in claims
-        if claim.claim_key == claim_key and claim.available_at <= cutoff and claim.first_observed_at <= cutoff
-    ]
+    candidates = [claim for claim in claims if claim.claim_key == claim_key and claim.available_at <= cutoff and claim.first_observed_at <= cutoff]
     if not candidates:
         return None
     return max(candidates, key=lambda claim: (claim.version, claim.available_at, claim.claim_id))

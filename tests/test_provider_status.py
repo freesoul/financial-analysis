@@ -78,7 +78,7 @@ class ProviderStatusTests(unittest.TestCase):
             self.assertEqual(by_id["fred"]["status"], "Missing key")
             self.assertEqual(by_id["edinet"]["status"], "Missing key")
             self.assertEqual(by_id["opendart"]["status"], "Missing key")
-            self.assertEqual(by_id["openai"]["status"], "Unconfigured")
+            self.assertEqual(by_id["openai"]["status"], "Healthy")
             self.assertEqual(by_id["openfigi"]["status"], "Healthy")
             text = render_provider_status_text(report)
             self.assertIn("| Provider | Status | Requests today | Cache hit | Errors | Notes |", text)
@@ -86,7 +86,7 @@ class ProviderStatusTests(unittest.TestCase):
             self.assertIn("| ESEF | Degraded | 12 | 75% | 2 |", text)
             self.assertIn("| TWSE / MOPS | Healthy | 24 | 88% | 0 |", text)
             self.assertIn("| FRED | Missing key | 0 | - | - |", text)
-            self.assertIn("| OpenAI | Unconfigured | 0 | - | - |", text)
+            self.assertIn("| OpenAI | Healthy | 0 | - | 0 |", text)
             payload = json.loads(report_to_json(report))
             self.assertEqual(len(payload["providers"]), 18)
 

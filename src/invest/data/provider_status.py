@@ -67,9 +67,7 @@ PROVIDERS = [
         "live",
         "Existing configured key required for live calls",
     ),
-    ProviderDefinition(
-        "fmp", "FMP", "fmp", "FMP_API_KEY", True, True, "live", "Existing configured key required for live calls"
-    ),
+    ProviderDefinition("fmp", "FMP", "fmp", "FMP_API_KEY", True, True, "live", "Existing configured key required for live calls"),
     ProviderDefinition(
         "eodhd",
         "EODHD",
@@ -165,12 +163,12 @@ PROVIDERS = [
     ProviderDefinition(
         "openai",
         "OpenAI",
-        None,
+        "openai",
         "OPENAI_API_KEY",
         True,
-        False,
-        "unconfigured",
-        "AI research not integrated; deterministic parsing is used",
+        True,
+        "live",
+        "Live AI research with budget guard; token usage and estimated cost recorded",
     ),
 ]
 
@@ -246,12 +244,7 @@ def _build_provider_row(
         row["cache_hit_pct"] = cache_hits / requests
     policy = DEFAULT_PROVIDER_POLICIES.get(definition.policy_id or "")
     day_quota = policy.daily_quota if policy else None
-    if (
-        policy
-        and quota_state.get("day") == today
-        and day_quota is not None
-        and int(quota_state.get("day_count", 0)) >= day_quota
-    ):
+    if policy and quota_state.get("day") == today and day_quota is not None and int(quota_state.get("day_count", 0)) >= day_quota:
         row["status"] = "Degraded"
         row["notes"] = f"Daily quota reached ({day_quota}); {definition.note}".strip()
     elif errors > 0:

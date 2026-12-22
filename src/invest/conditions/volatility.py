@@ -53,13 +53,7 @@ def _vix_futures_panel(vx: dict, as_of: datetime) -> dict:
                 "product": contract.get("product_display"),
                 "sessions": len(rows),
                 "latest": latest,
-                "settle": (
-                    latest.get("settle")
-                    if latest and latest.get("settle") is not None
-                    else latest.get("close")
-                    if latest
-                    else None
-                ),
+                "settle": (latest.get("settle") if latest and latest.get("settle") is not None else latest.get("close") if latest else None),
                 "source_url": contract.get("source_url"),
                 "sha256": contract.get("sha256"),
                 "retrieved_at": contract.get("retrieved_at"),
@@ -79,12 +73,8 @@ def _vix_futures_panel(vx: dict, as_of: datetime) -> dict:
     front_by_date = {row["trade_date"]: row for row in front_rows}
     second_by_date = {row["trade_date"]: row for row in second_rows}
     common_dates = sorted(set(front_by_date) & set(second_by_date))[-60:]
-    combined_volumes = [
-        int(front_by_date[d]["total_volume"]) + int(second_by_date[d]["total_volume"]) for d in common_dates
-    ]
-    combined_oi = [
-        int(front_by_date[d]["open_interest"]) + int(second_by_date[d]["open_interest"]) for d in common_dates
-    ]
+    combined_volumes = [int(front_by_date[d]["total_volume"]) + int(second_by_date[d]["total_volume"]) for d in common_dates]
+    combined_oi = [int(front_by_date[d]["open_interest"]) + int(second_by_date[d]["open_interest"]) for d in common_dates]
     latest_volume = combined_volumes[-1] if combined_volumes else None
     median_volume = sorted(combined_volumes)[len(combined_volumes) // 2] if combined_volumes else None
     median_oi = sorted(combined_oi)[len(combined_oi) // 2] if combined_oi else None
@@ -111,9 +101,7 @@ def _vix_futures_panel(vx: dict, as_of: datetime) -> dict:
             "latest_trade_date": common_dates[-1] if common_dates else None,
             "combined_volume": latest_volume,
             "median_60_session_volume": median_volume,
-            "volume_vs_60s_median": (
-                latest_volume / median_volume if latest_volume is not None and median_volume else None
-            ),
+            "volume_vs_60s_median": (latest_volume / median_volume if latest_volume is not None and median_volume else None),
             "combined_open_interest": combined_oi[-1] if combined_oi else None,
             "median_60_session_open_interest": median_oi,
             "sessions_in_median": len(common_dates),
@@ -155,9 +143,7 @@ def _vix_options_panel(options: dict, as_of: datetime) -> dict:
         "turnover": {
             "latest_volume": volume.get("total"),
             "median_60_session_volume": median_volume,
-            "volume_vs_60s_median": (
-                volume.get("total") / median_volume if volume.get("total") is not None and median_volume else None
-            ),
+            "volume_vs_60s_median": (volume.get("total") / median_volume if volume.get("total") is not None and median_volume else None),
             "sessions_in_median": len(rows),
         },
         "sample_quality": {
@@ -166,10 +152,7 @@ def _vix_options_panel(options: dict, as_of: datetime) -> dict:
             "note": "Daily VIX options summary has 60 sessions; no long-history percentile published.",
         },
         "expiry_breakdown_available": False,
-        "expiry_note": (
-            "Public daily summary has aggregate VIX options volume/OI; per-expiry breakdown "
-            "and expiry flags are not included."
-        ),
+        "expiry_note": ("Public daily summary has aggregate VIX options volume/OI; per-expiry breakdown and expiry flags are not included."),
     }
 
 
@@ -192,16 +175,10 @@ def build_volatility_conditions(
     daily_changes = [vix[i] - vix[i - 1] for i in range(max(1, len(vix) - 20), len(vix))]
     realised = realized_volatility(spx, window=20)
     rolling_vols = _rolling_realized_vol(spx, window=20)
-    realized_percentile = (
-        percentile_rank(rolling_vols, realised) if realised is not None and len(rolling_vols) >= 252 else None
-    )
+    realized_percentile = percentile_rank(rolling_vols, realised) if realised is not None and len(rolling_vols) >= 252 else None
     drawdowns = _drawdown_series(spx)
     current_drawdown = drawdowns[-1] if drawdowns else None
-    drawdown_percentile = (
-        percentile_rank([abs(value) for value in drawdowns], abs(current_drawdown))
-        if current_drawdown is not None and len(drawdowns) >= 252
-        else None
-    )
+    drawdown_percentile = percentile_rank([abs(value) for value in drawdowns], abs(current_drawdown)) if current_drawdown is not None and len(drawdowns) >= 252 else None
     if percentile_3y is None:
         stress_band = "insufficient_sample"
     elif percentile_3y >= 0.9:
@@ -260,9 +237,7 @@ def build_volatility_conditions(
         "vix_futures": vx_panel,
         "vix_options": options_panel,
         "missing_components": missing,
-        "portfolio_review_condition": (
-            "No single indicator forces a trade; request stress review if multiple groups remain flagged."
-        ),
+        "portfolio_review_condition": ("No single indicator forces a trade; request stress review if multiple groups remain flagged."),
         "sources": {
             "cboe_vix_spx": cboe.get("provider_metadata", {}),
             "vx_futures": vx.get("provider_metadata", {}),
@@ -282,9 +257,7 @@ def _market_stats(
     windows: dict[str, int] | None = None,
 ) -> dict:
     windows = windows or {"1m": 21, "3m": 63, "6m": 126, "12m": 250}
-    closes = [
-        float(row["adjusted_close"]) if row.get("adjusted_close") is not None else float(row["close"]) for row in rows
-    ]
+    closes = [float(row["adjusted_close"]) if row.get("adjusted_close") is not None else float(row["close"]) for row in rows]
     if not rows:
         return {"status": "missing", "reason": "no price rows at cutoff"}
     observed_dates = [date.fromisoformat(str(row["date"])[:10]) for row in rows]
@@ -301,11 +274,7 @@ def _market_stats(
         "realized_volatility_20d_pct": realized_volatility(closes, window=20),
         "latest_fx_usd_per_eur": latest_fx,
         "history_sufficient_for_3y_percentile": len(rows) >= MIN_3Y_SESSIONS,
-        "percentile_note": (
-            "Price history is shorter than 3 years; no 3-year percentile is published."
-            if len(rows) < MIN_3Y_SESSIONS
-            else "Sufficient sample for 3-year percentile."
-        ),
+        "percentile_note": ("Price history is shorter than 3 years; no 3-year percentile is published." if len(rows) < MIN_3Y_SESSIONS else "Sufficient sample for 3-year percentile."),
     }
 
 
@@ -354,17 +323,16 @@ def build_regional_market_risk(
             "sample_quality": {
                 "proxy_type": "USD-listed equity ETF proxies; local currency and fees differ",
                 "history_sessions": max((p.get("sessions", 0) for p in proxies.values()), default=0),
-                "3y_percentile_sufficient": all(
-                    p.get("history_sufficient_for_3y_percentile", False)
-                    for p in proxies.values()
-                    if p.get("status") == "available"
-                ),
+                "3y_percentile_sufficient": all(p.get("history_sufficient_for_3y_percentile", False) for p in proxies.values() if p.get("status") == "available"),
                 "missing_share": 1.0 - len(valid_returns) / len(symbols) if symbols else 1.0,
             },
             "sources": sector_fixture.get("provider_metadata", {}),
         }
     return {
         "as_of": iso_utc(as_of),
-        "note": "Regional market risk is computed region by region; US volatility is not applied universally.",
+        "note": (
+            "Regional market risk is computed region by region; US volatility is not applied universally. USD-listed regional ETF proxies are converted to EUR without redefining geographic exposure."
+        ),
+        "currency_vs_geography_note": ("Instrument currency (USD/EUR) is distinct from the regions where cash flows and operations are generated."),
         "regions": regions,
     }

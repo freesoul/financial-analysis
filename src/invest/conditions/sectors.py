@@ -14,6 +14,38 @@ from .model import (
 )
 from .series import eur_adjusted_returns, rows_available_as_of, summarize_series, yoy_series
 
+SERIES_INDICATOR_META = {
+    "PPIACO": ("Producer price changes affect materials pricing and demand", "United States", "price_proxy"),
+    "IPG331S": ("Primary metals production volume", "United States", "production_activity"),
+    "CES5051700001": ("Telecommunications employment activity", "United States", "employment_proxy"),
+    "CES5051100001": ("Publishing industries employment activity", "United States", "employment_proxy"),
+    "DCOILWTICO": (
+        "WTI crude price affects energy revenue/cost environment",
+        "United States / global benchmark",
+        "market_price_proxy",
+    ),
+    "DHHNGSP": ("Henry Hub gas price affects energy revenue/cost environment", "United States", "market_price_proxy"),
+    "T10Y2Y": ("Yield curve slope affects bank net interest margin and credit cycle", "United States", "rates_proxy"),
+    "DRTSCILM": (
+        "Banks tightening C&I standards indicates credit supply conditions",
+        "United States",
+        "lending_survey",
+    ),
+    "BAMLH0A0HYM2": ("High-yield spread reflects corporate credit conditions", "United States", "credit_spread"),
+    "INDPRO": ("Industrial production volume", "United States", "production_activity"),
+    "AMTMNO": ("Manufacturers' new orders demand signal", "United States", "orders_activity"),
+    "IPG3344S": ("Semiconductor industrial production volume", "United States", "production_activity"),
+    "IPG311S": ("Food manufacturing production volume", "United States", "production_activity"),
+    "RSXFS": ("Retail trade sales demand", "United States", "demand_proxy"),
+    "HOUST": ("Housing starts construction activity", "United States", "construction_activity"),
+    "MORTGAGE30US": ("Mortgage rate affects housing affordability (inverted)", "United States", "rates_proxy"),
+    "IPG2211S": ("Electric power production volume", "United States", "production_activity"),
+    "CES4422000001": ("Utilities employment activity", "United States", "employment_proxy"),
+    "IPG3254S": ("Pharmaceutical production volume", "United States", "production_activity"),
+    "CES6562000101": ("Health care employment activity", "United States", "employment_proxy"),
+    "PCEC96": ("Real consumer spending demand", "United States", "demand_activity"),
+}
+
 SECTOR_PROXIES = [
     ("XLB.US", "XLB", "Materials", "materials"),
     ("XLC.US", "XLC", "Communication Services", "communication_services"),
@@ -140,9 +172,7 @@ def _fred_indicator(
         momentum_change = None
         changes = []
     level_percentile = percentile_rank(metric_values, latest) if len(metric_values) >= 24 else None
-    momentum_percentile = (
-        percentile_rank(changes, momentum_change) if momentum_change is not None and len(changes) >= 24 else None
-    )
+    momentum_percentile = percentile_rank(changes, momentum_change) if momentum_change is not None and len(changes) >= 24 else None
     level_score = _orientation_score(level_percentile, orientation)
     momentum_score = _orientation_score(momentum_percentile, orientation)
     if momentum_score is None:
@@ -153,10 +183,15 @@ def _fred_indicator(
         direction = "deteriorating"
     else:
         direction = "stable"
+    meta = SERIES_INDICATOR_META.get(series_id, (label, "United States", "proxy"))
     return {
         "status": "available",
         "series_id": series_id,
         "label": label,
+        "economic_relevance": meta[0],
+        "geography": meta[1],
+        "reliability": meta[2],
+        "limitations": "FRED/ALFRED series may be proxies and subject to revision; verify vintage for historical use",
         "mode": mode,
         "orientation": "positive" if orientation > 0 else "negative",
         "latest": latest,
@@ -185,6 +220,10 @@ def _filing_indicator(label: str, value: float | None, source_note: str) -> dict
         "status": "available",
         "series_id": label,
         "label": label,
+        "economic_relevance": "Company-specific revenue growth proxy for sector operating conditions",
+        "geography": "Company reporting geography / global operations",
+        "reliability": "single_period_filing_proxy",
+        "limitations": "Single-period filing proxy; sign mapping only; not a sector-wide operating index",
         "mode": "filing_growth_proxy",
         "latest": value * 100.0,
         "unit": "% yoy",
@@ -208,19 +247,10 @@ def _sector_price_view(
     fx_values: list[float],
     windows: dict,
 ) -> dict:
-    closes = [
-        float(row["adjusted_close"]) if row.get("adjusted_close") is not None else float(row["close"]) for row in rows
-    ]
+    closes = [float(row["adjusted_close"]) if row.get("adjusted_close") is not None else float(row["close"]) for row in rows]
     dates = [date.fromisoformat(str(row["date"])[:10]) for row in rows]
     returns = {key: trailing_return(closes, sessions) for key, sessions in windows.items()}
-    relative = {
-        key: (
-            (1.0 + returns[key]) / (1.0 + benchmark_returns[key]) - 1.0
-            if returns[key] is not None and benchmark_returns[key] is not None
-            else None
-        )
-        for key in windows
-    }
+    relative = {key: ((1.0 + returns[key]) / (1.0 + benchmark_returns[key]) - 1.0 if returns[key] is not None and benchmark_returns[key] is not None else None) for key in windows}
     eur_returns = eur_adjusted_returns(returns, windows, dates, fx_dates, fx_values)
     volatility = realized_volatility(closes, window=20)
     average_200 = moving_average(closes, 200)
@@ -281,34 +311,17 @@ def _outlook(
     opportunity = []
     risks = []
     if classification in ("expansion", "recovery"):
-        opportunity.append(
-            f"{sector} operating indicators are {classification}; average momentum score "
-            f"{operating['momentum_score']:.2f} with {operating['improving_count']} deteriorating "
-            f"signal(s)."
-        )
+        opportunity.append(f"{sector} operating indicators are {classification}; average momentum score {operating['momentum_score']:.2f} with {operating['improving_count']} deteriorating signal(s).")
     if lead == "weak_price_with_improving_activity":
-        opportunity.append(
-            "Market price performance is weak while operating activity is improving; research lead "
-            "for recovery if independent indicators stay positive."
-        )
+        opportunity.append("Market price performance is weak while operating activity is improving; research lead for recovery if independent indicators stay positive.")
     if classification == "contraction":
-        risks.append(
-            f"{sector} operating indicators are contracting; {operating['deteriorating_count']} "
-            "indicators deteriorating with level score "
-            f"{operating['level_score']:.2f}."
-        )
+        risks.append(f"{sector} operating indicators are contracting; {operating['deteriorating_count']} indicators deteriorating with level score {operating['level_score']:.2f}.")
     if lead == "strong_price_with_weakening_activity":
-        risks.append(
-            "Strong price performance is not confirmed by weakening operating activity; "
-            "valuation/expectations review required."
-        )
+        risks.append("Strong price performance is not confirmed by weakening operating activity; valuation/expectations review required.")
     if classification == "insufficient_evidence":
         risks.append("Insufficient operating evidence; price action alone is not treated as recovery.")
     if not opportunity:
-        opportunity.append(
-            f"No confirmed operating expansion in {sector}; watch for at least two independent "
-            "operating indicators to corroborate improvement before classifying recovery."
-        )
+        opportunity.append(f"No confirmed operating expansion in {sector}; watch for at least two independent operating indicators to corroborate improvement before classifying recovery.")
     if not risks:
         risks.append("No dominant adverse operating signal in current snapshot; monitor data gaps and proxies.")
     invalidation = [
@@ -325,9 +338,7 @@ def _outlook(
             "operating_momentum_score": operating["momentum_score"],
             "operating_level_score": operating["level_score"],
             "price_relative_6m": relative_6m,
-            "price_history_insufficient_for_3y_percentile": not price_view["history_sample"][
-                "percentile_3y_sufficient"
-            ],
+            "price_history_insufficient_for_3y_percentile": not price_view["history_sample"]["percentile_3y_sufficient"],
             "basis": "operating score vs historical percentiles; price return shown separately",
         },
         "invalidation_conditions": invalidation,
@@ -348,10 +359,7 @@ def _build_sector_entry(
     as_of: datetime,
 ) -> dict:
     price_view = _sector_price_view(rows, benchmark_returns, fx_dates, fx_values, windows)
-    indicators = [
-        _fred_indicator(fred_doc, sid, mode, orientation, label, as_of)
-        for sid, mode, orientation, label in SECTOR_OPERATING_SERIES.get(sector_id, [])
-    ]
+    indicators = [_fred_indicator(fred_doc, sid, mode, orientation, label, as_of) for sid, mode, orientation, label in SECTOR_OPERATING_SERIES.get(sector_id, [])]
     indicators.extend(filing_proxies.get(sector_id, []))
     available = [item for item in indicators if item.get("status") == "available"]
     valid_scores = [item for item in available if item.get("level_score") is not None]
@@ -388,12 +396,18 @@ def _build_sector_entry(
         "operating_cycle_view": operating,
         "classification": classification,
         "market_lead": lead,
+        "geographical_scope": {
+            "listing_proxy_market": "United States sector ETF listing",
+            "underlying_exposure": "Global/company-specific; ETF listing country is not economic exposure",
+        },
+        "currency_basis": {
+            "instrument_currency": "USD",
+            "reporting_conversion": "EUR",
+            "note": ("returns_eur convert USD proxy returns with EUR/USD; conversion changes currency units, not geographic exposure"),
+        },
         "valuation_view": {
             "status": "insufficient_evidence",
-            "note": (
-                "Sector valuation percentiles require historical sector P/E or EV/EBITDA; "
-                "not integrated and not replaced by price return."
-            ),
+            "note": ("Sector valuation percentiles require historical sector P/E or EV/EBITDA; not integrated and not replaced by price return."),
         },
         "opportunities": outlook["opportunities"],
         "risks": outlook["risks"],
@@ -406,13 +420,7 @@ def _build_sector_entry(
         "realized_volatility_20d_pct": price_view["realized_volatility_20d_pct"],
         "operating_signal": {
             "value": level_score,
-            "direction": (
-                "improving"
-                if improving_count >= 2
-                else "deteriorating"
-                if deteriorating_count >= 2
-                else "mixed_or_stable"
-            ),
+            "direction": ("improving" if improving_count >= 2 else "deteriorating" if deteriorating_count >= 2 else "mixed_or_stable"),
             "source": "FRED/ALFRED and real filing proxies",
             "quality": "composite_operating_score" if valid_scores else "missing",
         },
@@ -433,10 +441,7 @@ def build_sector_conditions(
     """Build sector panels with separate price, operating, valuation and uncertainty views."""
     prices = sector_fixture.get("prices", {})
     benchmark_rows = rows_available_as_of(prices.get("SPY.US", []), as_of, date_field="date")
-    benchmark_closes = [
-        float(row["adjusted_close"]) if row.get("adjusted_close") is not None else float(row["close"])
-        for row in benchmark_rows
-    ]
+    benchmark_closes = [float(row["adjusted_close"]) if row.get("adjusted_close") is not None else float(row["close"]) for row in benchmark_rows]
     windows = {"1m": 21, "3m": 63, "6m": 126, "12m": 250}
     benchmark_returns = {key: trailing_return(benchmark_closes, sessions) for key, sessions in windows.items()}
     fx_series = fred_doc.get("series", {}).get("DEXUSEU", {})
@@ -512,9 +517,7 @@ def build_sector_conditions(
         "observation_date": benchmark_rows[-1]["date"] if benchmark_rows else None,
         "benchmark": "SPY.US",
         "benchmark_returns": benchmark_returns,
-        "benchmark_drawdown_from_1y_peak": drawdown_from_peak(
-            benchmark_closes[-252:] if len(benchmark_closes) > 252 else benchmark_closes
-        ),
+        "benchmark_drawdown_from_1y_peak": drawdown_from_peak(benchmark_closes[-252:] if len(benchmark_closes) > 252 else benchmark_closes),
         "sectors": sectors,
         "market_summary": {
             "sector_count": len(sectors),
@@ -523,12 +526,8 @@ def build_sector_conditions(
             "relative_6m_dispersion_iqr": dispersion,
             "operating_proxy_missing_count": operating_missing,
             "operating_proxy_missing_share": operating_missing / len(sectors) if sectors else 0.0,
-            "operating_indicator_context": (
-                "FRED activity indicators plus real filing proxies; fallback/missing levels noted per sector"
-            ),
-            "sample_quality": (
-                "11 liquid US sector ETF proxies; price history ~1 year, operating history 2000+ where FRED available"
-            ),
+            "operating_indicator_context": ("FRED activity indicators plus real filing proxies; fallback/missing levels noted per sector"),
+            "sample_quality": ("11 liquid US sector ETF proxies; price history ~1 year, operating history 2000+ where FRED available"),
         },
         "sources": {
             "prices": sector_fixture.get("provider_metadata", {}),
@@ -537,10 +536,7 @@ def build_sector_conditions(
         "usage_limits": [
             "Sector ETFs are proxies, not dated index membership; fees and concentration differ.",
             "Price history has only ~251 sessions; 3-year percentiles are omitted.",
-            (
-                "Operating proxies include price, rate and employment series; they are labelled "
-                "and not equivalent to company revenue."
-            ),
+            ("Operating proxies include price, rate and employment series; they are labelled and not equivalent to company revenue."),
             "Sector valuation percentiles are not integrated and are shown as insufficient evidence.",
         ],
     }
@@ -549,19 +545,11 @@ def build_sector_conditions(
 def _filing_yoy_from_mops(mops: dict) -> float | None:
     facts = mops.get("facts", [])
     current = next(
-        (
-            f
-            for f in facts
-            if f.metric == "revenue" and f.period_start == date(2026, 4, 1) and f.period_end == date(2026, 6, 30)
-        ),
+        (f for f in facts if f.metric == "revenue" and f.period_start == date(2026, 4, 1) and f.period_end == date(2026, 6, 30)),
         None,
     )
     previous = next(
-        (
-            f
-            for f in facts
-            if f.metric == "revenue" and f.period_start == date(2025, 4, 1) and f.period_end == date(2025, 6, 30)
-        ),
+        (f for f in facts if f.metric == "revenue" and f.period_start == date(2025, 4, 1) and f.period_end == date(2025, 6, 30)),
         None,
     )
     if not current or not previous or not previous.standard_value:

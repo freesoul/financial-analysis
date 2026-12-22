@@ -1,0 +1,55 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "Wikipedia REST summary API",
+    "retrieved_at": "2026-12-22T12:22:55.273394Z",
+    "usage": "Discovery context only; not used for financial facts; CC BY-SA attribution preserved"
+  },
+  "profiles": {
+    "Hermès": {
+      "title": "Hermès",
+      "extract": "Hermès International S.C.A., using the trade name Hermès Paris or simply Hermès, is a French luxury goods company that was founded in 1837 by Thierry Hermès in Paris, France. At that time, it specialized in the saddlery and harness making trade, producing equipment for horse riders and their horses. The company then branched out into trades including leather goods, followed by silk, ready-to-wear, watchmaking, jewellery, fashion accessories and perfumery. In 2020, the beauty division added a sixteenth business line.",
+      "content_url": "https://en.wikipedia.org/wiki/Herm%C3%A8s",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Herm%C3%A8s",
+      "retrieved_at": "2026-12-22T12:22:54.778616Z",
+      "sha256": "1a05c68aa6d2ca2b7f206c7deb4c8a7bdeeb4c8c66b29c38c218cc32415c3c03",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "Toyota": {
+      "title": "Toyota",
+      "extract": "Toyota Motor Corporation , commonly known as simply Toyota, is a Japanese multinational automotive manufacturer headquartered in Toyota City, Aichi, Japan. Founded in 1937 by Kiichiro Toyoda, Toyota is the largest automobile manufacturer in the world, producing about 10 million vehicles per year.",
+      "content_url": "https://en.wikipedia.org/wiki/Toyota",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Toyota",
+      "retrieved_at": "2026-12-22T12:22:54.877591Z",
+      "sha256": "cff8192bb309f64b1a2831a0491ea1297af66afd9ff53ddb910217e46a544b31",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "Microsoft": {
+      "title": "Microsoft",
+      "extract": "Microsoft Corporation is an American multinational technology conglomerate headquartered in Redmond, Washington. The company became influential in the rise of personal computers through software like Windows and has since expanded into areas such as Internet services, cloud computing, artificial intelligence, and video gaming, among others. A Big Tech company, Microsoft is the largest software company by revenue, one of the most valuable public companies, and one of the most valuable brands globally.",
+      "content_url": "https://en.wikipedia.org/wiki/Microsoft",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Microsoft",
+      "retrieved_at": "2026-12-22T12:22:54.978013Z",
+      "sha256": "35e0adf7254a2da9f14c94bbf2a3bcf91a21f921bbfd2426efc49f5b45d38985",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "Salesforce": {
+      "title": "Salesforce",
+      "extract": "Salesforce, Inc. is an American software company headquartered in San Francisco, California; the company develops customer relationship management (CRM) software, which it sells as a subscription business model. The company is a component of the Dow Jones Industrial Average and the S&P 500.",
+      "content_url": "https://en.wikipedia.org/wiki/Salesforce",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Salesforce",
+      "retrieved_at": "2026-12-22T12:22:55.082457Z",
+      "sha256": "6133e9f8d16caba6263c8bc56bd40ae35fd14a20137e06b31d029abd29d9ea03",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "Ferrari": {
+      "title": "Ferrari",
+      "extract": "Ferrari S.p.A. is an Italian luxury sports car manufacturer based in Maranello, Italy. Founded in 1939 by Enzo Ferrari (1898–1988), the company built its first car in 1940, adopted its current name in 1945, and began to produce its current line of road cars in 1947. Ferrari became a public company in 1960, and from 1963 to 2014, it was a subsidiary of Fiat S.p.A. It was spun off from Fiat's successor entity, Fiat Chrysler Automobiles, in 2016. The company currently offers a large model range which includes several supercars, grand tourers, and one SUV. Many early Ferraris, dating to the 1950s and 1960s, have been amongst the most expensive cars sold at auction.",
+      "content_url": "https://en.wikipedia.org/wiki/Ferrari",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Ferrari",
+      "retrieved_at": "2026-12-22T12:22:55.273176Z",
+      "sha256": "9c8f3b311e577cd1b24061ba28b52d11bcb30178ae787d28af888a7f6d225f39",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    }
+  }
+}

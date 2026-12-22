@@ -218,9 +218,7 @@ def _recession_forward(us: dict, horizon_months: int) -> dict:
             "credit_spreads_elevated",
             {"hy": _value(hy), "ig": _value(ig), "baa": _value(baa)},
             "HY OAS percentile >= 80%, Baa percentile >= 80%, or HY 3m change >= +0.5pp",
-            (hy.get("percentile") or 0) >= 0.80
-            or (baa.get("percentile") or 0) >= 0.80
-            or (hy.get("change") or 0) >= 0.5,
+            (hy.get("percentile") or 0) >= 0.80 or (baa.get("percentile") or 0) >= 0.80 or (hy.get("change") or 0) >= 0.5,
             percentile=hy.get("percentile"),
             sample_size=hy.get("sample_size"),
             source=hy.get("source"),
@@ -301,10 +299,7 @@ def _recession_forward(us: dict, horizon_months: int) -> dict:
         "signal_count": len(signals),
         "signals": signals,
         "probability_published": False,
-        "calibration_status": (
-            "observable indicator stress band only; numerical probabilities require "
-            "out-of-sample calibration against recession labels"
-        ),
+        "calibration_status": ("observable indicator stress band only; numerical probabilities require out-of-sample calibration against recession labels"),
         "uncertainty": {
             "basis": "signal count and individual historical percentiles; no probability",
             "missing_indicators": ["manufacturers new orders not linked in this forward panel"],
@@ -409,9 +404,7 @@ def _financial_stress(macro: dict, volatility: dict, sectors: dict) -> dict:
             "ECB CISS financial stress indicator not yet integrated",
             "Correlation, liquidity and drawdown tape measures not yet integrated",
         ],
-        "note": (
-            "Separate from recession and market-loss panels; uses credit, liquidity, lending and volatility stress."
-        ),
+        "note": ("Separate from recession and market-loss panels; uses credit, liquidity, lending and volatility stress."),
     }
 
 
@@ -464,9 +457,7 @@ def _market_correction_crash(volatility: dict, sectors: dict, macro: dict) -> di
             term_structure.get("second_minus_front"),
             "VX front/second term structure in backwardation (second < front)",
             (term_structure.get("second_minus_front") or 0) < 0,
-            note="VX term structure unavailable reduces coverage"
-            if not term_structure
-            else "Standard monthly front vs second VX contract",
+            note="VX term structure unavailable reduces coverage" if not term_structure else "Standard monthly front vs second VX contract",
         ),
         _signal(
             "vix_options_activity",
@@ -475,8 +466,7 @@ def _market_correction_crash(volatility: dict, sectors: dict, macro: dict) -> di
                 "volume_vs_60s_median": options_turnover.get("volume_vs_60s_median"),
             },
             "put/call volume ratio >= 1.0 or volume >= 1.5x 60-session median",
-            (options.get("put_call_volume_ratio") or 0) >= 1.0
-            or (options_turnover.get("volume_vs_60s_median") or 0) >= 1.5,
+            (options.get("put_call_volume_ratio") or 0) >= 1.0 or (options_turnover.get("volume_vs_60s_median") or 0) >= 1.5,
             sample_size=options.get("sample_quality", {}).get("sessions"),
             note="VIX options daily aggregate only; expiry breakdown unavailable",
         ),
@@ -535,8 +525,7 @@ def _market_correction_crash(volatility: dict, sectors: dict, macro: dict) -> di
         },
         "probability_published": False,
         "calibration_status": (
-            "No numeric probability published; bands use observable stress conditions "
-            "and historical percentiles. Out-of-sample calibration against threshold-loss labels is required first."
+            "No numeric probability published; bands use observable stress conditions and historical percentiles. Out-of-sample calibration against threshold-loss labels is required first."
         ),
         "historical_coverage": vix.get("historical_coverage", {}),
         "uncertainty": {
@@ -566,8 +555,5 @@ def build_risk_panels(macro: dict, volatility: dict, sectors: dict, as_of) -> di
         "recession_risk_12m": _recession_forward(us, 12),
         "market_correction_crash": _market_correction_crash(volatility, sectors, macro),
         "financial_system_stress": _financial_stress(macro, volatility, sectors),
-        "regional_independence": (
-            "US risk panels use US series; Europe and Asia regional panels are built "
-            "from their own sources and gaps are shown."
-        ),
+        "regional_independence": ("US risk panels use US series; Europe and Asia regional panels are built from their own sources and gaps are shown."),
     }
