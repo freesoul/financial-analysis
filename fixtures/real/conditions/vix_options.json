@@ -1,0 +1,1395 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "Cboe daily U.S. options market statistics",
+    "retrieved_at": "2026-12-22T12:10:01.574155Z",
+    "sources": {
+      "2026-09-28": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-09-28_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:50.694694Z",
+        "sha256": "c66f02c87d5297aae2b200a036c9e6545fe92d32ad4a28e176c83a64914325fc"
+      },
+      "2026-09-29": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-09-29_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:51.086566Z",
+        "sha256": "59680ba39c907f2104cce947398d31b34d13633b23e5aeac7268a8a0676852c8"
+      },
+      "2026-09-30": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-09-30_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:51.305709Z",
+        "sha256": "a00991c4c42894a2425c36647535f94f9a8ccf4ecfe6af2ceedd24a9459f5f5e"
+      },
+      "2026-10-01": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-01_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:51.641867Z",
+        "sha256": "e6f0aca10935d2e874a8c9ae10013ba33cfa4c8574764d2852f2a2cb449c4765"
+      },
+      "2026-10-02": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-02_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:51.998011Z",
+        "sha256": "ba8dd80611a7562002873a678886f3fb70399f4534c71d06e8fa440bfe428521"
+      },
+      "2026-10-05": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-05_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:52.332827Z",
+        "sha256": "7f9d54811c7e28809d2fe3a1c2a3d97434db234d2b7231cad46b0a98297ca32b"
+      },
+      "2026-10-06": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-06_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:52.664423Z",
+        "sha256": "27e2e03d7c522a8e6a5076c11f1a87b0138cdf54cf59419fbcb46dfbbb57524b"
+      },
+      "2026-10-07": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-07_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:52.927721Z",
+        "sha256": "73eec91543e173c2c6d29c576a31abf197e0e3e1f29e3e8434cc74a3a2342ef5"
+      },
+      "2026-10-08": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-08_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:53.352945Z",
+        "sha256": "cc10d73b32105bbe0cdb22ac76cd28daa68fd1624ff8f52b48f690fdbb898ae4"
+      },
+      "2026-10-09": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-09_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:53.746889Z",
+        "sha256": "a1726837ddf806a475178e8d1b166ab4d21fb971824dd5967498e9b32fb91b7c"
+      },
+      "2026-10-12": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-12_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:54.136766Z",
+        "sha256": "b01b06631026c1fbbdf75287fd8a741bdfa1a874d5ac0875eff39850f5ef31db"
+      },
+      "2026-10-13": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-13_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:54.550047Z",
+        "sha256": "6d752a6a785ae29cc0b4fde7efb6d1b93a482e972cbcf88a4ff422a30e0e8b4a"
+      },
+      "2026-10-14": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-14_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:54.931223Z",
+        "sha256": "217750d7581528d3fcc3fbb54876c6c9dbde5c91b03eab8fb972fb4190d40571"
+      },
+      "2026-10-15": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-15_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:55.238785Z",
+        "sha256": "c46d83f9337b7de345b0bae0a1cb85b9e5f87ca2394d3f72a02b205cb6d12f4c"
+      },
+      "2026-10-16": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-16_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:55.675269Z",
+        "sha256": "b41f101217682c8667622ec36ae77f7333aec4a0c9e994160c2409b6c6454da5"
+      },
+      "2026-10-19": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-19_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:58.213876Z",
+        "sha256": "4ef680bd1154dbb5f4ee8b7d6975639186852746bc31748e4ca46af268476e0a"
+      },
+      "2026-10-20": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-20_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:58.595224Z",
+        "sha256": "e69b18c83d0193046109f0e3d107b94b4aef405650c4687582ab45c20a8f0f02"
+      },
+      "2026-10-21": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-21_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:58.980720Z",
+        "sha256": "549681d60ab556dd2cd1ff27c3834df28ba4fbf3d49edaf6b1c04c50fc33af18"
+      },
+      "2026-10-22": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-22_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:59.471954Z",
+        "sha256": "7c756af5b6911ff8c2861e3cce15857590bf4492c8ad1eea22c3c8cec760d0fa"
+      },
+      "2026-10-23": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-23_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:59.905024Z",
+        "sha256": "7d6ad4dfccd78358d71e7633e8e2031a3adfdad845aa6c95e3eced16a72a4a7f"
+      },
+      "2026-10-26": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-26_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:00.307806Z",
+        "sha256": "9995ac3a9701f71f29ea94e45fb5f75c28a78b14b67e57304b96148524c871cf"
+      },
+      "2026-10-27": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-27_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:00.645846Z",
+        "sha256": "a57b2977f971f9d6a439958a40d8d88328021f7de95b5edaa1c20aff267ecb13"
+      },
+      "2026-10-28": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-28_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:00.977720Z",
+        "sha256": "49521de484cc7f5dcaf6c1dc3f05c8c21b651132fdf48cd6772eb91ccb83f1d6"
+      },
+      "2026-10-29": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-29_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:01.372853Z",
+        "sha256": "3d6eec641228243d76a8b8420b4bcdb4d4ac107bfd2b4cca4d0247413b45fa3c"
+      },
+      "2026-10-30": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-10-30_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:01.594417Z",
+        "sha256": "80d6f068f3e21ee9325c52cc5d28d8050007d88ca3ecdb22aa8d57ce852f41fc"
+      },
+      "2026-11-02": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-02_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:02.038332Z",
+        "sha256": "6245e844e15c40c2a4c9bb5523460c7693e0acba55fa44d8edf8323c0f945714"
+      },
+      "2026-11-03": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-03_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.073630Z",
+        "sha256": "1a685198b209b164665519598352a90e633a544b07bdf037e89672bbb78c7fda"
+      },
+      "2026-11-04": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-04_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.018378Z",
+        "sha256": "c8b45c10e47b11c4cdafff6989398399bb8ea210d274cc9d5bf3199154bb7680"
+      },
+      "2026-11-05": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-05_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.061884Z",
+        "sha256": "788bb35a78383bd08e5205db53ad87eec11861c2ecc5e1b0689b2c3c20385e95"
+      },
+      "2026-11-06": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-06_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.023913Z",
+        "sha256": "39e6f3406047842fa3616f5a2fae380c67ebdb1f84a2fdff1d94ee7060a7c8a5"
+      },
+      "2026-11-09": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-09_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.487889Z",
+        "sha256": "31f0d97ca906f95b39aa9c432c5d1f02620c9e57f0ddbaeb058d9865148ec592"
+      },
+      "2026-11-10": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-10_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.358794Z",
+        "sha256": "10a9f8f87930a3f26f68703c4ddfffc893498b29ca54bd12a8a4d37ce2d69ca5"
+      },
+      "2026-11-11": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-11_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.496576Z",
+        "sha256": "17c60cf644f4bd189fb31e499909177a468102379c41c857b66feb25058d0c12"
+      },
+      "2026-11-12": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-12_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.401671Z",
+        "sha256": "6449ed0730bf2d48f34924dc637e59314878a42da8dcfc30eff95cf61824d38c"
+      },
+      "2026-11-13": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-13_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.571548Z",
+        "sha256": "d1c86164ed8d85f3dae9e634d1ef9d1bd2c67eb7c187e0a3f5d67f4ba5d8dc30"
+      },
+      "2026-11-16": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-16_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.757511Z",
+        "sha256": "c431e43c05a5276acafa6b876a0c0d912b238d4743ba464389ed004fd4105c00"
+      },
+      "2026-11-17": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-17_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.690390Z",
+        "sha256": "58b37bc82db53e7c72d70557a36f2a66388d29ef2b9d4220fabf3289b220b03c"
+      },
+      "2026-11-18": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-18_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.892355Z",
+        "sha256": "ff43c91bcc81caf039288588628c44f78f3d4fa63bfd20ac7a01d8d0de3c6ecd"
+      },
+      "2026-11-19": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-19_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.011421Z",
+        "sha256": "f8c7931cbd36aa23c3109a5a7456529f35fdee31b8d61b27ae2d1d00f322052b"
+      },
+      "2026-11-20": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-20_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.899200Z",
+        "sha256": "4e8216daaf9c9bfaffe0ed315bd3caa5311a02a7d319f811471b4ac666f0c068"
+      },
+      "2026-11-23": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-23_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:57.978837Z",
+        "sha256": "b052470d8e2795ebea665b00a5a56568ce2e07785b86f896db8cee491a909211"
+      },
+      "2026-11-24": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-24_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.275983Z",
+        "sha256": "cdc82d4658073cd69f8f048080c82abbb83566b412c4c02a751ff7834111dcc0"
+      },
+      "2026-11-25": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-25_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.291020Z",
+        "sha256": "0dc4469f8d4abc7eca25c8996fe6ee84cdd6f1f88db1789d2ce67692da66fdc9"
+      },
+      "2026-11-27": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-27_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.398632Z",
+        "sha256": "16901dc3f0311a67c284874c840b53d8c83fa0b4658adc57117143dd4d5e9476"
+      },
+      "2026-11-30": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-11-30_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.387811Z",
+        "sha256": "f16d924c05226c55ee2ae4e64a5907131d56ecb96125ea16c968a34152cfcb37"
+      },
+      "2026-12-01": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-01_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.522199Z",
+        "sha256": "4398b3916912aa5f1ac7862494886814d77f809807e7cdb7762e4bee4c008ddb"
+      },
+      "2026-12-02": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-02_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.699397Z",
+        "sha256": "dc873765cbaf5dfef142c08d1bad6152e7532f3dafec9c3153b64683859261b0"
+      },
+      "2026-12-03": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-03_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.766179Z",
+        "sha256": "621460228aa3d776baf78c770a21ebbd0180839ebc9994d9775ab072c044b8dc"
+      },
+      "2026-12-04": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-04_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.776852Z",
+        "sha256": "1c0d45e981bc96529a55926e81ced5b15fb4397b6d888b0389f118af9c770032"
+      },
+      "2026-12-07": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-07_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.962595Z",
+        "sha256": "61d8cc7535ac8ea03184c883bab78313818375604ade25da57075606f9ffbfa4"
+      },
+      "2026-12-08": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-08_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.868774Z",
+        "sha256": "cd494b1e02a1409e538682040bc1d604d94a1621dc969e8e239fd68cca46cf68"
+      },
+      "2026-12-09": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-09_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:58.920210Z",
+        "sha256": "ae7bcfa973188be249beaa3ba1201aaf034f0388ee05cb0f2e9e4bf0b7df333a"
+      },
+      "2026-12-10": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-10_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:59.043226Z",
+        "sha256": "7ceaeda651e9e9d785362892e57859e4aa5a013d954b047679ba57509fb5fdde"
+      },
+      "2026-12-11": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-11_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:59.243705Z",
+        "sha256": "0e6025e52c49fe323af6527059f69b228da9ac1f1eed84a1210e47757e42b5e7"
+      },
+      "2026-12-14": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-14_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:59.307493Z",
+        "sha256": "6af0a5bef4df7367bf2b872d3d27c86c1ea59ab28fb85f3e2379aa4cdf7335ed"
+      },
+      "2026-12-15": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-15_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:08:59.409131Z",
+        "sha256": "3f2c13944f99fdb9f1212d979dd1f0322817f46463cf706f7a43140cfccebcf6"
+      },
+      "2026-12-16": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-16_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:10:01.557030Z",
+        "sha256": "52642e4c5176c680363bf330a95ed780ad4f6c8e469bd64073c8577d059b9d64"
+      },
+      "2026-12-17": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-17_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:10:01.465133Z",
+        "sha256": "8bbc2d2fe602070a4a257d66cec59ba5c150ebbe7437c18d410b057da4d73f51"
+      },
+      "2026-12-18": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-18_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:10:01.567960Z",
+        "sha256": "faca5b6fe652ace1d100d146af2c84aabe4a98864f5d2c266a08f42257e0ef0f"
+      },
+      "2026-12-21": {
+        "url": "https://cdn.cboe.com/data/us/options/market_statistics/daily/2026-12-21_daily_options",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:10:01.505799Z",
+        "sha256": "921aa2bf18969d7b3d9db84cd151ac9be0b7c4a46d47a788e4bcee6d1f11582c"
+      }
+    },
+    "transformations": [
+      "VIX section VOLUME and OPEN INTEREST extracted; VIX put/call ratio extracted; 60 trading sessions retained"
+    ],
+    "usage_note": "Cboe public daily options statistics; internal research use; OI may be prior-session effective."
+  },
+  "rows": [
+    {
+      "report_date": "2026-09-28",
+      "volume": {
+        "name": "VOLUME",
+        "call": 301322,
+        "put": 145885,
+        "total": 447207
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9669985,
+        "put": 2997040,
+        "total": 12667025
+      },
+      "vix_put_call_ratio": 0.48,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-09-29",
+      "volume": {
+        "name": "VOLUME",
+        "call": 345658,
+        "put": 143397,
+        "total": 489055
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9803389,
+        "put": 3029960,
+        "total": 12833349
+      },
+      "vix_put_call_ratio": 0.41,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-09-30",
+      "volume": {
+        "name": "VOLUME",
+        "call": 342914,
+        "put": 192164,
+        "total": 535078
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9892450,
+        "put": 3095393,
+        "total": 12987843
+      },
+      "vix_put_call_ratio": 0.56,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-01",
+      "volume": {
+        "name": "VOLUME",
+        "call": 615502,
+        "put": 350788,
+        "total": 966290
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9854555,
+        "put": 3131454,
+        "total": 12986009
+      },
+      "vix_put_call_ratio": 0.57,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-02",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1135511,
+        "put": 153939,
+        "total": 1289450
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10112132,
+        "put": 3197556,
+        "total": 13309688
+      },
+      "vix_put_call_ratio": 0.14,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-05",
+      "volume": {
+        "name": "VOLUME",
+        "call": 603208,
+        "put": 188854,
+        "total": 792062
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9969027,
+        "put": 3264413,
+        "total": 13233440
+      },
+      "vix_put_call_ratio": 0.31,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-06",
+      "volume": {
+        "name": "VOLUME",
+        "call": 741226,
+        "put": 165355,
+        "total": 906581
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10082989,
+        "put": 3378420,
+        "total": 13461409
+      },
+      "vix_put_call_ratio": 0.22,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-07",
+      "volume": {
+        "name": "VOLUME",
+        "call": 788049,
+        "put": 303958,
+        "total": 1092007
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10410342,
+        "put": 3402730,
+        "total": 13813072
+      },
+      "vix_put_call_ratio": 0.39,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-08",
+      "volume": {
+        "name": "VOLUME",
+        "call": 547638,
+        "put": 184397,
+        "total": 732035
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10527682,
+        "put": 3514259,
+        "total": 14041941
+      },
+      "vix_put_call_ratio": 0.34,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-09",
+      "volume": {
+        "name": "VOLUME",
+        "call": 372121,
+        "put": 160501,
+        "total": 532622
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10704056,
+        "put": 3535156,
+        "total": 14239212
+      },
+      "vix_put_call_ratio": 0.43,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-12",
+      "volume": {
+        "name": "VOLUME",
+        "call": 363693,
+        "put": 105409,
+        "total": 469102
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10813871,
+        "put": 3581857,
+        "total": 14395728
+      },
+      "vix_put_call_ratio": 0.29,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-13",
+      "volume": {
+        "name": "VOLUME",
+        "call": 462404,
+        "put": 135972,
+        "total": 598376
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10943530,
+        "put": 3604881,
+        "total": 14548411
+      },
+      "vix_put_call_ratio": 0.29,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-14",
+      "volume": {
+        "name": "VOLUME",
+        "call": 952237,
+        "put": 273985,
+        "total": 1226222
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 11140037,
+        "put": 3641590,
+        "total": 14781627
+      },
+      "vix_put_call_ratio": 0.29,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-15",
+      "volume": {
+        "name": "VOLUME",
+        "call": 641535,
+        "put": 222997,
+        "total": 864532
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 11565977,
+        "put": 3722085,
+        "total": 15288062
+      },
+      "vix_put_call_ratio": 0.35,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-16",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1848136,
+        "put": 589296,
+        "total": 2437432
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 11695191,
+        "put": 3738559,
+        "total": 15433750
+      },
+      "vix_put_call_ratio": 0.32,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-19",
+      "volume": {
+        "name": "VOLUME",
+        "call": 864699,
+        "put": 376035,
+        "total": 1240734
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 11969334,
+        "put": 3880934,
+        "total": 15850268
+      },
+      "vix_put_call_ratio": 0.43,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-20",
+      "volume": {
+        "name": "VOLUME",
+        "call": 741439,
+        "put": 396576,
+        "total": 1138015
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 12120712,
+        "put": 3916735,
+        "total": 16037447
+      },
+      "vix_put_call_ratio": 0.53,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-21",
+      "volume": {
+        "name": "VOLUME",
+        "call": 495497,
+        "put": 89874,
+        "total": 585371
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 12318330,
+        "put": 3925609,
+        "total": 16243939
+      },
+      "vix_put_call_ratio": 0.18,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-22",
+      "volume": {
+        "name": "VOLUME",
+        "call": 895454,
+        "put": 364008,
+        "total": 1259462
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8354036,
+        "put": 2542158,
+        "total": 10896194
+      },
+      "vix_put_call_ratio": 0.41,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-23",
+      "volume": {
+        "name": "VOLUME",
+        "call": 540934,
+        "put": 261807,
+        "total": 802741
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8620910,
+        "put": 2665438,
+        "total": 11286348
+      },
+      "vix_put_call_ratio": 0.48,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-26",
+      "volume": {
+        "name": "VOLUME",
+        "call": 598899,
+        "put": 196717,
+        "total": 795616
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8766045,
+        "put": 2790343,
+        "total": 11556388
+      },
+      "vix_put_call_ratio": 0.33,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-27",
+      "volume": {
+        "name": "VOLUME",
+        "call": 490184,
+        "put": 290046,
+        "total": 780230
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8903739,
+        "put": 2859405,
+        "total": 11763144
+      },
+      "vix_put_call_ratio": 0.59,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-28",
+      "volume": {
+        "name": "VOLUME",
+        "call": 305524,
+        "put": 131221,
+        "total": 436745
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9004531,
+        "put": 2963310,
+        "total": 11967841
+      },
+      "vix_put_call_ratio": 0.43,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-29",
+      "volume": {
+        "name": "VOLUME",
+        "call": 594560,
+        "put": 170689,
+        "total": 765249
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8869828,
+        "put": 2985820,
+        "total": 11855648
+      },
+      "vix_put_call_ratio": 0.29,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-10-30",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1398388,
+        "put": 662466,
+        "total": 2060854
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9125209,
+        "put": 3005409,
+        "total": 12130618
+      },
+      "vix_put_call_ratio": 0.47,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-02",
+      "volume": {
+        "name": "VOLUME",
+        "call": 745469,
+        "put": 208601,
+        "total": 954070
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9418733,
+        "put": 3303018,
+        "total": 12721751
+      },
+      "vix_put_call_ratio": 0.28,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-03",
+      "volume": {
+        "name": "VOLUME",
+        "call": 531007,
+        "put": 300482,
+        "total": 831489
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9634961,
+        "put": 3378043,
+        "total": 13013004
+      },
+      "vix_put_call_ratio": 0.57,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-04",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1152201,
+        "put": 442128,
+        "total": 1594329
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9801036,
+        "put": 3546947,
+        "total": 13347983
+      },
+      "vix_put_call_ratio": 0.38,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-05",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1837170,
+        "put": 1293665,
+        "total": 3130835
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9728826,
+        "put": 3541151,
+        "total": 13269977
+      },
+      "vix_put_call_ratio": 0.7,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-06",
+      "volume": {
+        "name": "VOLUME",
+        "call": 535700,
+        "put": 795897,
+        "total": 1331597
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9629587,
+        "put": 4123153,
+        "total": 13752740
+      },
+      "vix_put_call_ratio": 1.49,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-09",
+      "volume": {
+        "name": "VOLUME",
+        "call": 650631,
+        "put": 542735,
+        "total": 1193366
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9562992,
+        "put": 4411984,
+        "total": 13974976
+      },
+      "vix_put_call_ratio": 0.83,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-10",
+      "volume": {
+        "name": "VOLUME",
+        "call": 518797,
+        "put": 303779,
+        "total": 822576
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9601799,
+        "put": 4563448,
+        "total": 14165247
+      },
+      "vix_put_call_ratio": 0.59,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-11",
+      "volume": {
+        "name": "VOLUME",
+        "call": 774644,
+        "put": 672248,
+        "total": 1446892
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9688238,
+        "put": 4677645,
+        "total": 14365883
+      },
+      "vix_put_call_ratio": 0.87,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-12",
+      "volume": {
+        "name": "VOLUME",
+        "call": 681018,
+        "put": 285456,
+        "total": 966474
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9739441,
+        "put": 4465790,
+        "total": 14205231
+      },
+      "vix_put_call_ratio": 0.42,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-13",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1026227,
+        "put": 324109,
+        "total": 1350336
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 9999748,
+        "put": 4488387,
+        "total": 14488135
+      },
+      "vix_put_call_ratio": 0.32,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-16",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1043652,
+        "put": 435817,
+        "total": 1479469
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10274995,
+        "put": 4574966,
+        "total": 14849961
+      },
+      "vix_put_call_ratio": 0.42,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-17",
+      "volume": {
+        "name": "VOLUME",
+        "call": 2030168,
+        "put": 1017800,
+        "total": 3047968
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10428246,
+        "put": 4753007,
+        "total": 15181253
+      },
+      "vix_put_call_ratio": 0.5,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-18",
+      "volume": {
+        "name": "VOLUME",
+        "call": 464983,
+        "put": 407679,
+        "total": 872662
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 10593601,
+        "put": 5188390,
+        "total": 15781991
+      },
+      "vix_put_call_ratio": 0.88,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-19",
+      "volume": {
+        "name": "VOLUME",
+        "call": 754068,
+        "put": 831121,
+        "total": 1585189
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6626702,
+        "put": 2949414,
+        "total": 9576116
+      },
+      "vix_put_call_ratio": 1.1,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-20",
+      "volume": {
+        "name": "VOLUME",
+        "call": 1078594,
+        "put": 863657,
+        "total": 1942251
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6783750,
+        "put": 3412893,
+        "total": 10196643
+      },
+      "vix_put_call_ratio": 0.8,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-23",
+      "volume": {
+        "name": "VOLUME",
+        "call": 469024,
+        "put": 411246,
+        "total": 880270
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6821614,
+        "put": 3859872,
+        "total": 10681486
+      },
+      "vix_put_call_ratio": 0.88,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-24",
+      "volume": {
+        "name": "VOLUME",
+        "call": 487093,
+        "put": 440158,
+        "total": 927251
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6824309,
+        "put": 3931881,
+        "total": 10756190
+      },
+      "vix_put_call_ratio": 0.9,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-25",
+      "volume": {
+        "name": "VOLUME",
+        "call": 410840,
+        "put": 640552,
+        "total": 1051392
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6812598,
+        "put": 4019530,
+        "total": 10832128
+      },
+      "vix_put_call_ratio": 1.56,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-27",
+      "volume": {
+        "name": "VOLUME",
+        "call": 196167,
+        "put": 177002,
+        "total": 373169
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6853594,
+        "put": 4203380,
+        "total": 11056974
+      },
+      "vix_put_call_ratio": 0.9,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-11-30",
+      "volume": {
+        "name": "VOLUME",
+        "call": 368565,
+        "put": 297735,
+        "total": 666300
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6914651,
+        "put": 4292752,
+        "total": 11207403
+      },
+      "vix_put_call_ratio": 0.81,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-01",
+      "volume": {
+        "name": "VOLUME",
+        "call": 564467,
+        "put": 606833,
+        "total": 1171300
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6991558,
+        "put": 4307215,
+        "total": 11298773
+      },
+      "vix_put_call_ratio": 1.08,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-02",
+      "volume": {
+        "name": "VOLUME",
+        "call": 474192,
+        "put": 384089,
+        "total": 858281
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7113394,
+        "put": 4212825,
+        "total": 11326219
+      },
+      "vix_put_call_ratio": 0.81,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-03",
+      "volume": {
+        "name": "VOLUME",
+        "call": 805047,
+        "put": 306073,
+        "total": 1111120
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7287559,
+        "put": 4239329,
+        "total": 11526888
+      },
+      "vix_put_call_ratio": 0.38,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-04",
+      "volume": {
+        "name": "VOLUME",
+        "call": 477076,
+        "put": 206962,
+        "total": 684038
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7668312,
+        "put": 4188556,
+        "total": 11856868
+      },
+      "vix_put_call_ratio": 0.43,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-07",
+      "volume": {
+        "name": "VOLUME",
+        "call": 617500,
+        "put": 410905,
+        "total": 1028405
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7750147,
+        "put": 4201131,
+        "total": 11951278
+      },
+      "vix_put_call_ratio": 0.67,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-08",
+      "volume": {
+        "name": "VOLUME",
+        "call": 279518,
+        "put": 308825,
+        "total": 588343
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7899971,
+        "put": 4352428,
+        "total": 12252399
+      },
+      "vix_put_call_ratio": 1.1,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-09",
+      "volume": {
+        "name": "VOLUME",
+        "call": 358610,
+        "put": 370385,
+        "total": 728995
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7911022,
+        "put": 4474763,
+        "total": 12385785
+      },
+      "vix_put_call_ratio": 1.03,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-10",
+      "volume": {
+        "name": "VOLUME",
+        "call": 884051,
+        "put": 594826,
+        "total": 1478877
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7893166,
+        "put": 4475797,
+        "total": 12368963
+      },
+      "vix_put_call_ratio": 0.67,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-11",
+      "volume": {
+        "name": "VOLUME",
+        "call": 691326,
+        "put": 396433,
+        "total": 1087759
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8043923,
+        "put": 4693882,
+        "total": 12737805
+      },
+      "vix_put_call_ratio": 0.57,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-14",
+      "volume": {
+        "name": "VOLUME",
+        "call": 641118,
+        "put": 364244,
+        "total": 1005362
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8389742,
+        "put": 4873720,
+        "total": 13263462
+      },
+      "vix_put_call_ratio": 0.57,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-15",
+      "volume": {
+        "name": "VOLUME",
+        "call": 720153,
+        "put": 436612,
+        "total": 1156765
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 8480247,
+        "put": 5116920,
+        "total": 13597167
+      },
+      "vix_put_call_ratio": 0.61,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-16",
+      "volume": {
+        "name": "VOLUME",
+        "call": 317705,
+        "put": 238919,
+        "total": 556624
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 7724100,
+        "put": 5156521,
+        "total": 12880621
+      },
+      "vix_put_call_ratio": 0.75,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-17",
+      "volume": {
+        "name": "VOLUME",
+        "call": 911422,
+        "put": 314992,
+        "total": 1226414
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 5839998,
+        "put": 2703965,
+        "total": 8543963
+      },
+      "vix_put_call_ratio": 0.35,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-18",
+      "volume": {
+        "name": "VOLUME",
+        "call": 592316,
+        "put": 404306,
+        "total": 996622
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 5923242,
+        "put": 2701896,
+        "total": 8625138
+      },
+      "vix_put_call_ratio": 0.68,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    },
+    {
+      "report_date": "2026-12-21",
+      "volume": {
+        "name": "VOLUME",
+        "call": 616910,
+        "put": 211395,
+        "total": 828305
+      },
+      "open_interest": {
+        "name": "OPEN INTEREST",
+        "call": 6168856,
+        "put": 2729520,
+        "total": 8898376
+      },
+      "vix_put_call_ratio": 0.34,
+      "effective_open_interest_note": "CBOE daily report open interest; effective date treated as prior trading session unless stated"
+    }
+  ]
+}

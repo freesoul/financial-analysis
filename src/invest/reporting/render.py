@@ -520,6 +520,14 @@ def _render_conditions_macro(macro: dict) -> list[str]:
     ea = macro["euro_area"]
     us = macro["united_states"]
     us_yield = us["yield_curve"]
+    us_detail = macro["us"]
+    inflation = us_detail["inflation"]
+    employment = us_detail["employment"]
+    activity = us_detail["activity_and_demand"]
+    rates = us_detail["yield_curve_and_real_rates"]
+    credit = us_detail["credit_and_lending"]
+    stress = us_detail["financial_stress_and_liquidity"]
+    recession = us_detail["recession_indicators"]
     lines = [
         "Macro conditions:",
         (
@@ -528,16 +536,57 @@ def _render_conditions_macro(macro: dict) -> list[str]:
             f"3m change {ea['policy_rate']['change_3m']:+.2f}pp)"
         ),
         (
-            f"  Euro area HICP {ea['hicp']['latest']['value']}% for "
+            f"  Euro area HICP primary {ea['hicp']['latest']['value']}% for "
             f"{ea['hicp']['latest']['period']}; stale={ea['hicp']['stale']} "
-            f"age={ea['hicp']['staleness_days']}d"
-        ),
-        (
-            f"  US Treasury 2Y={us_yield['two_year']:.2f}% 10Y={us_yield['ten_year']:.2f}% "
-            f"30Y={us_yield['thirty_year']:.2f}% slope={us_yield['slope_10y_2y']:.2f}pp "
-            f"on {us_yield['date']} ({us_yield['curve_shape']})"
+            f"age={ea['hicp']['staleness_days']}d; selection={macro['europe']['hicp_selection']['status']}"
         ),
     ]
+    selected_hicp = macro["europe"]["hicp_selection"].get("selected")
+    if selected_hicp:
+        lines.append(
+            f"  Euro area HICP selected {selected_hicp.get('value'):.2f}% on "
+            f"{selected_hicp.get('date')} from {selected_hicp.get('source', {}).get('series_id')}"
+        )
+    lines.extend(
+        [
+            (
+                f"  US FRED inflation: headline CPI {inflation['headline_cpi_yoy'].get('value', 0):.2f}%, "
+                f"core CPI {inflation['core_cpi_yoy'].get('value', 0):.2f}%, "
+                f"core PCE {inflation['core_pce_yoy'].get('value', 0):.2f}% yoy"
+            ),
+            (
+                f"  US employment: unemployment {employment['unemployment_rate'].get('value')}%, "
+                f"payrolls yoy {employment['payrolls_yoy'].get('value', 0):.2f}%, "
+                f"initial claims {employment['initial_claims'].get('value')}"
+            ),
+            (
+                f"  US activity/demand: IP yoy {activity['industrial_production_yoy'].get('value', 0):.2f}%, "
+                f"real PCE yoy {activity['real_pce_yoy'].get('value', 0):.2f}%, "
+                f"retail sales yoy {activity['retail_sales_yoy'].get('value', 0):.2f}%"
+            ),
+            (
+                f"  US rates: 10Y-2Y {rates['slope_10y_2y'].get('value'):.2f}pp, "
+                f"10Y-3M {rates['slope_10y_3m'].get('value'):.2f}pp, "
+                f"10Y TIPS real {rates['ten_year_real_yield'].get('value'):.2f}%, "
+                f"inversion days 3m {rates['inversion_days_3m']}"
+            ),
+            (
+                f"  US credit/stress: HY OAS {credit['hy_oas'].get('value'):.2f}%, "
+                f"IG OAS {credit['ig_oas'].get('value'):.2f}%, Baa-10Y {credit['baa_10y_spread'].get('value'):.2f}%, "
+                f"NFCI {stress['nfci'].get('value')}, STLFSI4 {stress['stlfsi4'].get('value')}"
+            ),
+            (
+                f"  US recession indicators: Sahm {recession['sahm_realtime'].get('value')}, "
+                f"NBER indicator {recession['nber_recession_indicator'].get('value')}, "
+                f"CFNAI {recession['cfnai'].get('value')}"
+            ),
+            (
+                f"  US Treasury 2Y={us_yield['two_year']:.2f}% 10Y={us_yield['ten_year']:.2f}% "
+                f"30Y={us_yield['thirty_year']:.2f}% slope={us_yield['slope_10y_2y']:.2f}pp "
+                f"on {us_yield['date']} ({us_yield['curve_shape']})"
+            ),
+        ]
+    )
     for region, label in (
         ("united_states", "US"),
         ("euro_area_worldbank", "Euro area"),
@@ -545,18 +594,25 @@ def _render_conditions_macro(macro: dict) -> list[str]:
     ):
         data = macro[region]["worldbank"] if region == "united_states" else macro[region]
         growth = data["gdp_growth"]["latest"]
-        inflation = data["inflation"]["latest"]
+        inflation_wb = data["inflation"]["latest"]
         lines.append(
             f"  {label} World Bank {growth['year']}: GDP growth {growth['value']:.2f}%, "
-            f"inflation {inflation['value']:.2f}%, unemployment "
+            f"inflation {inflation_wb['value']:.2f}%, unemployment "
             f"{data['unemployment']['latest']['value']:.2f}% (annual, lagged)"
         )
+    lines.append(
+        "  Regional independence: US panels use US series; Europe/Asia have separate sources and gaps; "
+        "US conditions are not treated as universal."
+    )
     lines.append("  Scenario path IDs: " + ", ".join(path["path_id"] for path in macro["scenario_paths"]))
     return lines
 
 
 def _render_conditions_volatility(vol: dict) -> list[str]:
-    return [
+    vx = vol.get("vix_futures", {})
+    options = vol.get("vix_options", {})
+    term = vx.get("term_structure", {}) if isinstance(vx, dict) else {}
+    lines = [
         "Volatility conditions:",
         (
             f"  VIX {vol['vix_close']} on {vol['observation_date']} "
@@ -573,8 +629,25 @@ def _render_conditions_volatility(vol: dict) -> list[str]:
             f"{vol['vix_uncertainty_90pct_20d']['low']:.2f} to "
             f"{vol['vix_uncertainty_90pct_20d']['high']:.2f}"
         ),
-        f"  Missing components: {', '.join(vol['missing_components'])}",
+        (
+            f"  VX futures status={vx.get('status')}: "
+            f"front={term.get('front_settle')} second={term.get('second_settle')} "
+            f"structure={term.get('structure')} volume_vs_median="
+            f"{vx.get('turnover', {}).get('volume_vs_60s_median')}"
+        ),
+        (
+            f"  VIX options status={options.get('status')}: put/call volume="
+            f"{options.get('put_call_volume_ratio')} call={options.get('volume', {}).get('call')} "
+            f"put={options.get('volume', {}).get('put')} OI call={options.get('open_interest', {}).get('call')} "
+            f"put={options.get('open_interest', {}).get('put')}"
+        ),
+        (
+            f"  Historical coverage: sessions={vol['historical_coverage'].get('vix_spx_sessions')} "
+            f"3y percentile sufficient={vol['historical_coverage'].get('percentile_3y_sufficient')}"
+        ),
+        f"  Missing components: {', '.join(vol.get('missing_components', []))}",
     ]
+    return lines
 
 
 def _render_conditions_event(event: dict) -> list[str]:
@@ -621,14 +694,57 @@ def _render_conditions_sectors(sectors: dict) -> list[str]:
         ),
     ]
     for sector in sectors["sectors"]:
-        relative = sector["relative_returns_vs_spy"]
-        band = sector["uncertainty"]["return_3m_80pct_band"]
-        signal = sector["operating_signal"]
+        view = sector.get("market_price_view", {})
+        relative = view.get("relative_returns_vs_spy", {})
+        operating = sector.get("operating_cycle_view", {})
         lines.append(
-            f"  {sector['proxy_etf']} {sector['sector']}: 6m rel={relative['6m']:.2%} "
-            f"class={sector['classification']} op_signal={signal.get('value')} "
-            f"3m_band={None if band is None else (round(band['low'], 4), round(band['high'], 4))}"
+            f"  {sector['proxy_etf']} {sector['sector']}: class={sector['classification']} "
+            f"lead={sector.get('market_lead')} rel6m={relative.get('6m')} "
+            f"op_level={operating.get('level_score')} op_momentum={operating.get('momentum_score')} "
+            f"indicators={operating.get('indicator_count')} valuation={sector.get('valuation_view', {}).get('status')}"
         )
+    return lines
+
+
+def _render_conditions_risk(risk: dict) -> list[str]:
+    lines = [
+        "Risk panels (observable bands, no numeric probabilities):",
+    ]
+    for key, label in (
+        ("current_recession", "current recession"),
+        ("recession_risk_6m", "recession risk 6m"),
+        ("recession_risk_12m", "recession risk 12m"),
+        ("financial_system_stress", "financial system stress"),
+    ):
+        panel = risk[key]
+        triggered = [signal["name"] for signal in panel.get("signals", []) if signal.get("triggered")]
+        lines.append(
+            f"  {label}: band={panel.get('band')} triggered={panel.get('triggered_count')}/"
+            f"{panel.get('signal_count')} [{', '.join(triggered)}]"
+        )
+    market = risk["market_correction_crash"]
+    lines.append(
+        f"  market correction/crash: correction_band={market['correction_risk_band']} "
+        f"crash_band={market['crash_risk_band']} triggered={market['triggered_count']}/"
+        f"{market['signal_count']} probability_published={market['probability_published']}"
+    )
+    lines.append(f"  Separation: {risk['separation_note']}")
+    return lines
+
+
+def _render_conditions_validation(report: dict) -> list[str]:
+    pit = report.get("point_in_time_checks", {})
+    cache = report.get("shared_condition_cache_demo", {})
+    lines = [
+        "Point-in-time and shared-condition validation:",
+        f"  macro vintage revisions: {pit.get('macro_revision_checks')}",
+        f"  market close check: {pit.get('market_close_checks')}",
+        f"  verified: {pit.get('verified')}",
+        (
+            f"  shared condition changed={cache.get('changed_condition')} -> "
+            f"invalidated={cache.get('invalidated_keys')} unaffected={cache.get('unaffected_keys')}"
+        ),
+    ]
     return lines
 
 
@@ -652,6 +768,10 @@ def render_conditions_text(report: dict) -> str:
     lines.extend(_render_conditions_event(report["event_duration"]))
     lines.append("")
     lines.extend(_render_conditions_sectors(report["sector_conditions"]))
+    lines.append("")
+    lines.extend(_render_conditions_risk(report["risk_panels"]))
+    lines.append("")
+    lines.extend(_render_conditions_validation(report))
     lines.extend(["", "Checks:"])
     lines.extend(f"  {check['name']}: {check['status']}" for check in report["checks"])
     lines.extend(["", "Diagnostics:"])

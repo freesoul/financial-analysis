@@ -11,7 +11,7 @@ Offline-first Python research engine for auditable fundamental and portfolio ana
 - **Market data**: dated FX and corporate actions (ticker changes, delistings, splits) with multi-currency lot aggregation by issuer.
 - **Valuation**: deterministic FCFF DCF, temporary tariff overlays and dependency graph checks (cycle, unit and WACC validation).
 - **Coverage**: pilot market-by-field scorecard with visible gaps, fallbacks and provider/legal notes.
-- **Shared conditions**: dated macro, volatility, event-duration and sector-cycle outputs with scenario paths, uncertainty bands, staleness/missingness flags and explicit separation from company valuations.
+- **Shared conditions**: dated macro, volatility, event-duration and sector-cycle outputs with FRED/ALFRED vintages, recession/crash/financial-stress bands (no uncalibrated probabilities), VX futures and VIX options activity, independent US/Europe/Asia panels, freshness fallbacks, uncertainty bands, staleness/missingness flags and explicit separation from company valuations.
 - **Reports and replay**: text/JSON CLI reports with evidence, diagnostics, cost summary and manifests; replay verifies recorded input digests with zero external calls.
 
 Detailed status, decisions, limitations and next tasks are tracked in `PROGRESS.md`.
@@ -79,7 +79,7 @@ src/invest/
   valuation/   FCFF DCF, consolidated FCFF model, temporary tariff, dependency graph
   market/      identity registry/resolution, FX and corporate actions, lots
   statements/  ESEF and MOPS parsers, translation evidence, release versions
-  conditions/  dated macro, volatility, event-duration and sector models
+  conditions/  dated macro series, risk, volatility, event and regional sector models
   data/        evidence, resilient HTTP layer/policies, providers, SEC parser, coverage
   cases/       offline, data/identity, statements and conditions reports
   reporting/   text/JSON renderers

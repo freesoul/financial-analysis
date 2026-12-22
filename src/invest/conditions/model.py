@@ -208,3 +208,36 @@ def classify_sector(price_momentum: float | None, operating_momentum: float | No
     if price_momentum < 0 <= operating_momentum:
         return "recovery_candidate"
     return "valuation_review"
+
+
+SECTOR_CYCLE_CLASSIFICATIONS = (
+    "contraction",
+    "stabilization",
+    "recovery",
+    "expansion",
+    "insufficient_evidence",
+    "mixed",
+)
+
+
+def classify_operating_cycle(
+    *,
+    level_score: float | None,
+    momentum_score: float | None,
+    improving_count: int,
+    deteriorating_count: int,
+    valid_count: int,
+) -> str:
+    """Classify a sector from independent operating indicators only."""
+    if valid_count < 2 or level_score is None or momentum_score is None:
+        return "insufficient_evidence"
+    classification = "mixed"
+    if improving_count >= 2:
+        classification = "expansion" if level_score >= 0.55 else "recovery"
+    elif deteriorating_count >= 2:
+        classification = "contraction"
+    elif improving_count > 0 and deteriorating_count > 0:
+        classification = "mixed"
+    elif abs(momentum_score - 0.5) <= 0.12 or (improving_count == 0 and deteriorating_count == 0):
+        classification = "stabilization"
+    return classification

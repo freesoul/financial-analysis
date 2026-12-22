@@ -1,0 +1,1444 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "FRED / ALFRED",
+    "retrieved_at": "2026-12-22T12:06:33.640563Z",
+    "note": "ALFRED vintage observations via realtime_start=realtime_end=vintage date; availability deferred to next UTC day conservatively."
+  },
+  "series": {
+    "PAYEMS": {
+      "vintage_dates": [
+        "2026-12-04",
+        "2026-11-06",
+        "2026-10-02",
+        "2026-09-04",
+        "2026-08-07",
+        "2026-07-02",
+        "2026-06-05",
+        "2026-05-08"
+      ],
+      "vintages": [
+        {
+          "vintage_date": "2026-12-04",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158798.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 158861.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-06-01",
+              "value": 158892.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 158882.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-08-01",
+              "value": 159068.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-09-01",
+              "value": 159071.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-10-01",
+              "value": 159215.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            },
+            {
+              "date": "2026-11-01",
+              "value": 159209.0,
+              "realtime_start": "2026-12-04",
+              "realtime_end": "2026-12-04"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-12-04&realtime_end=2026-12-04",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:39.649368Z",
+            "sha256": "0250ce8dc60a36959d3b5681ae82f019f39b7c337b27a7afce18c77c09fb70f4"
+          }
+        },
+        {
+          "vintage_date": "2026-11-06",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158798.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 158861.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-06-01",
+              "value": 158892.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 158882.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-08-01",
+              "value": 159068.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-09-01",
+              "value": 159128.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            },
+            {
+              "date": "2026-10-01",
+              "value": 159293.0,
+              "realtime_start": "2026-11-06",
+              "realtime_end": "2026-11-06"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-11-06&realtime_end=2026-11-06",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:39.983922Z",
+            "sha256": "893f8c1ac40ee218a3b7a594472ba9b9533281ebe46dfa374cb26b4580be7860"
+          }
+        },
+        {
+          "vintage_date": "2026-10-02",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158798.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 158861.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-06-01",
+              "value": 158892.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 158882.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-08-01",
+              "value": 159015.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            },
+            {
+              "date": "2026-09-01",
+              "value": 159044.0,
+              "realtime_start": "2026-10-02",
+              "realtime_end": "2026-10-02"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-10-02&realtime_end=2026-10-02",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:40.293765Z",
+            "sha256": "17cae96cbbe92537b23d1ae927933cf906d464cc4c833e4732fa7254ee13fb11"
+          }
+        },
+        {
+          "vintage_date": "2026-09-04",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158798.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 158861.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-06-01",
+              "value": 158892.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 158913.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            },
+            {
+              "date": "2026-08-01",
+              "value": 159075.0,
+              "realtime_start": "2026-09-04",
+              "realtime_end": "2026-09-04"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-09-04&realtime_end=2026-09-04",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:40.608272Z",
+            "sha256": "25d75a79ee8f940b821cd17535388bf2e70e9859d089c1b661614c509c7204a6"
+          }
+        },
+        {
+          "vintage_date": "2026-08-07",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158798.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 158861.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-06-01",
+              "value": 158881.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 158858.0,
+              "realtime_start": "2026-08-07",
+              "realtime_end": "2026-08-07"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-08-07&realtime_end=2026-08-07",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:40.914193Z",
+            "sha256": "04acb521c05817a0ebd9bd12ee85ff7d2311c1210a648f4ccbbfb0cde19bfd71"
+          }
+        },
+        {
+          "vintage_date": "2026-07-02",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158798.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 158927.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            },
+            {
+              "date": "2026-06-01",
+              "value": 158984.0,
+              "realtime_start": "2026-07-02",
+              "realtime_end": "2026-07-02"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-07-02&realtime_end=2026-07-02",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:41.233966Z",
+            "sha256": "8a1baf6ef271891182df918d593ccec80ca9eb8654f298212299d86a3c6a1d53"
+          }
+        },
+        {
+          "vintage_date": "2026-06-05",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158650.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158829.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            },
+            {
+              "date": "2026-05-01",
+              "value": 159001.0,
+              "realtime_start": "2026-06-05",
+              "realtime_end": "2026-06-05"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-06-05&realtime_end=2026-06-05",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:41.552377Z",
+            "sha256": "21102cf5fd853088a8cc05452a1292d26b164bf49c8270f4ed1f039bc86c85e8"
+          }
+        },
+        {
+          "vintage_date": "2026-05-08",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 158268.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-02-01",
+              "value": 158310.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-03-01",
+              "value": 158377.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 158485.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-05-01",
+              "value": 158498.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-06-01",
+              "value": 158478.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 158542.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-08-01",
+              "value": 158472.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-09-01",
+              "value": 158548.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 158408.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-11-01",
+              "value": 158449.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2025-12-01",
+              "value": 158432.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 158592.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2026-02-01",
+              "value": 158436.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2026-03-01",
+              "value": 158621.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 158736.0,
+              "realtime_start": "2026-05-08",
+              "realtime_end": "2026-05-08"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-05-08&realtime_end=2026-05-08",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:41.918812Z",
+            "sha256": "a7fd84b3ab485fc12819263346fb429c0b375738a8395db290ab45736844880e"
+          }
+        }
+      ],
+      "source": {
+        "source_url": "https://api.stlouisfed.org/fred/series/vintagedates?api_key=REDACTED&file_type=json&series_id=PAYEMS&limit=10000&sort_order=asc",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:06:18.440167Z",
+        "sha256": "a18c7884a3c3301cd9615a83eeb738341e2285302931702a02a284263588eb1a"
+      }
+    },
+    "GDPC1": {
+      "vintage_dates": [
+        "2026-11-25",
+        "2026-10-29",
+        "2026-09-30",
+        "2026-08-26",
+        "2026-07-30",
+        "2026-06-25",
+        "2026-05-28",
+        "2026-04-30"
+      ],
+      "vintages": [
+        {
+          "vintage_date": "2026-11-25",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23650.213,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23884.563,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24112.966,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24125.479,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24274.383,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 24408.011,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 24665.201,
+              "realtime_start": "2026-11-25",
+              "realtime_end": "2026-11-25"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-11-25&realtime_end=2026-11-25",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:42.631419Z",
+            "sha256": "a7bf7af6d305d4e2a8bcb79db0d62c9efb32c57978d4f78bc0909a1750800fc7"
+          }
+        },
+        {
+          "vintage_date": "2026-10-29",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23650.213,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23884.563,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24112.966,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24125.479,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24274.383,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 24408.011,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            },
+            {
+              "date": "2026-07-01",
+              "value": 24611.077,
+              "realtime_start": "2026-10-29",
+              "realtime_end": "2026-10-29"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-10-29&realtime_end=2026-10-29",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:43.008544Z",
+            "sha256": "b36d66e47e7a13208eb07fd488e62353fec5a72d2173aa57e840addb1c4eae94"
+          }
+        },
+        {
+          "vintage_date": "2026-09-30",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23650.213,
+              "realtime_start": "2026-09-30",
+              "realtime_end": "2026-09-30"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23884.563,
+              "realtime_start": "2026-09-30",
+              "realtime_end": "2026-09-30"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24112.966,
+              "realtime_start": "2026-09-30",
+              "realtime_end": "2026-09-30"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24125.479,
+              "realtime_start": "2026-09-30",
+              "realtime_end": "2026-09-30"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24274.383,
+              "realtime_start": "2026-09-30",
+              "realtime_end": "2026-09-30"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 24408.011,
+              "realtime_start": "2026-09-30",
+              "realtime_end": "2026-09-30"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-09-30&realtime_end=2026-09-30",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:43.322015Z",
+            "sha256": "ab249b5a220a40716b78646c1c9f5b408797d2d2aa44e12463ff6b9c276a3644"
+          }
+        },
+        {
+          "vintage_date": "2026-08-26",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23548.21,
+              "realtime_start": "2026-08-26",
+              "realtime_end": "2026-08-26"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23770.976,
+              "realtime_start": "2026-08-26",
+              "realtime_end": "2026-08-26"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24026.834,
+              "realtime_start": "2026-08-26",
+              "realtime_end": "2026-08-26"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24055.749,
+              "realtime_start": "2026-08-26",
+              "realtime_end": "2026-08-26"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24180.419,
+              "realtime_start": "2026-08-26",
+              "realtime_end": "2026-08-26"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 24269.613,
+              "realtime_start": "2026-08-26",
+              "realtime_end": "2026-08-26"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-08-26&realtime_end=2026-08-26",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:43.762571Z",
+            "sha256": "13e912f360a3054df3a535835b91a7054b037822c8623a6a26114600bb802bf6"
+          }
+        },
+        {
+          "vintage_date": "2026-07-30",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23548.21,
+              "realtime_start": "2026-07-30",
+              "realtime_end": "2026-07-30"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23770.976,
+              "realtime_start": "2026-07-30",
+              "realtime_end": "2026-07-30"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24026.834,
+              "realtime_start": "2026-07-30",
+              "realtime_end": "2026-07-30"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24055.749,
+              "realtime_start": "2026-07-30",
+              "realtime_end": "2026-07-30"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24180.419,
+              "realtime_start": "2026-07-30",
+              "realtime_end": "2026-07-30"
+            },
+            {
+              "date": "2026-04-01",
+              "value": 24270.599,
+              "realtime_start": "2026-07-30",
+              "realtime_end": "2026-07-30"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-07-30&realtime_end=2026-07-30",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:44.391691Z",
+            "sha256": "bd75f5213be2786fbff12c600159064d53a2d9ce00370702cea5c598c065d3c9"
+          }
+        },
+        {
+          "vintage_date": "2026-06-25",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23548.21,
+              "realtime_start": "2026-06-25",
+              "realtime_end": "2026-06-25"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23770.976,
+              "realtime_start": "2026-06-25",
+              "realtime_end": "2026-06-25"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24026.834,
+              "realtime_start": "2026-06-25",
+              "realtime_end": "2026-06-25"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24055.749,
+              "realtime_start": "2026-06-25",
+              "realtime_end": "2026-06-25"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24180.419,
+              "realtime_start": "2026-06-25",
+              "realtime_end": "2026-06-25"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-06-25&realtime_end=2026-06-25",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:44.714247Z",
+            "sha256": "2dbeea51aa07e338b20692589aef2d21e986c432c26e9fef6d11ad100777cf86"
+          }
+        },
+        {
+          "vintage_date": "2026-05-28",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23548.21,
+              "realtime_start": "2026-05-28",
+              "realtime_end": "2026-05-28"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23770.976,
+              "realtime_start": "2026-05-28",
+              "realtime_end": "2026-05-28"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24026.834,
+              "realtime_start": "2026-05-28",
+              "realtime_end": "2026-05-28"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24055.749,
+              "realtime_start": "2026-05-28",
+              "realtime_end": "2026-05-28"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24152.656,
+              "realtime_start": "2026-05-28",
+              "realtime_end": "2026-05-28"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-05-28&realtime_end=2026-05-28",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:45.033241Z",
+            "sha256": "c8e55ec013c9bb19c675a03e5501bea81ce12a13f2ea0aa88298cafb2af5bcd4"
+          }
+        },
+        {
+          "vintage_date": "2026-04-30",
+          "observations": [
+            {
+              "date": "2025-01-01",
+              "value": 23548.21,
+              "realtime_start": "2026-04-30",
+              "realtime_end": "2026-04-30"
+            },
+            {
+              "date": "2025-04-01",
+              "value": 23770.976,
+              "realtime_start": "2026-04-30",
+              "realtime_end": "2026-04-30"
+            },
+            {
+              "date": "2025-07-01",
+              "value": 24026.834,
+              "realtime_start": "2026-04-30",
+              "realtime_end": "2026-04-30"
+            },
+            {
+              "date": "2025-10-01",
+              "value": 24055.749,
+              "realtime_start": "2026-04-30",
+              "realtime_end": "2026-04-30"
+            },
+            {
+              "date": "2026-01-01",
+              "value": 24174.527,
+              "realtime_start": "2026-04-30",
+              "realtime_end": "2026-04-30"
+            }
+          ],
+          "source": {
+            "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=1000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-31&realtime_start=2026-04-30&realtime_end=2026-04-30",
+            "http_status": 200,
+            "retrieved_at": "2026-12-22T12:07:45.389799Z",
+            "sha256": "04a5103611678acd8408604ebcb4a69811e8ece8d93f335fea7d2eff618b9090"
+          }
+        }
+      ],
+      "source": {
+        "source_url": "https://api.stlouisfed.org/fred/series/vintagedates?api_key=REDACTED&file_type=json&series_id=GDPC1&limit=10000&sort_order=asc",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T12:07:42.330937Z",
+        "sha256": "9b132e8cc3fa71f46ccfe4764bcab6570db2dd6aead27f48a8fbbd23d24834cd"
+      }
+    }
+  }
+}

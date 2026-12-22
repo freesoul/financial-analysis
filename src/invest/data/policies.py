@@ -173,6 +173,19 @@ DEFAULT_PROVIDER_POLICIES = {
         stale_retention_seconds=7776000,
         usage_policy="ESEF public filing index; avoid aggressive polling of flaky endpoints.",
     ),
+    "fred": ProviderPolicy(
+        provider="fred",
+        display_name="FRED / ALFRED",
+        min_interval_seconds=0.2,
+        requests_per_minute=100,
+        daily_quota=5000,
+        monthly_quota=50000,
+        max_concurrency=2,
+        freshness_seconds=3600,
+        stale_retention_seconds=2592000,
+        cost_note="free_public_key",
+        usage_policy="FRED/ALFRED API terms: free API key; preserve vintage and release dates.",
+    ),
     "cboe": ProviderPolicy(
         provider="cboe",
         display_name="Cboe public indices",
@@ -240,6 +253,7 @@ PROVIDER_HOSTS = {
     "home.treasury.gov": "treasury",
     "api.worldbank.org": "worldbank",
     "www.federalregister.gov": "federalregister",
+    "api.stlouisfed.org": "fred",
 }
 
 

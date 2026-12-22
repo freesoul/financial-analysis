@@ -8,7 +8,8 @@ Last updated: 2026-12-22
 - Milestone 1: complete.
 - Milestone 2: complete.
 - Milestone 3: complete.
-- Test suite: 109 tests pass.
+- Milestone 3.1: complete (analytical coverage improvement).
+- Test suite: 115 tests pass.
 - Static checks: `ruff check .`, `ruff format --check .` and `pylint src tests` pass cleanly; tooling is configured in `pyproject.toml`.
 - Milestone 3 fixtures use recorded real public macro, Cboe volatility, Federal Register event and EODHD sector snapshots; uncertainty and missingness are explicit.
 - Cost incurred: €0.00 new subscriptions and €0.00 paid AI calls; existing configured keys were reused.
@@ -99,6 +100,17 @@ Verified from recorded real snapshots under `fixtures/real/conditions/`:
 - **Sector conditions**: 11 US sector ETF proxies plus SPY; benchmark returns 1m 2.51%, 3m -5.11%, 6m 0.29%, 12m 8.00%, drawdown -5.80%; breadth above 200d 63.6%; median relative 6m 2.45%, IQR 11.55%; operating-proxy missing share 63.6% with per-sector reasons. Verified proxies: XLK recovery_candidate (TSMC Q2 2026 revenue +36.0% YoY), XLY expansion (Ferrari FY2025 revenue +7.0%), XLF expansion (US slope +0.16pp), XLE valuation_review (USO 3m -4.3%), others explicitly price-only/missing operating evidence. Statistical 80% 3m return bands and proxy limitations shown.
 - **Uncertainty and separation**: statistical bands and unweighted scenarios carry basis labels; conditions report states it does not alter company intrinsic valuations; four condition checks passed; replay verifies all input digests with zero external calls.
 
+## Milestone 3.1 analytical coverage improvement
+
+- **Macro coverage**: integrated FRED/ALFRED client (`FRED_API_KEY` configured) with real recorded series for headline/core CPI and PCE inflation, payrolls, unemployment, initial claims, job openings, hours, industrial production, real/nominal PCE, retail sales, consumer sentiment, real disposable income, 10Y-2Y and 10Y-3M curves, TIPS real yield, HY/IG/Baa credit spreads, C&I lending standards, NFCI, St. Louis financial stress, Fed balance sheet, reverse repo, Sahm rule, NBER indicator and CFNAI.
+- **HICP freshness fix**: primary ECB HICP is stale (2025-12, 356 days old) and is flagged; selection selects fresh FRED Euro area HICP index YoY fallback (3.63% for 2026-11) with `primary_stale_fallback_fresh` status. If both sources are stale the selection says so instead of silently using stale data.
+- **Separate risk assessments**: current recession, 6m and 12m forward recession risk, market correction/crash risk and financial-system stress are separate explainable panels. Each exposes signals, readings, rules, triggered flags and historical percentiles; no numeric probabilities are published (`probability_published: false`, calibration status explicit). Bands are currently: current recession moderate, 6m elevated, 12m elevated, correction elevated, crash moderate, financial stress high.
+- **Volatility/history expansion**: full Cboe VIX/SPX history (9,307 sessions from 1990) replaces the 1,000-row sample; VIX 3y percentile and drawdown/realized-vol percentiles use sufficient samples. Added real Cboe VX front/second standard monthly futures (contango, settle 19.2039/20.0461, volume 2.22× 60-session median) and 60-session VIX options daily activity (latest report 2026-12-21, call 616,910 / put 211,395 volume; OI call 6,168,856 / put 2,729,520; put/call volume 0.34; effective OI date 2026-12-18). 60-session samples are marked insufficient for long-history percentiles; expiry breakdown is explicitly unavailable.
+- **Sector cycles**: all 11 US sector proxies now have at least two operating indicators from FRED/ALFRED plus real TSMC/Ferrari filing proxies for tech/discretionary. Market price returns (USD proxy and EUR-converted) are separate from operating-cycle classification and valuation status. Classifications cover contraction/stabilization/recovery/expansion/insufficient evidence plus mixed; XLU contraction, XLB/XLI/XLK expansion, XLC/XLP/XLRE/XLV/XLY stabilization, XLE/XLF mixed. Each sector has opportunities, risks, uncertainty and invalidation conditions; price action alone cannot trigger recovery.
+- **Regional coverage**: independent US, Europe and Asia panels and market-risk proxies; Europe uses ECB/FRED/World Bank; Asia uses China World Bank/CPI plus regional ETF proxies with Japan macro gap explicit; no US readings are applied universally.
+- **Point-in-time validation**: real ALFRED PAYEMS vintage checks reproduce revisions 159044 → 159128 → 159071 at three cutoffs, hide the observation before first publication, and market-close filtering hides 2026-12-21 closes before 2026-12-22 00:00 UTC.
+- **Shared condition invalidation**: dependency-cache demonstration updates US HY OAS and invalidates only `us_recession_panel` and `sector_financials_panel`, leaving `europe_macro_panel` valid; structured condition IDs/risk bands/sector inputs are emitted for downstream company and portfolio use.
+
 ## Commands
 
 ```bash
@@ -166,12 +178,17 @@ Explicitly limited / unverified:
 - Translations use issuer bilingual labels only; no independent human translation or AI translation review was performed.
 - Corrected release is a qualitative outlook wording correction, not a numeric restatement; numeric restatement behavior is covered by dedicated tests.
 - ESEF validation messages/counts remain unavailable due host timeouts/403; only publication date was recovered from a secondary source.
-- FRED_API_KEY is still a placeholder; FRED/ALFRED real-time macro vintages are not integrated, so macro series use annual World Bank data and public ECB/Treasury snapshots with visible lag.
+- FRED_API_KEY is now configured and used for real FRED/ALFRED macro series and PAYEMS vintage checks; full vintage history is not materialized for every series and most series use the current recorded snapshot.
 - Sector conditions use 11 US ETF proxies and partial operating proxies; dated sector membership, full valuation percentiles, revisions and 11-sector operating indicators are not integrated.
 - Event-duration branches are unweighted labelled scenarios, not calibrated probabilities; effective dates are missing in Federal Register document metadata for two presidential documents.
 - Cboe VIX/SPX are daily index histories; VX futures/options, regional volatility indices and credit/breadth stress groups are not integrated.
 - EODHD current key provides about one year of daily history, limiting 200-day breadth/regime history and longer sector analytics.
 - Forecast assumptions and scenarios are illustrative; cash-flow bridge residual is within 5% tolerance but not zero because companyfacts does not expose every OCF adjustment line.
+- FRED ICE BofA HY/IG credit series currently provide only about three recent years in the recorded snapshot; long-history Baa-10Y spread is included to broaden credit-stress history, and each indicator exposes sample size.
+- Most FRED series use the current recorded snapshot; full ALFRED vintage history is demonstrated for PAYEMS (and GDPC1 recorded), not materialized for every series.
+- VX futures and VIX options histories are 60 sessions only; VIX options expiry-level breakdown is unavailable in the public daily aggregate, and long-history percentiles are omitted for these panels.
+- VIX/SPX history is long, but sector ETF price history is about one year and regional ETF proxies are USD proxies with currency/insufficient-history limitations; regional market risk does not assume US conditions.
+- Japan macro remains an explicit Asia gap; Asia panel relies on China macro plus regional market proxies.
 - Local non-US filing routes beyond the integrated Ferrari ESEF and TSMC MOPS paths remain unintegrated; Japan EDINET and Korea OpenDART need free keys (`EDINET_API_KEY`, `OPENDART_API_KEY`).
 - Analyst views, intraday/bid-ask prices, translated free-text notes and numeric restatement detection remain pending.
 
@@ -189,7 +206,7 @@ No paid credential or new subscription was required for milestones 0–3. `.env`
 | ESEF / filings.xbrl.org | No | https://filings.xbrl.org/ | Free public | none | Issuer/ESEF official report package |
 | EDINET | Needed for Japan local route | https://disclosure2.edinet-fsa.go.jp/guide/static/disclosure/WEEK0060.html | Free registration/API key | `EDINET_API_KEY` (placeholder) | JPX/TDnet permitted public pages |
 | OpenDART | Needed for Korea local route | https://opendart.fss.or.kr/ | Free API key | `OPENDART_API_KEY` (placeholder) | DART public viewer permitted import |
-| FRED / ALFRED | Optional free key needed for live FRED/ALFRED vintages | https://fred.stlouisfed.org/docs/api/api_key.html | Free | `FRED_API_KEY` (placeholder) | ECB/BIS/World Bank public APIs (used in current snapshot) |
+| FRED / ALFRED | Free key configured and used for macro series/vintages | https://fred.stlouisfed.org/docs/api/api_key.html | Free | `FRED_API_KEY` (configured) | ECB/BIS/World Bank public APIs |
 | OpenAI | Optional | https://platform.openai.com/api-keys | Paid pay-as-you-go under €15/month AI allowance | `OPENAI_API_KEY` | Deterministic model with no AI; not used so far |
 | Alpha Vantage | Optional | https://www.alphavantage.co/support/#api-key | Current key refused `OVERVIEW` (premium-only); premium plans paid | `ALPHA_VANTAGE_API_KEY` | EODHD/FMP/Finnhub already provide needed fields |
 
