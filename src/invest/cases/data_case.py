@@ -5,8 +5,18 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from ..artifacts import (
+    attach_replay_verification,
+    build_core_payload,
+    iso_utc,
+    manifest_from_core,
+    parse_iso,
+    prepare_replay,
+    report_envelope,
+    report_meta,
+    sha256_file,
+)
 from ..artifacts import cost_summary as build_cost_summary
-from ..artifacts import iso_utc, manifest_from_core, parse_iso, sha256_file
 from ..config import fixtures_dir
 from ..data.coverage import coverage_gaps, load_coverage_snapshot
 from ..data.sec import SecCompanySnapshot, reconcile_balance_sheet
@@ -387,16 +397,12 @@ def build_data_case_report(
         "offline": True,
         "fixtures_version": "milestone1-v1",
     }
-    core_payload = {
-        "milestone": "1",
-        "as_of": iso_utc(as_of),
-        "configuration": config,
+    extra_payload = {
         "input_digests": input_digests,
         "registry_verified_at": registry_payload.get("verified_at"),
         "coverage_generated_at": coverage.get("generated_at"),
-        "formulas": FORMULAS,
-        "model_identifiers": MODEL_IDENTIFIERS,
     }
+    core_payload = build_core_payload("1", iso_utc(as_of), config, FORMULAS, MODEL_IDENTIFIERS, extra_payload)
     manifest = manifest_from_core(
         core_payload,
         run_prefix="m1",
@@ -427,73 +433,57 @@ def build_data_case_report(
             },
         },
     )
-    run_id = manifest["run_id"]
-    report = {
-        "title": "Milestone 1 data and identity report",
-        "milestone": "1",
-        "run_id": run_id,
-        "as_of": iso_utc(as_of),
-        "currency": "EUR",
-        "coverage": {
-            "generated_at": coverage.get("generated_at"),
-            "mode": coverage.get("mode"),
-            "cost_incurred_eur": coverage.get("cost_incurred_eur"),
-            "providers": coverage.get("providers"),
-            "summary": coverage.get("summary"),
-            "scorecard": scorecard,
-            "gaps": gaps,
-            "special_cases": coverage.get("special_cases"),
-            "fx_probe": coverage.get("fx_probe"),
-            "limitations": coverage.get("limitations"),
+    return report_envelope(
+        title="Milestone 1 data and identity report",
+        milestone="1",
+        sections={
+            "coverage": {
+                "generated_at": coverage.get("generated_at"),
+                "mode": coverage.get("mode"),
+                "cost_incurred_eur": coverage.get("cost_incurred_eur"),
+                "providers": coverage.get("providers"),
+                "summary": coverage.get("summary"),
+                "scorecard": scorecard,
+                "gaps": gaps,
+                "special_cases": coverage.get("special_cases"),
+                "fx_probe": coverage.get("fx_probe"),
+                "limitations": coverage.get("limitations"),
+            },
+            "sec_filing_case": filing_case,
+            "point_in_time_checks": pit_checks,
+            "identity_cases": identity_cases,
+            "lots_case": lots_result,
         },
-        "sec_filing_case": filing_case,
-        "point_in_time_checks": pit_checks,
-        "identity_cases": identity_cases,
-        "lots_case": lots_result,
-        "diagnostics": diagnostics,
-        "cost_summary": cost_summary,
-        "manifest": manifest,
-    }
-    return report
+        **report_meta(manifest, iso_utc(as_of), diagnostics, cost_summary),
+    )
 
 
 def replay_data_case_report(report: dict, fixtures: Path | None = None) -> dict:
     """Replay and verify a combined real-data report."""
-    try:
-        manifest = report["manifest"]
-        fingerprint = manifest["fingerprint"]
-        as_of = parse_iso(manifest["as_of"])
-        fixtures = fixtures or fixtures_dir()
-        for name, path in (
-            ("pilot_coverage_sha256", fixtures / "pilot_coverage.json"),
-            ("identity_registry_sha256", fixtures / "identity_registry.json"),
-            ("sec_msft_sha256", fixtures / "sec_msft.json"),
-            ("lots_case_sha256", fixtures / "lots_case.json"),
-            ("tsm_20f_ratio_excerpt_sha256", fixtures / "tsm_20f_ratio_excerpt.htm"),
-            ("meta_8k_ticker_excerpt_sha256", fixtures / "meta_8k_ticker_excerpt.htm"),
-            ("apple_split_excerpt_sha256", fixtures / "apple_split_excerpt.htm"),
-        ):
-            if sha256_file(path) != manifest.get("input_digests", {}).get(name):
-                raise EvidenceError(f"replay input digest mismatch for {path.name}")
-        provider_responses_dir = fixtures / "provider_responses"
-        expected_provider_digests = manifest.get("input_digests", {}).get("provider_responses", {})
-        for path in sorted(provider_responses_dir.iterdir()):
-            if path.is_file() and sha256_file(path) != expected_provider_digests.get(path.name):
-                raise EvidenceError(f"replay provider response digest mismatch for {path.name}")
-    except (KeyError, TypeError, ValueError) as exc:
-        raise EvidenceError(f"invalid report for replay: {exc}") from exc
+    manifest, fingerprint, as_of = prepare_replay(report)
+    fixtures = fixtures or fixtures_dir()
+    for name, path in (
+        ("pilot_coverage_sha256", fixtures / "pilot_coverage.json"),
+        ("identity_registry_sha256", fixtures / "identity_registry.json"),
+        ("sec_msft_sha256", fixtures / "sec_msft.json"),
+        ("lots_case_sha256", fixtures / "lots_case.json"),
+        ("tsm_20f_ratio_excerpt_sha256", fixtures / "tsm_20f_ratio_excerpt.htm"),
+        ("meta_8k_ticker_excerpt_sha256", fixtures / "meta_8k_ticker_excerpt.htm"),
+        ("apple_split_excerpt_sha256", fixtures / "apple_split_excerpt.htm"),
+    ):
+        if sha256_file(path) != manifest.get("input_digests", {}).get(name):
+            raise EvidenceError(f"replay input digest mismatch for {path.name}")
+    provider_responses_dir = fixtures / "provider_responses"
+    expected_provider_digests = manifest.get("input_digests", {}).get("provider_responses", {})
+    for path in sorted(provider_responses_dir.iterdir()):
+        if path.is_file() and sha256_file(path) != expected_provider_digests.get(path.name):
+            raise EvidenceError(f"replay provider response digest mismatch for {path.name}")
     replayed = build_data_case_report(as_of=as_of, fixtures=fixtures)
     if replayed["manifest"]["fingerprint"] != fingerprint:
         raise EvidenceError("replay fingerprint mismatch: recomputed milestone 1 report differs from manifest")
-    replayed["diagnostics"].append(
-        "Replayed from recorded local snapshots with verified input digests and zero external calls."
+    return attach_replay_verification(
+        replayed,
+        manifest,
+        fingerprint,
+        ("Replayed from recorded local snapshots with verified input digests and zero external calls."),
     )
-    replayed["manifest"]["diagnostics"] = replayed["diagnostics"]
-    replayed["manifest"]["replay_verification"] = {
-        "source_run_id": manifest.get("run_id"),
-        "source_fingerprint": fingerprint,
-        "verified": True,
-        "external_calls": 0,
-        "input_digests_verified": True,
-    }
-    return replayed

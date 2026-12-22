@@ -3,8 +3,8 @@
 from dataclasses import replace
 from datetime import UTC, datetime
 
+from ..artifacts import build_core_payload, iso_utc, manifest_from_core, parse_iso
 from ..artifacts import cost_summary as build_cost_summary
-from ..artifacts import iso_utc, manifest_from_core, parse_iso
 from ..data.evidence import (
     EvidenceCache,
     EvidenceRecord,
@@ -365,17 +365,12 @@ def _build_report(
         "reporting_currency": "EUR",
         "fixture_version": "milestone0-v1",
     }
-    core_payload = {
-        "milestone": "0",
-        "as_of": iso_utc(as_of),
-        "configuration": config,
+    extra_payload = {
         "identity": identity_payload,
         "evidence": evidence_payload,
         "inputs": inputs,
-        "formulas": FORMULAS,
-        "model_identifiers": MODEL_IDENTIFIERS,
-        "prompt_versions": {},
     }
+    core_payload = build_core_payload("0", iso_utc(as_of), config, FORMULAS, MODEL_IDENTIFIERS, extra_payload)
     manifest = manifest_from_core(
         core_payload,
         run_prefix="m0",

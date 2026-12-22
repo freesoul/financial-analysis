@@ -6,6 +6,16 @@ from dataclasses import dataclass
 from ..errors import ModelValidationError
 
 
+def validate_discount_rates(wacc: float, terminal_growth: float) -> None:
+    """Validate that WACC is positive and exceeds terminal growth."""
+    if wacc <= 0:
+        raise ModelValidationError("WACC must be positive")
+    if terminal_growth <= -1:
+        raise ModelValidationError("terminal growth must be greater than -100%")
+    if wacc <= terminal_growth:
+        raise ModelValidationError(f"WACC ({wacc:.4f}) must be greater than terminal growth ({terminal_growth:.4f})")
+
+
 @dataclass(frozen=True)
 class ValuationInputs:
     """Inputs for an FCFF discounted cash flow valuation."""
@@ -32,14 +42,7 @@ class ValuationInputs:
                 raise ModelValidationError("valuation inputs must be finite")
         if self.diluted_shares <= 0:
             raise ModelValidationError("diluted shares must be positive")
-        if self.terminal_growth <= -1:
-            raise ModelValidationError("terminal growth must be greater than -100%")
-        if self.wacc <= self.terminal_growth:
-            raise ModelValidationError(
-                f"WACC ({self.wacc:.4f}) must be greater than terminal growth ({self.terminal_growth:.4f})"
-            )
-        if self.wacc <= 0:
-            raise ModelValidationError("WACC must be positive")
+        validate_discount_rates(self.wacc, self.terminal_growth)
 
 
 @dataclass(frozen=True)

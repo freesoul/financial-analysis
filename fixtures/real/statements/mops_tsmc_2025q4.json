@@ -1,0 +1,10 @@
+{
+  "source_url": "https://mopsov.twse.com.tw/server-java/t164sb01?step=1&CO_ID=2330&SYEAR=2025&SSEASON=4&REPORT_ID=C",
+  "retrieved_at": "2026-12-22T11:22:08.014254Z",
+  "sha256": "be46e239ef75fcb8e79d7dfaf02a3afa1643c9570aae96d862d41f3cc8d36e5e",
+  "http_status": 200,
+  "year": 2025,
+  "season": 4,
+  "company_id": "2330",
+  "source_id": "MOPS_TSMC_2025Q4"
+}

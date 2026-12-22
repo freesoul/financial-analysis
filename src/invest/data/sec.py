@@ -6,8 +6,9 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from ..artifacts import iso_utc, parse_iso
+from ..artifacts import dedupe_and_sort, iso_utc, parse_iso
 from ..errors import ProviderError, ValidationError
+from ..facts import FactPeriodUnit
 from .http import CachedHttpClient, HttpResponse
 
 TAG_TO_METRIC = {
@@ -29,6 +30,31 @@ TAG_TO_METRIC = {
     ("ifrs-full", "CashFlowsFromUsedInOperatingActivities"): "operating_cash_flow",
     ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"): "cash_and_equivalents",
     ("ifrs-full", "CashAndCashEquivalents"): "cash_and_equivalents",
+    ("us-gaap", "OperatingIncomeLoss"): "operating_income",
+    ("us-gaap", "IncomeTaxExpenseBenefit"): "income_tax_expense",
+    (
+        "us-gaap",
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+    ): "pretax_income",
+    ("us-gaap", "Depreciation"): "depreciation",
+    ("us-gaap", "AmortizationOfIntangibleAssets"): "amortization_intangibles",
+    ("us-gaap", "FinanceLeaseRightOfUseAssetAmortization"): "rou_amortization",
+    ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"): "capex",
+    ("us-gaap", "IncomeTaxesPaidNet"): "cash_taxes_paid",
+    ("us-gaap", "InterestExpenseNonoperating"): "interest_expense",
+    ("us-gaap", "NonoperatingIncomeExpense"): "nonoperating_income",
+    ("us-gaap", "IncreaseDecreaseInAccountsReceivable"): "nwc_receivables",
+    ("us-gaap", "IncreaseDecreaseInInventories"): "nwc_inventories",
+    ("us-gaap", "IncreaseDecreaseInOtherCurrentAssets"): "nwc_other_current_assets",
+    ("us-gaap", "IncreaseDecreaseInOtherNoncurrentAssets"): "nwc_other_noncurrent_assets",
+    ("us-gaap", "IncreaseDecreaseInAccountsPayable"): "nwc_payables",
+    ("us-gaap", "IncreaseDecreaseInAccruedIncomeTaxesPayable"): "nwc_accrued_taxes",
+    ("us-gaap", "IncreaseDecreaseInContractWithCustomerLiability"): "nwc_contract_liabilities",
+    ("us-gaap", "IncreaseDecreaseInOtherCurrentLiabilities"): "nwc_other_current_liabilities",
+    ("us-gaap", "IncreaseDecreaseInOtherNoncurrentLiabilities"): "nwc_other_noncurrent_liabilities",
+    ("us-gaap", "ShortTermInvestments"): "short_term_investments",
+    ("us-gaap", "LongTermDebt"): "total_debt",
+    ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding"): "diluted_shares",
 }
 
 FILING_FORMS = ("10-K", "10-Q", "8-K", "20-F", "6-K", "15-12G", "25-NSE")
@@ -103,7 +129,7 @@ class SecFiling:
 
 
 @dataclass(frozen=True)
-class NormalizedFact:
+class NormalizedFact(FactPeriodUnit):
     """Normalized SEC XBRL fact with original tag and period."""
 
     metric: str
@@ -113,13 +139,7 @@ class NormalizedFact:
     source_unit: str
     scale: float
     value: float
-    standard_unit: str
-    currency: str
-    period_start: date | None
-    period_end: date
-    instant: date | None
     fiscal_year: int | None
-    fiscal_period: str | None
     form: str
     accession: str
     filed_date: date
@@ -138,13 +158,8 @@ class NormalizedFact:
             "source_unit": self.source_unit,
             "scale": self.scale,
             "value": self.value,
-            "standard_unit": self.standard_unit,
-            "currency": self.currency,
-            "period_start": self.period_start.isoformat() if self.period_start else None,
-            "period_end": self.period_end.isoformat(),
-            "instant": self.instant.isoformat() if self.instant else None,
+            **self.period_to_dict(),
             "fiscal_year": self.fiscal_year,
-            "fiscal_period": self.fiscal_period,
             "form": self.form,
             "accession": self.accession,
             "filed_date": self.filed_date.isoformat(),
@@ -227,7 +242,7 @@ class SecCompanySnapshot:
                 if metric is None:
                     continue
                 for unit, records in tag_payload.get("units", {}).items():
-                    if len(unit) != 3 or unit != unit.upper():
+                    if unit != "shares" and (len(unit) != 3 or unit != unit.upper()):
                         continue
                     for record in records:
                         if "val" not in record or "end" not in record or "accn" not in record:
@@ -276,9 +291,9 @@ class SecCompanySnapshot:
                                 accounting_basis=("US GAAP" if taxonomy == "us-gaap" else "IFRS"),
                             )
                         )
-        unique: dict[tuple, NormalizedFact] = {}
-        for fact in normalized:
-            key = (
+        return dedupe_and_sort(
+            normalized,
+            key_func=lambda fact: (
                 fact.metric,
                 fact.original_tag,
                 fact.accession,
@@ -286,11 +301,8 @@ class SecCompanySnapshot:
                 fact.period_end,
                 fact.raw_value,
                 fact.source_unit,
-            )
-            unique[key] = fact
-        return sorted(
-            unique.values(),
-            key=lambda fact: (
+            ),
+            sort_key=lambda fact: (
                 fact.metric,
                 fact.period_end,
                 fact.available_at,

@@ -340,3 +340,177 @@ def render_identity_text(resolution: dict) -> str:
         ),
     ]
     return "\n".join(lines) + "\n"
+
+
+def _render_statements_documents(report: dict) -> list[str]:
+    msft = report["microsoft"]
+    esef = report["european_local_filing"]
+    mops = report["asian_local_filing"]
+    lines = [
+        "Microsoft annual and interim:",
+        (
+            f"  annual {msft['annual']['filing']['form']} "
+            f"{msft['annual']['filing']['accession']} accepted "
+            f"{msft['annual']['filing']['accepted_at']} report_date "
+            f"{msft['annual']['filing']['report_date']}"
+        ),
+        (
+            f"    revenue={msft['annual']['facts']['revenue']['value']:.3f} "
+            f"net_income={msft['annual']['facts']['net_income']['value']:.3f} "
+            f"assets={msft['annual']['facts']['assets']['value']:.3f} "
+            f"liabilities={msft['annual']['facts']['liabilities']['value']:.3f} "
+            f"equity={msft['annual']['facts']['equity']['value']:.3f} USD_m"
+        ),
+        (
+            f"  interim {msft['interim']['filing']['form']} "
+            f"{msft['interim']['filing']['accession']} accepted "
+            f"{msft['interim']['filing']['accepted_at']} report_date "
+            f"{msft['interim']['filing']['report_date']}"
+        ),
+        (
+            f"    revenue={msft['interim']['facts']['revenue']['value']:.3f} "
+            f"net_income={msft['interim']['facts']['net_income']['value']:.3f} "
+            f"assets={msft['interim']['facts']['assets']['value']:.3f} "
+            f"liabilities={msft['interim']['facts']['liabilities']['value']:.3f} "
+            f"equity={msft['interim']['facts']['equity']['value']:.3f} USD_m"
+        ),
+        (
+            f"  European local ESEF: {esef['document']['entity_name']} "
+            f"period_end={esef['period_end']} source={esef['document']['source_url']}"
+        ),
+        (
+            f"    revenue={esef['facts']['revenue']['standard_value']:.3f} EUR_m "
+            f"profit={esef['facts']['profit_loss']['standard_value']:.3f} EUR_m "
+            f"assets={esef['facts']['assets']['standard_value']:.3f} EUR_m "
+            f"equity={esef['facts']['equity']['standard_value']:.3f} EUR_m"
+        ),
+        (
+            f"    derived liabilities={esef['derived']['liabilities_from_equity_and_liabilities_minus_equity']:.3f} "
+            f"EUR_m; balance={esef['balance_check']['status']} "
+            f"difference={esef['balance_check']['difference']:.6f}"
+        ),
+        (
+            f"  Asian local MOPS annual: {mops['annual']['document']['title']} "
+            f"units={mops['annual']['document']['unit_label_zh']} / "
+            f"{mops['annual']['document']['unit_label_en']}"
+        ),
+        (
+            f"    revenue={mops['annual']['facts']['revenue']['standard_value']:.3f} TWD_m "
+            f"assets={mops['annual']['facts']['assets']['standard_value']:.3f} TWD_m "
+            f"liabilities={mops['annual']['facts']['liabilities']['standard_value']:.3f} TWD_m "
+            f"equity={mops['annual']['facts']['equity']['standard_value']:.3f} TWD_m"
+        ),
+        f"  Asian local MOPS interim: {mops['interim']['document']['title']}",
+        (
+            f"    revenue={mops['interim']['facts']['revenue']['standard_value']:.3f} TWD_m "
+            f"({mops['interim']['facts']['revenue']['period_kind']}); "
+            f"OCF={mops['interim']['facts']['operating_cash_flow']['standard_value']:.3f} TWD_m "
+            f"({mops['interim']['facts']['operating_cash_flow']['period_kind']})"
+        ),
+    ]
+    return lines
+
+
+def _render_statements_cash_flow(report: dict) -> list[str]:
+    cash_flow = report["cash_flow_model"]
+    bridge = cash_flow["actual_bridge"]
+    lines = [
+        "Initial consolidated FCFF model (USD_m):",
+        f"  actual period: {cash_flow['base']['actual_period']}",
+        (
+            f"  actual bridge: cash_tax_rate={bridge['cash_tax_rate']:.4%} "
+            f"NOPAT={bridge['nopat']:.2f} D&A={bridge['depreciation_amortization']:.2f} "
+            f"capex={bridge['capex']:.2f} NWC_change={bridge['nwc_change']:.2f}"
+        ),
+        (
+            f"  FCFF drivers={bridge['fcff_drivers']:.2f} FCFF OCF bridge="
+            f"{bridge['fcff_ocf_bridge']:.2f} difference={bridge['difference']:.2f} "
+            f"status={bridge['status']}"
+        ),
+    ]
+    for name, result in cash_flow["scenarios"].items():
+        lines.append(
+            f"  scenario {name}: EV={result['enterprise_value']:.2f} "
+            f"equity={result['equity_value']:.2f} per_share={result['value_per_share']:.2f} "
+            f"terminal_share={result['terminal_value_share']:.1%}"
+        )
+    lines.append(
+        "  sensitivity (WACC, g -> per share): "
+        + "; ".join(
+            f"{row['wacc']:.0%}/{row['terminal_growth']:.1%}={row['value_per_share']:.2f}"
+            for row in cash_flow["sensitivity"]
+        )
+    )
+    market = cash_flow.get("market_price_reference")
+    if market:
+        lines.append(
+            f"  market reference: {market['provider']} {market['symbol']} "
+            f"close={market['close']} {market['currency']} date={market['date']} "
+            "(not used in intrinsic value)"
+        )
+    return lines
+
+
+def render_statements_text(report: dict) -> str:
+    """Render the global statements and cash-flow report as text."""
+    costs = report["cost_summary"]
+    lines = [
+        report["title"],
+        (
+            f"run={report['run_id']} as_of={report['as_of']} "
+            f"external_calls={costs['external_calls']} paid_calls={costs['paid_provider_calls']} "
+            f"ai_calls={costs['ai_calls']} cost_eur={costs['estimated_cost_eur']:.2f}"
+        ),
+        "",
+    ]
+    lines.extend(_render_statements_documents(report))
+    lines.extend(["", "Units:"])
+    for unit in report["units_summary"]:
+        lines.append(
+            f"  {unit['source']}: {unit['normalization']} -> {unit['standard_unit']} "
+            f"(example {unit['example_raw_value']} -> {unit['example_standard_value']})"
+        )
+    lines.extend(["", "Translated evidence:"])
+    for row in report["asian_local_filing"]["translation_evidence"][:8]:
+        lines.append(
+            f"  {row['metric']}: {row['original_label']} -> {row['translated_label']} "
+            f"[{row['translation_evidence']['review_status']}]"
+        )
+    release = report["corrected_release"]
+    lines.extend(
+        [
+            "",
+            "Corrected release (TSMC 6-K -> 6-K/A):",
+            (
+                f"  before {release['before_cutoff']}: {release['before_claim']['text']} "
+                f"({release['before_claim']['claim_id']})"
+            ),
+            (
+                f"  after {release['after_cutoff']}: {release['after_claim']['text']} "
+                f"({release['after_claim']['claim_id']})"
+            ),
+            "  history versions: " + ", ".join(str(item["version"]) for item in release["claim_history"]),
+            "",
+        ]
+    )
+    lines.extend(_render_statements_cash_flow(report))
+    lines.append("")
+    lines.append("Checks:")
+    for check in report["checks"]:
+        lines.append(f"  {check['name']}: {check['status']}")
+    lines.extend(["", "Diagnostics:"])
+    lines.extend(f"  - {message}" for message in report["diagnostics"])
+    manifest = report["manifest"]
+    lines.extend(
+        [
+            "",
+            f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}",
+        ]
+    )
+    replay = manifest.get("replay_verification")
+    if replay:
+        lines.append(
+            f"Replay verification: verified={replay['verified']} "
+            f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
+        )
+    return "\n".join(lines) + "\n"

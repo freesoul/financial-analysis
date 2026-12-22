@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .errors import ValidationError
+from .errors import EvidenceError, ValidationError
 
 
 def sha256_file(path: Path) -> str:
@@ -97,3 +97,109 @@ def manifest_from_core(
     if extra:
         manifest.update(extra)
     return manifest
+
+
+def dedupe_and_sort(items: list, *, key_func, sort_key) -> list:
+    """Deduplicate items by key and sort them deterministically."""
+    unique = {}
+    for item in items:
+        unique[key_func(item)] = item
+    return sorted(unique.values(), key=sort_key)
+
+
+def build_core_payload(
+    milestone: str,
+    as_of: str,
+    configuration: dict,
+    formulas: dict,
+    model_identifiers: dict,
+    extra: dict | None = None,
+) -> dict:
+    """Build the deterministic core payload used for fingerprinting."""
+    payload = {
+        "milestone": milestone,
+        "as_of": as_of,
+        "configuration": configuration,
+        "formulas": formulas,
+        "model_identifiers": model_identifiers,
+        "prompt_versions": {},
+    }
+    if extra:
+        payload.update(extra)
+    return payload
+
+
+def report_envelope(
+    *,
+    title: str,
+    milestone: str,
+    run_id: str,
+    as_of: str,
+    diagnostics: list,
+    costs: dict,
+    manifest: dict,
+    sections: dict,
+) -> dict:
+    """Build a report dictionary with common metadata fields."""
+    report = {
+        "title": title,
+        "milestone": milestone,
+        "run_id": run_id,
+        "as_of": as_of,
+        "currency": "EUR",
+    }
+    report.update(sections)
+    report.update(
+        {
+            "diagnostics": diagnostics,
+            "cost_summary": costs,
+            "manifest": manifest,
+        }
+    )
+    return report
+
+
+def attach_replay_verification(
+    replayed: dict,
+    manifest: dict,
+    source_fingerprint: str,
+    diagnostic: str,
+) -> dict:
+    """Attach replay verification metadata and diagnostic to a replayed report."""
+    replayed["diagnostics"].append(diagnostic)
+    replayed["manifest"]["diagnostics"] = replayed["diagnostics"]
+    replayed["manifest"]["replay_verification"] = {
+        "source_run_id": manifest.get("run_id"),
+        "source_fingerprint": source_fingerprint,
+        "verified": True,
+        "external_calls": 0,
+        "input_digests_verified": True,
+    }
+    return replayed
+
+
+def report_meta(
+    manifest: dict,
+    as_of: str,
+    diagnostics: list,
+    costs: dict,
+) -> dict:
+    """Return shared report envelope keyword arguments."""
+    return {
+        "run_id": manifest["run_id"],
+        "as_of": as_of,
+        "diagnostics": diagnostics,
+        "costs": costs,
+        "manifest": manifest,
+    }
+
+
+def prepare_replay(report: dict) -> tuple[dict, str, Any]:
+    """Extract manifest, fingerprint and cutoff for a replay operation."""
+    try:
+        manifest = report["manifest"]
+        report_fingerprint = manifest["fingerprint"]
+        as_of = parse_iso(manifest["as_of"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise EvidenceError(f"invalid report for replay: {exc}") from exc
+    return manifest, report_fingerprint, as_of

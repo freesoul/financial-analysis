@@ -327,3 +327,30 @@ class Milestone1CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StatementsCliTests(unittest.TestCase):
+    """Tests for the statements-case CLI and replay dispatch."""
+
+    def test_statements_case_cli_and_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "m2.json"
+            run = _run_cli(["statements-case", "--format", "json", "--output", str(path)])
+            self.assertEqual(run.returncode, 0, run.stderr)
+            report = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(report["milestone"], "2")
+            self.assertEqual(report["failed_checks"], [])
+            replay = _run_cli(["replay", str(path), "--format", "json"])
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            replayed = json.loads(replay.stdout)
+            self.assertEqual(
+                replayed["manifest"]["fingerprint"],
+                report["manifest"]["fingerprint"],
+            )
+            self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
+            self.assertEqual(replayed["cost_summary"]["external_calls"], 0)
+            text_run = _run_cli(["statements-case", "--format", "text"])
+            self.assertEqual(text_run.returncode, 0, text_run.stderr)
+            self.assertIn("Global statements and cash-flow model report", text_run.stdout)
+            self.assertIn("Corrected release", text_run.stdout)
+            self.assertIn("Initial consolidated FCFF model", text_run.stdout)

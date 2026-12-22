@@ -1,0 +1,68 @@
+{
+  "snapshot_version": 1,
+  "issuer": {
+    "issuer_id": "lei:549300KB6NK5SBD14S87",
+    "name": "Taiwan Semiconductor Manufacturing Company Limited",
+    "lei": "549300KB6NK5SBD14S87",
+    "cik": "0001046179"
+  },
+  "notes": "Real TSMC 6-K (2025-07-17) and 6-K/A (2025-07-21). Original presentation page 9 is an image; original wording is quoted verbatim in the real 6-K/A cover description.",
+  "releases": [
+    {
+      "release_id": "TSM_6K_20250717",
+      "issuer_id": "lei:549300KB6NK5SBD14S87",
+      "form": "6-K",
+      "accession": "0001046179-25-000082",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617925000082/tsm-20250717x6k.htm",
+      "published_at": "2025-07-17T11:45:12Z",
+      "retrieved_at": "2026-12-22T11:17:34.544412Z",
+      "language": "en",
+      "version": 1,
+      "supersedes": null,
+      "correction_reason": "",
+      "content_digest": "a01f41754c12977a584c1e4c9a90f12e5faa22b825c3a84cf0db91a06cf18dcc",
+      "supporting_document_url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617925000082/a2q25presentatione_6kxwm.htm",
+      "supporting_document_sha256": "a42d959ad787f452ef399872c9440bddabb5a71d87f8e31c1f7125bb8f965ac7"
+    },
+    {
+      "release_id": "TSM_6KA_20250721",
+      "issuer_id": "lei:549300KB6NK5SBD14S87",
+      "form": "6-K/A",
+      "accession": "0001046179-25-000084",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617925000084/tsm-20250721x6ka.htm",
+      "published_at": "2025-07-21T10:45:58Z",
+      "retrieved_at": "2026-12-22T11:16:24.780737Z",
+      "language": "en",
+      "version": 2,
+      "supersedes": "TSM_6K_20250717",
+      "correction_reason": "Correct page nine revenue outlook from close to 30% to around 30%",
+      "content_digest": "d808a6a1eec47ecec54c8ccd8c0e4f35733859a550807523f3c94e090e14f555"
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "TSM_Q2_2025_REVENUE_OUTLOOK_V1",
+      "claim_key": "tsmc.2025.revenue_outlook",
+      "release_id": "TSM_6K_20250717",
+      "text": "to increase by close to 30%",
+      "available_at": "2025-07-17T11:45:12Z",
+      "first_observed_at": "2025-07-17T11:45:12Z",
+      "version": 1,
+      "supersedes": null,
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617925000082/a2q25presentatione_6kxwm.htm",
+      "locator": "original 6-K Exhibit 99.1 page 9 (image; wording quoted in real 6-K/A cover)"
+    },
+    {
+      "claim_id": "TSM_Q2_2025_REVENUE_OUTLOOK_V2",
+      "claim_key": "tsmc.2025.revenue_outlook",
+      "release_id": "TSM_6KA_20250721",
+      "text": "to increase by around 30%",
+      "available_at": "2025-07-21T10:45:58Z",
+      "first_observed_at": "2025-07-21T10:45:58Z",
+      "version": 2,
+      "supersedes": "TSM_Q2_2025_REVENUE_OUTLOOK_V1",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617925000084/tsm-20250721x6ka.htm",
+      "locator": "6-K/A cover text: corrects page nine from close to 30% to around 30%"
+    }
+  ]
+}

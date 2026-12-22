@@ -6,6 +6,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from .artifacts import parse_iso as parse_statements_iso
 from .cases.data_case import (
     DEFAULT_REPORT_AS_OF,
     build_data_case_report,
@@ -18,6 +19,11 @@ from .cases.offline_case import (
     run_offline_case,
 )
 from .cases.offline_fixture import DEFAULT_AS_OF
+from .cases.statements_case import (
+    DEFAULT_STATEMENTS_AS_OF,
+    build_statements_case_report,
+    replay_statements_case_report,
+)
 from .config import env, fixtures_dir, load_dotenv, sec_user_agent
 from .data.coverage import build_coverage_snapshot, load_coverage_snapshot
 from .data.evidence import EvidenceCache
@@ -28,6 +34,7 @@ from .reporting.render import (
     render_coverage_text,
     render_data_case_text,
     render_identity_text,
+    render_statements_text,
     render_text,
     report_to_json,
 )
@@ -155,6 +162,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     data_case.add_argument("--output", default=None, help="Write the report to a file")
 
+    statements_case = subparsers.add_parser(
+        "statements-case",
+        help="Run the global statements and cash-flow model report",
+    )
+    statements_case.add_argument(
+        "--as-of",
+        default=DEFAULT_STATEMENTS_AS_OF.isoformat().replace("+00:00", "Z"),
+        help="Point-in-time cutoff in ISO-8601 UTC",
+    )
+    statements_case.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        dest="output_format",
+    )
+    statements_case.add_argument("--output", default=None, help="Write the report to a file")
+
     replay = subparsers.add_parser(
         "replay",
         help="Replay a saved JSON report from its frozen manifest",
@@ -240,12 +264,22 @@ def _handle_data_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_statements_case(args) -> None:
+    """Build the global statements report and write it."""
+    report = build_statements_case_report(as_of=parse_statements_iso(args.as_of))
+    payload = report_to_json(report) if args.output_format == "json" else render_statements_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     milestone = report.get("manifest", {}).get("milestone")
-    if milestone == "1":
+    if milestone == "2":
+        replayed = replay_statements_case_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_statements_text(replayed)
+    elif milestone == "1":
         replayed = replay_data_case_report(report)
         payload = report_to_json(replayed) if args.output_format == "json" else render_data_case_text(replayed)
     else:
@@ -264,6 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         "coverage": lambda: _handle_coverage(args),
         "identity": lambda: _handle_identity(args, parser),
         "data-case": lambda: _handle_data_case(args),
+        "statements-case": lambda: _handle_statements_case(args),
         "replay": lambda: _handle_replay(args),
     }
     try:

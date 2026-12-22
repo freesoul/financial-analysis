@@ -6,7 +6,8 @@ Offline-first Python research engine for auditable fundamental and portfolio ana
 
 - **Evidence and providers**: append-only evidence records, dated caches, HTTP snapshot caching with redacted credentials, and clients for SEC EDGAR, GLEIF, OpenFIGI, Marketstack, Finnhub, FMP, EODHD and ECB.
 - **Identity**: issuer, security and listing registry derived from recorded provider responses, covering LEI, CIK, ISIN, FIGI, MIC, currency, venues, historical tickers, depositary receipts and delistings. Ambiguous tickers are rejected.
-- **Filings and point-in-time facts**: SEC submissions and companyfacts normalization, acceptance-time filtering, balance-sheet reconciliation and recorded real filing excerpts.
+- **Filings and point-in-time facts**: SEC submissions and companyfacts normalization, acceptance-time filtering, balance-sheet reconciliation and recorded real filing excerpts. Global statements support also parses European ESEF xBRL-JSON, Taiwan MOPS inline XBRL, bilingual translated labels, explicit units and corrected-release claim versions.
+- **Consolidated cash-flow model**: real-issuer FCFF driver bridge, base/bear/bull scenarios, WACC/terminal-growth sensitivity, input refusals and balance/cash checks.
 - **Market data**: dated FX and corporate actions (ticker changes, delistings, splits) with multi-currency lot aggregation by issuer.
 - **Valuation**: deterministic FCFF DCF, temporary tariff overlays and dependency graph checks (cycle, unit and WACC validation).
 - **Coverage**: pilot market-by-field scorecard with visible gaps, fallbacks and provider/legal notes.
@@ -40,8 +41,12 @@ PYTHONPATH=src python3 -m invest identity --ticker FB --mic XNAS --format json
 PYTHONPATH=src python3 -m invest data-case --format text
 PYTHONPATH=src python3 -m invest data-case --format json --output runs/data-case.json
 
+# Global statements, translations, corrected release and cash-flow model report
+PYTHONPATH=src python3 -m invest statements-case --format text
+PYTHONPATH=src python3 -m invest statements-case --format json --output runs/statements-case.json
+
 # Replay any saved report from its manifest
-PYTHONPATH=src python3 -m invest replay runs/data-case.json --format text
+PYTHONPATH=src python3 -m invest replay runs/statements-case.json --format text
 
 # Tests and static checks
 PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -62,15 +67,17 @@ invest data-case --format text
 ```text
 src/invest/
   cli.py, config.py, errors.py, units.py
-  valuation/   FCFF DCF, temporary tariff overlay, dependency graph
+  valuation/   FCFF DCF, consolidated FCFF model, temporary tariff, dependency graph
   market/      identity registry/resolution, FX and corporate actions, lots
+  statements/  ESEF and MOPS parsers, translation evidence, release versions
   data/        evidence, HTTP cache, provider clients, SEC parser, coverage
-  cases/       fictional offline case, real-data identity report
+  cases/       offline, data/identity and global-statements reports
   reporting/   text/JSON renderers
+  facts.py, artifacts.py  shared fact fields, hashing, manifests and envelopes
 fixtures/real/ recorded real provider responses and evidence excerpts
 tests/         unittest suite
 ```
 
 ## Data and verification
 
-`fixtures/real/` contains recorded responses from live public and configured provider APIs with source URLs, retrieval timestamps and digests. API keys are redacted from stored URLs and cache metadata. Provider coverage gaps — including local non-US filing routes, analyst feeds and some local-market price/FX lines — are reported explicitly rather than filled with fabricated values. The fictional valuation fixture is separate and labelled as illustrative.
+`fixtures/real/` contains recorded responses from live public and configured provider APIs with source URLs, retrieval timestamps and digests. This includes SEC annual/interim filings, Ferrari ESEF xBRL-JSON, TSMC Taiwan MOPS inline XBRL, corrected-release filing metadata and excerpts. API keys are redacted from stored URLs and cache metadata. Provider coverage gaps — including analyst feeds and unintegrated local filing routes — are reported explicitly rather than filled with fabricated values. The fictional valuation fixture is separate and labelled as illustrative; forecast paths in the real-issuer cash-flow model are explicit illustrative assumptions, not guidance.
