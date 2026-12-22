@@ -1,0 +1,14 @@
+{
+  "observation_window": 132,
+  "daily_observation_window": 252,
+  "daily_rolling_window": 63,
+  "rolling_window": 12,
+  "min_observations": 24,
+  "covariance_min_observations": 24,
+  "confidence_level": 0.95,
+  "min_coverage_fraction": 0.8,
+  "min_tail_observations": 10,
+  "max_tolerable_drawdown": 0.35,
+  "liquidity_requirement_base": 20000.0,
+  "planned_withdrawal_base": 10000.0
+}

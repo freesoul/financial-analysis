@@ -1,0 +1,301 @@
+{
+  "diversified_synthetic": {
+    "before": {
+      "nav_base": 91343.2049082362,
+      "performance_basis": "actual_historical_portfolio",
+      "performance_classification": null,
+      "actual_investor_history": null,
+      "period_start": "2024-02-28",
+      "period_end": "2026-11-28",
+      "time_weighted_return": 0.1573850529755514,
+      "twr_method": null,
+      "money_weighted_return_xirr": 0.08570604161607615,
+      "xirr_status": null,
+      "local_currency_total_return": 0.3447881378432387,
+      "base_currency_total_return": 0.1573850529755514,
+      "fx_contribution": -0.139355099583376,
+      "risk_status": "ok",
+      "risk_n_obs": 33,
+      "annualized_volatility": 0.08567105608419523,
+      "max_drawdown": -0.11895040508284938,
+      "historical_var": 0.05172501174552968,
+      "historical_cvar": 0.05860486848702101,
+      "cvar_effective_tail_obs": null,
+      "cvar_reliable": null,
+      "portfolio_volatility_annualized": 0.09934444066743749,
+      "component_risk_reconciliation_sum": 0.9999999999999999,
+      "covariance_psd": null,
+      "risk_by_frequency": {},
+      "allocation_readiness": null,
+      "stress_headline_losses": {
+        "covid_crash_2020": 7226.577932481446,
+        "equity_decline_20": 3952.5266755066687,
+        "inflation_rate_shock_2022": 18495.04395427894,
+        "oil_increase_25": -55.730448782735394
+      }
+    },
+    "after": {
+      "nav_base": 91343.2049082362,
+      "performance_basis": "synthetic_mathematical_reconstruction",
+      "performance_classification": "synthetic_mathematical_reconstruction",
+      "actual_investor_history": false,
+      "period_start": "2024-02-28",
+      "period_end": "2026-11-28",
+      "time_weighted_return": 0.1606813941568963,
+      "twr_method": "modified_dietz_between_valuations",
+      "money_weighted_return_xirr": 0.05645170116448073,
+      "xirr_status": "ok",
+      "local_currency_total_return": 0.22953618641168583,
+      "base_currency_total_return": 0.1606813941568963,
+      "fx_contribution": -0.025883705175346435,
+      "risk_status": "ok",
+      "risk_n_obs": 33,
+      "annualized_volatility": 0.08501058298405367,
+      "max_drawdown": -0.11675724803626764,
+      "historical_var": 0.05172501174552968,
+      "historical_cvar": 0.05744174511018312,
+      "cvar_effective_tail_obs": 2,
+      "cvar_reliable": false,
+      "portfolio_volatility_annualized": 0.09972901084067287,
+      "component_risk_reconciliation_sum": 0.9999999999999999,
+      "covariance_psd": true,
+      "risk_by_frequency": {
+        "monthly": {
+          "n_obs": 33,
+          "periods_per_year": 12,
+          "status": "ok",
+          "correlation_status": "ok"
+        }
+      },
+      "allocation_readiness": {
+        "covariance_based_allocation": "ineligible",
+        "fundamental_scenario_analysis": "ineligible",
+        "historical_performance_analysis": "eligible_with_conditions",
+        "portfolio_risk_analysis": "eligible_with_conditions",
+        "strategic_asset_allocation": "ineligible",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "stress_headline_losses": {
+        "covid_crash_2020": 7273.828490407976,
+        "equity_decline_20": 3952.526675506668,
+        "inflation_rate_shock_2022": 18636.412908580813,
+        "oil_increase_25": -55.730448782735394
+      }
+    }
+  },
+  "existing_synthetic": {
+    "before": {
+      "nav_base": 241086.91231716532,
+      "performance_basis": "hypothetical_historical_performance_of_current_holdings",
+      "performance_classification": null,
+      "actual_investor_history": null,
+      "period_start": "2021-12-28",
+      "period_end": "2026-11-28",
+      "time_weighted_return": 0.011687760255991275,
+      "twr_method": null,
+      "money_weighted_return_xirr": 0.0023643115549813274,
+      "xirr_status": null,
+      "local_currency_total_return": 0.21767350297321442,
+      "base_currency_total_return": 0.011687760255991275,
+      "fx_contribution": -0.1691633612904151,
+      "risk_status": "ok",
+      "risk_n_obs": 59,
+      "annualized_volatility": 0.1279995370881466,
+      "max_drawdown": -0.2875399634221707,
+      "historical_var": 0.06651403066724915,
+      "historical_cvar": 0.07191566670518264,
+      "cvar_effective_tail_obs": null,
+      "cvar_reliable": null,
+      "portfolio_volatility_annualized": 0.13187988487993796,
+      "component_risk_reconciliation_sum": 1.0,
+      "covariance_psd": null,
+      "risk_by_frequency": {},
+      "allocation_readiness": null,
+      "stress_headline_losses": {
+        "covid_crash_2020": 12550.0892941743,
+        "equity_decline_20": 12089.6043957224,
+        "inflation_rate_shock_2022": 33759.52045894419,
+        "oil_increase_25": 0.0
+      }
+    },
+    "after": {
+      "nav_base": 241086.91231716532,
+      "performance_basis": "hypothetical_historical_performance_of_current_holdings",
+      "performance_classification": "hypothetical_current_holdings",
+      "actual_investor_history": false,
+      "period_start": "2021-12-28",
+      "period_end": "2026-11-28",
+      "time_weighted_return": 0.08905321070284233,
+      "twr_method": "hypothetical_current_weights_period_returns",
+      "money_weighted_return_xirr": null,
+      "xirr_status": "not_applicable_hypothetical_current_holdings_no_investor_cashflows",
+      "local_currency_total_return": 0.1274468840130858,
+      "base_currency_total_return": 0.08905321070284233,
+      "fx_contribution": -0.03380799285843871,
+      "risk_status": "ok",
+      "risk_n_obs": 59,
+      "annualized_volatility": 0.132591107934654,
+      "max_drawdown": -0.287487621231469,
+      "historical_var": 0.06676230346869005,
+      "historical_cvar": 0.07206813398527846,
+      "cvar_effective_tail_obs": 3,
+      "cvar_reliable": false,
+      "portfolio_volatility_annualized": 0.13195972957937727,
+      "component_risk_reconciliation_sum": 1.0000000000000002,
+      "covariance_psd": true,
+      "risk_by_frequency": {
+        "monthly": {
+          "n_obs": 59,
+          "periods_per_year": 12,
+          "status": "ok",
+          "correlation_status": "ok"
+        }
+      },
+      "allocation_readiness": {
+        "covariance_based_allocation": "ineligible",
+        "fundamental_scenario_analysis": "ineligible",
+        "historical_performance_analysis": "eligible_with_conditions",
+        "portfolio_risk_analysis": "eligible_with_conditions",
+        "strategic_asset_allocation": "ineligible",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "stress_headline_losses": {
+        "covid_crash_2020": 12596.879830333728,
+        "equity_decline_20": 12089.604395722401,
+        "inflation_rate_shock_2022": 33871.65162918458,
+        "oil_increase_25": null
+      }
+    }
+  },
+  "real_market_reference": {
+    "nav_base": 778065.1260530256,
+    "performance_basis": "reconstructed_portfolio_real_market_data",
+    "performance_classification": "reconstructed_portfolio_real_market_data",
+    "actual_investor_history": false,
+    "period_start": "2016-01-29",
+    "period_end": "2026-11-30",
+    "time_weighted_return": 6.891243578617298,
+    "twr_method": "modified_dietz_between_valuations",
+    "money_weighted_return_xirr": 0.2109372550785713,
+    "xirr_status": "ok",
+    "local_currency_total_return": 6.884330977023909,
+    "base_currency_total_return": 6.891243578617298,
+    "fx_contribution": -0.018903518270808786,
+    "risk_status": "ok",
+    "risk_n_obs": 130,
+    "annualized_volatility": 0.2808966498855007,
+    "max_drawdown": -0.45426533349896536,
+    "historical_var": 0.10771732002478214,
+    "historical_cvar": 0.14394216125413992,
+    "cvar_effective_tail_obs": 7,
+    "cvar_reliable": false,
+    "portfolio_volatility_annualized": 0.3283949686242618,
+    "component_risk_reconciliation_sum": 0.9999999999999998,
+    "covariance_psd": true,
+    "risk_by_frequency": {
+      "daily": {
+        "n_obs": 252,
+        "periods_per_year": 252,
+        "status": "ok",
+        "correlation_status": "ok"
+      },
+      "monthly": {
+        "n_obs": 130,
+        "periods_per_year": 12,
+        "status": "ok",
+        "correlation_status": "ok"
+      }
+    },
+    "allocation_readiness": {
+      "covariance_based_allocation": "eligible_with_conditions",
+      "fundamental_scenario_analysis": "ineligible",
+      "historical_performance_analysis": "eligible_with_conditions",
+      "portfolio_risk_analysis": "eligible_with_conditions",
+      "strategic_asset_allocation": "eligible_with_conditions",
+      "valuation_driven_optimization": "ineligible"
+    },
+    "stress_headline_losses": {
+      "covid_crash_2020": 217314.5531906111,
+      "equity_decline_20": 90975.40793509845,
+      "inflation_rate_shock_2022": 248531.29325798276,
+      "oil_increase_25": -501.5972204460554
+    }
+  },
+  "independent_validation": {
+    "synthetic_diversified": {
+      "comparisons": 35,
+      "all_passed": true,
+      "failures": [],
+      "output": "docs/audit/m7_1_1_independent_comparison_synthetic.json"
+    },
+    "real_market_reference": {
+      "comparisons": 31,
+      "all_passed": true,
+      "failures": [],
+      "output": "docs/audit/m7_1_1_independent_comparison_real.json"
+    }
+  },
+  "material_corrections": [
+    {
+      "metric": "Demonstration XIRR (diversified)",
+      "before": 0.08570604161607615,
+      "after": 0.05645170116448073,
+      "reason": "Investor cash-flow signs corrected (contributions negative, withdrawals positive) plus exact dated cash-flow convention."
+    },
+    {
+      "metric": "Demonstration TWR (diversified)",
+      "before": 0.1573850529755514,
+      "after": 0.1606813941568963,
+      "reason": "Modified Dietz flow weighting between monthly valuations replacing end-of-period flow assumption; exact pre-flow valuation path supported when available."
+    },
+    {
+      "metric": "Local-currency total return (diversified)",
+      "before": 0.3447881378432387,
+      "after": 0.22953618641168583,
+      "reason": "Separate local price returns no longer reuse FX-converted returns or index from market-history start; selected-period alignment corrected."
+    },
+    {
+      "metric": "FX contribution (diversified)",
+      "before": -0.139355099583376,
+      "after": -0.025883705175346435,
+      "reason": "Explicit currency translation + asset/FX interaction decomposition using historical holdings and selected period."
+    },
+    {
+      "metric": "Hypothetical current-holdings TWR (existing synthetic)",
+      "before": 0.0117,
+      "after": 0.0891,
+      "reason": "Hypothetical return off-by-one index fixed; period alignment and current-holdings classification corrected."
+    },
+    {
+      "metric": "CVaR reliability (33 monthly observations, 95%)",
+      "before": "not exposed",
+      "after": "tail observation count 2; cvar_reliable=false; not presented as reliable",
+      "reason": "Effective tail sample size and confidence limitations added."
+    },
+    {
+      "metric": "Covariance PSD validation",
+      "before": "not exposed",
+      "after": "verified positive semidefinite with minimum eigenvalue",
+      "reason": "Constant-correlation shrinkage target bounded and Jacobi eigenvalue validation/fallback."
+    },
+    {
+      "metric": "Cash-equivalent missing price history",
+      "before": "treated as constant nominal zero volatility",
+      "after": "missing_price_history, excluded weight reported, coverage gate blocks publication if below minimum",
+      "reason": "Zero volatility reserved for base-currency nominal cash only; foreign cash retains FX risk."
+    },
+    {
+      "metric": "Stress A/B/C combination",
+      "before": "B intrinsic percentage directly applied as market loss; combined scenarios could be combined implicitly",
+      "after": "A/B/C reported separately; explicit fundamental_transmission assumption required; combined headline null unless explicit reconciliation; gross gains/losses and offsetting contributions reported",
+      "reason": "Methodology separation and independent transmission assumption."
+    },
+    {
+      "metric": "Stress factor attribution",
+      "before": "loss_by_factor added 0.0 and omitted factor-level losses",
+      "after": "factor attribution reconciles to methodology loss across factor/asset/currency/account/position",
+      "reason": "Full attribution and reconciliation."
+    }
+  ],
+  "note": "Before values come from preserved pre-7.1.1 JSON reports. Real-market-reference is a reconstructed portfolio using real observed public market data, not actual investor statement history."
+}

@@ -1,0 +1,461 @@
+{
+  "validation_script": "docs/audit/m7_1_1_independent_reconstruction.py",
+  "production_report": "docs/audit/m7_1_risk_report_diversified.json",
+  "portfolio": "fixtures/synthetic/portfolio/diversified_portfolio.json",
+  "market_data": "fixtures/synthetic/portfolio/risk_market_data.json",
+  "independent_method": "Standard-library reconstruction from raw portfolio/market/analysis JSON; does not import production calculation modules.",
+  "period_start": "2024-02-28",
+  "period_end": "2026-11-28",
+  "independent_inputs": {
+    "navs": [
+      75621.45801041128,
+      75324.26473755644,
+      75709.28889275312,
+      75192.03482870186,
+      75668.65245190654,
+      77159.05889976861,
+      78189.90787843708,
+      78397.62462209923,
+      80532.65507913465,
+      81709.61798356433,
+      77483.18703364169,
+      78560.54401195058,
+      78332.70529673358,
+      78258.61749663821,
+      75517.07275887878,
+      78823.67780400872,
+      78661.9309215124,
+      76876.75438380943,
+      78386.66918359838,
+      78421.37329218416,
+      78241.45276701069,
+      79088.28959080347,
+      79915.70206714634,
+      82941.65893209363,
+      83373.26044878604,
+      84109.91689478098,
+      83916.47216199206,
+      86653.11292430406,
+      86342.78018259331,
+      86564.71645997686,
+      86237.50592675968,
+      85022.84886895615,
+      86499.53890624878,
+      91293.20490823619
+    ],
+    "period_returns": [
+      -0.003930012468338356,
+      0.005111555440178147,
+      -0.006832108339889205,
+      0.006338671699608718,
+      0.019696484601854688,
+      0.013360051215859986,
+      0.002656567187482726,
+      0.02723335646107808,
+      0.01461472868705425,
+      -0.05172501174553003,
+      0.013904396805995116,
+      -0.0029001672287598313,
+      -0.000945809286360196,
+      -0.03503185751878628,
+      0.04378619197393572,
+      -0.0631584784748369,
+      -0.022694288289009667,
+      0.019640719901501808,
+      0.00044272972620502217,
+      -0.002294279194819956,
+      0.01082337806679677,
+      0.010461883556008562,
+      0.03786435940217155,
+      0.005203675960300808,
+      0.03319384763916016,
+      -0.0022999039819634436,
+      0.032611484870684285,
+      -0.0035813224849964923,
+      0.0025704092098286155,
+      -0.00377995269433434,
+      -0.014085020719814451,
+      0.017368155230467777,
+      0.055418399480521546
+    ],
+    "xirr_cashflows": [
+      {
+        "date": "2024-02-28",
+        "amount": -75621.45801041128
+      },
+      {
+        "date": "2025-06-10",
+        "amount": -5000.0
+      },
+      {
+        "date": "2026-03-15",
+        "amount": 2000.0
+      },
+      {
+        "date": "2026-11-28",
+        "amount": 91293.20490823619
+      }
+    ],
+    "risk": {
+      "annualized_volatility": 0.08501058298405391,
+      "max_drawdown": -0.11675724803626752,
+      "historical_var": 0.05172501174553003,
+      "historical_cvar": 0.05744174511018346,
+      "tail_count": 2,
+      "n_obs": 33
+    },
+    "fx_components": {
+      "local_asset_performance": 0.21316838453759918,
+      "currency_translation": -0.025640678553615473,
+      "asset_fx_interaction": -0.00024302662173097126,
+      "fees_financing_taxes": -0.0008510657133882411,
+      "residual_unexplained": -0.027390778959609313
+    },
+    "covariance_asset_ids": [
+      "CASH_EUR",
+      "CASH_USD",
+      "crypto_btc_usd",
+      "manual_eth_eur",
+      "manual_xau_physical_eur",
+      "nasdaq_aapl_usd",
+      "nasdaq_lqd_usd",
+      "nasdaq_msft_usd",
+      "nyse_arca_gld_usd",
+      "nyse_arca_ief_usd",
+      "nyse_arca_sgov_usd",
+      "nyse_arca_vnq_usd",
+      "nyse_dal_usd",
+      "nyse_tsm_adr_usd",
+      "nyse_xom_usd",
+      "otc_priv_chf",
+      "xetra_mmf1_eur",
+      "xetra_vwce_eur"
+    ],
+    "covariance_n_obs": 334,
+    "stress": {
+      "nav": 91343.2049082362,
+      "equity_decline_20_loss": 3952.5266755066687,
+      "covid_crash_2020_loss": 7273.828490407976,
+      "oil_increase_25_B_loss": -55.730448782735394
+    }
+  },
+  "comparisons": [
+    {
+      "metric": "nav_as_of",
+      "independent": 91343.20490823619,
+      "production": 91343.2049082362,
+      "difference": -1.4551915228366852e-11,
+      "tolerance": 0.0001,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "time_weighted_return",
+      "independent": 0.16068139415689564,
+      "production": 0.1606813941568963,
+      "difference": -6.661338147750939e-16,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "money_weighted_return_xirr",
+      "independent": 0.05645170116435862,
+      "production": 0.05645170116448073,
+      "difference": -1.221106549209594e-13,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "realized_gains_base",
+      "independent": 75.44564999999999,
+      "production": 75.44564999999999,
+      "difference": 0.0,
+      "tolerance": 1e-06,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "fx_currency_translation",
+      "independent": -0.025640678553615473,
+      "production": -0.025640678553615463,
+      "difference": -1.0408340855860843e-17,
+      "tolerance": 1e-06,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "fx_asset_fx_interaction",
+      "independent": -0.00024302662173097126,
+      "production": -0.00024302662173097123,
+      "difference": -2.710505431213761e-20,
+      "tolerance": 1e-06,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "fx_local_asset_performance",
+      "independent": 0.21316838453759918,
+      "production": 0.21316838453759918,
+      "difference": 0.0,
+      "tolerance": 0.0002,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "annualized_volatility",
+      "independent": 0.08501058298405391,
+      "production": 0.08501058298405367,
+      "difference": 2.3592239273284576e-16,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "max_drawdown",
+      "independent": -0.11675724803626752,
+      "production": -0.11675724803626764,
+      "difference": 1.1102230246251565e-16,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "historical_var_95",
+      "independent": 0.05172501174553003,
+      "production": 0.05172501174552968,
+      "difference": 3.469446951953614e-16,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "historical_cvar_95",
+      "independent": 0.05744174511018346,
+      "production": 0.05744174511018312,
+      "difference": 3.400058012914542e-16,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "portfolio_volatility_annualized",
+      "independent": 0.09972901084067287,
+      "production": 0.09972901084067287,
+      "difference": 0.0,
+      "tolerance": 0.0002,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "covariance_observations",
+      "independent": 334.0,
+      "production": 334.0,
+      "difference": 0.0,
+      "tolerance": 0.0,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "risk_contribution_reconciliation_sum",
+      "independent": 0.9999999999999999,
+      "production": 0.9999999999999999,
+      "difference": 0.0,
+      "tolerance": 1e-08,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "equity_decline_20_A_loss",
+      "independent": 3952.5266755066687,
+      "production": 3952.526675506668,
+      "difference": 4.547473508864641e-13,
+      "tolerance": 0.002,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "covid_crash_2020_historical_loss",
+      "independent": 7273.828490407976,
+      "production": 7273.828490407976,
+      "difference": 0.0,
+      "tolerance": 0.002,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "oil_increase_25_B_market_loss",
+      "independent": -55.730448782735394,
+      "production": -55.730448782735394,
+      "difference": 0.0,
+      "tolerance": 0.002,
+      "unit": "value",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:crypto_btc_usd",
+      "independent": 0.00021243913459023935,
+      "production": 0.0002124391345902393,
+      "difference": 5.421010862427522e-20,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:manual_eth_eur",
+      "independent": 0.8085124131219378,
+      "production": 0.8085124131219379,
+      "difference": -1.1102230246251565e-16,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:manual_xau_physical_eur",
+      "independent": 5.446659047409074e-05,
+      "production": 5.446659047409081e-05,
+      "difference": -6.776263578034403e-20,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nasdaq_aapl_usd",
+      "independent": 0.009141844578295383,
+      "production": 0.009141844578295382,
+      "difference": 1.734723475976807e-18,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nasdaq_lqd_usd",
+      "independent": 0.01716486556999796,
+      "production": 0.017164865569997977,
+      "difference": -1.734723475976807e-17,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nasdaq_msft_usd",
+      "independent": 0.003668055215016106,
+      "production": 0.0036680552150161055,
+      "difference": 4.336808689942018e-19,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_arca_gld_usd",
+      "independent": 0.021275425147487426,
+      "production": 0.021275425147487394,
+      "difference": 3.122502256758253e-17,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_arca_ief_usd",
+      "independent": 0.027729212781376595,
+      "production": 0.027729212781376546,
+      "difference": 4.85722573273506e-17,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_arca_sgov_usd",
+      "independent": 0.009888438174362062,
+      "production": 0.009888438174362036,
+      "difference": 2.6020852139652106e-17,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_arca_vnq_usd",
+      "independent": 0.007901732180025328,
+      "production": 0.007901732180025328,
+      "difference": 0.0,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_dal_usd",
+      "independent": 0.02302882127684963,
+      "production": 0.02302882127684963,
+      "difference": 0.0,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_tsm_adr_usd",
+      "independent": 0.012096982547920153,
+      "production": 0.012096982547920153,
+      "difference": 0.0,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:nyse_xom_usd",
+      "independent": 0.017479951911291015,
+      "production": 0.017479951911291,
+      "difference": 1.3877787807814457e-17,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:otc_priv_chf",
+      "independent": -0.0011115243775175938,
+      "production": -0.0011115243775175934,
+      "difference": -4.336808689942018e-19,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:xetra_mmf1_eur",
+      "independent": 7.931887812330304e-08,
+      "production": 7.931887812330305e-08,
+      "difference": -1.3234889800848443e-23,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:xetra_vwce_eur",
+      "independent": 0.03935617420313614,
+      "production": 0.03935617420313615,
+      "difference": -6.938893903907228e-18,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:CASH_EUR",
+      "independent": 0.0,
+      "production": 0.0,
+      "difference": 0.0,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    },
+    {
+      "metric": "component_risk_pct:CASH_USD",
+      "independent": 0.003600622625879417,
+      "production": 0.003600622625879417,
+      "difference": 0.0,
+      "tolerance": 5e-05,
+      "unit": "fraction_of_portfolio_vol",
+      "passed": true
+    }
+  ],
+  "all_passed": true,
+  "failures": []
+}

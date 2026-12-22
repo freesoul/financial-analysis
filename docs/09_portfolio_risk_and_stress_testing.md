@@ -1,5 +1,7 @@
 # Milestone 7.1 — Portfolio Risk Analysis and Stress Testing
 
+> **M7.1.1 correction notice (2026-12-22):** numerical correctness (XIRR signs, TWR flow handling, local/base FX attribution, off-by-one indexing, coverage gates, CVaR tail reliability, PSD validation, stress attribution/precedence/methodology separation) and allocation readiness are audited and corrected in `docs/10_portfolio_correctness_and_allocation_readiness.md`. Pre-7.1.1 artifacts are preserved as `docs/audit/m7_1_pre_7_1_1_*`; corrected synthetic and real-market-data reports supersede the earlier demonstration numbers below.
+
 Date: 2026-12-22. Status: completed; read-only risk analysis only. No portfolio optimization, allocation recommendation or trade execution was implemented. Milestone 7.1 stops here.
 
 ## Preliminary corrections completed
