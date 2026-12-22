@@ -354,3 +354,24 @@ class StatementsCliTests(unittest.TestCase):
             self.assertIn("Global statements and cash-flow model report", text_run.stdout)
             self.assertIn("Corrected release", text_run.stdout)
             self.assertIn("Initial consolidated FCFF model", text_run.stdout)
+
+
+class ConditionsCliTests(unittest.TestCase):
+    """Tests for the conditions-case CLI and replay dispatch."""
+
+    def test_conditions_case_cli_and_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "m3.json"
+            run = _run_cli(["conditions-case", "--format", "json", "--output", str(path)])
+            self.assertEqual(run.returncode, 0, run.stderr)
+            report = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(report["milestone"], "3")
+            replay = _run_cli(["replay", str(path), "--format", "json"])
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            replayed = json.loads(replay.stdout)
+            self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
+            self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
+            text_run = _run_cli(["conditions-case", "--format", "text"])
+            self.assertEqual(text_run.returncode, 0, text_run.stderr)
+            self.assertIn("Shared conditions report", text_run.stdout)
+            self.assertIn("Event duration:", text_run.stdout)

@@ -327,6 +327,8 @@ class ClaimVersion:
     supersedes: str | None
     source_url: str
     locator: str
+    numeric_value: float | None = None
+    unit: str | None = None
 
     def to_dict(self) -> dict:
         """Return a JSON-serializable dictionary representation."""
@@ -341,6 +343,8 @@ class ClaimVersion:
             "supersedes": self.supersedes,
             "source_url": self.source_url,
             "locator": self.locator,
+            "numeric_value": self.numeric_value,
+            "unit": self.unit,
         }
 
 

@@ -457,6 +457,7 @@ class SecEdgarClient:
         url = submissions_url(cik)
         response = self.http.get(url)
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from {url}")
         return response.json(), response
 
@@ -465,6 +466,7 @@ class SecEdgarClient:
         url = companyfacts_url(cik)
         response = self.http.get(url)
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from {url}")
         return response.json(), response
 
@@ -478,6 +480,7 @@ class SecEdgarClient:
         url = filing_document_url(cik, accession, primary_document)
         response = self.http.get(url)
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from {url}")
         return response.body, response
 

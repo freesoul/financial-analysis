@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from invest.cases.statements_case import (
@@ -16,6 +16,7 @@ from invest.errors import EvidenceError, ModelValidationError
 from invest.reporting.render import render_statements_text, report_to_json
 from invest.statements.esef import load_esef_snapshot
 from invest.statements.model import (
+    ClaimVersion,
     TranslationError,
     TranslationEvidence,
     claim_history,
@@ -142,6 +143,10 @@ class EsefTests(unittest.TestCase):
         doc = self.parsed["document"]
         self.assertEqual(doc["entity_lei"], "549300RIVY5EX8RCON76")
         self.assertEqual(doc["entity_name"], "Ferrari N.V.")
+        self.assertEqual(doc["publication_date"], "2026-03-04")
+        self.assertEqual(doc["publication_date_confidence"], "secondary_public_reference")
+        self.assertEqual(doc["validation_messages_status"], "unavailable")
+        self.assertIsNone(doc["validation_counts"]["errors"])
         facts = self.parsed["facts"]
         period_end = date(2025, 12, 31)
         revenue = select_statement_fact(facts, "revenue", period_end=period_end)
@@ -414,3 +419,75 @@ class StatementsCaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NumericRestatementTests(unittest.TestCase):
+    """Tests for numeric restatement history and historical selection."""
+
+    def test_numeric_restatement_history_and_point_in_time(self):
+        t1 = datetime(2026, 2, 10, 12, 0, tzinfo=UTC)
+        t2 = datetime(2026, 3, 4, 9, 0, tzinfo=UTC)
+        t3 = datetime(2026, 4, 15, 16, 0, tzinfo=UTC)
+        claims = [
+            ClaimVersion(
+                claim_id="REV_V1",
+                claim_key="issuer.revenue.2025",
+                release_id="REL_FY2025",
+                text="reported revenue 100.0 EUR_m",
+                available_at=t1,
+                first_observed_at=t1,
+                version=1,
+                supersedes=None,
+                source_url="fixture://restatement/v1",
+                locator="income statement line 1",
+                numeric_value=100.0,
+                unit="EUR_m",
+            ),
+            ClaimVersion(
+                claim_id="REV_V2",
+                claim_key="issuer.revenue.2025",
+                release_id="REL_FY2025_RESTATED",
+                text="restated revenue 95.0 EUR_m",
+                available_at=t2,
+                first_observed_at=t2,
+                version=2,
+                supersedes="REV_V1",
+                source_url="fixture://restatement/v2",
+                locator="restated income statement line 1",
+                numeric_value=95.0,
+                unit="EUR_m",
+            ),
+            ClaimVersion(
+                claim_id="REV_V3",
+                claim_key="issuer.revenue.2025",
+                release_id="REL_FY2025_CORRECTED",
+                text="corrected revenue 96.0 EUR_m",
+                available_at=t3,
+                first_observed_at=t3,
+                version=3,
+                supersedes="REV_V2",
+                source_url="fixture://restatement/v3",
+                locator="corrected income statement line 1",
+                numeric_value=96.0,
+                unit="EUR_m",
+            ),
+        ]
+        self.assertEqual(
+            select_claim_version(claims, "issuer.revenue.2025", t1 + timedelta(hours=1)).numeric_value,
+            100.0,
+        )
+        self.assertEqual(
+            select_claim_version(claims, "issuer.revenue.2025", t2 + timedelta(hours=1)).numeric_value,
+            95.0,
+        )
+        latest = select_claim_version(claims, "issuer.revenue.2025", t3 + timedelta(hours=1))
+        self.assertEqual(latest.numeric_value, 96.0)
+        self.assertEqual(latest.supersedes, "REV_V2")
+        history = claim_history(claims, "issuer.revenue.2025")
+        self.assertEqual([item.version for item in history], [1, 2, 3])
+        self.assertEqual(
+            [item.numeric_value for item in history],
+            [100.0, 95.0, 96.0],
+        )
+        self.assertAlmostEqual(history[1].numeric_value - history[0].numeric_value, -5.0)
+        self.assertEqual(history[0].claim_id, "REV_V1")

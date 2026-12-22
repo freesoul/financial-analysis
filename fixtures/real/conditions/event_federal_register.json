@@ -1,0 +1,81 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "Federal Register API",
+    "retrieved_at": "2026-12-22T11:54:11.410722Z",
+    "sources": {
+      "2025-05930": {
+        "url": "https://www.federalregister.gov/api/v1/documents/2025-05930.json",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:53:35.414007Z",
+        "sha256": "19e6d44c09831b7610b8e2219b6dc132c49afa8ab7b8ed84a457bc70bf0fb3af"
+      },
+      "2025-07833": {
+        "url": "https://www.federalregister.gov/api/v1/documents/2025-07833.json",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:53:35.704163Z",
+        "sha256": "18c40dfc2004fb2d4fa078e429c963e8837db4e63e8913bf6cb481c2148d33d9"
+      },
+      "2025-18015": {
+        "url": "https://www.federalregister.gov/api/v1/documents/2025-18015.json",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:53:35.989986Z",
+        "sha256": "7541334a9ca2f1717c8392d4dbda9916a6d435e07d1319df587e0b6252174ca6"
+      }
+    },
+    "transformations": [
+      "Selected document detail JSON trimmed to dated metadata; full documents retained at source URLs"
+    ]
+  },
+  "event": {
+    "event_id": "US_AUTO_SECTION232_2025",
+    "name": "United States Section 232 automobile and parts tariffs",
+    "jurisdiction": "United States",
+    "product_scope": "Automobiles and automobile parts",
+    "documents": [
+      {
+        "document_number": "2025-05930",
+        "title": "Adjusting Imports of Automobiles and Automobile Parts Into the United States",
+        "type": "Presidential Document",
+        "publication_date": "2025-04-03",
+        "effective_on": null,
+        "dates": null,
+        "abstract": null,
+        "agencies": [
+          "Executive Office of the President"
+        ],
+        "html_url": "https://www.federalregister.gov/documents/2025/04/03/2025-05930/adjusting-imports-of-automobiles-and-automobile-parts-into-the-united-states",
+        "citation": "90 FR 14705"
+      },
+      {
+        "document_number": "2025-07833",
+        "title": "Amendments to Adjusting Imports of Automobiles and Automobile Parts Into the United States",
+        "type": "Presidential Document",
+        "publication_date": "2025-05-02",
+        "effective_on": null,
+        "dates": null,
+        "abstract": null,
+        "agencies": [
+          "Executive Office of the President"
+        ],
+        "html_url": "https://www.federalregister.gov/documents/2025/05/02/2025-07833/amendments-to-adjusting-imports-of-automobiles-and-automobile-parts-into-the-united-states",
+        "citation": "90 FR 18899"
+      },
+      {
+        "document_number": "2025-18015",
+        "title": "Adoption and Procedures of the Section 232 Automobile Parts Tariff Inclusions Process",
+        "type": "Rule",
+        "publication_date": "2025-09-17",
+        "effective_on": "2025-09-17",
+        "dates": "This rule is effective September 17, 2025. Comments on this interim final rule must be received by the International Trade Administration no later than November 3, 2025.",
+        "abstract": "On March 26, 2025, the President issued Proclamation 10908, \"Adjusting Imports of Automobiles and Automobile Parts into The United States\" (Automobile Proclamation). The Automobile Proclamation required the Secretary of Commerce to establish a process for including additional automobile parts articles for passenger vehicles and light trucks within the scope of the tariffs imposed by the President in the Automobile Proclamation. This interim final rule (IFR) establishes the requisite process.",
+        "agencies": [
+          "Commerce Department",
+          "Industry and Security Bureau"
+        ],
+        "html_url": "https://www.federalregister.gov/documents/2025/09/17/2025-18015/adoption-and-procedures-of-the-section-232-automobile-parts-tariff-inclusions-process",
+        "citation": "90 FR 44767"
+      }
+    ]
+  }
+}

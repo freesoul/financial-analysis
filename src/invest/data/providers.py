@@ -34,6 +34,7 @@ class GleifClient:
         url = f"{GLEIF_BASE}/{lei}"
         response = self.http.get(url, headers={"Accept": "application/vnd.api+json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from {url}")
         payload = response.json()
         attributes = payload.get("data", {}).get("attributes", {})
@@ -69,6 +70,7 @@ class OpenFigiClient:
         payload = [{"idType": "ID_ISIN", "idValue": isin}]
         response = self.http.post_json(OPENFIGI_MAPPING, payload, headers=headers)
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from OpenFIGI")
         data = response.json()
         item = data[0] if data else {}
@@ -109,6 +111,7 @@ class EcbFxCsvClient:
         """Fetch recent ECB EUR/USD reference rates."""
         response = self.http.get(ECB_EURUSD_URL, headers={"Accept": "text/csv"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"HTTP {response.status} from ECB Data Portal")
         text = response.text()
         rows = list(csv.DictReader(io.StringIO(text)))
@@ -150,6 +153,7 @@ class MarketstackClient:
         url = MARKETSTACK_V2_TICKER.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"Marketstack HTTP {response.status} for {symbol}")
         payload = response.json()
         exchange = payload.get("stock_exchange") or {}
@@ -184,6 +188,7 @@ class MarketstackClient:
         url = MARKETSTACK_V1_TICKER.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"Marketstack HTTP {response.status} for {symbol}")
         payload = response.json()
         exchange = payload.get("stock_exchange") or {}
@@ -211,6 +216,7 @@ class MarketstackClient:
         url = MARKETSTACK_EOD_LATEST + "?" + urllib.parse.urlencode({"access_key": key, "symbols": ",".join(symbols)})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"Marketstack HTTP {response.status} for EOD latest")
         payload = response.json()
         rows = []
@@ -256,6 +262,7 @@ class FinnhubClient:
         url = f"{FINNHUB_BASE}/stock/profile2?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"Finnhub HTTP {response.status} for {symbol}")
         payload = response.json()
         if not payload:
@@ -286,6 +293,7 @@ class FinnhubClient:
         url = f"{FINNHUB_BASE}/quote?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"Finnhub HTTP {response.status} for {symbol}")
         payload = response.json()
         if not payload or payload.get("c") in (None, 0):
@@ -326,6 +334,7 @@ class FmpClient:
         url = f"{FMP_BASE}/profile?" + urllib.parse.urlencode({"symbol": symbol, "apikey": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"FMP HTTP {response.status} for {symbol}")
         payload = response.json()
         if not payload or not isinstance(payload, list):
@@ -385,6 +394,7 @@ class EodhdClient:
         )
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"EODHD HTTP {response.status} for {symbol}")
         payload = response.json()
         if not isinstance(payload, list) or not payload:
@@ -423,6 +433,7 @@ class EodhdClient:
         )
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ProviderError(f"EODHD HTTP {response.status} for search {query}")
         payload = response.json()
         items = payload if isinstance(payload, list) else []

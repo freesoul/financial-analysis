@@ -7,9 +7,10 @@ Last updated: 2026-12-22
 - Milestone 0: complete and re-verified.
 - Milestone 1: complete.
 - Milestone 2: complete.
-- Test suite: 81 tests pass.
+- Milestone 3: complete.
+- Test suite: 105 tests pass.
 - Static checks: `ruff check .`, `ruff format --check .` and `pylint src tests` pass cleanly; tooling is configured in `pyproject.toml`.
-- Milestone 2 fixtures use recorded real SEC, ESEF and Taiwan MOPS data; forecast paths are explicitly labelled illustrative assumptions, not guidance.
+- Milestone 3 fixtures use recorded real public macro, Cboe volatility, Federal Register event and EODHD sector snapshots; uncertainty and missingness are explicit.
 - Cost incurred: €0.00 new subscriptions and €0.00 paid AI calls; existing configured keys were reused.
 
 ## API credential limitation reported before proceeding
@@ -55,6 +56,47 @@ Verified with recorded real filing snapshots under `fixtures/real/statements/`:
 - **Initial real-issuer cash-flow model**: Microsoft FY2026 actual bridge: cash tax rate 12.77% (cash taxes / pretax income), NOPAT 135,414.89, D&A 44,403, capex 115,948, NWC increase 4,895; FCFF from drivers 58,974.89 vs OCF-based FCFF 60,317.31 (difference -1,342.42, 2.2%, within 5% tolerance; passed). Base/bear/bull per-share values USD 155.60 / 87.30 / 220.50; EV 1,123,145.93 USD_m base; terminal value share 84.7% (high dependence explicitly reported); 9-point WACC/terminal-growth sensitivity table; market reference EODHD close 458.76 USD on 2026-12-21 shown but not used in intrinsic value. All 16 checks passed.
 - **Replay**: all statements fixtures digests verified; replay reproduces report and fingerprint with zero external calls; tampered digest rejected.
 
+## Infrastructure review (completed before Milestone 3)
+
+Centralized in `src/invest/data/http.py`, `policies.py` and `errors.py`; verified by 14 tests in `tests/test_http_resilience.py`:
+
+- Provider-specific policies (`ProviderPolicy`) for rate limits, quotas, concurrency, timeouts, retries, caching, circuit breakers and cost note/policy note.
+- Per-provider min-interval and per-minute sliding-window rate limiting.
+- Persistent daily and monthly quota counters with day/month reset and pre-call reservation; retries consume quota and cannot exceed it.
+- Per-provider concurrency semaphores.
+- Bounded retry loop with exponential backoff, jitter, Retry-After parsing/capping, max-retry cap and no retry for auth/missing/400 responses.
+- Configurable connect and read timeouts using `http.client` transport (`RequestTimeouts`).
+- Concurrent identical request single-flight with shared result/exception and dedup metrics.
+- Persistent cache with provider freshness TTL and stale-retention window; explicit `stale`/`stale_reason` flags on graceful degradation.
+- Negative caching with failure-specific TTLs for missing/auth/transient/quota responses and cached 404/auth behavior.
+- Circuit breaker closed/open/half-open with cooldown, failure threshold and stale fallback when open.
+- Monitoring snapshot with requests, external calls, retries, cache hits (fresh/stale/negative), deduplicated requests, stale served, latency, errors by type, quota/circuit rejections and estimated cost per provider.
+- Classified exceptions: `TransientProviderError`, `ResponseTimeoutError`, `MissingDataError`, `AuthenticationError`, `QuotaExhaustedError`, `CircuitOpenError`.
+- Provider host resolution maps SEC, GLEIF, OpenFIGI, Marketstack, Finnhub, FMP, EODHD, ECB, MOPS and ESEF hosts to policies.
+
+## ESEF timeout investigation
+
+- `filings.xbrl.org` HTTPS timed out on both resolved IPs (46.235.225.189 and 93.93.129.174); HTTP redirects to unreachable HTTPS. Filing/validation pages returned HTTP 403 via the fetch backend; static index access also failed.
+- Recovered publication date `2026-03-04` for the Ferrari 2025 ESEF filing from a secondary public mirror (`etf.market/company/ferrari/`, which reports AFR filed 4 Mar 2026). Marked `secondary_public_reference` in fixture metadata.
+- Validation messages/counts could not be recovered. Fixture records `validation_messages_status: unavailable`, null counts and exact attempted URLs/reasons; no warning messages were fabricated.
+- ESEF parser now uses recovered publication date as availability time and exposes validation status/counts and recovery attempts in the report.
+
+## Numeric restatement test
+
+- Added `NumericRestatementTests` with three numeric claim versions (100.0 → restated 95.0 → corrected 96.0), point-in-time selection at each cutoff, supersedes chain and full history preservation.
+
+## Milestone 3 acceptance
+
+Acceptance gate: publish dated economic, volatility, event-duration and sector outputs with uncertainty, kept separate from company calculations.
+
+Verified from recorded real snapshots under `fixtures/real/conditions/`:
+
+- **Macro conditions**: ECB deposit facility rate 2.5% on 2026-12-22 (hold); ECB HICP 1.9% for 2025-12 flagged stale (386 days); US Treasury 2Y 4.86%, 10Y 5.02%, slope +0.16pp on 2026-12-21 (normal curve); World Bank 2025: US growth 2.16%/inflation 2.95%/unemployment 4.20%, Euro area 1.23%/2.47%/6.28%, China 4.96%/0.06%/4.62%. Four dated shared scenario path IDs (`GLOBAL_BASELINE`, `GLOBAL_CONTRACTION`, `GLOBAL_INFLATION_SHOCK`, `GLOBAL_STRONGER_GROWTH`) include changed input, exposure/timing, uncertainty and falsifiers.
+- **Volatility**: Cboe VIX 17.0 on 2026-12-21, 1d -0.39, 5d -7.61, 3y percentile 55.0%, stress band normal; SPX 20d realized volatility 26.38%, VIX-minus-realized -9.38, SPX drawdown -6.01%; 90% statistical 20d VIX band 13.00–21.00; VIX no-volume note and missing VX futures/options/regional/credit/breadth components flagged.
+- **Event duration**: Federal Register documents 2025-05930 (2025-04-03), 2025-07833 (2025-05-02), 2025-18015 (2025-09-17) for US Section 232 automobile tariffs; event age 20.6 months; unweighted resolution branches at 24/30/36 months give expected 30.0 months, median 30.0, range 24–36, conditional remaining 9.4 months, forward survival 2/3 after 6m and 1/3 after 12m; labelled unweighted scenarios, not calibrated probabilities; revision rule and falsifiers published. Hand-checked model test reproduces 4.3 months/70%/20% and conditional 5/7, 2/7.
+- **Sector conditions**: 11 US sector ETF proxies plus SPY; benchmark returns 1m 2.51%, 3m -5.11%, 6m 0.29%, 12m 8.00%, drawdown -5.80%; breadth above 200d 63.6%; median relative 6m 2.45%, IQR 11.55%; operating-proxy missing share 63.6% with per-sector reasons. Verified proxies: XLK recovery_candidate (TSMC Q2 2026 revenue +36.0% YoY), XLY expansion (Ferrari FY2025 revenue +7.0%), XLF expansion (US slope +0.16pp), XLE valuation_review (USO 3m -4.3%), others explicitly price-only/missing operating evidence. Statistical 80% 3m return bands and proxy limitations shown.
+- **Uncertainty and separation**: statistical bands and unweighted scenarios carry basis labels; conditions report states it does not alter company intrinsic valuations; four condition checks passed; replay verifies all input digests with zero external calls.
+
 ## Commands
 
 ```bash
@@ -81,6 +123,10 @@ PYTHONPATH=src python3 -m invest replay runs/m1.json --format text
 PYTHONPATH=src python3 -m invest statements-case --format text
 PYTHONPATH=src python3 -m invest statements-case --format json --output runs/m2.json
 PYTHONPATH=src python3 -m invest replay runs/m2.json --format text
+
+PYTHONPATH=src python3 -m invest conditions-case --format text
+PYTHONPATH=src python3 -m invest conditions-case --format json --output runs/m3.json
+PYTHONPATH=src python3 -m invest replay runs/m3.json --format text
 ```
 
 ## Implementation decisions
@@ -92,6 +138,8 @@ PYTHONPATH=src python3 -m invest replay runs/m2.json --format text
 - Keep claim versions append-only with `available_at`, `first_observed_at`, `version` and `supersedes`; select strictly by cutoff and never overwrite superseded claims.
 - Consolidated FCFF model requires named actual inputs, validates WACC > terminal growth and tax/margin ranges, uses cash taxes for NOPAT, reconciles FY drivers to OCF-based FCFF within a visible 5% tolerance, and displays terminal dependence and scenario/sensitivity ranges.
 - Forecast assumptions are explicit illustrative drivers anchored to real FY2026 actuals; they are not company guidance or a price target.
+- Acquisition layer centralizes provider behavior in policies; cache/stale/negative behavior and retries are bounded and observable rather than ad hoc.
+- Conditions outputs are separate from valuation; missing/stale inputs remain visible and uncertainty carries an explicit basis label.
 
 ## Verified versus unverified
 
@@ -101,6 +149,8 @@ Verified with real data:
 - Ferrari 2025 ESEF xBRL-JSON facts, periods, units, comparative year and balance identity.
 - TSMC 2025Q4/2026Q2 MOPS inline XBRL facts, Chinese/English labels, units, scale, cumulative/standalone periods and balances.
 - TSMC 6-K → 6-K/A correction wording and supersedes chain from real SEC filings.
+- Macro/rate/FX-related public snapshots from ECB, US Treasury and World Bank; Cboe VIX/SPX daily history; Federal Register event documents; EODHD sector ETF prices and selected real filing operating proxies.
+- ESEF publication date recovered from secondary public mirror; validation messages unavailable and explicitly recorded as such.
 
 Explicitly limited / unverified:
 
@@ -108,14 +158,20 @@ Explicitly limited / unverified:
 - Original TSMC presentation page 9 is an image; original wording comes from the issuer's quoted correction in real 6-K/A, not OCR.
 - MOPS snapshots use retrieval time as conservative availability timestamp because MOPS page does not expose an exact acceptance timestamp.
 - Translations use issuer bilingual labels only; no independent human translation or AI translation review was performed.
-- Corrected release is a qualitative outlook wording correction, not a numeric restatement.
+- Corrected release is a qualitative outlook wording correction, not a numeric restatement; numeric restatement behavior is covered by dedicated tests.
+- ESEF validation messages/counts remain unavailable due host timeouts/403; only publication date was recovered from a secondary source.
+- FRED_API_KEY is still a placeholder; FRED/ALFRED real-time macro vintages are not integrated, so macro series use annual World Bank data and public ECB/Treasury snapshots with visible lag.
+- Sector conditions use 11 US ETF proxies and partial operating proxies; dated sector membership, full valuation percentiles, revisions and 11-sector operating indicators are not integrated.
+- Event-duration branches are unweighted labelled scenarios, not calibrated probabilities; effective dates are missing in Federal Register document metadata for two presidential documents.
+- Cboe VIX/SPX are daily index histories; VX futures/options, regional volatility indices and credit/breadth stress groups are not integrated.
+- EODHD current key provides about one year of daily history, limiting 200-day breadth/regime history and longer sector analytics.
 - Forecast assumptions and scenarios are illustrative; cash-flow bridge residual is within 5% tolerance but not zero because companyfacts does not expose every OCF adjustment line.
 - Local non-US filing routes beyond the integrated Ferrari ESEF and TSMC MOPS paths remain unintegrated; Japan EDINET and Korea OpenDART need free keys (`EDINET_API_KEY`, `OPENDART_API_KEY`).
 - Analyst views, intraday/bid-ask prices, translated free-text notes and numeric restatement detection remain pending.
 
 ## Required and optional API credentials
 
-No paid credential or new subscription was required for milestones 0–2. `.env` is populated locally and gitignored; `.env.example` documents all keys.
+No paid credential or new subscription was required for milestones 0–3. `.env` is populated locally and gitignored; `.env.example` documents all keys.
 
 | Provider | Required? | Registration / docs | Tier and price | Env var | Free alternative |
 | --- | --- | --- | --- | --- | --- |
@@ -127,7 +183,7 @@ No paid credential or new subscription was required for milestones 0–2. `.env`
 | ESEF / filings.xbrl.org | No | https://filings.xbrl.org/ | Free public | none | Issuer/ESEF official report package |
 | EDINET | Needed for Japan local route | https://disclosure2.edinet-fsa.go.jp/guide/static/disclosure/WEEK0060.html | Free registration/API key | `EDINET_API_KEY` (placeholder) | JPX/TDnet permitted public pages |
 | OpenDART | Needed for Korea local route | https://opendart.fss.or.kr/ | Free API key | `OPENDART_API_KEY` (placeholder) | DART public viewer permitted import |
-| FRED / ALFRED | Optional for next milestone macro | https://fred.stlouisfed.org/docs/api/api_key.html | Free | `FRED_API_KEY` | ECB/BIS/World Bank public APIs |
+| FRED / ALFRED | Optional free key needed for live FRED/ALFRED vintages | https://fred.stlouisfed.org/docs/api/api_key.html | Free | `FRED_API_KEY` (placeholder) | ECB/BIS/World Bank public APIs (used in current snapshot) |
 | OpenAI | Optional | https://platform.openai.com/api-keys | Paid pay-as-you-go under €15/month AI allowance | `OPENAI_API_KEY` | Deterministic model with no AI; not used so far |
 | Alpha Vantage | Optional | https://www.alphavantage.co/support/#api-key | Current key refused `OVERVIEW` (premium-only); premium plans paid | `ALPHA_VANTAGE_API_KEY` | EODHD/FMP/Finnhub already provide needed fields |
 
@@ -146,16 +202,17 @@ Budget controls in `.env.example`: `INVEST_MONTHLY_BUDGET_EUR=50`, `INVEST_FEED_
 - Snapshot refresh is manual; add retry/backoff and recording of source response timestamps for flaky public endpoints.
 - `.env` exists locally and is ignored; never commit it or print its values.
 
-## Next milestone: 3 — Shared conditions (step 5)
+## Next milestone: 4 — Company intelligence (step 6)
 
-Acceptance gate: publish dated economic, volatility, event-duration and sector outputs with uncertainty, kept separate from company calculations and visibly sourced.
+Acceptance gate: produce evidence-based segment, guidance, management, red-flag and peer reports for an unfamiliar stock.
 
 Detailed tasks:
 
-1. **Economic conditions**: integrate free/configured macro sources (ECB/BIS/World Bank public; FRED/ALFRED if the free `FRED_API_KEY` is populated) for policy rates, inflation, growth, credit and yield curves; store dated snapshots with vintage/revision metadata.
-2. **Market/volatility conditions**: record dated volatility proxies (realized volatility from configured EOD prices, CBOE/public index if permitted), FX and commodity conditions, covariance/uncertainty bands and staleness flags.
-3. **Event duration and sector conditions**: implement a dated economic/event calendar and sector-cycle indicators with event-duration windows, confidence/uncertainty labels and source provenance; avoid calendar lookahead.
-4. **Uncertainty and separation**: output `conditions` records separate from company/intrinsic calculations with central/adverse/favorable paths and uncertainty intervals; ratio/sector overlays must be attributable and optional.
-5. **Point-in-time and coverage**: apply strict publication/first-observation cutoffs, revisions and source snapshots; expose missing/stale series with fallback limitations.
-6. **Report and CLI**: add a `conditions-case` report/CLI and replay manifest, joined into documentation; keep existing commands functional.
-7. **Tests and verification**: unit tests for vintage selection, uncertainty bounds, event windows, stale data refusal, sector mapping and replay; record real provider snapshots; update PROGRESS.md and report any credentials needed (FRED key free if selected).
+1. **Unfamiliar issuer selection**: pick a real pilot issuer with rich filings (e.g. a European/Asian filer from the existing identity registry); record identity, currency, period and source permissions.
+2. **Segments and business economics**: extract revenue/segment tables and drivers from real filings/ESEF/MOPS with source locators, units and translation evidence; define explicit segment exposure mapping and allocate shared costs without double counting.
+3. **Guidance and management**: extract dated guidance ranges/revisions/withdrawals, management commentary and tone discipline; compare original guidance with realized results and record authority/time/forward terms.
+4. **Red flags and accounting checks**: compute accruals, cash conversion, revenue-growth vs receivables/inventory, leverage/liquidity, auditor/accounting changes and unusual items; quarantine material discrepancies with visible evidence.
+5. **Peers and external contrast**: build a dated peer set from the identity registry, compare margins/returns/growth/leverage/valuation with sample size and missing share; keep proxy limitations visible.
+6. **Report and CLI**: add a `company-case` report/CLI and replay manifest with evidence quality, unanswered questions, catalysts/invalidators and explicit observed/calculated/assumed/uncertain labels; keep previous commands working.
+7. **Tests and documentation**: offline real snapshots, missing/partial-data refusals, segment aggregation, guidance versioning, red-flag quarantine, peer sample tests, replay tests and PROGRESS update.
+8. **Credentials**: no paid subscription required; EDINET/OpenDART remain optional free keys for Japan/Korea local filings, and OpenAI key is present but AI extraction remains optional with deterministic parsing first.

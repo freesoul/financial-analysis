@@ -46,6 +46,8 @@ def load_release_fixture(path: str | Path) -> dict:
             supersedes=item.get("supersedes"),
             source_url=item["source_url"],
             locator=item.get("locator", ""),
+            numeric_value=(float(item["numeric_value"]) if item.get("numeric_value") is not None else None),
+            unit=item.get("unit"),
         )
         for item in payload.get("claims", [])
     ]

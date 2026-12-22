@@ -1,0 +1,210 @@
+"""Central provider policies for rate limits, quotas, retries and caching."""
+
+import urllib.parse
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ProviderPolicy:
+    """Configurable acquisition policy for one provider."""
+
+    provider: str
+    display_name: str
+    min_interval_seconds: float = 0.05
+    requests_per_minute: int | None = 60
+    daily_quota: int | None = None
+    monthly_quota: int | None = None
+    max_concurrency: int = 2
+    connect_timeout_seconds: float = 10.0
+    read_timeout_seconds: float = 30.0
+    max_retries: int = 2
+    backoff_base_seconds: float = 0.1
+    backoff_max_seconds: float = 5.0
+    jitter_seconds: float = 0.05
+    max_retry_after_seconds: float = 60.0
+    freshness_seconds: float = 3600.0
+    stale_retention_seconds: float = 604800.0
+    allow_stale_on_error: bool = True
+    negative_ttl_missing_seconds: float = 3600.0
+    negative_ttl_auth_seconds: float = 300.0
+    negative_ttl_transient_seconds: float = 30.0
+    negative_ttl_quota_seconds: float = 60.0
+    circuit_failure_threshold: int = 5
+    circuit_cooldown_seconds: float = 60.0
+    cost_per_request_eur: float = 0.0
+    cost_note: str = "free_public"
+    usage_policy: str = ""
+
+
+DEFAULT_PROVIDER_POLICIES = {
+    "default": ProviderPolicy(
+        provider="default",
+        display_name="Generic HTTP",
+        usage_policy="Generic conservative defaults; override per provider.",
+    ),
+    "sec": ProviderPolicy(
+        provider="sec",
+        display_name="SEC EDGAR",
+        min_interval_seconds=0.15,
+        requests_per_minute=240,
+        daily_quota=5000,
+        monthly_quota=50000,
+        max_concurrency=2,
+        freshness_seconds=21600,
+        stale_retention_seconds=1209600,
+        usage_policy=(
+            "SEC public data policy: declared User-Agent contact, below 10 requests/second, respect fair-access limits."
+        ),
+    ),
+    "gleif": ProviderPolicy(
+        provider="gleif",
+        display_name="GLEIF",
+        min_interval_seconds=0.2,
+        requests_per_minute=60,
+        daily_quota=1000,
+        monthly_quota=10000,
+        max_concurrency=2,
+        freshness_seconds=604800,
+        stale_retention_seconds=2592000,
+        usage_policy="GLEIF public API terms; verify redistribution terms before sharing.",
+    ),
+    "openfigi": ProviderPolicy(
+        provider="openfigi",
+        display_name="OpenFIGI",
+        min_interval_seconds=0.5,
+        requests_per_minute=20,
+        daily_quota=500,
+        monthly_quota=5000,
+        max_concurrency=2,
+        freshness_seconds=2592000,
+        stale_retention_seconds=7776000,
+        usage_policy="OpenFIGI mapping API terms; anonymous tier is rate-limited.",
+    ),
+    "marketstack": ProviderPolicy(
+        provider="marketstack",
+        display_name="Marketstack",
+        min_interval_seconds=1.0,
+        requests_per_minute=15,
+        daily_quota=500,
+        monthly_quota=5000,
+        max_concurrency=1,
+        freshness_seconds=86400,
+        stale_retention_seconds=604800,
+        cost_note="existing_configured_plan",
+        usage_policy="Marketstack plan terms; internal research use only.",
+    ),
+    "finnhub": ProviderPolicy(
+        provider="finnhub",
+        display_name="Finnhub",
+        min_interval_seconds=0.2,
+        requests_per_minute=50,
+        daily_quota=5000,
+        monthly_quota=50000,
+        max_concurrency=2,
+        freshness_seconds=3600,
+        stale_retention_seconds=604800,
+        cost_note="existing_configured_plan",
+        usage_policy="Finnhub plan terms; some local-market endpoints require higher tier.",
+    ),
+    "fmp": ProviderPolicy(
+        provider="fmp",
+        display_name="Financial Modeling Prep",
+        min_interval_seconds=0.2,
+        requests_per_minute=60,
+        daily_quota=250,
+        monthly_quota=5000,
+        max_concurrency=2,
+        freshness_seconds=86400,
+        stale_retention_seconds=604800,
+        cost_note="existing_configured_plan",
+        usage_policy="FMP plan terms; stable endpoints only on current plan.",
+    ),
+    "eodhd": ProviderPolicy(
+        provider="eodhd",
+        display_name="EODHD",
+        min_interval_seconds=0.2,
+        requests_per_minute=60,
+        daily_quota=1000,
+        monthly_quota=20000,
+        max_concurrency=2,
+        freshness_seconds=86400,
+        stale_retention_seconds=604800,
+        cost_note="existing_configured_plan",
+        usage_policy="EODHD terms; EOD data only on current plan; no intraday redistribution.",
+    ),
+    "ecb": ProviderPolicy(
+        provider="ecb",
+        display_name="ECB Data Portal",
+        min_interval_seconds=0.2,
+        requests_per_minute=60,
+        daily_quota=1000,
+        monthly_quota=10000,
+        max_concurrency=2,
+        freshness_seconds=86400,
+        stale_retention_seconds=2592000,
+        usage_policy="ECB statistical data terms; reference rates only.",
+    ),
+    "mops": ProviderPolicy(
+        provider="mops",
+        display_name="Taiwan MOPS",
+        min_interval_seconds=1.0,
+        requests_per_minute=30,
+        daily_quota=500,
+        monthly_quota=5000,
+        max_concurrency=1,
+        connect_timeout_seconds=15.0,
+        read_timeout_seconds=60.0,
+        freshness_seconds=604800,
+        stale_retention_seconds=2592000,
+        usage_policy="Taiwan MOPS public filing pages; conservative rate limits.",
+    ),
+    "esef": ProviderPolicy(
+        provider="esef",
+        display_name="ESEF / filings.xbrl.org",
+        min_interval_seconds=1.0,
+        requests_per_minute=10,
+        daily_quota=200,
+        monthly_quota=2000,
+        max_concurrency=1,
+        connect_timeout_seconds=20.0,
+        read_timeout_seconds=90.0,
+        max_retries=2,
+        freshness_seconds=2592000,
+        stale_retention_seconds=7776000,
+        usage_policy="ESEF public filing index; avoid aggressive polling of flaky endpoints.",
+    ),
+}
+
+PROVIDER_HOSTS = {
+    "data.sec.gov": "sec",
+    "www.sec.gov": "sec",
+    "api.gleif.org": "gleif",
+    "api.openfigi.com": "openfigi",
+    "api.marketstack.com": "marketstack",
+    "finnhub.io": "finnhub",
+    "financialmodelingprep.com": "fmp",
+    "eodhd.com": "eodhd",
+    "data-api.ecb.europa.eu": "ecb",
+    "mopsov.twse.com.tw": "mops",
+    "mops.twse.com.tw": "mops",
+    "filings.xbrl.org": "esef",
+}
+
+
+def resolve_provider(url: str) -> str:
+    """Resolve a provider id from a request URL hostname."""
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    for candidate, provider in PROVIDER_HOSTS.items():
+        if host == candidate or host.endswith("." + candidate):
+            return provider
+    return "default"
+
+
+def get_policy(
+    provider: str,
+    overrides: dict[str, ProviderPolicy] | None = None,
+) -> ProviderPolicy:
+    """Return a provider policy with optional explicit overrides."""
+    if overrides and provider in overrides:
+        return overrides[provider]
+    return DEFAULT_PROVIDER_POLICIES.get(provider, DEFAULT_PROVIDER_POLICIES["default"])

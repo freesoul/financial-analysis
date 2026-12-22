@@ -39,6 +39,7 @@ class MopsClient:
         url = MOPS_REPORT_URL.format(company_id=company_id, year=year, season=season)
         response = self.http.get(url, headers={"Accept": "text/html"})
         if response.status != 200:
+            self.http.raise_for_status(response)
             raise ValueError(f"MOPS HTTP {response.status} for {company_id} {year}Q{season}")
         meta = {
             "source_url": response.url,

@@ -514,3 +514,159 @@ def render_statements_text(report: dict) -> str:
             f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
         )
     return "\n".join(lines) + "\n"
+
+
+def _render_conditions_macro(macro: dict) -> list[str]:
+    ea = macro["euro_area"]
+    us = macro["united_states"]
+    us_yield = us["yield_curve"]
+    lines = [
+        "Macro conditions:",
+        (
+            f"  Euro area policy rate {ea['policy_rate']['latest']['value']}% on "
+            f"{ea['policy_rate']['latest']['date']} ({ea['policy_rate']['direction']}, "
+            f"3m change {ea['policy_rate']['change_3m']:+.2f}pp)"
+        ),
+        (
+            f"  Euro area HICP {ea['hicp']['latest']['value']}% for "
+            f"{ea['hicp']['latest']['period']}; stale={ea['hicp']['stale']} "
+            f"age={ea['hicp']['staleness_days']}d"
+        ),
+        (
+            f"  US Treasury 2Y={us_yield['two_year']:.2f}% 10Y={us_yield['ten_year']:.2f}% "
+            f"30Y={us_yield['thirty_year']:.2f}% slope={us_yield['slope_10y_2y']:.2f}pp "
+            f"on {us_yield['date']} ({us_yield['curve_shape']})"
+        ),
+    ]
+    for region, label in (
+        ("united_states", "US"),
+        ("euro_area_worldbank", "Euro area"),
+        ("china", "China"),
+    ):
+        data = macro[region]["worldbank"] if region == "united_states" else macro[region]
+        growth = data["gdp_growth"]["latest"]
+        inflation = data["inflation"]["latest"]
+        lines.append(
+            f"  {label} World Bank {growth['year']}: GDP growth {growth['value']:.2f}%, "
+            f"inflation {inflation['value']:.2f}%, unemployment "
+            f"{data['unemployment']['latest']['value']:.2f}% (annual, lagged)"
+        )
+    lines.append("  Scenario path IDs: " + ", ".join(path["path_id"] for path in macro["scenario_paths"]))
+    return lines
+
+
+def _render_conditions_volatility(vol: dict) -> list[str]:
+    return [
+        "Volatility conditions:",
+        (
+            f"  VIX {vol['vix_close']} on {vol['observation_date']} "
+            f"(1d {vol['vix_1d_change']:+.2f}, 5d {vol['vix_5d_change']:+.2f}, "
+            f"3y percentile {vol['vix_percentile_3y']:.1%}, band {vol['stress_band']})"
+        ),
+        (
+            f"  SPX realized vol 20d {vol['spx_20d_realized_volatility_pct']:.2f}% "
+            f"gap={vol['vix_minus_realized_vol']:.2f} "
+            f"drawdown={vol['spx_drawdown_from_peak']:.2%}"
+        ),
+        (
+            "  VIX 90% statistical 20d band: "
+            f"{vol['vix_uncertainty_90pct_20d']['low']:.2f} to "
+            f"{vol['vix_uncertainty_90pct_20d']['high']:.2f}"
+        ),
+        f"  Missing components: {', '.join(vol['missing_components'])}",
+    ]
+
+
+def _render_conditions_event(event: dict) -> list[str]:
+    duration = event["duration_model"]
+    lines = [
+        "Event duration:",
+        (
+            f"  {event['event_id']} [{event['jurisdiction']}] {event['name']}; "
+            f"age {event['event_age_months']:.1f} months; status {event['status']}"
+        ),
+        (
+            f"  Expected total duration {duration['expected_duration_months']:.1f} months; "
+            f"median {duration['median_duration_months']:.1f}; range "
+            f"{duration['range_months']} months"
+        ),
+        (
+            f"  Conditional remaining {duration.get('conditional_expected_remaining_months', 0):.1f} "
+            f"months; forward survival {duration.get('forward_survival_probabilities', {})}"
+        ),
+        f"  Probability basis: {event['probability_basis']}",
+    ]
+    for document in event["timeline"]:
+        lines.append(
+            f"    {document['publication_date']} {document['document_number']} "
+            f"{document.get('citation') or ''} {document['title']}"
+        )
+    return lines
+
+
+def _render_conditions_sectors(sectors: dict) -> list[str]:
+    summary = sectors["market_summary"]
+    benchmark = sectors["benchmark_returns"]
+    lines = [
+        "Sector conditions:",
+        (
+            f"  Benchmark SPY {sectors['observation_date']}: 1m={benchmark['1m']:.2%} "
+            f"3m={benchmark['3m']:.2%} 6m={benchmark['6m']:.2%} 12m={benchmark['12m']:.2%}; "
+            f"drawdown={sectors['benchmark_drawdown_from_1y_peak']:.2%}"
+        ),
+        (
+            f"  Breadth above 200d={summary['breadth_above_200d']:.1%}; median relative 6m="
+            f"{summary['median_relative_6m_return']:.2%}; IQR={summary['relative_6m_dispersion_iqr']:.2%}; "
+            f"operating proxy missing={summary['operating_proxy_missing_share']:.1%}"
+        ),
+    ]
+    for sector in sectors["sectors"]:
+        relative = sector["relative_returns_vs_spy"]
+        band = sector["uncertainty"]["return_3m_80pct_band"]
+        signal = sector["operating_signal"]
+        lines.append(
+            f"  {sector['proxy_etf']} {sector['sector']}: 6m rel={relative['6m']:.2%} "
+            f"class={sector['classification']} op_signal={signal.get('value')} "
+            f"3m_band={None if band is None else (round(band['low'], 4), round(band['high'], 4))}"
+        )
+    return lines
+
+
+def render_conditions_text(report: dict) -> str:
+    """Render the shared conditions report as text."""
+    costs = report["cost_summary"]
+    lines = [
+        report["title"],
+        (
+            f"run={report['run_id']} as_of={report['as_of']} "
+            f"external_calls={costs['external_calls']} paid_calls={costs['paid_provider_calls']} "
+            f"ai_calls={costs['ai_calls']} cost_eur={costs['estimated_cost_eur']:.2f}"
+        ),
+        f"Separation: {report['separation']['statement']}",
+        "",
+    ]
+    lines.extend(_render_conditions_macro(report["macro_conditions"]))
+    lines.append("")
+    lines.extend(_render_conditions_volatility(report["volatility_conditions"]))
+    lines.append("")
+    lines.extend(_render_conditions_event(report["event_duration"]))
+    lines.append("")
+    lines.extend(_render_conditions_sectors(report["sector_conditions"]))
+    lines.extend(["", "Checks:"])
+    lines.extend(f"  {check['name']}: {check['status']}" for check in report["checks"])
+    lines.extend(["", "Diagnostics:"])
+    lines.extend(f"  - {message}" for message in report["diagnostics"])
+    manifest = report["manifest"]
+    lines.extend(
+        [
+            "",
+            f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}",
+        ]
+    )
+    replay = manifest.get("replay_verification")
+    if replay:
+        lines.append(
+            f"Replay verification: verified={replay['verified']} "
+            f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
+        )
+    return "\n".join(lines) + "\n"

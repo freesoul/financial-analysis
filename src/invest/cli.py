@@ -7,6 +7,11 @@ from datetime import date
 from pathlib import Path
 
 from .artifacts import parse_iso as parse_statements_iso
+from .cases.conditions_case import (
+    DEFAULT_CONDITIONS_AS_OF,
+    build_conditions_case_report,
+    replay_conditions_case_report,
+)
 from .cases.data_case import (
     DEFAULT_REPORT_AS_OF,
     build_data_case_report,
@@ -31,6 +36,7 @@ from .data.http import CachedHttpClient
 from .errors import InvestError
 from .market.identity import IdentityRegistry
 from .reporting.render import (
+    render_conditions_text,
     render_coverage_text,
     render_data_case_text,
     render_identity_text,
@@ -179,6 +185,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     statements_case.add_argument("--output", default=None, help="Write the report to a file")
 
+    conditions_case = subparsers.add_parser(
+        "conditions-case",
+        help="Run the shared macro, volatility, event-duration and sector conditions report",
+    )
+    conditions_case.add_argument(
+        "--as-of",
+        default=DEFAULT_CONDITIONS_AS_OF.isoformat().replace("+00:00", "Z"),
+        help="Point-in-time cutoff in ISO-8601 UTC",
+    )
+    conditions_case.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        dest="output_format",
+    )
+    conditions_case.add_argument("--output", default=None, help="Write the report to a file")
+
     replay = subparsers.add_parser(
         "replay",
         help="Replay a saved JSON report from its frozen manifest",
@@ -271,12 +294,22 @@ def _handle_statements_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_conditions_case(args) -> None:
+    """Build the shared conditions report and write it."""
+    report = build_conditions_case_report(as_of=parse_statements_iso(args.as_of))
+    payload = report_to_json(report) if args.output_format == "json" else render_conditions_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     milestone = report.get("manifest", {}).get("milestone")
-    if milestone == "2":
+    if milestone == "3":
+        replayed = replay_conditions_case_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_conditions_text(replayed)
+    elif milestone == "2":
         replayed = replay_statements_case_report(report)
         payload = report_to_json(replayed) if args.output_format == "json" else render_statements_text(replayed)
     elif milestone == "1":
@@ -299,6 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         "identity": lambda: _handle_identity(args, parser),
         "data-case": lambda: _handle_data_case(args),
         "statements-case": lambda: _handle_statements_case(args),
+        "conditions-case": lambda: _handle_conditions_case(args),
         "replay": lambda: _handle_replay(args),
     }
     try:

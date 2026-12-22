@@ -1,0 +1,1060 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "ECB Data Portal",
+    "retrieved_at": "2026-12-22T11:54:11.410722Z",
+    "sources": {
+      "policy_rate": {
+        "url": "https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?lastNObservations=180&format=csvdata",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:54:26.899034Z",
+        "sha256": "2de8639801dfb8814930a7f7b6ac99ae4c368a8f9d1ed24fd685c3ad77b9dcb8"
+      },
+      "hicp": {
+        "url": "https://data-api.ecb.europa.eu/service/data/ICP/M.U2.N.000000.4.ANR?lastNObservations=24&format=csvdata",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:54:31.061322Z",
+        "sha256": "a0882574a0b9628ded09cf2ec0501071a6bf1158839ce764499bb749ae43d4aa"
+      }
+    },
+    "transformations": [
+      "ECB SDMX CSV parsed to dated observations; policy rate last 180 observations retained; HICP last 24 observations retained"
+    ]
+  },
+  "policy_rate": {
+    "series_key": "FM.D.U2.EUR.4F.KR.DFR.LEV",
+    "title": "Euro area deposit facility rate",
+    "unit": "percent",
+    "frequency": "daily",
+    "rows": [
+      {
+        "date": "2026-06-26",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-06-27",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-06-28",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-06-29",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-06-30",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-01",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-02",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-03",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-04",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-05",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-06",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-07",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-08",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-09",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-10",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-11",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-12",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-13",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-14",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-15",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-16",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-17",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-18",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-19",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-20",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-21",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-22",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-23",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-24",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-25",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-26",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-27",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-28",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-29",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-30",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-07-31",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-01",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-02",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-03",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-04",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-05",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-06",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-07",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-08",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-09",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-10",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-11",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-12",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-13",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-14",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-15",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-16",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-17",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-18",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-19",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-20",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-21",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-22",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-23",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-24",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-25",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-26",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-27",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-28",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-29",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-30",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-08-31",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-01",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-02",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-03",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-04",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-05",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-06",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-07",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-08",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-09",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-10",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-11",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-12",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-13",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-14",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-15",
+        "value": 2.25,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-16",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-17",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-18",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-19",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-20",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-21",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-22",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-23",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-24",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-25",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-26",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-27",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-28",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-29",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-09-30",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-01",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-02",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-03",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-04",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-05",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-06",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-07",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-08",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-09",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-10",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-11",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-12",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-13",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-14",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-15",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-16",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-17",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-18",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-19",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-20",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-21",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-22",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-23",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-24",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-25",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-26",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-27",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-28",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-29",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-30",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-10-31",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-01",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-02",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-03",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-04",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-05",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-06",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-07",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-08",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-09",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-10",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-11",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-12",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-13",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-14",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-15",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-16",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-17",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-18",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-19",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-20",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-21",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-22",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-23",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-24",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-25",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-26",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-27",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-28",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-29",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-11-30",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-01",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-02",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-03",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-04",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-05",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-06",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-07",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-08",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-09",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-10",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-11",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-12",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-13",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-14",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-15",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-16",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-17",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-18",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-19",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-20",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-21",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "date": "2026-12-22",
+        "value": 2.5,
+        "status": "A"
+      }
+    ]
+  },
+  "hicp": {
+    "series_key": "ICP.M.U2.N.000000.4.ANR",
+    "title": "Euro area HICP overall annual rate of change",
+    "unit": "percent_yoy",
+    "frequency": "monthly",
+    "rows": [
+      {
+        "period": "2024-01",
+        "value": 2.8,
+        "status": "A"
+      },
+      {
+        "period": "2024-02",
+        "value": 2.6,
+        "status": "A"
+      },
+      {
+        "period": "2024-03",
+        "value": 2.4,
+        "status": "A"
+      },
+      {
+        "period": "2024-04",
+        "value": 2.4,
+        "status": "A"
+      },
+      {
+        "period": "2024-05",
+        "value": 2.6,
+        "status": "A"
+      },
+      {
+        "period": "2024-06",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "period": "2024-07",
+        "value": 2.6,
+        "status": "A"
+      },
+      {
+        "period": "2024-08",
+        "value": 2.2,
+        "status": "A"
+      },
+      {
+        "period": "2024-09",
+        "value": 1.7,
+        "status": "A"
+      },
+      {
+        "period": "2024-10",
+        "value": 2.0,
+        "status": "A"
+      },
+      {
+        "period": "2024-11",
+        "value": 2.2,
+        "status": "A"
+      },
+      {
+        "period": "2024-12",
+        "value": 2.4,
+        "status": "A"
+      },
+      {
+        "period": "2025-01",
+        "value": 2.5,
+        "status": "A"
+      },
+      {
+        "period": "2025-02",
+        "value": 2.3,
+        "status": "A"
+      },
+      {
+        "period": "2025-03",
+        "value": 2.2,
+        "status": "A"
+      },
+      {
+        "period": "2025-04",
+        "value": 2.2,
+        "status": "A"
+      },
+      {
+        "period": "2025-05",
+        "value": 1.9,
+        "status": "A"
+      },
+      {
+        "period": "2025-06",
+        "value": 2.0,
+        "status": "E"
+      },
+      {
+        "period": "2025-07",
+        "value": 2.0,
+        "status": "A"
+      },
+      {
+        "period": "2025-08",
+        "value": 2.0,
+        "status": "A"
+      },
+      {
+        "period": "2025-09",
+        "value": 2.2,
+        "status": "A"
+      },
+      {
+        "period": "2025-10",
+        "value": 2.1,
+        "status": "E"
+      },
+      {
+        "period": "2025-11",
+        "value": 2.1,
+        "status": "A"
+      },
+      {
+        "period": "2025-12",
+        "value": 1.9,
+        "status": "A"
+      }
+    ]
+  }
+}

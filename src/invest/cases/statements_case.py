@@ -738,8 +738,9 @@ def build_statements_case_report(
         ),
         "Forecast drivers and scenario paths are explicit illustrative assumptions, not company guidance.",
         (
-            "Local European index metadata page was flaky/unavailable; ESEF xBRL-JSON facts "
-            "and digests are recorded; original report XHTML URL is preserved."
+            "ESEF xBRL-JSON facts and digests are recorded; publication date 2026-03-04 "
+            "recovered from a secondary public mirror, while ESEF validation messages remain "
+            "unavailable because the index host timed out and returned HTTP 403."
         ),
     ]
     cost_summary = build_cost_summary()

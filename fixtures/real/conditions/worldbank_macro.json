@@ -1,0 +1,515 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "World Bank Indicators API",
+    "retrieved_at": "2026-12-22T11:54:11.410722Z",
+    "sources": {
+      "gdp_growth": {
+        "url": "https://api.worldbank.org/v2/country/USA;EMU;CHN/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100&date=2020%3A2025",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:54:34.243726Z",
+        "sha256": "ee4dc59b2023181f4187d22c857eec237bfa8e6c6c7d618f5ab3d5c1710d32ce"
+      },
+      "inflation": {
+        "url": "https://api.worldbank.org/v2/country/USA;EMU;CHN/indicator/FP.CPI.TOTL.ZG?format=json&per_page=100&date=2020%3A2025",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:54:35.586348Z",
+        "sha256": "41a1a5e15a2c9f9571cb6a14f14cc20546f478ed60f21f15387614ea70309896"
+      },
+      "unemployment": {
+        "url": "https://api.worldbank.org/v2/country/USA;EMU;CHN/indicator/SL.UEM.TOTL.ZS?format=json&per_page=100&date=2020%3A2025",
+        "http_status": 200,
+        "retrieved_at": "2026-12-22T11:54:37.025740Z",
+        "sha256": "1d55e2eb2f973351819ed65e14ff0a3b68e013fd230c533cfd43f2f468c7176c"
+      }
+    },
+    "transformations": [
+      "JSON parsed to country-year observations; non-null rows 2020-2025 retained"
+    ]
+  },
+  "series": {
+    "gdp_growth": [
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2020,
+        "value": 2.33950385202921,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2021,
+        "value": 8.57038414986226,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2022,
+        "value": 3.13385438389491,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2023,
+        "value": 5.41600334493752,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2024,
+        "value": 4.95830378787745,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2025,
+        "value": 4.95994886238805,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2020,
+        "value": -2.081375977796,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2021,
+        "value": 6.15202247867526,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2022,
+        "value": 2.52421385073222,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2023,
+        "value": 2.93436322440155,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2024,
+        "value": 2.79318715363841,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2025,
+        "value": 2.16138195623856,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2020,
+        "value": -5.99344192186656,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2021,
+        "value": 6.49692969099065,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2022,
+        "value": 3.71275283116064,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2023,
+        "value": 0.444668499223908,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2024,
+        "value": 1.27795155840282,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "NY.GDP.MKTP.KD.ZG",
+        "indicator_name": "GDP growth (annual %)",
+        "year": 2025,
+        "value": 1.2284785040422,
+        "unit": ""
+      }
+    ],
+    "inflation": [
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2020,
+        "value": 2.41942189457782,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2021,
+        "value": 0.981015135544881,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2022,
+        "value": 1.9735755573905,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2023,
+        "value": 0.23483682889305,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2024,
+        "value": 0.218128938439177,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2025,
+        "value": 0.0595646916565402,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2020,
+        "value": 1.23358439630629,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2021,
+        "value": 4.69785886363742,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2022,
+        "value": 8.00279982052121,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2023,
+        "value": 4.11633838374487,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2024,
+        "value": 2.94952520485207,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2020,
+        "value": 0.219058293910324,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2021,
+        "value": 2.52574429789618,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2022,
+        "value": 8.54686993188457,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2023,
+        "value": 5.94643667725823,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2024,
+        "value": 2.2564981433876,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "FP.CPI.TOTL.ZG",
+        "indicator_name": "Inflation, consumer prices (annual %)",
+        "year": 2025,
+        "value": 2.46605755272817,
+        "unit": ""
+      }
+    ],
+    "unemployment": [
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2020,
+        "value": 5.0,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2021,
+        "value": 4.55,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2022,
+        "value": 4.98,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2023,
+        "value": 4.67,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2024,
+        "value": 4.59,
+        "unit": ""
+      },
+      {
+        "country": "CN",
+        "country_name": "China",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2025,
+        "value": 4.615,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2020,
+        "value": 8.055,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2021,
+        "value": 5.349,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2022,
+        "value": 3.65,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2023,
+        "value": 3.638,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2024,
+        "value": 4.022,
+        "unit": ""
+      },
+      {
+        "country": "US",
+        "country_name": "United States",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2025,
+        "value": 4.198,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2020,
+        "value": 7.78005150968121,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2021,
+        "value": 7.69328471862004,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2022,
+        "value": 6.72923714379277,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2023,
+        "value": 6.52281420567474,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2024,
+        "value": 6.3487568255697,
+        "unit": ""
+      },
+      {
+        "country": "XC",
+        "country_name": "Euro area",
+        "indicator": "SL.UEM.TOTL.ZS",
+        "indicator_name": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+        "year": 2025,
+        "value": 6.28387535643148,
+        "unit": ""
+      }
+    ]
+  }
+}

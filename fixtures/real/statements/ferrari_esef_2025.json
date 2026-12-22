@@ -10,6 +10,20 @@
     "full_fact_count": 634,
     "transformations": [
       "trimmed to mapped IFRS concepts with consolidated entity/period/unit dimensions in English"
+    ],
+    "publication_date": "2026-03-04",
+    "publication_date_source": "https://etf.market/company/ferrari/ (secondary public mirror; reports AFR filed 4 Mar 2026; original AFM/ESEF index page unavailable due TLS timeout)",
+    "publication_date_confidence": "secondary_public_reference",
+    "validation_messages_status": "unavailable",
+    "validation_messages_reason": "filings.xbrl.org HTTPS timed out on both resolved IPs (curl and webfetch); validation page returned HTTP 403 via fetch backend; tiny static index redirect also targets unreachable HTTPS",
+    "validation_error_count": null,
+    "validation_warning_count": null,
+    "validation_inconsistency_count": null,
+    "recovery_attempts": [
+      "https://filings.xbrl.org/filing/549300RIVY5EX8RCON76-2025-12-31-ESEF-NL-0 -> TLS timeout",
+      "https://filings.xbrl.org/api/filings/549300RIVY5EX8RCON76-2025-12-31-ESEF-NL-0/validation_messages -> TLS timeout",
+      "https://filings.xbrl.org/filing/549300RIVY5EX8RCON76-2025-12-31-ESEF-NL-0/validation -> HTTP 403 via fetch backend",
+      "https://filings.xbrl.org/indexes/filings-2025.json -> TLS timeout; HTTP redirects to HTTPS"
     ]
   },
   "documentInfo": {
