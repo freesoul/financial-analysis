@@ -1,8 +1,11 @@
 """Generic evidence-based company intelligence with controlled AI research."""
 
+# pylint: disable=too-many-lines
+
 import copy
 import hashlib
 import json
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -24,7 +27,13 @@ from ..errors import AuthenticationError, EvidenceError, ProviderError, Validati
 from ..statements.esef import load_esef_snapshot
 from ..statements.model import select_statement_fact
 from ..statements.mops import load_mops_snapshot
-from .ai import BudgetExceededError, CitationError, OpenAIClient, validate_citations
+from .ai import (
+    BudgetExceededError,
+    CitationError,
+    OpenAIClient,
+    validate_citations,
+    validate_claim_grounding,
+)
 
 DEFAULT_COMPANY_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 MODEL_IDENTIFIERS = {
@@ -43,15 +52,863 @@ FORMULAS = {
 }
 
 TAG_KEYWORDS = {
-    "luxury": ["luxury", "exclusive", "exclusivity", "iconic", "scarcity", "brand exclusivity"],
-    "automotive": ["car", "cars", "vehicle", "automobile", "automotive", "shipments"],
-    "manufacturing": ["manufactur", "production", "plant", "capital expenditure", "industrial"],
-    "brand": ["brand", "prancing horse", "racing", "heritage", "sponsorship"],
-    "software": ["software", "cloud", "crm", "platform", "enterprise"],
-    "subscription": ["subscription", "ratably", "recurring", "remaining performance obligation", "saas"],
-    "semiconductor": ["semiconductor", "lithography", "chip"],
-    "real_estate": ["real estate", "reit", "gaming", "hospitality"],
+    # Consumer, luxury and retail
+    "luxury": [
+        "luxury",
+        "ultra luxury",
+        "high end",
+        "prestige",
+        "exclusive",
+        "exclusivity",
+        "iconic",
+        "scarcity",
+        "luxury goods",
+        "luxury brand",
+        "brand exclusivity",
+        "couture",
+    ],
+    "brand": [
+        "luxury brand",
+        "premium brand",
+        "fashion brand",
+        "automotive brand",
+        "consumer brand",
+        "iconic brand",
+        "global brand",
+        "brand heritage",
+        "brand exclusivity",
+        "brand recognition",
+        "brand identity",
+        "brand portfolio",
+        "brand management",
+        "brand value",
+        "brand equity",
+        "brand strength",
+        "brand loyalty",
+        "prancing horse",
+        "racing",
+        "sponsorship",
+    ],
+    "fashion": [
+        "fashion",
+        "apparel",
+        "ready to wear",
+        "couture",
+        "clothing",
+        "footwear",
+        "leather goods",
+        "jewellery",
+        "jewelry",
+        "watches",
+        "outerwear",
+        "fashion accessories",
+        "fashion house",
+        "luxury fashion",
+    ],
+    "retail": [
+        "retail",
+        "retailer",
+        "retail store",
+        "retail chain",
+        "boutique",
+        "department store",
+        "supermarket",
+        "convenience store",
+        "e commerce",
+        "ecommerce",
+        "online store",
+        "merchandising",
+        "point of sale",
+        "omni channel",
+    ],
+    "consumer_goods": [
+        "consumer goods",
+        "consumer products",
+        "consumer brands",
+        "consumer discretionary",
+        "apparel",
+        "footwear",
+        "fashion",
+        "luxury goods",
+        "jewellery",
+        "jewelry",
+        "household products",
+        "personal care",
+        "cosmetics",
+        "packaged goods",
+        "cpg",
+        "toys",
+    ],
+    "food_beverage": [
+        "food and beverage",
+        "food processing",
+        "packaged food",
+        "food",
+        "beverage",
+        "restaurant",
+        "restaurants",
+        "brewer",
+        "brewery",
+        "distillery",
+        "soft drink",
+        "dairy",
+        "confectionery",
+        "snack",
+        "coffee",
+        "tea",
+        "spirits",
+        "winery",
+    ],
+    # Industrial, automotive and materials
+    "automotive": [
+        "car",
+        "cars",
+        "vehicle",
+        "vehicles",
+        "automobile",
+        "automotive",
+        "automaker",
+        "shipments",
+        "sports car",
+        "motor vehicle",
+        "passenger car",
+        "commercial vehicle",
+        "suv",
+        "sedan",
+        "motorcycle",
+        "electric vehicle",
+        "truck manufacturer",
+    ],
+    "manufacturing": [
+        "manufacturer",
+        "manufacturing",
+        "manufacture",
+        "manufactures",
+        "manufactured",
+        "production",
+        "plant",
+        "factory",
+        "factories",
+        "assembly",
+        "fabrication",
+        "capital expenditure",
+        "industrial",
+        "industrial company",
+        "industrial group",
+        "processing plant",
+        "production facility",
+    ],
+    "aerospace_defense": [
+        "aerospace",
+        "defense",
+        "defence",
+        "aviation",
+        "aircraft",
+        "missile",
+        "military",
+        "armament",
+        "satellite",
+        "spacecraft",
+        "aerospace and defense",
+        "defense contractor",
+        "fighter jet",
+        "jet engine",
+    ],
+    "chemicals": [
+        "chemical",
+        "chemicals",
+        "chemical company",
+        "specialty chemicals",
+        "petrochemical",
+        "agrochemical",
+        "fertilizer",
+        "polymer",
+        "polymers",
+        "resin",
+        "resins",
+        "coating",
+        "coatings",
+        "industrial gas",
+        "industrial gases",
+        "commodity chemicals",
+    ],
+    "materials": [
+        "materials company",
+        "materials science",
+        "specialty materials",
+        "advanced materials",
+        "basic materials",
+        "building materials",
+        "raw materials",
+        "industrial materials",
+        "steel",
+        "aluminum",
+        "aluminium",
+        "copper",
+        "cement",
+        "glass",
+        "packaging materials",
+        "timber",
+        "lumber",
+        "composites",
+    ],
+    "construction": [
+        "construction",
+        "construction company",
+        "construction contractor",
+        "general contractor",
+        "building contractor",
+        "engineering and construction",
+        "infrastructure construction",
+        "civil engineering",
+        "construction materials",
+        "homebuilder",
+        "home building",
+        "building products",
+        "construction equipment",
+    ],
+    # Technology, media and telecom
+    "software": [
+        "software",
+        "cloud",
+        "crm",
+        "platform",
+        "enterprise software",
+        "application software",
+        "software as a service",
+        "saas",
+        "operating system",
+        "database software",
+        "software license",
+    ],
+    "cloud": [
+        "cloud",
+        "cloud computing",
+        "cloud services",
+        "cloud platform",
+        "cloud infrastructure",
+        "public cloud",
+        "private cloud",
+        "hybrid cloud",
+        "data center",
+        "data centre",
+        "iaas",
+        "paas",
+        "cloud native",
+    ],
+    "subscription": [
+        "subscription",
+        "ratably",
+        "recurring",
+        "remaining performance obligation",
+        "saas",
+        "subscription fees",
+        "subscription revenue",
+        "recurring revenue",
+        "annual recurring revenue",
+        "membership fees",
+        "subscription based",
+    ],
+    "semiconductor": [
+        "semiconductor",
+        "lithography",
+        "photolithography",
+        "chip",
+        "chips",
+        "wafer",
+        "wafers",
+        "foundry",
+        "semiconductor equipment",
+        "integrated circuit",
+        "microprocessor",
+        "memory chip",
+        "chipmaker",
+        "fabless",
+    ],
+    "electronics": [
+        "electronics",
+        "electronic",
+        "electronic components",
+        "consumer electronics",
+        "electrical equipment",
+        "circuit board",
+        "display panel",
+        "sensor",
+        "sensors",
+        "computer hardware",
+        "electronic hardware",
+    ],
+    "technology": [
+        "technology",
+        "tech company",
+        "information technology",
+        "big tech",
+        "technology conglomerate",
+        "tech conglomerate",
+        "technology platform",
+        "digital transformation",
+        "computing",
+        "computer software",
+        "high technology",
+    ],
+    "internet": [
+        "internet",
+        "internet services",
+        "online platform",
+        "e commerce",
+        "ecommerce",
+        "online marketplace",
+        "social media",
+        "search engine",
+        "web services",
+        "digital platform",
+        "online advertising",
+        "streaming service",
+    ],
+    "ai": [
+        "artificial intelligence",
+        "machine learning",
+        "generative ai",
+        "deep learning",
+        "neural network",
+        "large language model",
+        "ai model",
+        "ai platform",
+        "ai powered",
+        "ai chip",
+        "ai",
+    ],
+    "media": [
+        "media",
+        "broadcasting",
+        "broadcast",
+        "television",
+        "television network",
+        "film studio",
+        "movie studio",
+        "streaming",
+        "streaming service",
+        "publishing",
+        "newspaper",
+        "magazine",
+        "radio",
+        "entertainment company",
+        "content production",
+        "advertising agency",
+        "advertising services",
+        "digital media",
+        "media and entertainment",
+    ],
+    "gaming": [
+        "gaming",
+        "video game",
+        "video games",
+        "casino",
+        "casinos",
+        "gambling",
+        "sports betting",
+        "online gambling",
+        "game publisher",
+        "game developer",
+        "interactive entertainment",
+        "gaming properties",
+        "casino properties",
+    ],
+    "telecom": [
+        "telecom",
+        "telecommunications",
+        "telecom operator",
+        "telephone",
+        "mobile network",
+        "wireless carrier",
+        "mobile operator",
+        "broadband",
+        "internet service provider",
+        "cellular",
+        "5g network",
+        "fiber network",
+        "telecommunication services",
+    ],
+    # Healthcare
+    "healthcare": [
+        "healthcare",
+        "health care",
+        "health services",
+        "hospital",
+        "hospitals",
+        "clinic",
+        "clinics",
+        "medical services",
+        "managed care",
+        "health system",
+        "patient care",
+        "medical practice",
+        "healthcare provider",
+        "pharmacy",
+        "pharmacies",
+    ],
+    "pharmaceuticals": [
+        "pharmaceutical",
+        "pharmaceuticals",
+        "pharma",
+        "prescription drug",
+        "generic drug",
+        "drug discovery",
+        "drug development",
+        "clinical trial",
+        "clinical trials",
+        "medication",
+        "medicines",
+        "vaccine",
+        "vaccines",
+        "pharmaceutical company",
+        "biopharmaceutical",
+    ],
+    "biotechnology": [
+        "biotechnology",
+        "biotech",
+        "biopharmaceutical",
+        "biopharmaceuticals",
+        "biologics",
+        "biologic",
+        "genomics",
+        "genetic",
+        "gene therapy",
+        "cell therapy",
+        "life sciences",
+        "protein engineering",
+        "clinical stage biotech",
+        "biotech company",
+    ],
+    "medical_devices": [
+        "medical device",
+        "medical devices",
+        "diagnostic equipment",
+        "surgical",
+        "implant",
+        "implants",
+        "imaging equipment",
+        "medical equipment",
+        "medical technology",
+        "medtech",
+        "patient monitoring",
+        "prosthetic",
+        "catheter",
+        "endoscopy",
+        "hearing aid",
+    ],
+    # Financials
+    "financial_services": [
+        "financial services",
+        "financial institution",
+        "financial company",
+        "financial group",
+        "financial holding",
+        "financial technology",
+        "fintech",
+        "capital markets firm",
+        "brokerage",
+        "broker dealer",
+        "stock exchange operator",
+        "credit card",
+        "consumer finance",
+        "mortgage",
+        "investment firm",
+        "securities firm",
+        "financial advisory",
+        "diversified financial",
+    ],
+    "banking": [
+        "bank",
+        "banking",
+        "commercial bank",
+        "investment bank",
+        "retail bank",
+        "central bank",
+        "bank holding",
+        "banking services",
+        "savings bank",
+        "credit union",
+        "mortgage lending",
+        "lending",
+        "lender",
+    ],
+    "insurance": [
+        "insurance",
+        "insurer",
+        "reinsurance",
+        "underwriting",
+        "insurance company",
+        "property and casualty",
+        "life insurance",
+        "health insurance",
+        "insurance brokerage",
+        "actuarial",
+        "policyholder",
+        "claims handling",
+    ],
+    "asset_management": [
+        "asset management",
+        "asset manager",
+        "wealth management",
+        "wealth manager",
+        "investment management",
+        "fund management",
+        "portfolio management",
+        "mutual fund",
+        "hedge fund",
+        "private equity",
+        "venture capital",
+        "investment adviser",
+        "investment advisor",
+        "pension fund",
+        "sovereign wealth fund",
+        "exchange traded fund",
+        "etf",
+    ],
+    "payments": [
+        "payment processing",
+        "payment network",
+        "payment services",
+        "payment solutions",
+        "payment platform",
+        "payments company",
+        "digital payments",
+        "mobile payments",
+        "merchant acquiring",
+        "credit card network",
+        "debit card",
+        "money transfer",
+        "remittance",
+        "point of sale",
+        "pos terminal",
+        "transaction processing",
+        "digital wallet",
+    ],
+    # Real assets and energy
+    "real_estate": [
+        "real estate",
+        "real estate investment trust",
+        "reit",
+        "property trust",
+        "property company",
+        "property developer",
+        "commercial real estate",
+        "residential real estate",
+        "industrial real estate",
+        "real estate operator",
+        "real estate assets",
+        "landlord",
+        "rental properties",
+        "shopping mall",
+        "shopping centers",
+        "shopping centres",
+        "office properties",
+        "gaming properties",
+        "hospitality properties",
+        "casino properties",
+        "net lease",
+    ],
+    "reit": [
+        "reit",
+        "real estate investment trust",
+        "equity reit",
+        "mortgage reit",
+        "property trust",
+        "property investment trust",
+    ],
+    "oil_gas": [
+        "oil and gas",
+        "oil & gas",
+        "oil &gas",
+        "oil&gas",
+        "oil gas",
+        "oil exploration",
+        "oil production",
+        "natural gas",
+        "crude oil",
+        "petroleum",
+        "upstream",
+        "midstream",
+        "downstream",
+        "refining",
+        "oilfield",
+        "oil field",
+        "oilfield services",
+        "liquefied natural gas",
+        "lng",
+        "exploration and production",
+        "e&p",
+        "drilling",
+        "oil refinery",
+        "oil refiner",
+        "gas station",
+    ],
+    "utilities": [
+        "utility",
+        "utilities",
+        "electric utility",
+        "gas utility",
+        "water utility",
+        "power utility",
+        "regulated utility",
+        "electricity",
+        "power generation",
+        "power distribution",
+        "water supply",
+        "waste management",
+        "sewage",
+        "electric power",
+        "energy utility",
+        "grid operator",
+    ],
+    "renewable_energy": [
+        "renewable energy",
+        "renewables",
+        "solar",
+        "solar power",
+        "solar energy",
+        "wind power",
+        "wind energy",
+        "wind farm",
+        "offshore wind",
+        "hydroelectric",
+        "hydropower",
+        "geothermal",
+        "battery storage",
+        "energy storage",
+        "clean energy",
+        "green energy",
+        "photovoltaic",
+        "biofuel",
+        "hydrogen",
+    ],
+    "mining": [
+        "mining",
+        "mining company",
+        "mining group",
+        "mining operator",
+        "gold miner",
+        "mineral",
+        "minerals",
+        "ore",
+        "gold",
+        "silver",
+        "copper",
+        "iron ore",
+        "coal",
+        "quarry",
+        "quarrying",
+        "precious metals",
+        "base metals",
+        "lithium",
+        "zinc",
+        "nickel",
+        "bauxite",
+        "mineral extraction",
+    ],
+    # Services and other
+    "hospitality": [
+        "hospitality",
+        "hospitality properties",
+        "hotel",
+        "hotels",
+        "resort",
+        "resorts",
+        "lodging",
+        "casino",
+        "casinos",
+        "cruise",
+        "cruise line",
+        "theme park",
+        "tour operator",
+        "hospitality company",
+    ],
+    "transportation": [
+        "transportation",
+        "transport",
+        "logistics",
+        "freight",
+        "shipping",
+        "railroad",
+        "railway",
+        "rail",
+        "trucking",
+        "courier",
+        "delivery company",
+        "public transit",
+        "maritime",
+        "port operator",
+        "warehousing",
+        "supply chain services",
+        "freight forwarder",
+        "intermodal",
+    ],
+    "airlines": [
+        "airline",
+        "airlines",
+        "air carrier",
+        "air travel",
+        "passenger airline",
+        "commercial airline",
+        "airline operator",
+        "airline company",
+        "aircraft fleet",
+        "flight operator",
+        "low cost carrier",
+    ],
+    "professional_services": [
+        "professional services firm",
+        "professional services company",
+        "consulting firm",
+        "management consulting",
+        "consulting services",
+        "advisory firm",
+        "advisory services",
+        "legal services",
+        "law firm",
+        "accounting firm",
+        "audit firm",
+        "tax advisory",
+        "staffing services",
+        "recruitment services",
+        "outsourcing services",
+        "engineering services",
+        "information technology services",
+        "it services",
+        "business services",
+    ],
+    "education": [
+        "education",
+        "educational",
+        "school",
+        "schools",
+        "university",
+        "universities",
+        "college",
+        "colleges",
+        "academy",
+        "learning platform",
+        "e learning",
+        "online education",
+        "curriculum",
+        "training provider",
+        "edtech",
+    ],
+    "agriculture": [
+        "agriculture",
+        "agricultural",
+        "farming",
+        "farm",
+        "farms",
+        "farmer",
+        "crop",
+        "crops",
+        "seeds",
+        "seed",
+        "livestock",
+        "agribusiness",
+        "grain",
+        "horticulture",
+        "poultry",
+        "dairy",
+        "agricultural products",
+        "farm equipment",
+    ],
+    "conglomerate": [
+        "conglomerate",
+        "conglomerates",
+        "diversified conglomerate",
+        "industrial conglomerate",
+        "technology conglomerate",
+        "diversified holding company",
+        "diversified group",
+        "diversified operations",
+        "multi industry",
+        "multi business",
+    ],
 }
+
+_BOILERPLATE_PATTERNS = (
+    r"trademarks? of[^.]*\.?",
+    r"registered trademarks?[^.]*\.?",
+    r"(?:registered\s+)?trademarks? and (?:trade names?|service marks?)[^.]*\.?",
+    r"(?:registered\s+)?trademarks? (?:notice|information)[^.]*\.?",
+    r"all (?:other )?trademarks?[^.]*\.?",
+    r"service marks? of[^.]*\.?",
+    r"other brands featured herein[^.]*\.?",
+    r"brands? (?:featured|mentioned|referenced) herein[^.]*\.?",
+    r"all rights reserved\.?",
+    r"copyright(?: notice)?[^.]*\.?",
+    r"©[^.]*\.?",
+)
+
+
+def _keyword_pattern(keyword: str) -> str:
+    """Compile one taxonomy keyword into a phrase-boundary regex pattern."""
+    parts = [re.escape(part) for part in re.split(r"[\s\-/]+", keyword.lower().strip()) if part]
+    phrase = r"[\s\-/]+".join(parts)
+    return rf"(?<![^\W_]){phrase}(?:s|es|ed|ing)?(?![^\W_])"
+
+
+_TAG_PATTERNS = {tag: tuple(re.compile(_keyword_pattern(keyword)) for keyword in keywords) for tag, keywords in TAG_KEYWORDS.items()}
+_BOILERPLATE_REGEXES = tuple(re.compile(pattern) for pattern in _BOILERPLATE_PATTERNS)
+
+BUSINESS_MODEL_RULES = (
+    (frozenset({"luxury", "automotive"}), "luxury automotive manufacturer with brand-led pricing and controlled volumes"),
+    (frozenset({"software", "subscription"}), "subscription enterprise cloud software platform"),
+    (frozenset({"luxury"}), "luxury brand and retail business"),
+    (frozenset({"automotive"}), "automotive manufacturer"),
+    (frozenset({"real_estate", "reit", "gaming", "hospitality"}), "gaming and hospitality real estate investment trust"),
+    (frozenset({"real_estate", "reit"}), "real estate investment trust"),
+    (frozenset({"software", "cloud"}), "cloud software platform provider"),
+    (frozenset({"technology", "conglomerate"}), "diversified technology conglomerate"),
+    (frozenset({"pharmaceuticals", "biotechnology"}), "biopharmaceutical research and development company"),
+    (frozenset({"banking", "financial_services"}), "banking and financial services group"),
+    (frozenset({"reit"}), "real estate investment trust"),
+    (frozenset({"real_estate"}), "real estate owner, developer or operator"),
+    (frozenset({"semiconductor"}), "semiconductor and chip technology business"),
+    (frozenset({"pharmaceuticals"}), "pharmaceutical manufacturer"),
+    (frozenset({"biotechnology"}), "biotechnology research and development company"),
+    (frozenset({"medical_devices"}), "medical device manufacturer"),
+    (frozenset({"healthcare"}), "healthcare services or provider business"),
+    (frozenset({"banking"}), "banking and lending institution"),
+    (frozenset({"insurance"}), "insurance and risk underwriting business"),
+    (frozenset({"asset_management"}), "asset and investment management business"),
+    (frozenset({"payments"}), "payments and transaction processing business"),
+    (frozenset({"financial_services"}), "diversified financial services business"),
+    (frozenset({"oil_gas"}), "oil and gas production, refining or services business"),
+    (frozenset({"utilities"}), "regulated utility and power distribution business"),
+    (frozenset({"renewable_energy"}), "renewable energy generation and infrastructure business"),
+    (frozenset({"mining"}), "mining and natural resources extraction business"),
+    (frozenset({"airlines"}), "airline passenger and cargo transportation business"),
+    (frozenset({"transportation"}), "transportation and logistics business"),
+    (frozenset({"hospitality"}), "hospitality, lodging and leisure business"),
+    (frozenset({"software"}), "enterprise software provider"),
+    (frozenset({"cloud"}), "cloud computing and infrastructure services business"),
+    (frozenset({"technology"}), "technology products and services business"),
+    (frozenset({"internet"}), "internet platform and online services business"),
+    (frozenset({"ai"}), "artificial intelligence products and services business"),
+    (frozenset({"electronics"}), "electronics and electronic components manufacturer"),
+    (frozenset({"telecom"}), "telecommunications network operator"),
+    (frozenset({"media"}), "media and content business"),
+    (frozenset({"gaming"}), "gaming and interactive entertainment business"),
+    (frozenset({"fashion"}), "fashion and apparel brand business"),
+    (frozenset({"retail"}), "retail and consumer distribution business"),
+    (frozenset({"consumer_goods"}), "consumer goods business"),
+    (frozenset({"food_beverage"}), "food and beverage business"),
+    (frozenset({"manufacturing"}), "industrial manufacturer"),
+    (frozenset({"aerospace_defense"}), "aerospace and defense contractor"),
+    (frozenset({"chemicals"}), "chemicals and specialty materials producer"),
+    (frozenset({"materials"}), "materials producer and processor"),
+    (frozenset({"construction"}), "construction and infrastructure engineering business"),
+    (frozenset({"professional_services"}), "professional and business services firm"),
+    (frozenset({"education"}), "education and learning services provider"),
+    (frozenset({"agriculture"}), "agriculture and agribusiness business"),
+    (frozenset({"conglomerate"}), "diversified conglomerate"),
+    (frozenset({"brand"}), "brand-led consumer business"),
+    (frozenset({"subscription"}), "subscription-based recurring revenue business"),
+)
 
 AI_ROLES = [
     "business_model",
@@ -168,8 +1025,25 @@ def _load_facts(company: dict, fixtures: Path) -> tuple[dict, dict, list[dict]]:
 
 
 def _tag_text(text: str) -> set[str]:
+    """Extract business-model tags with phrase boundaries, ignoring legal boilerplate."""
     lowered = text.lower()
-    return {tag for tag, keywords in TAG_KEYWORDS.items() if any(keyword in lowered for keyword in keywords)}
+    for pattern in _BOILERPLATE_REGEXES:
+        lowered = pattern.sub(" ", lowered)
+    tags = set()
+    for tag, patterns in _TAG_PATTERNS.items():
+        if any(pattern.search(lowered) for pattern in patterns):
+            tags.add(tag)
+    return tags
+
+
+def _classify_business_model(tags: set[str] | frozenset[str]) -> str:
+    """Classify a tag set with an ordered, deterministically readable rule table."""
+    for required_tags, classification in BUSINESS_MODEL_RULES:
+        if required_tags <= tags:
+            return classification
+    if not tags:
+        return "unclassified business model (insufficient evidence)"
+    return "diversified business with " + ", ".join(sorted(tags)) + " exposure"
 
 
 def _claim(statement: str, evidence_ids: list[str], category: str, confidence: str = "medium") -> dict:
@@ -301,9 +1175,834 @@ def _red_flags(company: dict, facts: dict, metrics: dict, evidence_ids: list[str
     return flags
 
 
-def _peers(subject: dict, subject_tags: set[str], candidates: list[dict]) -> dict:
-    scored = []
+def _norm_name(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+_LEGAL_ENTITY_SUFFIXES = frozenset(
+    {
+        "ab",
+        "a b",
+        "ag",
+        "a g",
+        "aps",
+        "a p s",
+        "as",
+        "a s",
+        "asa",
+        "a s a",
+        "bhd",
+        "berhad",
+        "bv",
+        "b v",
+        "co",
+        "company",
+        "corp",
+        "corporation",
+        "gmbh",
+        "group",
+        "holding",
+        "holdings",
+        "inc",
+        "incorporated",
+        "kk",
+        "k k",
+        "limited",
+        "llc",
+        "l l c",
+        "llp",
+        "l l p",
+        "lp",
+        "l p",
+        "ltd",
+        "mbh",
+        "nv",
+        "n v",
+        "oy",
+        "oyj",
+        "o y j",
+        "plc",
+        "p l c",
+        "pte",
+        "sa",
+        "s a",
+        "sarl",
+        "s a r l",
+        "sas",
+        "s a s",
+        "sca",
+        "s c a",
+        "se",
+        "s e",
+        "sgps",
+        "s g p s",
+        "snc",
+        "s n c",
+        "spa",
+        "s p a",
+        "srl",
+        "s r l",
+        "tbk",
+    }
+)
+_LEGAL_ENTITY_SUFFIX_PATTERN = re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(suffix) for suffix in sorted(_LEGAL_ENTITY_SUFFIXES, key=len, reverse=True)) + r")(?![a-z0-9])")
+
+
+def _name_keys(value: str) -> set[str]:
+    normalized = _norm_name(value)
+    keys = {normalized} if normalized else set()
+    trimmed = " ".join(_LEGAL_ENTITY_SUFFIX_PATTERN.sub(" ", normalized).split())
+    if trimmed and trimmed != normalized:
+        keys.add(trimmed)
+    return keys
+
+
+REGION_KEYWORDS = {
+    "us": (
+        "united states",
+        "united states of america",
+        "usa",
+        "u.s.",
+        "u.s.a.",
+        "u.s.-based",
+        "us-based",
+        "us headquartered",
+        "american",
+        "canada",
+        "canadian",
+        "alabama",
+        "alaska",
+        "arizona",
+        "arkansas",
+        "california",
+        "colorado",
+        "connecticut",
+        "delaware",
+        "florida",
+        "hawaii",
+        "idaho",
+        "illinois",
+        "indiana",
+        "iowa",
+        "kansas",
+        "kentucky",
+        "louisiana",
+        "maine",
+        "maryland",
+        "massachusetts",
+        "michigan",
+        "minnesota",
+        "mississippi",
+        "missouri",
+        "montana",
+        "nebraska",
+        "nevada",
+        "new hampshire",
+        "new jersey",
+        "new mexico",
+        "new york",
+        "north carolina",
+        "north dakota",
+        "ohio",
+        "oklahoma",
+        "oregon",
+        "pennsylvania",
+        "rhode island",
+        "south carolina",
+        "south dakota",
+        "tennessee",
+        "texas",
+        "utah",
+        "vermont",
+        "virginia",
+        "washington",
+        "west virginia",
+        "wisconsin",
+        "wyoming",
+        "district of columbia",
+        "washington dc",
+        "washington d c",
+        "washington d.c.",
+        "washington, d.c.",
+        "ontario",
+        "quebec",
+        "québec",
+        "british columbia",
+        "alberta",
+        "manitoba",
+        "saskatchewan",
+        "nova scotia",
+        "new brunswick",
+        "newfoundland",
+        "prince edward island",
+        "new york city",
+        "nyc",
+        "los angeles",
+        "san francisco",
+        "san jose",
+        "san diego",
+        "seattle",
+        "boston",
+        "chicago",
+        "dallas",
+        "houston",
+        "austin",
+        "atlanta",
+        "miami",
+        "philadelphia",
+        "phoenix",
+        "denver",
+        "portland",
+        "minneapolis",
+        "detroit",
+        "pittsburgh",
+        "charlotte",
+        "raleigh",
+        "nashville",
+        "orlando",
+        "tampa",
+        "baltimore",
+        "st. louis",
+        "st louis",
+        "saint louis",
+        "kansas city",
+        "columbus",
+        "indianapolis",
+        "milwaukee",
+        "sacramento",
+        "san antonio",
+        "fort worth",
+        "redmond",
+        "bellevue",
+        "cupertino",
+        "palo alto",
+        "mountain view",
+        "sunnyvale",
+        "santa clara",
+        "menlo park",
+        "san mateo",
+        "oakland",
+        "berkeley",
+        "irvine",
+        "silicon valley",
+        "salt lake city",
+        "hartford",
+        "stamford",
+        "newark",
+        "jersey city",
+        "research triangle",
+        "boulder",
+        "ann arbor",
+        "princeton",
+        "toronto",
+        "vancouver",
+        "montreal",
+        "montréal",
+        "calgary",
+        "ottawa",
+        "edmonton",
+        "winnipeg",
+        "mississauga",
+        "markham",
+        "kitchener",
+        "halifax",
+        "saskatoon",
+        "regina",
+    ),
+    "asia": (
+        "asia",
+        "asian",
+        "asia-pacific",
+        "east asia",
+        "southeast asia",
+        "south asia",
+        "apac",
+        "japan",
+        "japanese",
+        "tokyo",
+        "osaka",
+        "yokohama",
+        "kyoto",
+        "nagoya",
+        "sapporo",
+        "fukuoka",
+        "kobe",
+        "sendai",
+        "hiroshima",
+        "chiba",
+        "kawasaki",
+        "saitama",
+        "china",
+        "chinese",
+        "mainland china",
+        "people's republic of china",
+        "people\u2019s republic of china",
+        "beijing",
+        "peking",
+        "shanghai",
+        "shenzhen",
+        "guangzhou",
+        "hangzhou",
+        "nanjing",
+        "chengdu",
+        "wuhan",
+        "tianjin",
+        "chongqing",
+        "suzhou",
+        "xian",
+        "xi'an",
+        "qingdao",
+        "dalian",
+        "xiamen",
+        "ningbo",
+        "hefei",
+        "changsha",
+        "foshan",
+        "dongguan",
+        "zhuhai",
+        "harbin",
+        "shenyang",
+        "kunming",
+        "taiwan",
+        "taiwanese",
+        "taipei",
+        "kaohsiung",
+        "taichung",
+        "tainan",
+        "hsinchu",
+        "taoyuan",
+        "chinese taipei",
+        "hong kong",
+        "hongkong",
+        "macau",
+        "macao",
+        "south korea",
+        "korea",
+        "korean",
+        "north korea",
+        "seoul",
+        "busan",
+        "incheon",
+        "suwon",
+        "ulsan",
+        "daegu",
+        "daejeon",
+        "gwangju",
+        "pangyo",
+        "seongnam",
+        "india",
+        "indian",
+        "mumbai",
+        "bombay",
+        "new delhi",
+        "delhi",
+        "bangalore",
+        "bengaluru",
+        "hyderabad",
+        "chennai",
+        "madras",
+        "kolkata",
+        "calcutta",
+        "pune",
+        "ahmedabad",
+        "gurgaon",
+        "gurugram",
+        "noida",
+        "jaipur",
+        "kochi",
+        "cochin",
+        "chandigarh",
+        "singapore",
+        "singaporean",
+        "australia",
+        "australian",
+        "new south wales",
+        "sydney",
+        "melbourne",
+        "brisbane",
+        "perth",
+        "adelaide",
+        "canberra",
+        "gold coast",
+        "new zealand",
+        "new zealander",
+        "auckland",
+        "wellington",
+        "christchurch",
+        "indonesia",
+        "indonesian",
+        "jakarta",
+        "surabaya",
+        "bandung",
+        "malaysia",
+        "malaysian",
+        "kuala lumpur",
+        "penang",
+        "johor",
+        "thailand",
+        "thai",
+        "bangkok",
+        "vietnam",
+        "vietnamese",
+        "ho chi minh city",
+        "ho chi minh",
+        "hanoi",
+        "ha noi",
+        "saigon",
+        "philippines",
+        "philippine",
+        "filipino",
+        "manila",
+        "makati",
+        "cebu",
+        "pakistan",
+        "pakistani",
+        "karachi",
+        "lahore",
+        "islamabad",
+        "bangladesh",
+        "bangladeshi",
+        "dhaka",
+        "sri lanka",
+        "sri lankan",
+        "colombo",
+        "nepal",
+        "nepalese",
+        "kathmandu",
+        "myanmar",
+        "burma",
+        "yangon",
+        "cambodia",
+        "cambodian",
+        "phnom penh",
+        "laos",
+        "lao",
+        "vientiane",
+        "mongolia",
+        "mongolian",
+        "ulaanbaatar",
+        "brunei",
+        "bandar seri begawan",
+        "papua new guinea",
+        "fiji",
+        "suva",
+        "kazakhstan",
+        "kazakh",
+        "almaty",
+        "astana",
+        "uzbekistan",
+        "uzbek",
+        "tashkent",
+        "afghanistan",
+        "afghan",
+        "kabul",
+        "maldives",
+        "bhutan",
+        "timor-leste",
+    ),
+    "europe": (
+        "europe",
+        "european",
+        "european union",
+        "united kingdom",
+        "uk",
+        "u.k.",
+        "uk-based",
+        "great britain",
+        "britain",
+        "british",
+        "england",
+        "english",
+        "scotland",
+        "scottish",
+        "wales",
+        "welsh",
+        "northern ireland",
+        "ireland",
+        "irish",
+        "france",
+        "french",
+        "germany",
+        "german",
+        "italy",
+        "italian",
+        "spain",
+        "spanish",
+        "portugal",
+        "portuguese",
+        "netherlands",
+        "dutch",
+        "holland",
+        "belgium",
+        "belgian",
+        "luxembourg",
+        "luxembourgish",
+        "switzerland",
+        "swiss",
+        "austria",
+        "austrian",
+        "sweden",
+        "swedish",
+        "norway",
+        "norwegian",
+        "denmark",
+        "danish",
+        "finland",
+        "finnish",
+        "iceland",
+        "icelandic",
+        "poland",
+        "polish",
+        "czech republic",
+        "czechia",
+        "czech",
+        "slovakia",
+        "slovak",
+        "slovenia",
+        "slovenian",
+        "hungary",
+        "hungarian",
+        "romania",
+        "romanian",
+        "bulgaria",
+        "bulgarian",
+        "greece",
+        "greek",
+        "croatia",
+        "croatian",
+        "serbia",
+        "serbian",
+        "bosnia",
+        "bosnian",
+        "estonia",
+        "estonian",
+        "latvia",
+        "latvian",
+        "lithuania",
+        "lithuanian",
+        "ukraine",
+        "ukrainian",
+        "belarus",
+        "belarusian",
+        "moldova",
+        "moldovan",
+        "albania",
+        "albanian",
+        "north macedonia",
+        "macedonia",
+        "montenegro",
+        "malta",
+        "maltese",
+        "cyprus",
+        "cypriot",
+        "russia",
+        "russian",
+        "monaco",
+        "monegasque",
+        "liechtenstein",
+        "andorra",
+        "san marino",
+        "vatican",
+        "turkiye",
+        "türkiye",
+        "turkey",
+        "turkish",
+        "london",
+        "manchester",
+        "birmingham",
+        "leeds",
+        "glasgow",
+        "edinburgh",
+        "bristol",
+        "liverpool",
+        "oxford",
+        "cardiff",
+        "belfast",
+        "dublin",
+        "paris",
+        "lyon",
+        "marseille",
+        "toulouse",
+        "bordeaux",
+        "lille",
+        "nantes",
+        "strasbourg",
+        "berlin",
+        "munich",
+        "münchen",
+        "frankfurt",
+        "hamburg",
+        "cologne",
+        "köln",
+        "stuttgart",
+        "düsseldorf",
+        "dusseldorf",
+        "dortmund",
+        "leipzig",
+        "dresden",
+        "nuremberg",
+        "nürnberg",
+        "hannover",
+        "bonn",
+        "bremen",
+        "mannheim",
+        "karlsruhe",
+        "walldorf",
+        "heidelberg",
+        "milan",
+        "milano",
+        "rome",
+        "roma",
+        "turin",
+        "torino",
+        "florence",
+        "firenze",
+        "naples",
+        "napoli",
+        "venice",
+        "venezia",
+        "bologna",
+        "genoa",
+        "genova",
+        "modena",
+        "maranello",
+        "madrid",
+        "barcelona",
+        "valencia",
+        "seville",
+        "sevilla",
+        "bilbao",
+        "malaga",
+        "lisbon",
+        "lisboa",
+        "porto",
+        "amsterdam",
+        "rotterdam",
+        "utrecht",
+        "eindhoven",
+        "the hague",
+        "den haag",
+        "veldhoven",
+        "brussels",
+        "bruxelles",
+        "antwerp",
+        "ghent",
+        "zurich",
+        "zürich",
+        "geneva",
+        "genève",
+        "geneve",
+        "basel",
+        "bern",
+        "lausanne",
+        "lugano",
+        "stockholm",
+        "gothenburg",
+        "goteborg",
+        "göteborg",
+        "malmo",
+        "malmö",
+        "oslo",
+        "bergen",
+        "copenhagen",
+        "københavn",
+        "aarhus",
+        "helsinki",
+        "espoo",
+        "tampere",
+        "vienna",
+        "wien",
+        "salzburg",
+        "innsbruck",
+        "warsaw",
+        "warszawa",
+        "krakow",
+        "kraków",
+        "wroclaw",
+        "gdansk",
+        "prague",
+        "praha",
+        "budapest",
+        "bucharest",
+        "bucuresti",
+        "sofia",
+        "athens",
+        "athina",
+        "thessaloniki",
+        "zagreb",
+        "belgrade",
+        "beograd",
+        "ljubljana",
+        "bratislava",
+        "tallinn",
+        "riga",
+        "vilnius",
+        "kyiv",
+        "kiev",
+        "moscow",
+        "moskva",
+        "st petersburg",
+        "saint petersburg",
+        "minsk",
+        "valletta",
+        "luxembourg city",
+        "reykjavik",
+        "istanbul",
+        "ankara",
+        "izmir",
+    ),
+}
+REGION_CHECK_ORDER = ("us", "asia", "europe")
+
+
+def _region_term_pattern(term: str) -> str:
+    """Compile one region term into a phrase-boundary regex pattern."""
+    parts = [re.escape(part) for part in re.split(r"[\s\-/]+", term.lower().strip()) if part]
+    phrase = r"[\s\-/]+".join(parts)
+    return rf"(?<![^\W_]){phrase}(?![^\W_])"
+
+
+def _compile_region_pattern(terms: tuple[str, ...]) -> re.Pattern[str]:
+    alternatives = "|".join(_region_term_pattern(term) for term in sorted(terms, key=len, reverse=True))
+    return re.compile(alternatives)
+
+
+_REGION_PATTERNS = {region: _compile_region_pattern(terms) for region, terms in REGION_KEYWORDS.items()}
+
+
+def _infer_region(text: str) -> str:
+    lowered = text.lower()
+    for region in REGION_CHECK_ORDER:
+        if _REGION_PATTERNS[region].search(lowered):
+            return region
+    return "unknown"
+
+
+def _load_discovery_profiles(fixtures: Path) -> list[dict]:
+    """Load the broad discovery catalog, separate from any subject's predefined candidate list."""
+    path = fixtures / "company_intelligence" / "discovery_universe.json"
+    if not path.exists():
+        return []
+    payload = _load_fixture(path)
+    registry_path = fixtures / "identity_registry.json"
+    registry = _load_fixture(registry_path) if registry_path.exists() else {}
+    issuers = {item["company_id"]: item for item in registry.get("issuers", [])}
+    issuer_by_name = {}
+    for issuer in issuers.values():
+        issuer_by_name[_norm_name(issuer.get("name", ""))] = issuer
+        issuer_by_name[_norm_name(issuer.get("legal_name", ""))] = issuer
+    listings = registry.get("listings", [])
+    securities = {item["security_id"]: item for item in registry.get("securities", [])}
+    issuer_by_security = {}
+    for security in securities.values():
+        issuer_by_security[security["issuer_id"]] = security
+    listing_by_security: dict[str, dict] = {}
+    for listing in listings:
+        listing_by_security.setdefault(listing.get("security_id"), listing)
+    profiles = []
+    for company_id, profile in sorted(payload.get("profiles", {}).items()):
+        title = profile.get("title") or company_id
+        extract = profile.get("extract", "")
+        issuer = issuer_by_name.get(_norm_name(title)) or issuers.get(company_id)
+        identity_status = "verified_in_identity_registry" if issuer else "not_in_verified_identity_registry"
+        ticker = None
+        mic = None
+        if issuer:
+            security = issuer_by_security.get(issuer.get("issuer_id"))
+            listing = listing_by_security.get(security.get("security_id")) if security else None
+            if listing:
+                ticker = listing.get("ticker")
+                mic = listing.get("mic")
+        profiles.append(
+            {
+                "company_id": company_id,
+                "name": title,
+                "ticker": ticker,
+                "mic": mic,
+                "region": _infer_region(extract),
+                "description": extract,
+                "description_source": {
+                    **profile,
+                    "title": title,
+                },
+                "metrics_available": False,
+                "origin": "independent_catalog",
+                "identity_verification": identity_status,
+                "identity_source": "fixtures/real/identity_registry.json" if issuer else "public profile only; listing identity not in verified registry",
+                "catalog_snapshot": payload.get("provider_metadata", {}),
+            }
+        )
+    return profiles
+
+
+def _resolve_peer_proposals(proposals: list, universe: dict[str, dict], identity_registry: dict | None = None) -> tuple[list[str], list[dict]]:
+    """Resolve AI-proposed peer names, tickers or IDs against the discovery universe and registry."""
+    resolved: list[str] = []
+    rejected: list[dict] = []
+    lookup = {}
+    for company_id, candidate in universe.items():
+        for key in (company_id, candidate.get("name"), candidate.get("ticker"), (candidate.get("description_source") or {}).get("title")):
+            if key:
+                for name_key in _name_keys(str(key)):
+                    lookup[name_key] = company_id
+    registry_name_map = {}
+    for issuer in (identity_registry or {}).get("issuers", []):
+        registry_name_map[_norm_name(issuer.get("name", ""))] = issuer.get("company_id")
+        for key in (issuer.get("cik"), issuer.get("lei")):
+            if key:
+                for name_key in _name_keys(str(key)):
+                    registry_name_map[name_key] = issuer.get("company_id")
+    for proposal in proposals or []:
+        raw = (proposal.get("company_id") or proposal.get("name") or proposal.get("ticker")) if isinstance(proposal, dict) else proposal
+        if not isinstance(raw, str) or not raw.strip():
+            rejected.append({"proposal": proposal, "reason": "empty or invalid peer proposal"})
+            continue
+        keys = _name_keys(raw)
+        matched = next((lookup[key] for key in keys if key in lookup), None) or next((registry_name_map[key] for key in keys if key in registry_name_map), None)
+        if matched and matched in universe and matched != universe.get("__subject__", {}).get("company_id"):
+            if matched not in resolved:
+                resolved.append(matched)
+        else:
+            rejected.append(
+                {
+                    "proposal": raw,
+                    "reason": "identity_not_resolved_in_discovery_universe_or_registry" if not matched else "resolved_to_subject_or_unavailable_record",
+                }
+            )
+    return resolved, rejected
+
+
+def _peers(
+    subject: dict,
+    subject_tags: set[str],
+    candidates: list[dict],
+    discovery_profiles: list[dict] | None = None,
+    ai_proposals: list | None = None,
+    identity_registry: dict | None = None,
+) -> dict:
+    predefined_ids = {candidate["company_id"] for candidate in candidates}
+    universe: dict[str, dict] = {}
     for candidate in candidates:
+        if candidate["company_id"] == subject["company_id"]:
+            continue
+        universe[candidate["company_id"]] = {
+            **candidate,
+            "origin": "predefined_candidate",
+            "identity_verification": "supplied_candidate_record",
+            "identity_source": "companies.json peer_candidates",
+        }
+    for profile in discovery_profiles or []:
+        if profile["company_id"] == subject["company_id"]:
+            continue
+        if profile["company_id"] not in universe:
+            universe[profile["company_id"]] = profile
+    resolved_proposals, rejected_proposals = _resolve_peer_proposals(ai_proposals or [], universe, identity_registry)
+    for company_id in resolved_proposals:
+        universe[company_id]["origin"] = "ai_proposed_independent" if company_id not in predefined_ids else universe[company_id]["origin"]
+        if universe[company_id].get("origin") != "predefined_candidate":
+            universe[company_id]["ai_proposed"] = True
+    scored = []
+    for candidate in universe.values():
         if candidate["company_id"] == subject["company_id"]:
             continue
         tags = _tag_text(candidate.get("description", ""))
@@ -324,6 +2023,10 @@ def _peers(subject: dict, subject_tags: set[str], candidates: list[dict]) -> dic
                 "score": score,
                 "metrics_available": bool(candidate.get("metrics_available")),
                 "description_source": candidate.get("description_source"),
+                "origin": candidate.get("origin", "predefined_candidate"),
+                "identity_verification": candidate.get("identity_verification"),
+                "identity_source": candidate.get("identity_source"),
+                "ai_proposed": bool(candidate.get("ai_proposed")),
                 "reason": ("Shared economically relevant tags: " + ", ".join(sorted(subject_tags & tags)) if subject_tags & tags else "No strong shared business-model tags"),
             }
         )
@@ -335,8 +2038,9 @@ def _peers(subject: dict, subject_tags: set[str], candidates: list[dict]) -> dic
         members = [item for item in accepted if tag in item["shared_tags"]]
         if members:
             baskets[f"{tag}_peers"] = [item["company_id"] for item in members]
+    outside_predefined = [item["company_id"] for item in accepted if item["company_id"] not in predefined_ids]
     return {
-        "method": "Generic business-tag similarity over supplied candidate descriptions; no ticker-specific peer lists.",
+        "method": "Generic business-tag similarity over a predefined candidate list plus an independent company discovery catalog and resolved AI proposals; no ticker-specific peer lists.",
         "subject_tags": sorted(subject_tags),
         "candidates": scored,
         "accepted_peers": accepted,
@@ -345,6 +2049,19 @@ def _peers(subject: dict, subject_tags: set[str], candidates: list[dict]) -> dic
         "valid_financial_sample": [item["company_id"] for item in accepted if item["metrics_available"]],
         "sample_note": ("Peer selection is separated into economic baskets; financial comparisons are weak where metrics are unavailable and must emphasize individual differences."),
         "excluded_subject": True,
+        "independent_discovery": {
+            "used": True,
+            "catalog_size": len(discovery_profiles or []),
+            "predefined_candidate_count": len(predefined_ids),
+            "accepted_outside_predefined_list": outside_predefined,
+            "ai_proposals_resolved": resolved_proposals,
+            "ai_proposals_rejected": rejected_proposals,
+            "identity_verification_counts": {
+                "verified_in_identity_registry": sum(1 for item in accepted if item.get("identity_verification") == "verified_in_identity_registry"),
+                "unverified_discovery_leads": sum(1 for item in accepted if item.get("identity_verification") not in ("verified_in_identity_registry", "supplied_candidate_record")),
+            },
+            "limitation": "Catalog-only discovery leads require identity and financial verification before use in valuation comparisons.",
+        },
     }
 
 
@@ -381,6 +2098,7 @@ def _guidance_accuracy(fixtures: Path, fixture: dict) -> list[dict]:
 
 
 def _ai_prompt_context(company: dict, evidence: list[dict], facts: dict, metrics: dict, conditions: dict) -> dict:
+    peer_candidates = company.get("_peer_candidate_context", [])
     return {
         "company": {
             "id": company["company_id"],
@@ -403,6 +2121,7 @@ def _ai_prompt_context(company: dict, evidence: list[dict], facts: dict, metrics
         "guidance": company.get("guidance", []),
         "segments": company.get("segments", []),
         "conditions": conditions,
+        "peer_discovery_candidates": peer_candidates,
     }
 
 
@@ -415,16 +2134,36 @@ def _run_ai_roles(
     conditions: dict,
     ai_snapshot: dict,
 ) -> tuple[dict, dict]:
-    if ai_client is None:
+    if ai_client is None and not ai_snapshot:
         return {}, {"mode": "offline", "status": "not_requested", "errors": []}
     allowed = {item["evidence_id"] for item in evidence}
+    evidence_by_id = {item["evidence_id"]: item for item in evidence}
     context = _ai_prompt_context(company, evidence, facts, metrics, conditions)
     context_json = json.dumps(context, ensure_ascii=False)[:14000]
     outputs = {}
-    status = {"mode": "live", "status": "ok", "errors": []}
+    status = {
+        "mode": "live" if ai_client is not None else "recorded_snapshot",
+        "status": "ok",
+        "errors": [],
+        "grounding": {"mode": "numeric_and_lexical_evidence_support", "roles": {}, "claims_checked": 0, "supported": 0},
+    }
+
+    def validate_payload(role_name: str, payload: dict) -> None:
+        validate_citations(payload, allowed)
+        stats = validate_claim_grounding(payload, evidence_by_id)
+        status["grounding"]["roles"][role_name] = stats
+        status["grounding"]["claims_checked"] += stats["claims_checked"]
+        status["grounding"]["supported"] += stats["supported"]
+
     for role in AI_ROLES:
         if role in ai_snapshot:
-            outputs[role] = copy.deepcopy(ai_snapshot[role])
+            try:
+                validate_payload(f"{role}_snapshot", copy.deepcopy(ai_snapshot[role]))
+                outputs[role] = copy.deepcopy(ai_snapshot[role])
+            except CitationError as exc:
+                status["errors"].append(f"{role}: snapshot_validation_error: {exc}")
+            continue
+        if ai_client is None:
             continue
         schema = {
             "role": role,
@@ -437,19 +2176,19 @@ def _run_ai_roles(
         user = f"Role: {role}. Company: {company['name']}. Produce a JSON object resembling {json.dumps(schema)}. Use only listed evidence IDs. Keep concise. Evidence/facts/context:\n{context_json}"
         try:
             payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
-            validate_citations(payload, allowed)
+            validate_payload(role, payload)
             outputs[role] = payload
         except CitationError as exc:
-            status["errors"].append(f"{role}: citation_error: {exc}")
+            status["errors"].append(f"{role}: citation_or_grounding_error: {exc}")
             # One repair attempt with explicit error feedback.
             try:
                 repair = ai_client.chat_json(
                     f"{role}_repair",
                     SYSTEM_PROMPT,
-                    user + f"\nPrevious response failed citation validation: {exc}. Return corrected JSON.",
+                    user + f"\nPrevious response failed citation/grounding validation: {exc}. Return corrected JSON using only supported claims.",
                     max_output_tokens=1800,
                 )
-                validate_citations(repair, allowed)
+                validate_payload(f"{role}_repair", repair)
                 outputs[role] = repair
             except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:
                 if isinstance(repair_exc, AuthenticationError):
@@ -464,18 +2203,20 @@ def _run_ai_roles(
             status["errors"].append(f"{role}: {exc}")
     if status["status"] == "unavailable_auth":
         status["fallback"] = "deterministic"
-    if not outputs:
-        status["status"] = status["status"] if status["status"] != "ok" else "empty"
+    if not outputs and status["status"] == "ok":
+        status["status"] = "empty"
     return outputs, status
 
 
-def _build_company_section(
+def _build_company_section(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     company: dict,
     fixtures: Path,
     evidence_map: dict[str, dict],
     ai_client: OpenAIClient | None,
     ai_snapshot: dict,
     conditions_report: dict,
+    discovery_profiles: list[dict] | None = None,
+    identity_registry: dict | None = None,
 ) -> tuple[dict, dict, dict]:
     company_id = company["company_id"]
     evidence = list(company["_evidence"])
@@ -513,25 +2254,30 @@ def _build_company_section(
     business_excerpts = [item for item in company["_evidence"] if item["kind"] == "filing_text"]
     business_ids = [item["evidence_id"] for item in business_excerpts if "BUSINESS" in item["evidence_id"]] or [evidence_ids[0]]
     model_tags = sorted(tags)
-    if "luxury" in tags and "automotive" in tags:
-        business_model = "luxury automotive manufacturer with brand-led pricing and controlled volumes"
-    elif "software" in tags and "subscription" in tags:
-        business_model = "subscription enterprise cloud software platform"
-    elif "luxury" in tags:
-        business_model = "luxury brand and retail business"
-    elif "automotive" in tags:
-        business_model = "automotive manufacturer"
-    else:
-        business_model = "unclassified business model (insufficient evidence)"
-    # Segment composition deterministic.
+    business_model = _classify_business_model(tags)
+    # Segment composition deterministic, with explicit basis, coverage and estimates.
     total_segment_revenue = sum(float(item["revenue"]) for item in company.get("segments", []))
+    segment_costs = company.get("segment_cost_of_revenue", {})
     segments = []
     for item in company.get("segments", []):
+        revenue = float(item["revenue"])
+        cost = segment_costs.get(item["segment_id"])
+        gross_profit = revenue - float(cost) if cost is not None else None
         segments.append(
             {
                 **item,
-                "share": float(item["revenue"]) / total_segment_revenue if total_segment_revenue else None,
+                "share": revenue / total_segment_revenue if total_segment_revenue else None,
                 "category": "fact",
+                "gross_profit": {
+                    "value": gross_profit,
+                    "unit": segment_costs.get("unit"),
+                    "category": "estimate",
+                    "basis": "revenue less allocated cost of revenue from filing; excludes sales, marketing, R&D and corporate costs",
+                }
+                if gross_profit is not None
+                else {"value": None, "category": "unknown", "basis": "segment cost/profit not disclosed in supplied evidence"},
+                "gross_margin": (gross_profit / revenue if gross_profit is not None and revenue else None),
+                "gross_profit_evidence_ids": segment_costs.get("evidence_ids", []) if cost is not None else [],
             }
         )
     segment_check = {
@@ -541,43 +2287,89 @@ def _build_company_section(
         "passed": facts.get("revenue") is not None and abs(facts["revenue"] - total_segment_revenue) <= max(1.0, abs(facts["revenue"]) * 0.005),
         "tolerance_rule": "max(1.0 source unit, 0.5% of reported revenue)",
     }
+    geographic_rows = []
+    for row in company.get("geographic_composition", []):
+        enriched = {**row}
+        if row.get("revenue") is not None and facts.get("revenue"):
+            enriched["computed_share"] = float(row["revenue"]) / float(facts["revenue"])
+            enriched["share_category"] = "estimate" if "share_pct" in row else "fact"
+        else:
+            enriched["values_available"] = False
+            enriched["limitation"] = "absolute geographic revenue/share not disclosed in supplied excerpt; only regional names or changes are available"
+        geographic_rows.append(enriched)
+    geographic_covered = sum(float(row["revenue"]) for row in geographic_rows if row.get("revenue") is not None)
+    segment_estimates = []
+    for item in segments:
+        if isinstance(item.get("gross_profit"), dict) and item["gross_profit"].get("value") is not None:
+            segment_estimates.append(
+                {
+                    "segment_id": item["segment_id"],
+                    "metric": "gross_profit",
+                    "value": item["gross_profit"]["value"],
+                    "category": "estimate",
+                    "basis": "derived from reported segment revenue and cost of revenue; not reported segment operating profit",
+                }
+            )
+    coverage = {
+        "basis": company.get("segment_basis") or "reported revenue categories; reportable operating segment status not established",
+        "revenue_coverage_ratio": (total_segment_revenue / facts["revenue"] if facts.get("revenue") else None),
+        "revenue_complete": segment_check["passed"],
+        "geographic_revenue_complete": bool(geographic_rows) and abs(geographic_covered - facts.get("revenue", 0)) <= max(1.0, abs(facts.get("revenue", 0)) * 0.005),
+        "guidance_by_segment": company.get("guidance_by_segment", "not_disclosed"),
+        "missing": list(
+            dict.fromkeys(
+                (company.get("segment_coverage") or {}).get("missing", []) + (["segment profitability and allocated costs"] if all(item["gross_profit"]["value"] is None for item in segments) else [])
+            )
+        ),
+        "sufficient_for_dependency_analysis": {
+            "revenue_share_decomposition": bool(segment_check["passed"]),
+            "profit_or_asset_level_exposure": all(s["gross_profit"]["value"] is not None for s in segments),
+            "geographic_exposure": bool(geographic_rows) and abs(geographic_covered - facts.get("revenue", 0)) <= max(1.0, abs(facts.get("revenue", 0)) * 0.005),
+        },
+        "coverage_note": "Revenue shares are reconciled to reported group revenue; segment profitability, assets, capex and customer concentration remain explicit gaps where not disclosed.",
+    }
     advantages = []
     threats = []
-    if "luxury" in tags or "brand" in tags:
+    evidence_by_id_local = {item["evidence_id"]: item for item in evidence}
+    if "luxury" in tags:
+        heritage_ids = [eid for eid in evidence_ids if any(term in evidence_by_id_local[eid]["text"].lower() for term in ("luxury brand", "exclusivity", "brand heritage"))]
         advantages.append(
             _claim(
-                "Brand heritage and scarcity/exclusivity support pricing power (claim from filed business description).",
-                business_ids,
+                "Luxury positioning, brand heritage and exclusivity are presented in the filing as sources of pricing discipline (durability versus competitors remains a hypothesis).",
+                heritage_ids or business_ids,
                 "hypothesis",
                 "medium",
             )
         )
-    if "automotive" in tags:
+    if "automotive" in tags and any("volume strategy" in item["text"].lower() or "controlled volume" in item["text"].lower() for item in evidence):
+        volume_ids = [item["evidence_id"] for item in evidence if "volume strategy" in item["text"].lower() or "controlled volume" in item["text"].lower()]
         advantages.append(
             _claim(
-                "Controlled volume strategy and product mix are central to the automotive business model.",
-                business_ids,
+                "Management describes a controlled-volume / value-over-volume strategy rather than volume growth.",
+                volume_ids,
                 "fact",
                 "medium",
             )
         )
     if "subscription" in tags or "software" in tags:
+        recurring_ids = [item["evidence_id"] for item in evidence if "ratably" in item["text"].lower() or "subscription fees" in item["text"].lower()]
         advantages.append(
             _claim(
-                "Subscription and support revenue is recurring and typically recognized ratably over 12-36 months.",
-                ["SF_BUSINESS"] if "SF_BUSINESS" in evidence_ids else business_ids,
+                "Subscription and support revenue is recurring and generally recognized ratably over the contract term.",
+                recurring_ids or business_ids,
                 "fact",
                 "high",
             )
         )
     if "tariff" in text_all.lower():
-        tariff_id = next((e for e in evidence_ids if "TARIFF" in e), evidence_ids[0])
-        threats.append(_claim("Tariff and trade-policy uncertainty is a material external threat.", [tariff_id], "fact", "medium"))
+        tariff_ids = [item["evidence_id"] for item in evidence if "tariff" in item["text"].lower()]
+        threats.append(_claim("Tariffs are disclosed as a source of uncertainty/pressure.", tariff_ids or business_ids, "fact", "medium"))
     if "restructuring" in text_all.lower():
+        restructuring_ids = [item["evidence_id"] for item in evidence if "restructuring" in item["text"].lower()]
         threats.append(
             _claim(
-                "Restructuring actions indicate margin/execution pressure or cost reset risk.",
-                ["SF_RESTRUCTURING"] if "SF_RESTRUCTURING" in evidence_ids else business_ids,
+                "Restructuring actions are disclosed and carry execution/employee-retention risk.",
+                restructuring_ids or business_ids,
                 "fact",
                 "medium",
             )
@@ -672,32 +2464,100 @@ def _build_company_section(
             "reason": "No permitted live news feed/API configured; issuer filings used",
         },
     }
-    peers_payload = _peers(company, tags, company["_peer_candidates"])
-    if ai_outputs.get("peer_discovery"):
-        ai_peer = ai_outputs["peer_discovery"]
-        proposed = ai_peer.get("selected_peer_ids") or ai_peer.get("peers") or []
-        valid_ids = {c["company_id"] for c in company["_peer_candidates"]} - {company_id}
-        if isinstance(proposed, list):
-            invalid = [p for p in proposed if isinstance(p, str) and p not in valid_ids]
-            if not invalid:
-                peers_payload["ai_proposals"] = proposed
-    # Deterministic driver hypotheses for Milestone 5/6.
-    driver_hypotheses = [
-        {
-            "driver_id": f"{company_id}.revenue_volume_mix",
-            "statement": "Revenue depends on volume, product/geographic mix and pricing; segment mix is the first decomposition.",
-            "category": "hypothesis",
-            "evidence_ids": business_ids,
-            "downstream_uses": ["revenue", "margin", "cash_flow"],
-        },
-        {
-            "driver_id": f"{company_id}.input_costs",
-            "statement": "Input-cost, tariff and operating-cost pressure transmit to margin and capex requirements.",
-            "category": "hypothesis",
-            "evidence_ids": [e for e in evidence_ids if "TARIFF" in e or "RESTRUCT" in e] or business_ids,
-            "downstream_uses": ["margin", "capex", "working_capital"],
-        },
-    ]
+    ai_peer_output = ai_outputs.get("peer_discovery") or {}
+    ai_proposed = ai_peer_output.get("selected_peer_ids") or ai_peer_output.get("peers") or ai_peer_output.get("proposed_peers") or []
+    if not isinstance(ai_proposed, list):
+        ai_proposed = []
+    peers_payload = _peers(
+        company,
+        tags,
+        company["_peer_candidates"],
+        discovery_profiles=discovery_profiles,
+        ai_proposals=ai_proposed,
+        identity_registry=identity_registry,
+    )
+    if ai_proposed:
+        peers_payload["ai_proposals"] = ai_proposed
+    # Evidence-grounded deterministic driver hypotheses for Milestone 5/6.
+    driver_hypotheses = []
+    segment_ids = [item["segment_id"] for item in segments]
+    if any(term in text_all.lower() for term in ("price", "mix", "personalization", "volume", "shipments")):
+        ids = [item["evidence_id"] for item in evidence if any(term in item["text"].lower() for term in ("product", "mix", "personalization", "shipments", "volume"))]
+        driver_hypotheses.append(
+            {
+                "driver_id": f"{company_id}.price_volume_mix",
+                "statement": "Revenue and margin depend on volume, price/mix and product or service composition; the reported revenue categories are the first decomposition.",
+                "segment_ids": segment_ids,
+                "mechanism": "Mix and pricing change revenue per unit and gross profit before operating costs.",
+                "evidence_ids": ids or business_ids,
+                "category": "hypothesis",
+                "downstream_uses": ["revenue", "gross_margin", "operating_profit"],
+            }
+        )
+    if "fx" in text_all.lower() or "currency" in text_all.lower() or "foreign currency" in text_all.lower():
+        ids = [item["evidence_id"] for item in evidence if "currency" in item["text"].lower() or "foreign currency" in item["text"].lower()]
+        driver_hypotheses.append(
+            {
+                "driver_id": f"{company_id}.foreign_exchange",
+                "statement": "Revenue, costs and reported profitability are exposed to foreign-currency translation and transaction effects, partly hedged.",
+                "segment_ids": segment_ids,
+                "mechanism": "Exchange-rate moves change realized local-currency revenue/cost and translated reporting-currency values.",
+                "evidence_ids": ids or business_ids,
+                "category": "hypothesis",
+                "downstream_uses": ["revenue", "margin", "cash_flow"],
+            }
+        )
+    if "tariff" in text_all.lower():
+        ids = [item["evidence_id"] for item in evidence if "tariff" in item["text"].lower()]
+        driver_hypotheses.append(
+            {
+                "driver_id": f"{company_id}.tariffs_trade",
+                "statement": "Import tariffs/trade measures affect landed cost and/or pricing for the exposed geographic slice.",
+                "segment_ids": segment_ids,
+                "mechanism": "Duties change landed cost or require price increases/reallocation; pass-through and affected share require quantification.",
+                "evidence_ids": ids or business_ids,
+                "category": "hypothesis",
+                "downstream_uses": ["revenue", "margin", "cash_flow"],
+            }
+        )
+    if "restructuring" in text_all.lower() or "workforce" in text_all.lower():
+        ids = [item["evidence_id"] for item in evidence if "restructuring" in item["text"].lower() or "workforce" in item["text"].lower()]
+        driver_hypotheses.append(
+            {
+                "driver_id": f"{company_id}.operating_cost_reset",
+                "statement": "Workforce, office and data-centre restructuring changes the operating cost base and execution capacity.",
+                "segment_ids": segment_ids,
+                "mechanism": "Cost reductions lower operating expense but can impair retention and growth execution.",
+                "evidence_ids": ids or business_ids,
+                "category": "hypothesis",
+                "downstream_uses": ["operating_expense", "margin", "cash_flow"],
+            }
+        )
+    if any(term in text_all.lower() for term in ("subscription", "cloud", "recurring")):
+        ids = [item["evidence_id"] for item in evidence if any(term in item["text"].lower() for term in ("subscription", "cloud", "contract term"))]
+        driver_hypotheses.append(
+            {
+                "driver_id": f"{company_id}.subscription_demand_retention",
+                "statement": "Subscription revenue depends on customer demand, renewals/expansion and ratable contract recognition.",
+                "segment_ids": segment_ids,
+                "mechanism": "New seats, renewals and price per seat drive recurring revenue; churn and contract duration affect timing.",
+                "evidence_ids": ids or business_ids,
+                "category": "hypothesis",
+                "downstream_uses": ["revenue", "remaining_performance_obligation", "cash_flow"],
+            }
+        )
+    if not driver_hypotheses:
+        driver_hypotheses.append(
+            {
+                "driver_id": f"{company_id}.revenue_volume_mix",
+                "statement": "Revenue depends on volume, price and business mix; segment data are insufficient for deeper decomposition.",
+                "segment_ids": segment_ids,
+                "mechanism": "Unresolved; requires segment and customer evidence.",
+                "evidence_ids": business_ids,
+                "category": "unknown",
+                "downstream_uses": ["revenue"],
+            }
+        )
     company_report = {
         "company_id": company_id,
         "company": company["name"],
@@ -725,8 +2585,16 @@ def _build_company_section(
         "segments": {
             "segments": segments,
             "reconciliation": segment_check,
-            "geographic_composition": company.get("geographic_composition", []),
-            "composition_note": "Segment shares sum to reported segment total; geographic rows follow filing disclosure.",
+            "geographic_composition": geographic_rows,
+            "geographic_reconciliation": {
+                "covered_revenue": geographic_covered,
+                "reported_revenue": facts.get("revenue"),
+                "complete": bool(geographic_rows) and abs(geographic_covered - facts.get("revenue", 0)) <= max(1.0, abs(facts.get("revenue", 0)) * 0.005),
+                "limitation": None if geographic_covered else "geographic revenue values not disclosed in supplied excerpt",
+            },
+            "estimates": segment_estimates,
+            "coverage": coverage,
+            "composition_note": "Segment shares sum to reported segment total; basis, coverage gaps and any derived gross-profit estimates are explicit.",
         },
         "competitive_position": moat_payload,
         "management_and_capital_allocation": management,
@@ -735,10 +2603,16 @@ def _build_company_section(
         "news_and_developments": news,
         "shared_conditions_integration": conditions_context,
         "driver_hypotheses_for_next_milestone": driver_hypotheses,
+        "limitations": [
+            "Third-party news feed is not integrated; developments use issuer filings and releases only.",
+            "Peer financial metrics are largely unavailable; peer financial comparisons are a weak sample and individual differences must be emphasized.",
+            "Segment-level profitability, assets, capex and customer concentration are incomplete where not disclosed in supplied filings.",
+            "AI outputs are advisory; claims are validated for citation existence and textual/numeric support, but do not replace source review.",
+        ],
         "ai_analysis": {
             "status": ai_status,
             "outputs": ai_outputs,
-            "usage_note": "AI outputs are advisory and validated for citation IDs; deterministic calculations remain authoritative.",
+            "usage_note": "AI outputs are advisory and validated for citation IDs plus deterministic textual/numeric grounding; deterministic calculations remain authoritative.",
         },
     }
     evidence_payload = {item["evidence_id"]: item for item in evidence}
@@ -750,6 +2624,8 @@ def _fixture_digests(fixtures: Path) -> dict:
         fixtures / "company_intelligence" / "companies.json",
         fixtures / "company_intelligence" / "salesforce_facts.json",
         fixtures / "company_intelligence" / "peer_descriptions.json",
+        fixtures / "company_intelligence" / "discovery_universe.json",
+        fixtures / "identity_registry.json",
         fixtures / "statements" / "ferrari_esef_2025.json",
         fixtures / "statements" / "mops_tsmc_2025q4.html",
         fixtures / "statements" / "mops_tsmc_2025q4.json",
@@ -758,7 +2634,7 @@ def _fixture_digests(fixtures: Path) -> dict:
     return {path.name: sha256_file(path) for path in paths if path.exists()}
 
 
-def build_company_case_report(
+def build_company_case_report(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     company_ids: tuple[str, ...] = ("ferrari", "salesforce"),
     as_of: datetime = DEFAULT_COMPANY_AS_OF,
     fixtures: Path | None = None,
@@ -781,12 +2657,22 @@ def build_company_case_report(
     evidence_map = dict(evidence_by_id)
     company_reports = []
     ai_statuses = {}
+    discovery_profiles = _load_discovery_profiles(fixtures)
+    registry_path = fixtures / "identity_registry.json"
+    identity_registry = _load_fixture(registry_path) if registry_path.exists() else {}
     for company_id in company_ids:
         company = copy.deepcopy(companies[company_id])
         company["_evidence"] = [evidence_by_id[eid] for eid in {item["evidence_id"] for item in fixture["evidence"] if item["company_id"] == company_id}]
         # Preserve deterministic evidence order for fingerprints.
         company["_evidence"].sort(key=lambda item: item["evidence_id"])
         company["_peer_candidates"] = fixture.get("peer_candidates", [])
+        company["_peer_candidate_context"] = [
+            {"company_id": c["company_id"], "name": c["name"], "region": c.get("region"), "description": c.get("description", "")[:220]} for c in company["_peer_candidates"]
+        ] + [
+            {"company_id": c["company_id"], "name": c["name"], "region": c.get("region"), "description": c.get("description", "")[:220], "origin": "independent_catalog"}
+            for c in discovery_profiles
+            if c["company_id"] != company_id
+        ]
         company_report, company_evidence, status = _build_company_section(
             company,
             fixtures,
@@ -794,6 +2680,8 @@ def build_company_case_report(
             ai_client,
             ai_snapshot.get(company_id, {}),
             conditions,
+            discovery_profiles=discovery_profiles,
+            identity_registry=identity_registry,
         )
         company_reports.append(company_report)
         ai_statuses[company_id] = status
@@ -901,6 +2789,12 @@ def build_company_case_report(
                 "evidence_ids": [item["evidence_id"] for item in all_evidence],
                 "claim_categories": ["fact", "estimate", "assumption", "hypothesis", "unknown"],
             },
+            "limitations": [
+                "Third-party news feed is not integrated; issuer filings and releases only.",
+                "Peer financial metrics are largely unavailable; valid_financial_sample is empty or tiny and peer comparisons must emphasize individual differences.",
+                "Segment analysis is based on reported revenue categories; segment profitability/assets/capex and customer concentration remain gaps where not disclosed.",
+                "AI claims are checked for valid evidence IDs and deterministic textual/numeric grounding, not for investment correctness.",
+            ],
             "checks": [
                 {
                     "name": "citation_evidence_ids_valid",
@@ -927,6 +2821,8 @@ def replay_company_case_report(report: dict, fixtures: Path | None = None) -> di
         fixtures / "company_intelligence" / "companies.json",
         fixtures / "company_intelligence" / "salesforce_facts.json",
         fixtures / "company_intelligence" / "peer_descriptions.json",
+        fixtures / "company_intelligence" / "discovery_universe.json",
+        fixtures / "identity_registry.json",
         fixtures / "statements" / "ferrari_esef_2025.json",
         fixtures / "statements" / "mops_tsmc_2025q4.html",
         fixtures / "statements" / "mops_tsmc_2025q4.json",

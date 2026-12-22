@@ -1,6 +1,8 @@
 """Controlled OpenAI research client with budget, usage and citation validation."""
 
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +24,163 @@ class BudgetExceededError(ValidationError):
 
 class CitationError(ValidationError):
     """Raised when an AI payload cites an unknown evidence id."""
+
+
+class GroundingError(CitationError):
+    """Raised when a cited evidence passage does not support an AI claim."""
+
+
+_ALLOWED_CATEGORIES = {"fact", "estimate", "assumption", "hypothesis", "unknown"}
+_STOPWORD_TEXT = (
+    "the a an and or of to in on for with from by as at is are was were be been being that this these those it its their our we they will "
+    "would could should may might can do does did has have had not no than then so also into over under about after before between within "
+    "without which who whom whose what when where why how more most less least such only other some any each every all both few many much very "
+    "just approximately nearly almost"
+)
+_STOPWORDS = set(_STOPWORD_TEXT.split())
+
+_NUMBER_RE = re.compile(
+    r"(?<![\w])(?:[$\u20ac\u00a3]\s*)?(\d[\d,]*(?:\.\d+)?)\s*"
+    r"(billion|million|bn|thousand|k|basis[- ]?points?|bps|percentage[- ]?points?|pts?|percent|%|USD_m|EUR_m)?",
+    re.IGNORECASE,
+)
+
+
+def _ascii_text(text: str) -> str:
+    for dash in ("\u2013", "\u2014", "\u2212", "\u2012"):
+        text = text.replace(dash, "-")
+    text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').replace("\u00a0", " ")
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+
+
+def _extract_numbers(text: str) -> list[tuple[str, float]]:
+    """Extract scaled numeric mentions, separating percentages from amounts."""
+    normalized = _ascii_text(text)
+    results: list[tuple[str, float]] = []
+    for match in _NUMBER_RE.finditer(normalized):
+        raw = match.group(1).replace(",", "")
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        # Year labels (for example FY2027 or 2026-2030) are temporal context, not quantities.
+        if "." not in raw and abs(value - round(value)) < 1e-9 and 1900 <= value <= 2100:
+            continue
+        unit = (match.group(2) or "").lower().replace("-", " ").replace("_", " ")
+        rest = normalized[match.end() : match.end() + 30]
+        if unit in ("%", "percent") or rest.lstrip().startswith("%"):
+            results.append(("percent", value))
+        elif unit in ("basis point", "basis points", "bps") or re.match(r"^\s*basis[- ]?points?", rest):
+            results.append(("percent", value * 0.01))
+        elif unit in ("percentage point", "percentage points", "pts", "pt") or rest.lstrip().startswith("percentage point") or re.match(r"^\s*pts?\b", rest):
+            results.append(("percent", value))
+        elif unit in ("billion", "bn"):
+            results.append(("number", value * 1e9))
+        elif unit == "million":
+            results.append(("number", value * 1e6))
+        elif unit in ("thousand", "k"):
+            results.append(("number", value * 1e3))
+        elif unit in ("usd m", "eur m"):
+            results.append(("number", value * 1e6))
+        else:
+            results.append(("number", value))
+    return results
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= max(1e-6, abs(b) * 0.015, 0.05)
+
+
+def _matches_any(value: float, pool: set[float]) -> bool:
+    scales = (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9)
+    return any(_close(value, candidate * scale) for candidate in pool for scale in scales)
+
+
+def _significant_tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z][a-z0-9]+", _ascii_text(text))
+    return {word[:5] for word in words if len(word) >= 3 and word not in _STOPWORDS}
+
+
+def _claim_supported(statement: str, evidence_texts: list[str]) -> tuple[bool, str]:
+    """Check numeric and lexical support of a claim in its cited evidence passages."""
+    combined = "\n".join(evidence_texts)
+    evidence_numbers = _extract_numbers(combined)
+    evidence_values = [value for kind, value in evidence_numbers if kind == "number"]
+    evidence_percents = [value for kind, value in evidence_numbers if kind == "percent"]
+    derived_numbers = set(evidence_values)
+    # Table percentages sometimes omit the % sign (for example "25   8,891 23"), so raw numbers can support a percentage claim.
+    derived_percents = set(evidence_percents) | set(evidence_values)
+    for index, first in enumerate(evidence_values):
+        for second in evidence_values[index + 1 :]:
+            derived_numbers.add(first + second)
+            derived_numbers.add(abs(first - second))
+            if second:
+                derived_numbers.add(first / second)
+                derived_percents.add(abs(first / second) * 100)
+            if first:
+                derived_numbers.add(second / first)
+                derived_percents.add(abs(second / first) * 100)
+    for percent in evidence_percents:
+        derived_numbers.add(percent)
+        for value in evidence_values:
+            if value:
+                derived_percents.add(abs(percent / value) * 100)
+    missing = []
+    for kind, value in _extract_numbers(statement):
+        pool = derived_percents if kind == "percent" else derived_numbers
+        if not _matches_any(value, pool):
+            missing.append(f"{value:g}{'%' if kind == 'percent' else ''}")
+    if missing:
+        return False, f"numeric value(s) absent from cited evidence and not derivable from it: {', '.join(missing[:5])}"
+    claim_tokens = _significant_tokens(statement)
+    evidence_tokens = _significant_tokens(combined)
+    if not claim_tokens:
+        return True, "numeric support verified"
+    overlap = claim_tokens & evidence_tokens
+    coverage = len(overlap) / len(claim_tokens)
+    if len(overlap) < 1 or coverage < 0.12:
+        return False, f"weak lexical support ({len(overlap)} shared stems, {coverage:.0%} coverage)"
+    return True, f"supported by {len(overlap)} shared stems ({coverage:.0%})"
+
+
+def evidence_supports_claim(statement: str, evidence_texts: list[str]) -> tuple[bool, str]:
+    """Public wrapper for deterministic claim support checks."""
+    return _claim_supported(statement, evidence_texts)
+
+
+def validate_claim_grounding(payload, evidence_by_id: dict[str, dict]) -> dict:
+    """Verify AI claims are supported by the text of their cited evidence, not only valid IDs."""
+    stats = {"claims_checked": 0, "supported": 0, "skipped_unknown": 0}
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            category = node.get("category")
+            if isinstance(category, str) and category not in _ALLOWED_CATEGORIES:
+                raise GroundingError(f"invalid claim category: {category}")
+            statement = node.get("statement")
+            if isinstance(statement, str) and category not in (None, "unknown"):
+                evidence_ids = node.get("evidence_ids")
+                if not isinstance(evidence_ids, list) or not evidence_ids:
+                    raise GroundingError("material claim has no evidence_ids")
+                stats["claims_checked"] += 1
+                texts = [evidence_by_id[eid]["text"] for eid in evidence_ids if eid in evidence_by_id]
+                if len(texts) != len(evidence_ids):
+                    raise CitationError("cited evidence id absent from supplied evidence")
+                ok, reason = _claim_supported(statement, texts)
+                if not ok:
+                    raise GroundingError(f"unsupported claim {statement[:90]!r}: {reason}")
+                stats["supported"] += 1
+            if category == "unknown" and isinstance(statement, str):
+                stats["skipped_unknown"] += 1
+            for key, value in node.items():
+                if key != "evidence_ids":
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(payload)
+    return stats
 
 
 @dataclass(frozen=True)

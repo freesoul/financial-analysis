@@ -11,7 +11,8 @@ Offline-first Python research engine for auditable fundamental and portfolio ana
 - **Market data**: dated FX and corporate actions (ticker changes, delistings, splits) with multi-currency lot aggregation by issuer.
 - **Valuation**: deterministic FCFF DCF, temporary tariff overlays and dependency graph checks (cycle, unit and WACC validation).
 - **Coverage**: pilot market-by-field scorecard with visible gaps, fallbacks and provider/legal notes.
-- **Company intelligence**: generic evidence-based business-model classification, segment mix, moat/threats, financial analysis, management/capital allocation, guidance extraction and accuracy, red flags, economic peer discovery with separate baskets, developments, shared-condition integration, and citation-validated AI research with budget/token/cost tracking.
+- **Company intelligence**: generic evidence-based business-model classification, segment mix, moat/threats, financial analysis, management/capital allocation, guidance extraction and accuracy, red flags, economic peer discovery over a broad independent discovery catalog plus predefined candidates, developments, shared-condition integration, and citation/grounding-validated AI research with budget/token/cost tracking.
+- **Economic dependencies**: canonical shared economic factors with dated observations and Milestone 3 condition integration; recursive AI-assisted driver discovery with validation, coefficients rejection, materiality/recursion budgets and unresolved-risk preservation; exploratory research graph separated from time-indexed calculation DAGs per scenario/horizon; hedge/pass-through/lag/threshold shock transmission and break-even gaps; selective downstream invalidation, historical versions and point-in-time replay; company inspection CLI with Mermaid export and factor shocks.
 - **Shared conditions**: dated macro, volatility, event-duration and sector-cycle outputs with FRED/ALFRED vintages, recession/crash/financial-stress bands (no uncalibrated probabilities), VX futures and VIX options activity, independent US/Europe/Asia panels, freshness fallbacks, uncertainty bands, staleness/missingness flags and explicit separation from company valuations.
 - **Reports and replay**: text/JSON CLI reports with evidence, diagnostics, cost summary and manifests; replay verifies recorded input digests with zero external calls.
 
@@ -55,6 +56,13 @@ PYTHONPATH=src python3 -m invest conditions-case --format json --output runs/con
 PYTHONPATH=src python3 -m invest company-case --companies ferrari,salesforce --format text
 PYTHONPATH=src python3 -m invest company-case --companies ferrari,salesforce --live-ai --format json --output runs/company-case.json
 
+# Economic dependency graphs, strongest exposures, unresolved risks, shocks and Mermaid export
+PYTHONPATH=src python3 -m invest drivers-case --company ferrari,salesforce --format text
+PYTHONPATH=src python3 -m invest drivers-case --company airline --format mermaid
+PYTHONPATH=src python3 -m invest drivers-case --company oil_producer,airline --format text --shock brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly=+10
+PYTHONPATH=src python3 -m invest drivers-case --company ferrari,salesforce --format json --output runs/drivers-case.json
+PYTHONPATH=src python3 -m invest replay runs/drivers-case.json --format text
+
 # Diagnostic provider health, credentials and daily usage
 PYTHONPATH=src python3 -m invest providers status --format text
 PYTHONPATH=src python3 -m invest providers status --format json
@@ -85,14 +93,16 @@ src/invest/
   market/      identity registry/resolution, FX and corporate actions, lots
   statements/  ESEF and MOPS parsers, translation evidence, release versions
   conditions/  dated macro series, risk, volatility, event and regional sector models
+  dependencies/ canonical shared factors, recursive discovery, research graph/DAG compiler, transmission, cache, views
   data/        evidence, resilient HTTP layer/policies, providers, SEC parser, coverage
-  cases/       offline, data/identity, statements and conditions reports
+  cases/       offline, data/identity, statements, conditions, company and dependency reports
   reporting/   text/JSON renderers
   facts.py, artifacts.py  shared fact fields, hashing, manifests and envelopes
-fixtures/real/ recorded real provider responses and evidence excerpts
+fixtures/real/ recorded real provider responses, evidence excerpts and recorded AI snapshots
+fixtures/synthetic/ explicitly synthetic fixtures for exact numerical validation
 tests/         unittest suite
 ```
 
 ## Data and verification
 
-`fixtures/real/` contains recorded responses from live public and configured provider APIs with source URLs, retrieval timestamps and digests. This includes SEC annual/interim filings, Ferrari ESEF xBRL-JSON (with recovered publication date; validation messages unavailable), TSMC Taiwan MOPS inline XBRL, corrected-release filing metadata, macro series from ECB/US Treasury/World Bank, Cboe VIX/SPX history, Federal Register event documents and EODHD sector ETF prices. API keys are redacted from stored URLs and cache metadata. Provider coverage gaps — including analyst feeds and unintegrated local filing routes — are reported explicitly rather than filled with fabricated values. The fictional valuation fixture is separate and labelled as illustrative; forecast paths in the real-issuer cash-flow model are explicit illustrative assumptions, not guidance.
+`fixtures/real/` contains recorded responses from live public and configured provider APIs with source URLs, retrieval timestamps and digests. This includes SEC annual/interim filings, Ferrari ESEF xBRL-JSON (with recovered publication date; validation messages unavailable), TSMC Taiwan MOPS inline XBRL, corrected-release filing metadata, macro series from ECB/US Treasury/World Bank, Cboe VIX/SPX history, Federal Register event documents, EODHD sector ETF prices, Wikipedia summaries used only as discovery context (CC BY-SA attribution retained) and the recorded live AI dependency snapshot. `fixtures/synthetic/dependencies/cases.json` contains explicitly synthetic fixtures for exact numerical validation only. API keys are redacted from stored URLs and cache metadata. Provider coverage gaps — including analyst feeds and unintegrated local filing routes — are reported explicitly rather than filled with fabricated values. The fictional valuation fixture is separate and labelled as illustrative; forecast paths in the real-issuer cash-flow model and synthetic dependency sensitivities are explicit illustrative assumptions, not guidance.

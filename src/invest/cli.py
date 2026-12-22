@@ -18,6 +18,11 @@ from .cases.data_case import (
     replay_data_case_report,
 )
 from .cases.data_case import parse_iso as parse_data_case_iso
+from .cases.dependencies_case import (
+    DEFAULT_DEPENDENCIES_AS_OF,
+    build_dependencies_case_report,
+    replay_dependencies_case_report,
+)
 from .cases.offline_case import parse_iso as parse_case_iso
 from .cases.offline_case import (
     replay_report,
@@ -36,6 +41,7 @@ from .data.coverage import build_coverage_snapshot, load_coverage_snapshot
 from .data.evidence import EvidenceCache
 from .data.http import CachedHttpClient
 from .data.provider_status import build_provider_status_report
+from .dependencies.model import DiscoveryConfig
 from .errors import InvestError
 from .market.identity import IdentityRegistry
 from .reporting.render import (
@@ -43,6 +49,8 @@ from .reporting.render import (
     render_conditions_text,
     render_coverage_text,
     render_data_case_text,
+    render_dependencies_mermaid,
+    render_dependencies_text,
     render_identity_text,
     render_provider_status_text,
     render_statements_text,
@@ -216,6 +224,23 @@ def build_parser() -> argparse.ArgumentParser:
     company_case.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
     company_case.add_argument("--output", default=None)
     company_case.add_argument("--live-ai", action="store_true")
+    drivers_case = subparsers.add_parser(
+        "drivers-case",
+        help="Inspect economic dependency graphs, shared factors, shocks and recursive-discovery validation",
+    )
+    drivers_case.add_argument("--company", default="ferrari,salesforce", help="Comma-separated company ids to inspect")
+    drivers_case.add_argument("--format", dest="drivers_format", choices=("text", "json", "mermaid"), default="text")
+    drivers_case.add_argument("--shock", action="append", default=None, help="Factor shock FACTOR_ID=SPEC, e.g. brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly=+10")
+    drivers_case.add_argument("--shock-duration", type=int, default=1, help="Duration in periods for CLI shocks")
+    drivers_case.add_argument("--live-ai", action="store_true")
+    drivers_case.add_argument("--save-ai-snapshot", default=None)
+    drivers_case.add_argument("--model", default="gpt-6.1-terra")
+    drivers_case.add_argument("--ai-budget-eur", type=float, default=0.5)
+    drivers_case.add_argument("--max-depth", type=int, default=2)
+    drivers_case.add_argument("--max-nodes", type=int, default=8)
+    drivers_case.add_argument("--max-calls", type=int, default=2)
+    drivers_case.add_argument("--as-of", default=None)
+    drivers_case.add_argument("--output", default=None)
     company_case.add_argument("--model", default="gpt-6.1-terra")
     company_case.add_argument("--ai-budget-eur", type=float, default=3.0)
 
@@ -353,12 +378,54 @@ def _handle_company_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _parse_company_as_of(value: str | None):
+    """Parse CLI as_of with the existing dependencies/company default."""
+    if value is None:
+        return DEFAULT_DEPENDENCIES_AS_OF
+    return parse_statements_iso(value)
+
+
+def _handle_drivers_case(args) -> None:
+    """Inspect dependency graph(s), exposures, unresolved risks and factor shocks."""
+    ai_client = None
+    if args.live_ai:
+        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.ai_budget_eur)
+    custom_shocks = None
+    if args.shock:
+        custom_shocks = []
+        for item in args.shock:
+            if "=" not in item:
+                raise ValueError(f"invalid --shock value {item!r}; expected FACTOR_ID=SPEC")
+            factor_id, spec = item.split("=", 1)
+            custom_shocks.append({"factor_id": factor_id.strip(), "spec": spec.strip(), "duration_periods": args.shock_duration})
+    config = DiscoveryConfig(max_depth=args.max_depth, max_new_nodes=args.max_nodes, max_model_calls=args.max_calls, max_cost_eur=args.ai_budget_eur)
+    company_filter = [item.strip() for item in args.company.split(",") if item.strip()]
+    report = build_dependencies_case_report(
+        as_of=_parse_company_as_of(args.as_of),
+        ai_client=ai_client,
+        config=config,
+        company_filter=company_filter,
+        custom_shocks=custom_shocks,
+        save_snapshot_path=Path(args.save_ai_snapshot) if args.save_ai_snapshot else None,
+    )
+    if args.drivers_format == "json":
+        payload = report_to_json(report)
+    elif args.drivers_format == "mermaid":
+        payload = render_dependencies_mermaid(report, company_filter[0] if len(company_filter) == 1 else None)
+    else:
+        payload = render_dependencies_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     milestone = report.get("manifest", {}).get("milestone")
-    if milestone == "4":
+    if milestone == "5":
+        replayed = replay_dependencies_case_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_dependencies_text(replayed)
+    elif milestone == "4":
         replayed = replay_company_case_report(report)
         payload = report_to_json(replayed) if args.output_format == "json" else render_company_case_text(replayed)
     elif milestone == "3":
@@ -389,6 +456,7 @@ def main(argv: list[str] | None = None) -> int:
         "statements-case": lambda: _handle_statements_case(args),
         "conditions-case": lambda: _handle_conditions_case(args),
         "company-case": lambda: _handle_company_case(args),
+        "drivers-case": lambda: _handle_drivers_case(args),
         "providers": lambda: _handle_providers(args),
         "replay": lambda: _handle_replay(args),
     }

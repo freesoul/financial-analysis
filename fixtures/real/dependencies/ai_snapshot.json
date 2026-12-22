@@ -1,0 +1,731 @@
+{
+  "responses": {
+    "ferrari": {
+      "ferrari.cars_spare_parts.revenue": {
+        "role": "dependency_researcher",
+        "company_id": "ferrari",
+        "node_id": "ferrari.cars_spare_parts.revenue",
+        "upstream_factors": [
+          {
+            "factor_id": "ferrari_car_shipments.volume.global.cars.cars.none.level.annual",
+            "factor_key": {
+              "subject": "Ferrari car shipments",
+              "metric": "volume",
+              "geography": "global",
+              "grade": "cars",
+              "unit": "cars",
+              "currency": "none",
+              "basis": "level",
+              "time_bucket": "annual"
+            },
+            "name": "Ferrari car shipments",
+            "mechanism": "More deliveries increase car revenue, holding realized price and other contributions fixed.",
+            "effect_node": "ferrari.cars_spare_parts.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per car"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_SEGMENTS",
+              "FER_GUIDANCE_2026"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "assumption",
+            "confidence": "high",
+            "overlap_group": null,
+            "route_role": "component",
+            "falsifier": "Evidence that incremental shipments do not generate incremental recognized car revenue at fixed mix and price."
+          },
+          {
+            "factor_id": "ferrari_car_realized_price.price.global.cars.eur_per_car.eur.constant_currency.annual",
+            "factor_key": {
+              "subject": "Ferrari car realized price",
+              "metric": "price",
+              "geography": "global",
+              "grade": "cars",
+              "unit": "EUR_per_car",
+              "currency": "EUR",
+              "basis": "constant currency",
+              "time_bucket": "annual"
+            },
+            "name": "Constant-currency realized revenue per car",
+            "mechanism": "Richer product and country mix and personalization can raise revenue per car; hold shipments and currency effects fixed.",
+            "effect_node": "ferrari.cars_spare_parts.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per EUR_per_car"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_SEGMENTS",
+              "FER_GEOGRAPHY"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "medium",
+            "overlap_group": "car_realized_price",
+            "route_role": "component",
+            "falsifier": "Car-only data showing that higher constant-currency realized revenue per car does not increase car revenue at fixed shipments."
+          },
+          {
+            "factor_id": "ferrari_personalization_revenue_per_car.price.global.cars.eur_per_car.eur.constant_currency.annual",
+            "factor_key": {
+              "subject": "Ferrari personalization revenue per car",
+              "metric": "price",
+              "geography": "global",
+              "grade": "cars",
+              "unit": "EUR_per_car",
+              "currency": "EUR",
+              "basis": "constant currency",
+              "time_bucket": "annual"
+            },
+            "name": "Personalization revenue per car",
+            "mechanism": "Higher paid personalization per car can increase realized revenue per car, absent offsetting base-price changes.",
+            "effect_node": "ferrari_car_realized_price.price.global.cars.eur_per_car.eur.constant_currency.annual",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_per_car per EUR_per_car"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "Possible offset against other vehicle pricing is unknown.",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_SEGMENTS",
+              "FER_GUIDANCE_2026"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "medium",
+            "overlap_group": "car_realized_price",
+            "route_role": "component",
+            "falsifier": "Transaction data showing that higher personalization revenue is fully offset by lower other revenue per car."
+          },
+          {
+            "factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+            "factor_key": {
+              "subject": "eur usd fx",
+              "metric": "spot rate",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_EUR",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "name": "EUR/USD exchange rate",
+            "mechanism": "A higher USD per EUR reduces the euro value of fixed USD receipts, before pricing and hedging responses.",
+            "effect_node": "ferrari.cars_spare_parts.revenue",
+            "financial_line": "revenue",
+            "direction": "negative",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per USD_per_EUR"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "Pricing and hedging responses unknown.",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_SEGMENTS"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "medium",
+            "overlap_group": null,
+            "route_role": "component",
+            "falsifier": "Evidence of no material USD-denominated exposure or a consistently opposite net revenue response."
+          }
+        ],
+        "unresolved_material_dependencies": [
+          {
+            "description": "Demand, order conversion, allocation and production constraints determine shipments.",
+            "why_stopped": "Evidence reports strong demand and controlled volumes but does not quantify their relationships or timing.",
+            "next_test": "Obtain orders, cancellations, allocation and production-capacity data."
+          },
+          {
+            "description": "Product and country mix drive realized price; spare-parts revenue has separate drivers.",
+            "why_stopped": "Car-only prices, mix contributions and the spare-parts split are not disclosed in the supplied evidence.",
+            "next_test": "Obtain model-level deliveries, realized prices and spare-parts revenue."
+          },
+          {
+            "description": "Japanese yen exposure, hedging and US tariffs may affect revenue.",
+            "why_stopped": "Currency exposures, hedge terms and tariff transmission are not quantified; quarterly spot FX is only a proxy for annual realized effects.",
+            "next_test": "Obtain currency invoicing, hedge schedules and tariff pricing and volume disclosures."
+          }
+        ],
+        "stop_reason": "Further causal decomposition or quantification would require evidence not supplied; personalization is nested within realized price and must not be added twice.",
+        "next_question": "What are car-only shipments and realized prices by model and currency, and how much revenue comes from spare parts?"
+      },
+      "ferrari.sponsorship_brand.revenue": {
+        "role": "dependency_researcher",
+        "company_id": "ferrari",
+        "node_id": "ferrari.sponsorship_brand.revenue",
+        "upstream_factors": [
+          {
+            "factor_id": "ferrari_sponsorship_revenue.revenue.global.sponsorship.eur_m.eur.recognized.annual",
+            "factor_key": {
+              "subject": "ferrari sponsorship revenue",
+              "metric": "revenue",
+              "geography": "global",
+              "grade": "sponsorship",
+              "unit": "EUR_m",
+              "currency": "EUR",
+              "basis": "recognized",
+              "time_bucket": "annual"
+            },
+            "name": "Ferrari sponsorship revenue",
+            "mechanism": "Sponsorships contributed to the category's 2025 revenue increase.",
+            "effect_node": "ferrari.sponsorship_brand.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per EUR_m"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_GEOGRAPHY"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "fact",
+            "confidence": "high",
+            "overlap_group": "category_components",
+            "route_role": "component",
+            "falsifier": "A revenue breakdown shows sponsorships are excluded from this category."
+          },
+          {
+            "factor_id": "ferrari_lifestyle_revenue.revenue.global.lifestyle.eur_m.eur.recognized.annual",
+            "factor_key": {
+              "subject": "ferrari lifestyle revenue",
+              "metric": "revenue",
+              "geography": "global",
+              "grade": "lifestyle",
+              "unit": "EUR_m",
+              "currency": "EUR",
+              "basis": "recognized",
+              "time_bucket": "annual"
+            },
+            "name": "Ferrari lifestyle revenue",
+            "mechanism": "Lifestyle activities contributed to the category's 2025 revenue increase.",
+            "effect_node": "ferrari.sponsorship_brand.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per EUR_m"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_GEOGRAPHY"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "fact",
+            "confidence": "high",
+            "overlap_group": "category_components",
+            "route_role": "component",
+            "falsifier": "A revenue breakdown shows lifestyle activities are excluded from this category."
+          },
+          {
+            "factor_id": "ferrari_commercial_revenue.revenue.global.commercial.eur_m.eur.recognized.annual",
+            "factor_key": {
+              "subject": "ferrari commercial revenue",
+              "metric": "revenue",
+              "geography": "global",
+              "grade": "commercial",
+              "unit": "EUR_m",
+              "currency": "EUR",
+              "basis": "recognized",
+              "time_bucket": "annual"
+            },
+            "name": "Ferrari commercial revenue",
+            "mechanism": "Higher commercial revenues contributed to the category's 2025 increase.",
+            "effect_node": "ferrari.sponsorship_brand.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per EUR_m"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_GEOGRAPHY"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "fact",
+            "confidence": "high",
+            "overlap_group": "category_components",
+            "route_role": "component",
+            "falsifier": "A revenue breakdown shows the reported commercial revenues are outside this category."
+          },
+          {
+            "factor_id": "ferrari_brand_recognition.index.global.standard.index.none.level.annual",
+            "factor_key": {
+              "subject": "ferrari brand recognition",
+              "metric": "index",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "index",
+              "currency": "none",
+              "basis": "level",
+              "time_bucket": "annual"
+            },
+            "name": "Ferrari global brand recognition",
+            "mechanism": "Recognition may support sponsorship demand or pricing; Ferrari associates its global recognition with Scuderia Ferrari, but the commercial effect is unmeasured.",
+            "effect_node": "ferrari_sponsorship_revenue.revenue.global.sponsorship.eur_m.eur.recognized.annual",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "EUR_m per index point"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "FER_BUSINESS",
+              "FER_GEOGRAPHY"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "low",
+            "overlap_group": "sponsorship_route",
+            "route_role": "component",
+            "falsifier": "Sponsor contract evidence shows recognition does not influence sponsorship demand or pricing."
+          }
+        ],
+        "unresolved_material_dependencies": [
+          {
+            "description": "Sponsorship, lifestyle and commercial revenue amounts, boundaries and potential overlap.",
+            "why_stopped": "The evidence reports the combined category and qualitative growth drivers, not a component breakdown.",
+            "next_test": "Obtain a reconciled revenue breakdown by activity."
+          },
+          {
+            "description": "Contract pricing, renewals, lifestyle demand, commercial agreement terms and currency exposure.",
+            "why_stopped": "The supplied evidence does not quantify these drivers for this category; company-wide currency effects cannot establish category exposure.",
+            "next_test": "Obtain contract terms, activity-level sales and revenue by invoicing currency."
+          },
+          {
+            "description": "Drivers and measurement of brand recognition.",
+            "why_stopped": "The evidence describes racing heritage and recognition but supplies no recognition series or causal estimates.",
+            "next_test": "Obtain consistent brand-recognition measures and sponsor valuation evidence."
+          }
+        ],
+        "stop_reason": "Further recursion would require unsupported assumptions or evidence not supplied; the proposed brand-recognition index is hypothetical and not an observed series.",
+        "next_question": "What are the reconciled revenue, contract terms and currency exposures for each sponsorship, lifestyle and commercial activity?"
+      }
+    },
+    "salesforce": {
+      "salesforce.subscription_support.revenue": {
+        "role": "dependency_researcher",
+        "company_id": "salesforce",
+        "node_id": "salesforce.subscription_support.revenue",
+        "upstream_factors": [
+          {
+            "factor_id": "salesforce_cloud_services_contracted_fees.value.global.cloud_services.usd_m.usd.constant_currency.quarterly",
+            "factor_key": {
+              "subject": "salesforce cloud services contracted fees",
+              "metric": "value",
+              "geography": "global",
+              "grade": "cloud services",
+              "unit": "USD_m",
+              "currency": "USD",
+              "basis": "constant currency",
+              "time_bucket": "quarterly"
+            },
+            "name": "Active cloud-services contracted fees",
+            "mechanism": "Cloud subscription fees are generally recognized ratably over the contract term. License revenue has different timing (SF_BUSINESS).",
+            "effect_node": "salesforce.subscription_support.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "USD_m per USD_m"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_BUSINESS"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "fact",
+            "confidence": "high",
+            "overlap_group": "subscription_contracts",
+            "route_role": "component",
+            "falsifier": "Evidence that cloud subscription fees are not recognized as subscription and support revenue."
+          },
+          {
+            "factor_id": "salesforce_go_to_market_geographic_reach.index.global.salesforce.index.none.level.quarterly",
+            "factor_key": {
+              "subject": "salesforce go-to-market geographic reach",
+              "metric": "index",
+              "geography": "global",
+              "grade": "salesforce",
+              "unit": "index",
+              "currency": "none",
+              "basis": "level",
+              "time_bucket": "quarterly"
+            },
+            "name": "Salesforce go-to-market geographic reach",
+            "mechanism": "Expanded reach may increase cloud contracts; company-wide regional growth was attributed partly to global go-to-market expansion (SF_GEOGRAPHY).",
+            "effect_node": "salesforce_cloud_services_contracted_fees.value.global.cloud_services.usd_m.usd.constant_currency.quarterly",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "USD_m per index point"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_GEOGRAPHY",
+              "SF_BUSINESS"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "low",
+            "overlap_group": "subscription_contracts",
+            "route_role": "component",
+            "falsifier": "Evidence that expanded reach does not increase cloud-services contracts."
+          },
+          {
+            "factor_id": "informatica_subscription_support_contribution.revenue.global.subscription_support.usd_m.usd.constant_currency.quarterly",
+            "factor_key": {
+              "subject": "informatica subscription support contribution",
+              "metric": "revenue",
+              "geography": "global",
+              "grade": "subscription and support",
+              "unit": "USD_m",
+              "currency": "USD",
+              "basis": "constant currency",
+              "time_bucket": "quarterly"
+            },
+            "name": "Informatica subscription and support contribution",
+            "mechanism": "FY27 subscription and support growth guidance includes an approximately three-point Informatica contribution (SF_GUIDANCE_FY27).",
+            "effect_node": "salesforce.subscription_support.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "USD_m per USD_m"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_GUIDANCE_FY27"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "estimate",
+            "confidence": "medium",
+            "overlap_group": "subscription_contracts",
+            "route_role": "component",
+            "falsifier": "Actual reporting showing no Informatica contribution to subscription and support revenue."
+          },
+          {
+            "factor_id": "salesforce_revenue_currency_basket.fx.global.non_usd.index.usd.spot.quarterly",
+            "factor_key": {
+              "subject": "salesforce revenue currency basket",
+              "metric": "fx",
+              "geography": "global",
+              "grade": "non-USD",
+              "unit": "index",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "name": "USD value of Salesforce's revenue currency basket",
+            "mechanism": "A stronger basket can increase translated USD revenue; foreign currency benefited company-wide revenue growth, but the subscription-specific exposure and basket are undisclosed (SF_GEOGRAPHY).",
+            "effect_node": "salesforce.subscription_support.revenue",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "USD_m per index point"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_GEOGRAPHY",
+              "SF_GUIDANCE_FY27"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "medium",
+            "overlap_group": null,
+            "route_role": "component",
+            "falsifier": "Subscription and support revenue has no non-USD translation exposure."
+          }
+        ],
+        "unresolved_material_dependencies": [
+          {
+            "description": "Subscription pricing, customer volumes, renewals, contract duration and license revenue timing.",
+            "why_stopped": "Evidence establishes revenue sources but does not separately quantify these drivers.",
+            "next_test": "Obtain contract, retention, pricing and license-revenue disclosures."
+          },
+          {
+            "description": "Currency composition and subscription-specific FX exposure.",
+            "why_stopped": "Geographic revenue is based on contracting entity, not customer location or billing currency.",
+            "next_test": "Obtain revenue by billing currency and subscription-specific constant-currency reconciliation."
+          },
+          {
+            "description": "Informatica overlap with cloud contracts and actual contribution.",
+            "why_stopped": "Only guidance is supplied; component attribution is unavailable.",
+            "next_test": "Obtain actual contribution and product-level contract data before aggregating factors."
+          }
+        ],
+        "stop_reason": "Further causal decomposition or quantification is unsupported by the supplied evidence.",
+        "next_question": "What are the subscription contract values, renewals, pricing and currency exposures by product?"
+      },
+      "salesforce_cloud_services_contracted_fees.value.global.cloud_services.usd_m.usd.constant_currency.quarterly": {
+        "role": "dependency_researcher",
+        "company_id": "salesforce",
+        "node_id": "salesforce_cloud_services_contracted_fees.value.global.cloud_services.usd_m.usd.constant_currency.quarterly",
+        "upstream_factors": [
+          {
+            "factor_id": "salesforce_cloud_services_contributing_contracts.volume.global.cloud_services.contracts.none.level.quarterly",
+            "factor_key": {
+              "subject": "salesforce cloud services contributing contracts",
+              "metric": "volume",
+              "geography": "global",
+              "grade": "cloud services",
+              "unit": "contracts",
+              "currency": "none",
+              "basis": "level",
+              "time_bucket": "quarterly"
+            },
+            "name": "Cloud services contracts contributing fees",
+            "mechanism": "More fee-contributing contracts would increase aggregate fees, holding average fees constant. The count depends on the node's unspecified contract-period definition.",
+            "effect_node": "salesforce_cloud_services_contracted_fees.value.global.cloud_services.usd_m.usd.constant_currency.quarterly",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "USD_m per contract"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_BUSINESS"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "assumption",
+            "confidence": "medium",
+            "overlap_group": "cloud_contract_decomposition",
+            "route_role": "component",
+            "falsifier": "A node definition not aggregating fees across identifiable contracts."
+          },
+          {
+            "factor_id": "salesforce_cloud_services_average_contracted_fee.price.global.cloud_services.usd_per_contract.usd.constant_currency.quarterly",
+            "factor_key": {
+              "subject": "salesforce cloud services average contracted fee",
+              "metric": "price",
+              "geography": "global",
+              "grade": "cloud services",
+              "unit": "USD_per_contract",
+              "currency": "USD",
+              "basis": "constant currency",
+              "time_bucket": "quarterly"
+            },
+            "name": "Average fee per contributing cloud services contract",
+            "mechanism": "Higher average fees increase aggregate contracted fees at a fixed contract count; fee allocation to the quarter is unspecified.",
+            "effect_node": "salesforce_cloud_services_contracted_fees.value.global.cloud_services.usd_m.usd.constant_currency.quarterly",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "USD_m per USD_per_contract"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_BUSINESS"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "assumption",
+            "confidence": "medium",
+            "overlap_group": "cloud_contract_decomposition",
+            "route_role": "component",
+            "falsifier": "A node definition that cannot be decomposed into contributing contract count and average fee."
+          },
+          {
+            "factor_id": "salesforce_go_to_market_geographic_reach.index.global.salesforce.index.none.level.quarterly",
+            "factor_key": {
+              "subject": "salesforce go to market geographic reach",
+              "metric": "index",
+              "geography": "global",
+              "grade": "salesforce",
+              "unit": "index",
+              "currency": "none",
+              "basis": "level",
+              "time_bucket": "quarterly"
+            },
+            "name": "Salesforce go-to-market geographic reach",
+            "mechanism": "Greater reach may increase cloud contract counts. Salesforce attributes regional revenue growth partly to expanded global reach, but does not quantify a cloud-specific relationship.",
+            "effect_node": "salesforce_cloud_services_contributing_contracts.volume.global.cloud_services.contracts.none.level.quarterly",
+            "financial_line": "revenue",
+            "direction": "positive",
+            "sensitivity": {
+              "low": null,
+              "base": null,
+              "high": null,
+              "unit": "contracts per index point"
+            },
+            "affected_share": null,
+            "pass_through": null,
+            "hedge_coverage": null,
+            "substitution": "unknown",
+            "lag_periods": null,
+            "duration_periods": null,
+            "nonlinear_thresholds": [],
+            "evidence_ids": [
+              "SF_GEOGRAPHY",
+              "SF_BUSINESS"
+            ],
+            "contradictory_evidence_ids": [],
+            "category": "hypothesis",
+            "confidence": "low",
+            "overlap_group": null,
+            "route_role": "component",
+            "falsifier": "Comparable market data showing expanded reach does not increase contributing cloud contracts."
+          }
+        ],
+        "unresolved_material_dependencies": [
+          {
+            "description": "Contracted-fee definition, contract count, average fee, terms, renewals and timing.",
+            "why_stopped": "The evidence describes subscription fees and generally ratable revenue recognition, but does not define the node or provide its contract-level decomposition.",
+            "next_test": "Obtain the node definition and quarterly cloud contract and fee data."
+          },
+          {
+            "description": "Informatica's contribution to cloud contracted fees.",
+            "why_stopped": "Guidance includes an Informatica contribution to subscription and support growth, but does not isolate cloud contracted fees.",
+            "next_test": "Obtain Informatica cloud-specific contracted fees and their overlap with the node."
+          },
+          {
+            "description": "Determinants and measurement of geographic reach.",
+            "why_stopped": "The evidence reports broader company revenue growth and reach, not a defined quarterly reach index or causal cloud-contract estimates.",
+            "next_test": "Obtain market-entry and cloud contract data by geography."
+          }
+        ],
+        "stop_reason": "Further recursion requires contract-level or market evidence not supplied. Direct FX translation is not modeled because the target is constant currency.",
+        "next_question": "How are quarterly cloud contracted fees defined, and what contract counts and average fees compose them?"
+      }
+    }
+  },
+  "metadata": {
+    "generated_at": "2026-12-22T12:56:48.760209Z",
+    "model": "gpt-6.1-terra",
+    "calls": 4,
+    "input_tokens": 20200,
+    "output_tokens": 8390,
+    "estimated_cost_usd": 0.06215,
+    "estimated_cost_eur": 0.058046,
+    "budget_eur": 0.5,
+    "prompt_version": "recursive-dependency-research-v1",
+    "note": "Recorded live AI dependency responses for deterministic offline replay; costs are from the recorded live run."
+  }
+}

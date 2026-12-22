@@ -703,3 +703,105 @@ def render_company_case_text(report: dict) -> str:
     lines.extend(f"  - {m}" for m in report["diagnostics"])
     lines.append(f"Manifest: fingerprint={report['manifest']['fingerprint']}")
     return "\n".join(lines) + "\n"
+
+
+def _fmt_change(value) -> str:
+    if value is None:
+        return "n/a"
+    return f"{float(value):+.3f}"
+
+
+def render_dependencies_text(report: dict) -> str:
+    """Render dependency framework report for CLI inspection."""
+    lines = [
+        report["title"],
+        f"run={report['run_id']} as_of={report['as_of']} ai_mode={report['separation']['ai_mode']}",
+    ]
+    usage = report["separation"].get("ai_usage", {})
+    metadata = usage.get("snapshot_metadata", {}) if isinstance(usage.get("snapshot_metadata"), dict) else {}
+    lines.append(
+        f"AI: mode={usage.get('mode')} calls={usage.get('calls', 0)} recorded_calls={metadata.get('calls', 0)} "
+        f"recorded_input_tokens={metadata.get('input_tokens', 0)} recorded_output_tokens={metadata.get('output_tokens', 0)} "
+        f"recorded_cost_eur={metadata.get('estimated_cost_eur', 0.0)}"
+    )
+    framework = report.get("framework", {})
+    registry = framework.get("factor_registry", {})
+    lines.append(f"Factors: count={registry.get('factor_count')} shared_conditions_integrated={len(framework.get('conditions_integration', []))}")
+    lines.append("Checks:")
+    for check in report.get("checks", []):
+        lines.append(f"  - {check['status']}: {check['name']} — {check['detail']}")
+
+    for company_id, company in report.get("companies", {}).items():
+        lines.extend(["", f"=== {company['company']} [{company_id}] ({company.get('source')}) {company.get('reporting_currency')} {company.get('unit')} ==="])
+        segments = company.get("segments", [])
+        if segments:
+            lines.append("  segments: " + ", ".join(f"{seg.get('segment_id')}={float(seg.get('share', 0)):.1%}" for seg in segments))
+        lines.append("  strongest exposures:")
+        for exposure in company.get("strongest_exposures", [])[:6]:
+            sens = exposure.get("sensitivity") or {}
+            magnitude = "qualitative (no supported coefficient)" if exposure.get("qualitative") else f"{sens.get('base')} {exposure.get('financial_line')} per {sens.get('unit') or 'unit'}"
+            lines.append(
+                f"    - {exposure['factor_id']} -> {exposure['operating_driver']} [{exposure['financial_line']}] "
+                f"sign={exposure['direction']:+d} magnitude={magnitude} share={exposure.get('affected_share')} "
+                f"hedge={exposure.get('hedge_coverage')} pass_through={exposure.get('pass_through')} "
+                f"lag={exposure.get('time_lag')} status={exposure['status']} evidence={exposure.get('supporting_evidence_ids')}"
+            )
+            lines.append(f"      mechanism: {exposure['mechanism']}")
+        if company.get("shock_summary"):
+            lines.append("  shocks:")
+            for scenario_id, scenario in company["shock_summary"].items():
+                shocks_desc = ", ".join(f"{item.get('factor_id')} {item.get('spec', item.get('label', item.get('delta')))}" for item in scenario.get("shock_inputs", []))
+                lines.append(f"    scenario {scenario_id}: {shocks_desc}")
+                for line, data in scenario.get("financial_estimate_changes", {}).items():
+                    changes = ", ".join(f"Q{row['period'] + 1} {_fmt_change(row['delta'])} (baseline {row.get('baseline')}, after {row.get('baseline_after')})" for row in data.get("periods", []))
+                    lines.append(f"      {line}: {changes}")
+                for driver in scenario.get("operating_driver_changes", []):
+                    changes = ", ".join(f"Q{row['period'] + 1} {_fmt_change(row['delta'])}" for row in driver.get("changes", []) if abs(row.get("delta", 0)) > 1e-12)
+                    if changes:
+                        lines.append(f"      driver {driver['node_id']}: {changes}")
+                for qual in scenario.get("qualitative_dependencies", []):
+                    lines.append(f"      qualitative: {qual.get('cause_id')} -> {qual.get('effect_id')} ({qual.get('mechanism')})")
+                for row in scenario.get("break_even", []):
+                    lines.append(
+                        f"      break_even {row.get('edge_id')}: coefficient={row.get('coefficient_status')} required_factor_move={row.get('required_factor_move_for_threshold')} gap={row.get('gap')}"
+                    )
+        risks = company.get("unresolved_risks", {})
+        unresolved = risks.get("unresolved_dependencies", [])
+        qualitative = risks.get("qualitative_dependencies", [])
+        if unresolved or qualitative:
+            lines.append("  unresolved risks:")
+            for item in unresolved[:6]:
+                lines.append(f"    - unresolved: {item.get('description') or item.get('node_id')} reason={item.get('reason')} next={item.get('next_question')}")
+            for item in qualitative[:6]:
+                lines.append(f"    - qualitative: {item.get('cause_id')} -> {item.get('effect_id')} ({item.get('reason')})")
+        sources = company.get("sources", [])
+        lines.append(f"  sources ({len(sources)}): " + ", ".join(source["evidence_id"] for source in sources[:20]))
+        lines.append(f"  mermaid: invest drivers-case --company {company_id} --format mermaid")
+    lines.append("")
+    lines.append("Graph compilation:")
+    compiled = report.get("graph_compilation", {}).get("synthetic_baseline", {})
+    lines.append(f"  synthetic baseline: nodes={compiled.get('node_count')} edges={compiled.get('edge_count')} DAG={compiled.get('is_dag')}")
+    lines.append(f"  pruned_by_materiality: {[item.get('edge_id') for item in report.get('materiality_and_recursion', {}).get('pruned_edges', [])]}")
+    lines.append(f"  duplicates_removed: {[item.get('dropped_edge_id') for item in report.get('materiality_and_recursion', {}).get('duplicates_removed', [])]}")
+    lines.append(f"  overlap_resolutions: {report.get('materiality_and_recursion', {}).get('overlap_resolutions', [])}")
+    cycles = report.get("graph_compilation", {}).get("cycle_validation", {})
+    lines.append(f"  time_lagged_feedback: {cycles.get('time_lagged_feedback', {}).get('representable_with_lags')} compiled_DAG={cycles.get('time_lagged_feedback', {}).get('compiled_is_dag')}")
+    lines.append(f"  same_period_cycle_rejected: {cycles.get('same_period_cycle', {}).get('prohibited_cycle_rejection', {}).get('rejected')}")
+    cache = report.get("cache_and_invalidation", {})
+    lines.append(f"  selective_invalidation: invalidated={cache.get('brent_update', {}).get('invalidated_consumers')} unaffected={cache.get('brent_update', {}).get('unaffected_consumers')}")
+    lines.append(f"  point_in_time_replay: before={cache.get('replay_before_update', {}).get('status')} after={cache.get('replay_after_update', {}).get('status')}")
+    lines.append("")
+    lines.append(f"Manifest: fingerprint={report['manifest']['fingerprint']}")
+    return "\n".join(lines) + "\n"
+
+
+def render_dependencies_mermaid(report: dict, company_id: str | None = None) -> str:
+    """Render one company's dependency graph as Mermaid."""
+    companies = report.get("companies", {})
+    if company_id is None:
+        if len(companies) != 1:
+            raise ValueError("mermaid output requires --company when multiple companies are selected")
+        company_id = next(iter(companies))
+    if company_id not in companies:
+        raise ValueError(f"unknown company for mermaid export: {company_id}")
+    return companies[company_id]["mermaid"] + "\n"

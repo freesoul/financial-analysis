@@ -1,0 +1,82 @@
+{
+  "snapshot_version": 1,
+  "provider_metadata": {
+    "provider": "Wikipedia REST summary API",
+    "retrieved_at": "2026-12-22T12:41:22.939411Z",
+    "usage": "Independent peer discovery context; not used for financial facts; CC BY-SA attribution preserved"
+  },
+  "profiles": {
+    "porsche": {
+      "title": "Porsche",
+      "extract": "Dr. Ing. h.c. F. Porsche AG, commonly known as Porsche, is a German automobile manufacturer specializing in luxury, high-performance sports cars, SUVs and sedans, headquartered in Stuttgart, Baden-Württemberg, Germany. The company is owned by Volkswagen AG, a controlling stake of which is owned by Porsche Automobil Holding SE, usually shortened to Porsche SE. Porsche's current lineup includes the 911, Boxster/Cayman, Panamera, Macan, Cayenne, and Taycan.",
+      "content_url": "https://en.wikipedia.org/wiki/Porsche",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Porsche_AG",
+      "retrieved_at": "2026-12-22T12:40:56.078009Z",
+      "sha256": "e19ff059859c17058c9fd35a005df6afabc07d1867c13c1cac2be0649e574773",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "mercedes_benz": {
+      "title": "Mercedes-Benz",
+      "extract": "Mercedes-Benz, commonly referred to simply as Mercedes and occasionally as Benz, is a German luxury automotive brand that was founded in 1926. Mercedes-Benz AG is based in Stuttgart, Baden-Württemberg, Germany. Mercedes-Benz AG manufactures luxury vehicles and light commercial vehicles, all branded under the Mercedes-Benz name. From November 2019 onwards, the production of Mercedes-Benz-branded heavy commercial vehicles has been managed by Daimler Truck, which separated from the Mercedes-Benz Group to form an independent entity at the end of 2021.",
+      "content_url": "https://en.wikipedia.org/wiki/Mercedes-Benz",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Mercedes-Benz",
+      "retrieved_at": "2026-12-22T12:40:59.116782Z",
+      "sha256": "2de5c72b0dbc85571ece842586da56b7c0ff9d3bc645d54a12cbdc30f6473b5f",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "moncler": {
+      "title": "Moncler",
+      "extract": "Moncler S.p.A. is an Italian luxury fashion brand specialized in ready-to-wear outerwear headquartered in Milan, Italy. Its core branding includes the cockerel, \"M\" monogram, felt appliqué badge, crossed skis and cartoon duck mascot.",
+      "content_url": "https://en.wikipedia.org/wiki/Moncler",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Moncler",
+      "retrieved_at": "2026-12-22T12:41:02.250107Z",
+      "sha256": "622e2216ee7d7f0b96abef91ee7d71f5701568c1e3ae8424208ff6fd001475c4",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "richemont": {
+      "title": "Richemont",
+      "extract": "Compagnie Financière Richemont SA, commonly known as Richemont, is a Switzerland-based luxury goods holding company founded in 1988 by South African businessman Johann Rupert. Through its various subsidiaries, Richemont produces and sells jewellery, watches, leather goods, pens, firearms, clothing, and accessories. Richemont is publicly traded as CFR on the SIX Swiss Exchange and the JSE.",
+      "content_url": "https://en.wikipedia.org/wiki/Richemont",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Richemont",
+      "retrieved_at": "2026-12-22T12:41:05.382858Z",
+      "sha256": "6428ad4667a9a191ceb8481ba902dc5b9a69b1f2f04833609c32d3c90c3482cc",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "oracle": {
+      "title": "Oracle Corporation",
+      "extract": "Oracle Corporation is an American multinational technology company headquartered in Austin, Texas. Co-founded in Santa Clara, California, in 1977 by Bob Miner, Ed Oates, and current chairman of the board and chief technology officer Larry Ellison, Oracle is among the 50 largest companies in the world by market cap, and ranked 52nd on the Forbes Global 2000 as of 2026.",
+      "content_url": "https://en.wikipedia.org/wiki/Oracle_Corporation",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Oracle_Corporation",
+      "retrieved_at": "2026-12-22T12:41:08.433380Z",
+      "sha256": "fd1e18a5e8ec1ba70c892887855388a07ab4f7d956c9033c2741c912f3a9490c",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "sap": {
+      "title": "SAP",
+      "extract": "SAP SE is a German multinational software company based in Walldorf, Baden-Württemberg, that is the world's largest vendor of enterprise software. In June 2025, it was the largest European company by market capitalization, as well as one of the 30 most valuable publicly traded companies in the world.",
+      "content_url": "https://en.wikipedia.org/wiki/SAP",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/SAP_SE",
+      "retrieved_at": "2026-12-22T12:41:11.488929Z",
+      "sha256": "0686c7a4dae647c38b9016053cbefd5a1de874d3a665a40d1c08d564a625b80c",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "servicenow": {
+      "title": "ServiceNow",
+      "extract": "ServiceNow, Inc. is an American software company that supplies cloud computing platforms for the creation and management of automated business workflows. The company was founded in Santa Clara, California, United States, in 2003 by Fred Luddy. It is listed on the New York Stock Exchange and is a constituent of the S&P 100 and S&P 500 indices.",
+      "content_url": "https://en.wikipedia.org/wiki/ServiceNow",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/ServiceNow",
+      "retrieved_at": "2026-12-22T12:41:14.532413Z",
+      "sha256": "99405d994e70294275dc173c78f0dee2a3baeb9eaed26193e94bcb51c3aa8531",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    },
+    "adobe": {
+      "title": "Adobe Inc.",
+      "extract": "Adobe Inc., formerly Adobe Systems Incorporated, is an American multinational computer software company based in San Jose, California. It offers a wide range of programs from web design tools, photo manipulation, and vector creation to video and audio editing, mobile app development, print layout and animation software.",
+      "content_url": "https://en.wikipedia.org/wiki/Adobe_Inc.",
+      "source_url": "https://en.wikipedia.org/api/rest_v1/page/summary/Adobe_Inc.",
+      "retrieved_at": "2026-12-22T12:41:17.575331Z",
+      "sha256": "ea06a2ae89296845a7ff77b95021491aa11779148a1ab006b76d3491b069586d",
+      "rights": "Wikipedia summary CC BY-SA; discovery context only"
+    }
+  }
+}

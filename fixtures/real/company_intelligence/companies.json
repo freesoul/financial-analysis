@@ -280,7 +280,18 @@
             "FER_CAPITAL_ALLOCATION"
           ]
         }
-      ]
+      ],
+      "segment_basis": "Revenue by product category (cars and spare parts; sponsorship, commercial and brand; other). Not presented as reportable operating segments; segment profit, assets and capex are not disclosed in the supplied excerpt.",
+      "segment_coverage": {
+        "revenue_complete": true,
+        "missing": [
+          "segment profitability and allocated costs",
+          "segment assets and capex",
+          "absolute geographic revenue values (excerpt discloses only year-over-year changes)",
+          "customer and model-level concentration"
+        ]
+      },
+      "guidance_by_segment": "not_disclosed"
     },
     {
       "company_id": "salesforce",
@@ -405,7 +416,27 @@
             "SF_BUSINESS"
           ]
         }
-      ]
+      ],
+      "segment_basis": "Revenue by service offering (subscription and support; professional services and other). The company reports one operating segment; these are revenue categories, not separate operating segments.",
+      "segment_cost_of_revenue": {
+        "subscription_support": 6796.0,
+        "professional_services": 2474.0,
+        "unit": "USD_m",
+        "period": "FY2026",
+        "evidence_ids": [
+          "SF_SEGMENTS"
+        ]
+      },
+      "segment_coverage": {
+        "revenue_complete": true,
+        "missing": [
+          "segment operating profit and allocated sales/marketing/R&D",
+          "segment assets and capex",
+          "product-level cloud revenue mix",
+          "customer retention and concentration"
+        ]
+      },
+      "guidance_by_segment": "not_disclosed"
     }
   ],
   "realized_guidance_checks": [

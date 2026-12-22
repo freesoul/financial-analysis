@@ -1,0 +1,1752 @@
+{
+  "snapshot_version": 1,
+  "synthetic": true,
+  "description": "Synthetic dependency fixtures for exact numerical validation of Milestone 5. Not company evidence.",
+  "evidence": [
+    {
+      "evidence_id": "SYN_BRENT",
+      "company_id": "oil_producer",
+      "kind": "synthetic_fixture",
+      "text": "Synthetic fixture: Brent crude price is the reference oil price; producer sells 2 million barrels per period with 25% of output hedged. Airline consumes 1 million barrels of jet fuel per period and hedges 50% of jet fuel exposure; 25% of residual cost is recovered through fares. Fuel distributor has 300 thousand barrels of fixed-price contracts that reset next quarter.",
+      "source": "fixtures/synthetic/dependencies/cases.json",
+      "rights": "synthetic test fixture"
+    },
+    {
+      "evidence_id": "SYN_FUEL_COMPOSITION",
+      "company_id": "global",
+      "kind": "synthetic_fixture",
+      "text": "Synthetic fixture: jet fuel all-in price equals Brent crude plus the jet fuel crack spread. An all-in jet fuel contract includes both components and replaces separate component routes to prevent double counting.",
+      "source": "fixtures/synthetic/dependencies/cases.json",
+      "rights": "synthetic test fixture"
+    },
+    {
+      "evidence_id": "SYN_WAFER",
+      "company_id": "chip_manufacturer",
+      "kind": "synthetic_fixture",
+      "text": "Synthetic fixture: semiconductor wafer contract price affects foundry revenue with 75% of capacity exposed and affects downstream device maker input cost with 20% pass-through to end customers. Shared wafer price factor is reused with independent company sensitivities.",
+      "source": "fixtures/synthetic/dependencies/cases.json",
+      "rights": "synthetic test fixture"
+    },
+    {
+      "evidence_id": "SYN_LUXURY",
+      "company_id": "luxury_house",
+      "kind": "synthetic_fixture",
+      "text": "Synthetic fixture: luxury goods manufacturer has 50% non-euro revenue exposed to EUR/USD translation with 40% hedge coverage. US import tariff applies to 25% of revenue and 35% is passed through to customers. Packaging input cost is immaterial.",
+      "source": "fixtures/synthetic/dependencies/cases.json",
+      "rights": "synthetic test fixture"
+    },
+    {
+      "evidence_id": "SYN_UTILITY",
+      "company_id": "unseen_utility",
+      "kind": "synthetic_fixture",
+      "text": "Synthetic fixture: regulated utility allowed return affects revenue with a one-period regulatory lag. Grid interconnection queue delays are a material qualitative risk; evidence is insufficient for a quantitative coefficient.",
+      "source": "fixtures/synthetic/dependencies/cases.json",
+      "rights": "synthetic test fixture"
+    },
+    {
+      "evidence_id": "SYN_CYCLE",
+      "company_id": "global",
+      "kind": "synthetic_fixture",
+      "text": "Synthetic fixture: energy price affects demand with one-period lag and demand affects price with one-period lag, representing feedback via explicit time lags. A same-period loop is rejected.",
+      "source": "fixtures/synthetic/dependencies/cases.json",
+      "rights": "synthetic test fixture"
+    }
+  ],
+  "factors": [
+    {
+      "key": {
+        "subject": "Brent crude",
+        "metric": "price",
+        "geography": "global",
+        "grade": "dated",
+        "unit": "USD_per_bbl",
+        "currency": "USD",
+        "basis": "spot",
+        "time_bucket": "quarterly"
+      },
+      "name": "Brent crude spot price",
+      "category": "commodity",
+      "description": "Global dated Brent crude benchmark.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 70.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_BRENT"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "jet fuel crack spread",
+        "metric": "price",
+        "geography": "global",
+        "grade": "standard",
+        "unit": "USD_per_bbl",
+        "currency": "USD",
+        "basis": "spot",
+        "time_bucket": "quarterly"
+      },
+      "name": "Jet fuel crack spread",
+      "category": "commodity",
+      "description": "Jet fuel crack spread over Brent.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 20.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_FUEL_COMPOSITION"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "jet fuel",
+        "metric": "price",
+        "geography": "global",
+        "grade": "jet a1",
+        "unit": "USD_per_bbl",
+        "currency": "USD",
+        "basis": "all_in",
+        "time_bucket": "quarterly"
+      },
+      "name": "Jet fuel all-in price",
+      "category": "commodity",
+      "description": "All-in jet fuel price = Brent + crack spread.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 90.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_BRENT",
+            "SYN_FUEL_COMPOSITION"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "semiconductor wafer",
+        "metric": "price",
+        "geography": "taiwan",
+        "grade": "advanced node",
+        "unit": "USD_per_wafer",
+        "currency": "USD",
+        "basis": "contract",
+        "time_bucket": "quarterly"
+      },
+      "name": "Semiconductor wafer contract price",
+      "category": "supply_chain",
+      "description": "Advanced-node wafer contract price.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 3000.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_WAFER"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "EUR USD FX",
+        "metric": "spot rate",
+        "geography": "global",
+        "grade": "standard",
+        "unit": "USD_per_EUR",
+        "currency": "USD",
+        "basis": "spot",
+        "time_bucket": "quarterly"
+      },
+      "name": "EUR/USD spot rate",
+      "category": "fx",
+      "description": "US dollars per euro spot rate.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 1.1,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_LUXURY"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "US import tariff on EU luxury goods",
+        "metric": "tariff rate",
+        "geography": "united states",
+        "grade": "eu luxury goods",
+        "unit": "percent",
+        "currency": "none",
+        "basis": "ad valorem",
+        "time_bucket": "quarterly"
+      },
+      "name": "US tariff rate on EU luxury goods",
+      "category": "trade_policy",
+      "description": "Ad valorem US import tariff on EU luxury goods.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 10.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_LUXURY"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "packaging input cost",
+        "metric": "price",
+        "geography": "europe",
+        "grade": "standard",
+        "unit": "index",
+        "currency": "EUR",
+        "basis": "spot",
+        "time_bucket": "quarterly"
+      },
+      "name": "Packaging input cost index",
+      "category": "input_cost",
+      "description": "Packaging input cost index.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 100.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_LUXURY"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "regulated utility allowed return",
+        "metric": "rate",
+        "geography": "nordic",
+        "grade": "standard",
+        "unit": "percent",
+        "currency": "none",
+        "basis": "regulatory",
+        "time_bucket": "annual"
+      },
+      "name": "Regulated utility allowed return",
+      "category": "regulation",
+      "description": "Allowed regulatory return on regulated asset base.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 7.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_UTILITY"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "subject": "grid interconnection queue delay",
+        "metric": "months",
+        "geography": "nordic",
+        "grade": "standard",
+        "unit": "count",
+        "currency": "none",
+        "basis": "queue",
+        "time_bucket": "annual"
+      },
+      "name": "Grid interconnection queue delay",
+      "category": "regulatory_operational",
+      "description": "Delay in months for grid interconnection approvals.",
+      "observations": [
+        {
+          "version": "base-v1",
+          "available_at": "2026-12-22T00:00:00Z",
+          "value": 18.0,
+          "kind": "actual",
+          "evidence_ids": [
+            "SYN_UTILITY"
+          ]
+        }
+      ]
+    }
+  ],
+  "companies": [
+    {
+      "company_id": "oil_producer",
+      "name": "North Sea Oil Producer",
+      "reporting_currency": "USD",
+      "unit": "USD_m",
+      "region": "europe",
+      "sector_id": "energy",
+      "financial_estimates": {
+        "revenue": 8000.0,
+        "operating_profit": 600.0
+      },
+      "segments": [
+        {
+          "segment_id": "oil",
+          "name": "Oil production",
+          "share": 1.0
+        }
+      ],
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "company_id": "airline",
+      "name": "Continental Air",
+      "reporting_currency": "USD",
+      "unit": "USD_m",
+      "region": "us",
+      "sector_id": "industrials",
+      "financial_estimates": {
+        "revenue": 2000.0,
+        "operating_profit": 180.0
+      },
+      "segments": [
+        {
+          "segment_id": "passenger",
+          "name": "Passenger airline",
+          "share": 1.0
+        }
+      ],
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "company_id": "fuel_distributor",
+      "name": "Harbor Fuels Distributor",
+      "reporting_currency": "USD",
+      "unit": "USD_m",
+      "region": "europe",
+      "sector_id": "industrials",
+      "financial_estimates": {
+        "revenue": 1000.0,
+        "operating_profit": 100.0
+      },
+      "segments": [
+        {
+          "segment_id": "distribution",
+          "name": "Fuel distribution",
+          "share": 1.0
+        }
+      ],
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "company_id": "chip_manufacturer",
+      "name": "Leading-Edge Foundry",
+      "reporting_currency": "USD",
+      "unit": "USD_m",
+      "region": "asia",
+      "sector_id": "information_technology",
+      "financial_estimates": {
+        "revenue": 4000.0,
+        "operating_profit": 2000.0
+      },
+      "segments": [
+        {
+          "segment_id": "foundry",
+          "name": "Wafer foundry",
+          "share": 1.0
+        }
+      ],
+      "evidence_ids": [
+        "SYN_WAFER"
+      ]
+    },
+    {
+      "company_id": "chip_customer",
+      "name": "Device Maker Customer",
+      "reporting_currency": "USD",
+      "unit": "USD_m",
+      "region": "us",
+      "sector_id": "information_technology",
+      "financial_estimates": {
+        "revenue": 5000.0,
+        "operating_profit": 500.0
+      },
+      "segments": [
+        {
+          "segment_id": "devices",
+          "name": "Electronic devices",
+          "share": 1.0
+        }
+      ],
+      "evidence_ids": [
+        "SYN_WAFER"
+      ]
+    },
+    {
+      "company_id": "luxury_house",
+      "name": "Maison Lumiere",
+      "reporting_currency": "EUR",
+      "unit": "EUR_m",
+      "region": "europe",
+      "sector_id": "consumer_discretionary",
+      "financial_estimates": {
+        "revenue": 5000.0,
+        "operating_profit": 600.0
+      },
+      "segments": [
+        {
+          "segment_id": "fashion",
+          "name": "Luxury fashion",
+          "share": 0.7
+        },
+        {
+          "segment_id": "accessories",
+          "name": "Leather and accessories",
+          "share": 0.3
+        }
+      ],
+      "evidence_ids": [
+        "SYN_LUXURY"
+      ]
+    },
+    {
+      "company_id": "unseen_utility",
+      "name": "Northern Grid Utility",
+      "reporting_currency": "EUR",
+      "unit": "EUR_m",
+      "region": "europe",
+      "sector_id": "utilities",
+      "financial_estimates": {
+        "revenue": 1200.0,
+        "operating_profit": 300.0
+      },
+      "segments": [
+        {
+          "segment_id": "regulated_network",
+          "name": "Regulated network",
+          "share": 1.0
+        }
+      ],
+      "evidence_ids": [
+        "SYN_UTILITY"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "node_id": "oil_producer.revenue",
+      "company_id": "oil_producer",
+      "name": "Oil revenue",
+      "kind": "operating_driver",
+      "unit": "USD_m",
+      "baseline_value": 8000.0,
+      "financial_line": "revenue",
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "node_id": "oil_producer.operating_profit",
+      "company_id": "oil_producer",
+      "name": "Oil operating profit",
+      "kind": "financial_line",
+      "unit": "USD_m",
+      "baseline_value": 600.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "node_id": "airline.fuel_cost",
+      "company_id": "airline",
+      "name": "Airline fuel cost",
+      "kind": "operating_driver",
+      "unit": "USD_m",
+      "baseline_value": 900.0,
+      "financial_line": null,
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "node_id": "airline.operating_profit",
+      "company_id": "airline",
+      "name": "Airline operating profit",
+      "kind": "financial_line",
+      "unit": "USD_m",
+      "baseline_value": 180.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "node_id": "fuel_distributor.cost_of_goods",
+      "company_id": "fuel_distributor",
+      "name": "Distributor fuel cost",
+      "kind": "operating_driver",
+      "unit": "USD_m",
+      "baseline_value": 700.0,
+      "financial_line": "cost_of_revenue",
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "node_id": "fuel_distributor.operating_profit",
+      "company_id": "fuel_distributor",
+      "name": "Distributor operating profit",
+      "kind": "financial_line",
+      "unit": "USD_m",
+      "baseline_value": 100.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_BRENT"
+      ]
+    },
+    {
+      "node_id": "chip_manufacturer.revenue",
+      "company_id": "chip_manufacturer",
+      "name": "Foundry revenue",
+      "kind": "operating_driver",
+      "unit": "USD_m",
+      "baseline_value": 4000.0,
+      "financial_line": "revenue",
+      "evidence_ids": [
+        "SYN_WAFER"
+      ]
+    },
+    {
+      "node_id": "chip_manufacturer.operating_profit",
+      "company_id": "chip_manufacturer",
+      "name": "Foundry operating profit",
+      "kind": "financial_line",
+      "unit": "USD_m",
+      "baseline_value": 2000.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_WAFER"
+      ]
+    },
+    {
+      "node_id": "chip_customer.input_cost",
+      "company_id": "chip_customer",
+      "name": "Device maker input cost",
+      "kind": "operating_driver",
+      "unit": "USD_m",
+      "baseline_value": 2500.0,
+      "financial_line": "cost_of_revenue",
+      "evidence_ids": [
+        "SYN_WAFER"
+      ]
+    },
+    {
+      "node_id": "chip_customer.operating_profit",
+      "company_id": "chip_customer",
+      "name": "Device maker operating profit",
+      "kind": "financial_line",
+      "unit": "USD_m",
+      "baseline_value": 500.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_WAFER"
+      ]
+    },
+    {
+      "node_id": "luxury_house.revenue",
+      "company_id": "luxury_house",
+      "name": "Luxury revenue",
+      "kind": "operating_driver",
+      "unit": "EUR_m",
+      "baseline_value": 5000.0,
+      "financial_line": "revenue",
+      "evidence_ids": [
+        "SYN_LUXURY"
+      ]
+    },
+    {
+      "node_id": "luxury_house.cost_of_goods",
+      "company_id": "luxury_house",
+      "name": "Luxury cost of goods",
+      "kind": "operating_driver",
+      "unit": "EUR_m",
+      "baseline_value": 1500.0,
+      "financial_line": "cost_of_revenue",
+      "evidence_ids": [
+        "SYN_LUXURY"
+      ]
+    },
+    {
+      "node_id": "luxury_house.operating_profit",
+      "company_id": "luxury_house",
+      "name": "Luxury operating profit",
+      "kind": "financial_line",
+      "unit": "EUR_m",
+      "baseline_value": 600.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_LUXURY"
+      ]
+    },
+    {
+      "node_id": "unseen_utility.revenue",
+      "company_id": "unseen_utility",
+      "name": "Utility revenue",
+      "kind": "operating_driver",
+      "unit": "EUR_m",
+      "baseline_value": 1200.0,
+      "financial_line": "revenue",
+      "evidence_ids": [
+        "SYN_UTILITY"
+      ]
+    },
+    {
+      "node_id": "unseen_utility.operating_profit",
+      "company_id": "unseen_utility",
+      "name": "Utility operating profit",
+      "kind": "financial_line",
+      "unit": "EUR_m",
+      "baseline_value": 300.0,
+      "financial_line": "operating_profit",
+      "evidence_ids": [
+        "SYN_UTILITY"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "edge_id": "global:jetfuel:brent",
+      "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+      "company_id": "global",
+      "mechanism": "Jet fuel all-in price includes Brent crude component one-for-one.",
+      "direction": "positive",
+      "financial_line": "cost_of_revenue",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_per_bbl",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_per_bbl"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_FUEL_COMPOSITION"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "reconciliation_role": "component",
+      "overlap_group": "jet_fuel_price_build",
+      "materiality": {
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "global:jetfuel:spread",
+      "cause_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+      "effect_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+      "company_id": "global",
+      "mechanism": "Jet fuel all-in price includes the jet crack spread one-for-one.",
+      "direction": "positive",
+      "financial_line": "cost_of_revenue",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_per_bbl",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_per_bbl"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_FUEL_COMPOSITION"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "reconciliation_role": "component",
+      "overlap_group": "jet_fuel_price_build",
+      "materiality": {
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "oil:brent:revenue",
+      "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "effect_id": "oil_producer.revenue",
+      "company_id": "oil_producer",
+      "mechanism": "Brent price times 2 million barrels of production, 25% hedged.",
+      "direction": "positive",
+      "financial_line": "revenue",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 2.0,
+        "base": 2.0,
+        "high": 2.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "hedge_coverage": 0.25,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.2,
+        "evidence_strength": 0.9,
+        "criticality": "high",
+        "incremental_research_cost": 1.0
+      }
+    },
+    {
+      "edge_id": "oil:rev:profit",
+      "cause_id": "oil_producer.revenue",
+      "effect_id": "oil_producer.operating_profit",
+      "company_id": "oil_producer",
+      "mechanism": "Incremental oil revenue flows to operating profit at high incremental margin.",
+      "direction": "positive",
+      "financial_line": "operating_profit",
+      "factor_unit": "USD_m",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.2,
+        "evidence_strength": 0.9,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "air:jetfuel:fuelcost",
+      "cause_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+      "effect_id": "airline.fuel_cost",
+      "company_id": "airline",
+      "mechanism": "Jet fuel price times 1 million barrels, 50% hedged.",
+      "direction": "positive",
+      "financial_line": "fuel_cost",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "hedge_coverage": 0.5,
+      "overlap_group": "airline_fuel_2026",
+      "reconciliation_role": "all_in",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.3,
+        "evidence_strength": 0.85,
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "air:fuelcost:profit",
+      "cause_id": "airline.fuel_cost",
+      "effect_id": "airline.operating_profit",
+      "company_id": "airline",
+      "mechanism": "Residual fuel cost reduces operating profit; 25% recovered through fares.",
+      "direction": "negative",
+      "financial_line": "operating_profit",
+      "factor_unit": "USD_m",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "pass_through": 0.25,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.3,
+        "evidence_strength": 0.85,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "dist:brent:cost",
+      "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "effect_id": "fuel_distributor.cost_of_goods",
+      "company_id": "fuel_distributor",
+      "mechanism": "Fixed-price contracts reset next quarter; 300 thousand barrels at spot after reset.",
+      "direction": "positive",
+      "financial_line": "cost_of_revenue",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 0.3,
+        "base": 0.3,
+        "high": 0.3,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "lag_periods": 1,
+      "duration_periods": 1,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 3.0,
+        "uncertainty": 0.25,
+        "evidence_strength": 0.8,
+        "criticality": "medium"
+      }
+    },
+    {
+      "edge_id": "dist:cost:profit",
+      "cause_id": "fuel_distributor.cost_of_goods",
+      "effect_id": "fuel_distributor.operating_profit",
+      "company_id": "fuel_distributor",
+      "mechanism": "Higher fuel procurement cost reduces distributor operating profit.",
+      "direction": "negative",
+      "financial_line": "operating_profit",
+      "factor_unit": "USD_m",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 3.0,
+        "uncertainty": 0.25,
+        "evidence_strength": 0.8,
+        "criticality": "medium"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "chipmfg:wafer:revenue",
+      "cause_id": "semiconductor_wafer.price.taiwan.advanced_node.usd_per_wafer.usd.contract.quarterly",
+      "effect_id": "chip_manufacturer.revenue",
+      "company_id": "chip_manufacturer",
+      "mechanism": "Wafer contract price affects foundry revenue; 75% of capacity exposed.",
+      "direction": "positive",
+      "financial_line": "revenue",
+      "factor_unit": "USD_per_wafer",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 0.8,
+        "base": 0.8,
+        "high": 0.8,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_WAFER"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 0.75,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 3.0,
+        "uncertainty": 0.35,
+        "evidence_strength": 0.8,
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "chipmfg:rev:profit",
+      "cause_id": "chip_manufacturer.revenue",
+      "effect_id": "chip_manufacturer.operating_profit",
+      "company_id": "chip_manufacturer",
+      "mechanism": "Foundry incremental revenue flows to operating profit.",
+      "direction": "positive",
+      "financial_line": "operating_profit",
+      "factor_unit": "USD_m",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_WAFER"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 3.0,
+        "uncertainty": 0.35,
+        "evidence_strength": 0.8,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "chipcust:wafer:cost",
+      "cause_id": "semiconductor_wafer.price.taiwan.advanced_node.usd_per_wafer.usd.contract.quarterly",
+      "effect_id": "chip_customer.input_cost",
+      "company_id": "chip_customer",
+      "mechanism": "Wafer price affects device maker input cost with company-specific sensitivity.",
+      "direction": "positive",
+      "financial_line": "cost_of_revenue",
+      "factor_unit": "USD_per_wafer",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 0.5,
+        "base": 0.5,
+        "high": 0.5,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_WAFER"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 8.0,
+        "uncertainty": 0.35,
+        "evidence_strength": 0.8,
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "chipcust:cost:profit",
+      "cause_id": "chip_customer.input_cost",
+      "effect_id": "chip_customer.operating_profit",
+      "company_id": "chip_customer",
+      "mechanism": "Higher input cost reduces customer operating profit; 20% passed through to end customers.",
+      "direction": "negative",
+      "financial_line": "operating_profit",
+      "factor_unit": "USD_m",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_WAFER"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "pass_through": 0.2,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 8.0,
+        "uncertainty": 0.35,
+        "evidence_strength": 0.8,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "lux:fx:revenue",
+      "cause_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+      "effect_id": "luxury_house.revenue",
+      "company_id": "luxury_house",
+      "mechanism": "Stronger EUR reduces translated revenue from 50% non-euro sales; 40% hedged.",
+      "direction": "negative",
+      "financial_line": "revenue",
+      "factor_unit": "USD_per_EUR",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 1000.0,
+        "base": 1000.0,
+        "high": 1000.0,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_LUXURY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 0.5,
+      "hedge_coverage": 0.4,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.4,
+        "evidence_strength": 0.75,
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "lux:rev:profit",
+      "cause_id": "luxury_house.revenue",
+      "effect_id": "luxury_house.operating_profit",
+      "company_id": "luxury_house",
+      "mechanism": "Revenue translation effect flows to operating profit at 80% incremental margin.",
+      "direction": "positive",
+      "financial_line": "operating_profit",
+      "factor_unit": "EUR_m",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 0.8,
+        "base": 0.8,
+        "high": 0.8,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_LUXURY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.4,
+        "evidence_strength": 0.75,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "lux:tariff:cogs",
+      "cause_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+      "effect_id": "luxury_house.cost_of_goods",
+      "company_id": "luxury_house",
+      "mechanism": "US tariff raises landed cost on 25% of revenue; 35% passed through to customers.",
+      "direction": "positive",
+      "financial_line": "cost_of_revenue",
+      "factor_unit": "percent",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 50.0,
+        "base": 50.0,
+        "high": 50.0,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_LUXURY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 0.25,
+      "pass_through": 0.35,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 6.8,
+        "uncertainty": 0.4,
+        "evidence_strength": 0.8,
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "lux:cogs:profit",
+      "cause_id": "luxury_house.cost_of_goods",
+      "effect_id": "luxury_house.operating_profit",
+      "company_id": "luxury_house",
+      "mechanism": "Higher landed cost reduces operating profit.",
+      "direction": "negative",
+      "financial_line": "operating_profit",
+      "factor_unit": "EUR_m",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 1.0,
+        "base": 1.0,
+        "high": 1.0,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_LUXURY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 6.8,
+        "uncertainty": 0.4,
+        "evidence_strength": 0.8,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "lux:pack:1",
+      "cause_id": "packaging_input_cost.price.europe.standard.index.eur.spot.quarterly",
+      "effect_id": "luxury_house.cost_of_goods",
+      "company_id": "luxury_house",
+      "mechanism": "Small packaging cost pass-through path one.",
+      "direction": "positive",
+      "financial_line": "cost_of_revenue",
+      "factor_unit": "index",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 0.01,
+        "base": 0.01,
+        "high": 0.01,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_LUXURY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 0.4,
+        "uncertainty": 0.5,
+        "evidence_strength": 0.7,
+        "incremental_research_cost": 2.0
+      }
+    },
+    {
+      "edge_id": "lux:pack:2",
+      "cause_id": "packaging_input_cost.price.europe.standard.index.eur.spot.quarterly",
+      "effect_id": "luxury_house.operating_profit",
+      "company_id": "luxury_house",
+      "mechanism": "Small packaging cost path two.",
+      "direction": "negative",
+      "financial_line": "operating_profit",
+      "factor_unit": "index",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 0.01,
+        "base": 0.01,
+        "high": 0.01,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_LUXURY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 0.4,
+        "uncertainty": 0.5,
+        "evidence_strength": 0.7,
+        "incremental_research_cost": 2.0
+      }
+    },
+    {
+      "edge_id": "util:return:revenue",
+      "cause_id": "regulated_utility_allowed_return.rate.nordic.standard.percent.none.regulatory.annual",
+      "effect_id": "unseen_utility.revenue",
+      "company_id": "unseen_utility",
+      "mechanism": "Allowed return affects regulated revenue with a one-period regulatory lag.",
+      "direction": "positive",
+      "financial_line": "revenue",
+      "factor_unit": "percent",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 60.0,
+        "base": 60.0,
+        "high": 60.0,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_UTILITY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "lag_periods": 1,
+      "duration_periods": 2,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 7.5,
+        "uncertainty": 0.5,
+        "evidence_strength": 0.7,
+        "criticality": "high"
+      }
+    },
+    {
+      "edge_id": "util:rev:profit",
+      "cause_id": "unseen_utility.revenue",
+      "effect_id": "unseen_utility.operating_profit",
+      "company_id": "unseen_utility",
+      "mechanism": "Regulated revenue flows to operating profit.",
+      "direction": "positive",
+      "financial_line": "operating_profit",
+      "factor_unit": "EUR_m",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": 0.75,
+        "base": 0.75,
+        "high": 0.75,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_UTILITY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 7.5,
+        "uncertainty": 0.5,
+        "evidence_strength": 0.7,
+        "criticality": "high"
+      },
+      "duration_periods": 4
+    },
+    {
+      "edge_id": "util:queue:profit",
+      "cause_id": "grid_interconnection_queue_delay.months.nordic.standard.count.none.queue.annual",
+      "effect_id": "unseen_utility.operating_profit",
+      "company_id": "unseen_utility",
+      "mechanism": "Interconnection queue delays could defer investment and pressure operating profit; magnitude unsupported by evidence.",
+      "direction": "negative",
+      "financial_line": "operating_profit",
+      "factor_unit": "count",
+      "effect_unit": "EUR_m",
+      "sensitivity": {
+        "low": null,
+        "base": null,
+        "high": null,
+        "unit": "EUR_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_UTILITY"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "relationship": "qualitative",
+      "materiality": {
+        "criticality": "high",
+        "uncertainty": 0.9,
+        "evidence_strength": 0.3,
+        "incremental_research_cost": 3.0
+      }
+    },
+    {
+      "edge_id": "oil:brent:revenue:duplicate",
+      "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "effect_id": "oil_producer.revenue",
+      "company_id": "oil_producer",
+      "mechanism": "Brent price times 2 million barrels of production, 25% hedged.",
+      "direction": "positive",
+      "financial_line": "revenue",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 2.0,
+        "base": 2.0,
+        "high": 2.0,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "hedge_coverage": 0.25,
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.2,
+        "evidence_strength": 0.9,
+        "criticality": "high",
+        "incremental_research_cost": 1.0
+      }
+    },
+    {
+      "edge_id": "air:brent:fuelcost_component",
+      "cause_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "effect_id": "airline.fuel_cost",
+      "company_id": "airline",
+      "mechanism": "Component route from Brent into airline fuel cost; overlaps the all-in jet fuel route.",
+      "direction": "positive",
+      "financial_line": "fuel_cost",
+      "factor_unit": "USD_per_bbl",
+      "effect_unit": "USD_m",
+      "sensitivity": {
+        "low": 0.4,
+        "base": 0.4,
+        "high": 0.4,
+        "unit": "USD_m"
+      },
+      "status": "validated",
+      "source": "synthetic_fixture",
+      "category": "estimate",
+      "basis_label": "synthetic_fixture_assumption",
+      "supporting_evidence_ids": [
+        "SYN_BRENT"
+      ],
+      "confidence": "high",
+      "scenario": "all",
+      "affected_share": 1.0,
+      "hedge_coverage": 0.5,
+      "overlap_group": "airline_fuel_2026",
+      "reconciliation_role": "component",
+      "materiality": {
+        "potential_impact_pct_operating_profit": 2.5,
+        "uncertainty": 0.3,
+        "evidence_strength": 0.85,
+        "criticality": "high"
+      }
+    }
+  ],
+  "shocks": [
+    {
+      "factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "spec": "+10",
+      "duration_periods": 1
+    },
+    {
+      "factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+      "spec": "+2",
+      "duration_periods": 1
+    },
+    {
+      "factor_id": "semiconductor_wafer.price.taiwan.advanced_node.usd_per_wafer.usd.contract.quarterly",
+      "spec": "+100",
+      "duration_periods": 1
+    },
+    {
+      "factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+      "spec": "+5pct",
+      "duration_periods": 1
+    },
+    {
+      "factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+      "spec": "+5pp",
+      "duration_periods": 1
+    },
+    {
+      "factor_id": "regulated_utility_allowed_return.rate.nordic.standard.percent.none.regulatory.annual",
+      "spec": "+0.5pp",
+      "duration_periods": 1
+    },
+    {
+      "factor_id": "grid_interconnection_queue_delay.months.nordic.standard.count.none.queue.annual",
+      "spec": "+6",
+      "duration_periods": 1
+    }
+  ],
+  "cycle_examples": {
+    "time_lagged": {
+      "factors": [
+        {
+          "key": {
+            "subject": "cyclical energy price",
+            "metric": "price",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "index",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "name": "Cyclical energy price",
+          "observations": [
+            {
+              "version": "base-v1",
+              "available_at": "2026-12-22T00:00:00Z",
+              "value": 100.0,
+              "evidence_ids": [
+                "SYN_CYCLE"
+              ]
+            }
+          ]
+        },
+        {
+          "key": {
+            "subject": "cyclical energy demand",
+            "metric": "volume",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "index",
+            "currency": "none",
+            "basis": "level",
+            "time_bucket": "quarterly"
+          },
+          "name": "Cyclical energy demand",
+          "observations": [
+            {
+              "version": "base-v1",
+              "available_at": "2026-12-22T00:00:00Z",
+              "value": 100.0,
+              "evidence_ids": [
+                "SYN_CYCLE"
+              ]
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "edge_id": "cycle:price:demand",
+          "cause_id": "cyclical_energy_price.price.global.standard.index.usd.spot.quarterly",
+          "effect_id": "cyclical_energy_demand.volume.global.standard.index.none.level.quarterly",
+          "company_id": "global",
+          "mechanism": "Price increase reduces demand with one-period lag.",
+          "direction": "negative",
+          "financial_line": "volume",
+          "factor_unit": "index",
+          "effect_unit": "index",
+          "sensitivity": {
+            "low": 0.5,
+            "base": 0.5,
+            "high": 0.5,
+            "unit": "index"
+          },
+          "status": "validated",
+          "source": "synthetic_fixture",
+          "category": "estimate",
+          "basis_label": "synthetic_fixture_assumption",
+          "supporting_evidence_ids": [
+            "SYN_CYCLE"
+          ],
+          "confidence": "high",
+          "scenario": "all",
+          "lag_periods": 1,
+          "duration_periods": 4,
+          "overlap_group": null,
+          "materiality": {
+            "criticality": "high"
+          }
+        },
+        {
+          "edge_id": "cycle:demand:price",
+          "cause_id": "cyclical_energy_demand.volume.global.standard.index.none.level.quarterly",
+          "effect_id": "cyclical_energy_price.price.global.standard.index.usd.spot.quarterly",
+          "company_id": "global",
+          "mechanism": "Higher demand raises price with one-period lag.",
+          "direction": "positive",
+          "financial_line": "price",
+          "factor_unit": "index",
+          "effect_unit": "index",
+          "sensitivity": {
+            "low": 0.5,
+            "base": 0.5,
+            "high": 0.5,
+            "unit": "index"
+          },
+          "status": "validated",
+          "source": "synthetic_fixture",
+          "category": "estimate",
+          "basis_label": "synthetic_fixture_assumption",
+          "supporting_evidence_ids": [
+            "SYN_CYCLE"
+          ],
+          "confidence": "high",
+          "scenario": "all",
+          "lag_periods": 1,
+          "duration_periods": 4,
+          "overlap_group": null,
+          "materiality": {
+            "criticality": "high"
+          }
+        }
+      ]
+    },
+    "same_period": {
+      "factors": [
+        {
+          "key": {
+            "subject": "same period price",
+            "metric": "price",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "index",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "name": "Same period price",
+          "observations": [
+            {
+              "version": "base-v1",
+              "available_at": "2026-12-22T00:00:00Z",
+              "value": 100.0,
+              "evidence_ids": [
+                "SYN_CYCLE"
+              ]
+            }
+          ]
+        },
+        {
+          "key": {
+            "subject": "same period demand",
+            "metric": "volume",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "index",
+            "currency": "none",
+            "basis": "level",
+            "time_bucket": "quarterly"
+          },
+          "name": "Same period demand",
+          "observations": [
+            {
+              "version": "base-v1",
+              "available_at": "2026-12-22T00:00:00Z",
+              "value": 100.0,
+              "evidence_ids": [
+                "SYN_CYCLE"
+              ]
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "edge_id": "cycle:sp_price:demand",
+          "cause_id": "same_period_price.price.global.standard.index.usd.spot.quarterly",
+          "effect_id": "same_period_demand.volume.global.standard.index.none.level.quarterly",
+          "company_id": "global",
+          "mechanism": "Same-period price affects demand.",
+          "direction": "negative",
+          "financial_line": "volume",
+          "factor_unit": "index",
+          "effect_unit": "index",
+          "sensitivity": {
+            "low": 0.5,
+            "base": 0.5,
+            "high": 0.5,
+            "unit": "index"
+          },
+          "status": "validated",
+          "source": "synthetic_fixture",
+          "category": "estimate",
+          "basis_label": "synthetic_fixture_assumption",
+          "supporting_evidence_ids": [
+            "SYN_CYCLE"
+          ],
+          "confidence": "high",
+          "scenario": "all",
+          "lag_periods": 0,
+          "materiality": {
+            "criticality": "high"
+          }
+        },
+        {
+          "edge_id": "cycle:sp_demand:price",
+          "cause_id": "same_period_demand.volume.global.standard.index.none.level.quarterly",
+          "effect_id": "same_period_price.price.global.standard.index.usd.spot.quarterly",
+          "company_id": "global",
+          "mechanism": "Same-period demand affects price.",
+          "direction": "positive",
+          "financial_line": "price",
+          "factor_unit": "index",
+          "effect_unit": "index",
+          "sensitivity": {
+            "low": 0.5,
+            "base": 0.5,
+            "high": 0.5,
+            "unit": "index"
+          },
+          "status": "validated",
+          "source": "synthetic_fixture",
+          "category": "estimate",
+          "basis_label": "synthetic_fixture_assumption",
+          "supporting_evidence_ids": [
+            "SYN_CYCLE"
+          ],
+          "confidence": "high",
+          "scenario": "all",
+          "lag_periods": 0,
+          "materiality": {
+            "criticality": "high"
+          }
+        }
+      ]
+    }
+  },
+  "shock_scenarios": [
+    {
+      "scenario_id": "oil_supply_disruption",
+      "description": "Brent +10 USD/bbl and jet crack spread +2 USD/bbl for one quarter; no shortage.",
+      "shocks": [
+        {
+          "factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+          "spec": "+10",
+          "duration_periods": 1
+        },
+        {
+          "factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+          "spec": "+2",
+          "duration_periods": 1
+        }
+      ],
+      "companies": [
+        "oil_producer",
+        "airline",
+        "fuel_distributor"
+      ]
+    },
+    {
+      "scenario_id": "semiconductor_wafer_price",
+      "description": "Wafer contract price +100 USD/wafer for one quarter.",
+      "shocks": [
+        {
+          "factor_id": "semiconductor_wafer.price.taiwan.advanced_node.usd_per_wafer.usd.contract.quarterly",
+          "spec": "+100",
+          "duration_periods": 1
+        }
+      ],
+      "companies": [
+        "chip_manufacturer",
+        "chip_customer"
+      ]
+    },
+    {
+      "scenario_id": "luxury_fx_tariff",
+      "description": "EUR/USD +5% relative and US luxury tariff +5 percentage points for one quarter.",
+      "shocks": [
+        {
+          "factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+          "spec": "+5pct",
+          "duration_periods": 1
+        },
+        {
+          "factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+          "spec": "+5pp",
+          "duration_periods": 1
+        }
+      ],
+      "companies": [
+        "luxury_house"
+      ]
+    },
+    {
+      "scenario_id": "unseen_utility",
+      "description": "Allowed return +0.5 percentage points and interconnection queue +6 months.",
+      "shocks": [
+        {
+          "factor_id": "regulated_utility_allowed_return.rate.nordic.standard.percent.none.regulatory.annual",
+          "spec": "+0.5pp",
+          "duration_periods": 1
+        },
+        {
+          "factor_id": "grid_interconnection_queue_delay.months.nordic.standard.count.none.queue.annual",
+          "spec": "+6",
+          "duration_periods": 1
+        }
+      ],
+      "companies": [
+        "unseen_utility"
+      ]
+    }
+  ]
+}
