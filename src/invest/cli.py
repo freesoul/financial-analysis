@@ -296,6 +296,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_import.add_argument("--account", default=None, help="Optional account id override")
     p_import.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file (base currency per unit of foreign currency)")
     p_import.add_argument("--as-of", default=None)
+    p_import.add_argument("--statement-date", default=None, help="Optional statement/snapshot date override (YYYY-MM-DD)")
     p_import.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
     p_import.add_argument("--output", default=None)
     for pname, help_text in (
@@ -574,13 +575,20 @@ def _handle_portfolio(args) -> None:
         if not source.exists():
             raise EvidenceError(f"statement file not found: {source}")
         existing = load_portfolio(portfolio_path) if portfolio_path.exists() else new_portfolio(base_currency=args.base_currency, portfolio_id=args.portfolio_id)
-        parsed = parse_statement(source, broker=args.broker, base_currency=args.base_currency, account_id=args.account)
+        parsed = parse_statement(
+            source,
+            broker=args.broker,
+            base_currency=args.base_currency,
+            account_id=args.account,
+            statement_date=getattr(args, "statement_date", None),
+            as_of=as_of,
+        )
         fx_rates = None
         if args.fx_rates:
             fx_payload = json.loads(Path(args.fx_rates).read_text(encoding="utf-8"))
             fx_rates = fx_payload.get("fx_rates", fx_payload.get("rates", fx_payload)) if isinstance(fx_payload, dict) else None
         merge_fx_rates(existing, fx_rates)
-        merge_result = merge_import(existing, parsed, fx_rates=fx_rates)
+        merge_result = merge_import(existing, parsed, fx_rates=fx_rates, as_of=as_of)
         save_portfolio(existing, portfolio_path)
         computed = compute_portfolio(existing, as_of=as_of)
         payload = {

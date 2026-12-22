@@ -84,3 +84,16 @@ The combined fixture produces a reconciled multi-account portfolio: EUR base, to
 ## Readiness for Milestone 7.1
 
 The inventory/accounting framework is ready as a **generic read-only foundation for Milestone 7.1** with synthetic verification, clean separation of issuer/instrument/listing/account/lot identities, provenance, reconciliation, currency/asset/sector/geography/issuer views and optional analysis linkage. Before real-money operational use, obtain and test anonymized real broker statements (IBKR/eToro), add XLSX/PDF/Flex adapters as needed, and add stale-price/corporate-action operational controls.
+
+## Snapshot accounting repair (2026-12-22)
+
+Consecutive broker statements now have explicit snapshot semantics rather than blindly appending rows:
+
+- Import metadata records `statement_date` (derived from statement NAV/report/row dates or explicit `--as-of`/`--statement-date`), `statement_date_source`, and `import_mode` (`snapshot` vs `transactions`).
+- Append-only per-account `snapshots` preserve immutable lots, cash, pending orders, broker totals, raw rows, source hash and parser provenance. A newer full snapshot replaces the account's active lots/cash/pending/broker totals, so sold/closed positions disappear, updated quantities replace old lots, cancelled orders disappear from active state, and updated cash/reconciliation totals supersede old ones without accumulating obsolete holdings.
+- Older statements imported after newer ones are preserved in history but do not override active state (`older_snapshot_preserved` info issue). `compute_portfolio(as_of=...)` reconstructs each account from the latest snapshot with `statement_date <= as_of`, enabling historical as-of reconstruction.
+- Identical repeated imports remain idempotent (`duplicate_import_batch`); identical repeated snapshots with new batches do not double-count. Transaction-only imports append/deduplicate transaction history and preserve active positions/cash/pending orders.
+- Corporate actions imported with a statement snapshot that already reflects the action are marked `reflected_in_statement`/`applied` and are not applied a second time to snapshot lots; actions remain effective only when `effective_date <= as_of`. Legacy/manual corporate-action behavior remains intact.
+- Broker reconciliation and cash positions use the latest applicable per-account state for the as-of date.
+
+Tests in `tests/test_portfolio.py` cover identical repeats, quantity updates, partial/full sales, new positions, cash updates, older-after-newer imports, overlapping periods, changed/cancelled pending orders, updated broker totals, actions already reflected in statements, as-of reconstruction, transaction-only imports and raw/history/tax-lot provenance. Full suite is 299 tests; portfolio tests 10 passed.

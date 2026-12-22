@@ -8,7 +8,7 @@ import hashlib
 import io
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 PARSER_VERSION = "portfolio-importer-7.0"
@@ -49,6 +49,40 @@ ASSET_CLASS_MAP = {
 
 def norm_id(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(text or "").strip().lower()).strip("_")
+
+
+def parse_date_value(value) -> str | None:  # pylint: disable=too-many-return-statements
+    """Normalize common statement date representations to ISO YYYY-MM-DD."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    text = str(value).strip()
+    if not text:
+        return None
+    match = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", text)
+    if not match:
+        match = re.match(r"^(\d{4})(\d{2})(\d{2})(?:[T\s]|$)", text)
+    if not match:
+        return None
+    try:
+        return date(int(match.group(1)), int(match.group(2)), int(match.group(3))).isoformat()
+    except ValueError:
+        return None
+
+
+def _latest_date(values) -> str | None:
+    parsed = [parse_date_value(value) for value in values]
+    valid = [value for value in parsed if value]
+    return max(valid) if valid else None
+
+
+def _stable_row_id(prefix: str, row: dict, index: int) -> str:
+    payload = json.dumps(row, sort_keys=True, default=str, ensure_ascii=False)
+    digest = hashlib.sha256(f"{prefix}:{index}:{payload}".encode()).hexdigest()[:16]
+    return norm_id(f"{prefix}_{digest}_{index}")
 
 
 def _float(value, default=None):
@@ -213,6 +247,8 @@ def _empty_normalized(broker: str, account_id: str | None, base_currency: str, r
         "raw_rows": raw_rows,
         "issues": [],
         "source_kind": "statement",
+        "statement_date": None,
+        "import_mode": "snapshot",
     }
 
 
@@ -292,6 +328,14 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
         for key in ("issuer", "instrument", "listing"):
             result[key + "s"][parsed[key][key + "_id"]] = parsed[key]
         result["lots"].append(parsed["lot"])
+    activity_dates = []
+    for row in rows:
+        if len(row) >= 2 and row[1] in {"Header", "Data"} and row[0].strip().lower() in {"statement", "account information"}:
+            fields = row[2:]
+            for field_idx in range(0, len(fields) - 1, 2):
+                key = str(fields[field_idx]).strip().lower()
+                if key in {"statement date", "report date", "as of", "as of date", "period end", "to date", "period"}:
+                    activity_dates.append(fields[field_idx + 1])
     # Trades -> transactions (for provenance/cash/lot reconciliation; imported lots remain statement-position authority).
     for idx, rec in enumerate(_records("Trades")):
         symbol = rec.get("Symbol") or rec.get("Ticker")
@@ -304,8 +348,11 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
         tx_type = "sell" if side.startswith("S") or _float(rec.get("Quantity"), 0) < 0 else "buy"
         currency = str(rec.get("Currency") or default_currency).upper()
         listing_id = norm_id(f"{str(rec.get('Exchange') or broker).upper()}_{symbol}_{currency}")
+        activity_dates.append(rec.get("Trade Date") or rec.get("Date"))
+        trade_ref = rec.get("Trade ID") or rec.get("Transaction ID")
         tx = {
-            "transaction_id": norm_id(rec.get("Trade ID") or rec.get("Transaction ID") or f"{import_id}_trade_{idx}"),
+            "transaction_id": norm_id(trade_ref or _stable_row_id(f"trade_{account_id}", rec, idx)),
+            "transaction_id_generated": not trade_ref,
             "account_id": account_id,
             "listing_id": listing_id,
             "symbol": symbol,
@@ -353,8 +400,11 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
         raw_type = str(rec.get("Type") or rec.get("Description") or "").lower()
         tx_type = next((value for key, value in type_map.items() if key in raw_type), "cash_adjustment")
         currency = str(rec.get("Currency") or default_currency).upper()
+        activity_dates.append(rec.get("Date") or rec.get("Trade Date"))
+        cash_tx_ref = rec.get("Transaction ID")
         tx = {
-            "transaction_id": norm_id(rec.get("Transaction ID") or f"{import_id}_cash_{idx}"),
+            "transaction_id": norm_id(cash_tx_ref or _stable_row_id(f"cash_{account_id}", rec, idx)),
+            "transaction_id_generated": not cash_tx_ref,
             "account_id": account_id,
             "listing_id": None,
             "symbol": rec.get("Symbol"),
@@ -384,7 +434,7 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
             atype = action_type or "other"
         result["corporate_actions"].append(
             {
-                "action_id": norm_id(rec.get("Action ID") or f"{import_id}_ca_{idx}"),
+                "action_id": norm_id(rec.get("Action ID") or _stable_row_id(f"ca_{account_id}", rec, idx)),
                 "type": atype,
                 "symbol": rec.get("Symbol") or rec.get("Ticker"),
                 "listing_id": norm_id(f"{str(rec.get('Exchange') or broker).upper()}_{rec.get('Symbol')}_{str(rec.get('Currency') or default_currency).upper()}") if rec.get("Symbol") else None,
@@ -402,7 +452,7 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
     for idx, rec in enumerate(_records("Open Orders")):
         result["pending_orders"].append(
             {
-                "order_id": norm_id(rec.get("Order ID") or f"{import_id}_order_{idx}"),
+                "order_id": norm_id(rec.get("Order ID") or _stable_row_id(f"order_{account_id}", rec, idx)),
                 "account_id": account_id,
                 "symbol": rec.get("Symbol"),
                 "side": rec.get("Side") or rec.get("Buy/Sell"),
@@ -411,13 +461,17 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
                 "currency": str(rec.get("Currency") or default_currency).upper(),
                 "status": rec.get("Status") or "pending",
                 "locked": _bool(rec.get("Locked")),
+                "source_batch_id": import_id,
+                "raw_row_index": idx,
                 "metadata": rec,
             }
         )
     # Broker totals.
+    nav_dates = []
     for idx, rec in enumerate(_records("Net Asset Value")):
         value = _float(rec.get("Value") or rec.get("Total") or rec.get("Amount"))
         if value is not None:
+            nav_dates.append(rec.get("Date") or rec.get("As Of"))
             result["broker_totals"].append(
                 {
                     "account_id": account_id,
@@ -431,6 +485,7 @@ def _parse_ibkr_csv(_path: Path, text: str, *, broker: str, base_currency: str, 
                     "metadata": rec,
                 }
             )
+    result["statement_date"] = _latest_date(nav_dates) or _latest_date(activity_dates)
     return result
 
 
@@ -476,7 +531,8 @@ def _parse_etoro_csv(_path: Path, text: str, *, broker: str, base_currency: str,
             result["lots"].append(parsed["lot"])
             result["transactions"].append(
                 {
-                    "transaction_id": norm_id(f"{import_id}_etoro_open_{idx}"),
+                    "transaction_id": _stable_row_id(f"etoro_open_{account_id}", row, idx),
+                    "transaction_id_generated": True,
                     "account_id": account_id,
                     "listing_id": parsed["listing"]["listing_id"],
                     "symbol": symbol,
@@ -497,7 +553,8 @@ def _parse_etoro_csv(_path: Path, text: str, *, broker: str, base_currency: str,
             tx_type = next(value for key, value in type_map.items() if key in lower)
             result["transactions"].append(
                 {
-                    "transaction_id": norm_id(f"{import_id}_etoro_tx_{idx}"),
+                    "transaction_id": _stable_row_id(f"etoro_tx_{account_id}", row, idx),
+                    "transaction_id_generated": True,
                     "account_id": account_id,
                     "listing_id": None,
                     "symbol": row.get("Symbol") or row.get("Details"),
@@ -569,14 +626,23 @@ def _parse_etoro_csv(_path: Path, text: str, *, broker: str, base_currency: str,
                         "metadata": row,
                     }
                 )
+    result["statement_date"] = _latest_date([row.get("Date") or row.get("date") for row in raw_rows])
     return result
 
 
 def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str, base_currency: str, import_id: str, account_id_override: str | None) -> dict:  # pylint: disable=too-many-branches,too-many-statements
     result = _empty_normalized(broker, account_id_override, base_currency, raw_rows, import_id)
+    snapshot_types = {"position", "holding", "asset", "external_asset", "manual_asset", "cash", "cash_balance", "pending_order", "order", "broker_total"}
+    snapshot_dates = []
+    all_dates = []
     for idx, row in enumerate(raw_rows):
         row_type = str(row.get("row_type") or row.get("type") or "position").strip().lower()
         account_ref = str(row.get("account_ref") or row.get("account_id") or account_id_override or "MANUAL")
+        row_date = row.get("statement_date") or row.get("as_of") or row.get("date") or row.get("position_date") or row.get("cash_date")
+        if row_date:
+            all_dates.append(row_date)
+            if row_type in snapshot_types:
+                snapshot_dates.append(row_date)
         # Record aliases/account declarations if present.
         if row.get("fx_currency") and row.get("fx_rate"):
             result["fx_rates"][str(row["fx_currency"]).upper()] = {"rate": _float(row["fx_rate"]), "as_of": row.get("fx_as_of") or row.get("date"), "source": row.get("source") or "manual/fx"}
@@ -642,9 +708,11 @@ def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str
             listing_id = norm_id(row.get("listing_id")) if row.get("listing_id") else None
             if not listing_id and row.get("symbol"):
                 listing_id = norm_id(f"{str(row.get('exchange') or broker).upper()}_{row.get('symbol')}_{str(row.get('currency') or base_currency).upper()}")
+            tx_ref = row.get("transaction_id")
             result["transactions"].append(
                 {
-                    "transaction_id": norm_id(row.get("transaction_id") or f"{import_id}_tx_{idx}"),
+                    "transaction_id": norm_id(tx_ref or _stable_row_id(f"tx_{account_ref}", row, idx)),
+                    "transaction_id_generated": not tx_ref,
                     "account_id": account_ref,
                     "listing_id": listing_id,
                     "symbol": row.get("symbol"),
@@ -682,7 +750,7 @@ def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str
         elif row_type in {"pending_order", "order"}:
             result["pending_orders"].append(
                 {
-                    "order_id": norm_id(row.get("order_id") or f"{import_id}_order_{idx}"),
+                    "order_id": norm_id(row.get("order_id") or _stable_row_id(f"order_{account_ref}", row, idx)),
                     "account_id": account_ref,
                     "symbol": row.get("symbol"),
                     "side": row.get("side"),
@@ -691,13 +759,15 @@ def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str
                     "currency": str(row.get("currency") or base_currency).upper(),
                     "status": row.get("status") or "pending",
                     "locked": _bool(row.get("locked")),
+                    "source_batch_id": import_id,
+                    "raw_row_index": idx,
                     "metadata": row,
                 }
             )
         elif row_type == "corporate_action":
             result["corporate_actions"].append(
                 {
-                    "action_id": norm_id(row.get("action_id") or f"{import_id}_ca_{idx}"),
+                    "action_id": norm_id(row.get("action_id") or _stable_row_id(f"ca_{account_ref}", row, idx)),
                     "type": str(row.get("action_type") or "other").lower(),
                     "listing_id": norm_id(row.get("listing_id")) if row.get("listing_id") else None,
                     "symbol": row.get("symbol"),
@@ -708,6 +778,8 @@ def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str
                     "terms": row,
                     "source_batch_id": import_id,
                     "raw_row_index": idx,
+                    "source_kind": str(row.get("source_kind") or "generic"),
+                    "reflected_in_statement": row.get("reflected_in_statement"),
                     "applied": False,
                 }
             )
@@ -728,7 +800,7 @@ def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str
         elif row_type in {"lookthrough", "lookthrough_holding", "fund_lookthrough"}:
             result["lookthrough_holdings"].append(
                 {
-                    "lookthrough_id": norm_id(row.get("lookthrough_id") or f"{import_id}_lt_{idx}"),
+                    "lookthrough_id": norm_id(row.get("lookthrough_id") or _stable_row_id(f"lt_{account_ref}", row, idx)),
                     "account_id": account_ref,
                     "fund_instrument_id": norm_id(row.get("fund_instrument_id") or row.get("fund_symbol")),
                     "underlying_instrument_id": norm_id(row.get("underlying_instrument_id") or row.get("underlying_symbol")),
@@ -750,6 +822,7 @@ def _parse_generic(_path: Path, _text: str, raw_rows: list[dict], *, broker: str
             result["issues"].append(
                 {"severity": "warning", "type": "unknown_row_type", "message": f"row {idx + 2} has unsupported row_type {row_type!r}; preserved raw row only", "row_index": idx, "raw": row}
             )
+    result["statement_date"] = _latest_date(snapshot_dates) or _latest_date(all_dates)
     return result
 
 
@@ -770,7 +843,16 @@ def read_statement_rows(path: Path) -> tuple[list[dict], str]:
     raise ValueError(f"unsupported statement file type: {path.suffix}")
 
 
-def parse_statement(path: Path, *, broker: str, base_currency: str = "EUR", account_id: str | None = None, import_id: str | None = None) -> dict:
+def parse_statement(
+    path: Path,
+    *,
+    broker: str,
+    base_currency: str = "EUR",
+    account_id: str | None = None,
+    import_id: str | None = None,
+    statement_date: str | date | None = None,
+    as_of: str | date | None = None,
+) -> dict:
     """Parse a statement file into normalized import records + preserved raw rows."""
     broker = broker.lower().strip()
     raw_rows, sha = read_statement_rows(path)
@@ -783,10 +865,25 @@ def parse_statement(path: Path, *, broker: str, base_currency: str = "EUR", acco
         parsed = _parse_etoro_csv(path, text, broker=broker, base_currency=base_currency, import_id=batch_id, account_id_override=account_id)
     else:
         parsed = _parse_generic(path, "", raw_rows, broker=broker, base_currency=base_currency, import_id=batch_id, account_id_override=account_id)
+    content_date = parse_date_value(parsed.get("statement_date"))
+    explicit_date = parse_date_value(statement_date)
+    as_of_date = parse_date_value(as_of)
+    if explicit_date:
+        resolved_date, date_source = explicit_date, "explicit"
+    elif content_date:
+        resolved_date, date_source = content_date, "content"
+    elif as_of_date:
+        resolved_date, date_source = as_of_date, "as_of"
+    else:
+        resolved_date, date_source = parse_date_value(datetime.now(UTC)), "import_date"
+    mode = "snapshot" if broker in {"ibkr", "etoro", "manual"} or any(parsed.get(key) for key in ("lots", "cash_positions", "pending_orders", "broker_totals")) else "transactions"
     parsed["import_id"] = batch_id
     parsed["source_file"] = path.name
     parsed["source_sha256"] = sha
     parsed["parser_version"] = PARSER_VERSION
     parsed["imported_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     parsed["row_count"] = len(raw_rows)
+    parsed["import_mode"] = mode
+    parsed["statement_date"] = resolved_date
+    parsed["statement_date_source"] = date_source
     return parsed

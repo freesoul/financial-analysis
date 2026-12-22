@@ -1,4 +1,4 @@
-# pylint: disable=line-too-long,duplicate-code,missing-function-docstring
+# pylint: disable=line-too-long,duplicate-code,missing-function-docstring,too-many-lines
 """Canonical portfolio assembly, corporate actions, FX translation, exposures, reconciliation and validation."""
 
 from __future__ import annotations
@@ -8,9 +8,10 @@ import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from .importers import norm_id
+from .importers import norm_id, parse_date_value
 
 SCHEMA_VERSION = "7.0"
+_TERMINAL_ORDER_STATUSES = {"filled", "cancelled", "canceled", "rejected"}
 
 
 def new_portfolio(base_currency: str = "EUR", portfolio_id: str = "default") -> dict:
@@ -32,6 +33,7 @@ def new_portfolio(base_currency: str = "EUR", portfolio_id: str = "default") -> 
         "corporate_actions": [],
         "broker_totals": [],
         "lookthrough_holdings": [],
+        "snapshots": [],
         "fx_rates": {},
         "import_issues": [],
     }
@@ -48,82 +50,310 @@ def merge_fx_rates(portfolio: dict, rates: dict | None) -> None:
             target[str(currency).upper()] = {"rate": float(value), "as_of": None, "source": "supplied_fx_rates"}
 
 
-def merge_import(portfolio: dict, imported: dict, *, fx_rates: dict | None = None) -> dict:
+def _is_pending_order_active(order: dict) -> bool:
+    return str(order.get("status") or "pending").lower() not in _TERMINAL_ORDER_STATUSES
+
+
+def _resolve_import_statement_date(imported: dict, *, statement_date=None, as_of=None) -> tuple[str, str]:
+    explicit = parse_date_value(statement_date)
+    if explicit:
+        return explicit, "explicit"
+    imported_date = parse_date_value(imported.get("statement_date"))
+    source = imported.get("statement_date_source")
+    if imported_date and source in {"explicit", "content", None}:
+        return imported_date, source or "imported"
+    as_of_date = parse_date_value(as_of)
+    if as_of_date:
+        return as_of_date, "as_of"
+    if imported_date:
+        return imported_date, source or "imported"
+    fallback = parse_date_value(imported.get("imported_at")) or parse_date_value(datetime.now(UTC))
+    return fallback, "import_date"
+
+
+def _infer_import_mode(imported: dict) -> str:
+    mode = str(imported.get("import_mode") or "").lower()
+    if mode in {"snapshot", "transactions"}:
+        return mode
+    broker = str(imported.get("broker") or "").lower()
+    if broker in {"ibkr", "etoro", "manual"}:
+        return "snapshot"
+    if any(imported.get(key) for key in ("lots", "cash_positions", "pending_orders", "broker_totals")):
+        return "snapshot"
+    return "transactions"
+
+
+def _snapshot_sort_key(index: int, snapshot: dict) -> tuple[str, str, int]:
+    return (
+        parse_date_value(snapshot.get("statement_date")) or "",
+        str(snapshot.get("imported_at") or ""),
+        index,
+    )
+
+
+def _reflected_flag(value, default: bool) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text == "":
+        return default
+    return text in {"1", "true", "yes", "y"}
+
+
+def _transaction_fingerprint(tx: dict) -> tuple:
+    fields = (
+        "account_id",
+        "type",
+        "trade_date",
+        "settlement_date",
+        "listing_id",
+        "symbol",
+        "quantity",
+        "price",
+        "amount",
+        "currency",
+        "commission",
+        "withholding_tax",
+    )
+    return tuple(tx.get(field) for field in fields)
+
+
+def _merge_transactions(portfolio: dict, imported: dict, batch_id: str) -> None:
+    transactions = portfolio.setdefault("transactions", [])
+    seen_tx = {tx.get("transaction_id") for tx in transactions}
+    prior_fingerprints = {_transaction_fingerprint(tx) for tx in transactions if tx.get("transaction_id_generated")}
+    for tx in imported.get("transactions", []) or []:
+        row = copy.deepcopy(tx)
+        row.setdefault("source_batch_id", batch_id)
+        tx_id = row.get("transaction_id")
+        if tx_id in seen_tx:
+            continue
+        if row.get("transaction_id_generated") and _transaction_fingerprint(row) in prior_fingerprints:
+            seen_tx.add(tx_id)
+            continue
+        seen_tx.add(tx_id)
+        transactions.append(row)
+
+
+def _merge_corporate_actions(portfolio: dict, imported: dict, *, batch_id: str, mode: str, statement_date: str) -> None:
+    actions = portfolio.setdefault("corporate_actions", [])
+    existing = {row.get("action_id"): row for row in actions}
+    for idx, action in enumerate(imported.get("corporate_actions", []) or []):
+        row = copy.deepcopy(action)
+        row.setdefault("source_batch_id", batch_id)
+        row["source_import_mode"] = mode
+        row["source_statement_date"] = statement_date
+        effective = parse_date_value(row.get("effective_date"))
+        if mode == "snapshot":
+            default_reflected = bool(effective and effective <= statement_date)
+            reflected = _reflected_flag(row.get("reflected_in_statement"), default_reflected)
+            row["reflected_in_statement"] = reflected
+            row["reflected_in_snapshot"] = reflected
+            if reflected:
+                row["applied"] = True
+                row["application_basis"] = "already_reflected_in_statement_snapshot"
+        else:
+            row["reflected_in_statement"] = False
+            row["reflected_in_snapshot"] = False
+        action_id = row.get("action_id") or norm_id(f"{batch_id}_ca_{idx}")
+        row["action_id"] = action_id
+        current = existing.get(action_id)
+        if current is not None:
+            if row.get("reflected_in_statement") and not current.get("reflected_in_statement"):
+                current["reflected_in_statement"] = True
+                current["reflected_in_snapshot"] = True
+                current["applied"] = True
+                current["application_basis"] = "already_reflected_in_statement_snapshot"
+                current["source_statement_date"] = statement_date
+                current["source_import_mode"] = mode
+            continue
+        existing[action_id] = row
+        actions.append(row)
+
+
+def _merge_lookthrough(portfolio: dict, imported: dict, batch_id: str) -> None:
+    rows = portfolio.setdefault("lookthrough_holdings", [])
+    existing_ids = {row.get("lookthrough_id") for row in rows}
+    for raw in imported.get("lookthrough_holdings", []) or []:
+        row = copy.deepcopy(raw)
+        row.setdefault("source_batch_id", batch_id)
+        ident = row.get("lookthrough_id")
+        if ident in existing_ids:
+            continue
+        existing_ids.add(ident)
+        rows.append(row)
+
+
+def _snapshot_account_ids(imported: dict) -> list[str]:
+    accounts = {str(aid) for aid in (imported.get("accounts") or {}) if aid}
+    for key in ("lots", "cash_positions", "pending_orders", "broker_totals"):
+        for row in imported.get(key, []) or []:
+            aid = row.get("account_id")
+            if aid:
+                accounts.add(str(aid))
+    return sorted(accounts)
+
+
+def _account_snapshot_rows(imported: dict, account_id: str, batch_id: str) -> dict:
+    def collect(key: str) -> list[dict]:
+        rows = []
+        for raw in imported.get(key, []) or []:
+            if str(raw.get("account_id")) != str(account_id):
+                continue
+            row = copy.deepcopy(raw)
+            row.setdefault("source_batch_id", batch_id)
+            rows.append(row)
+        return rows
+
+    cash_deduped = {}
+    for row in collect("cash_positions"):
+        cash_deduped[(row.get("account_id"), str(row.get("currency") or "").upper())] = row
+    return {
+        "lots": collect("lots"),
+        "cash_positions": list(cash_deduped.values()),
+        "pending_orders": collect("pending_orders"),
+        "broker_totals": collect("broker_totals"),
+    }
+
+
+def _replace_account_active(portfolio: dict, account_id: str, rows: dict) -> None:
+    for key in ("lots", "cash_positions", "pending_orders", "broker_totals"):
+        existing = [row for row in portfolio.get(key, []) if str(row.get("account_id")) != str(account_id)]
+        incoming = copy.deepcopy(rows.get(key, []))
+        if key == "pending_orders":
+            incoming = [row for row in incoming if _is_pending_order_active(row)]
+        portfolio[key] = existing + incoming
+
+
+def _merge_snapshot(portfolio: dict, imported: dict, *, batch_id: str, statement_date: str, statement_date_source: str, imported_at: str) -> dict:
+    snapshots = portfolio.setdefault("snapshots", [])
+    latest = {}
+    for idx, snapshot in enumerate(snapshots):
+        aid = snapshot.get("account_id")
+        key = _snapshot_sort_key(idx, snapshot)
+        if aid not in latest or key > latest[aid][0]:
+            latest[aid] = (key, snapshot)
+    snapshot_ids = []
+    updated_accounts = []
+    stale_accounts = []
+    for account_id in _snapshot_account_ids(imported):
+        rows = _account_snapshot_rows(imported, account_id, batch_id)
+        record = {
+            "snapshot_id": norm_id(f"snapshot_{account_id}_{statement_date}_{batch_id}"),
+            "import_id": batch_id,
+            "account_id": account_id,
+            "broker": imported.get("broker"),
+            "import_mode": "snapshot",
+            "statement_date": statement_date,
+            "statement_date_source": statement_date_source,
+            "imported_at": imported_at,
+            "source_file": imported.get("source_file"),
+            "source_sha256": imported.get("source_sha256"),
+            "parser_version": imported.get("parser_version"),
+            "raw_row_count": imported.get("row_count"),
+            "raw_rows": copy.deepcopy(imported.get("raw_rows", [])),
+            **rows,
+        }
+        new_index = len(snapshots)
+        snapshots.append(record)
+        new_key = _snapshot_sort_key(new_index, record)
+        snapshot_ids.append(record["snapshot_id"])
+        prior = latest.get(account_id)
+        if prior is not None and new_key < prior[0]:
+            stale_accounts.append(account_id)
+            active_date = parse_date_value(prior[1].get("statement_date")) or prior[1].get("statement_date")
+            portfolio.setdefault("import_issues", []).append(
+                {
+                    "severity": "info",
+                    "type": "older_snapshot_preserved",
+                    "message": (
+                        f"Statement snapshot for account {account_id} dated {statement_date} is older than active snapshot dated {active_date}; "
+                        "preserved in history without overriding active state"
+                    ),
+                    "account_id": account_id,
+                    "statement_date": statement_date,
+                    "active_statement_date": active_date,
+                    "source_batch_id": batch_id,
+                }
+            )
+            continue
+        updated_accounts.append(account_id)
+        _replace_account_active(portfolio, account_id, rows)
+        latest[account_id] = (new_key, record)
+    return {"snapshot_ids": snapshot_ids, "updated_accounts": updated_accounts, "stale_accounts": stale_accounts}
+
+
+def merge_import(portfolio: dict, imported: dict, *, fx_rates: dict | None = None, statement_date=None, as_of=None) -> dict:
     """Merge one parsed statement into a portfolio document idempotently and retain raw provenance."""
     merge_fx_rates(portfolio, imported.get("fx_rates"))
     merge_fx_rates(portfolio, fx_rates)
     batch_id = imported["import_id"]
-    if any(row.get("import_id") == batch_id for row in portfolio["imports"]):
+    imports = portfolio.setdefault("imports", [])
+    if any(row.get("import_id") == batch_id for row in imports):
         return {"imported": False, "reason": "duplicate_import_batch", "import_id": batch_id}
-    portfolio["imports"].append(
+    imported_at = imported.get("imported_at") or datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    resolved_statement_date, date_source = _resolve_import_statement_date(imported, statement_date=statement_date, as_of=as_of)
+    mode = _infer_import_mode(imported)
+    portfolio.setdefault("import_issues", [])
+    portfolio.setdefault("snapshots", [])
+    imports.append(
         {
             "import_id": batch_id,
             "broker": imported.get("broker"),
             "source_file": imported.get("source_file"),
             "source_sha256": imported.get("source_sha256"),
             "parser_version": imported.get("parser_version"),
-            "imported_at": imported.get("imported_at"),
+            "imported_at": imported_at,
+            "statement_date": resolved_statement_date,
+            "statement_date_source": date_source,
+            "import_mode": mode,
             "row_count": imported.get("row_count"),
-            "raw_rows": imported.get("raw_rows", []),
+            "raw_rows": copy.deepcopy(imported.get("raw_rows", [])),
         }
     )
     portfolio["import_issues"].extend([{**issue, "source_batch_id": batch_id} for issue in imported.get("issues", [])])
     for key in ("accounts", "issuers", "instruments", "listings"):
         for ident, row in (imported.get(key) or {}).items():
-            existing = portfolio[key].get(ident)
+            existing = portfolio.setdefault(key, {}).get(ident)
             if existing is None:
-                portfolio[key][ident] = row
+                portfolio[key][ident] = copy.deepcopy(row)
             else:
                 # Merge missing metadata without overwriting stronger explicit identity fields.
                 for field, value in row.items():
                     if value not in (None, "", [], {}) and existing.get(field) in (None, "", [], {}):
                         existing[field] = value
-    seen_lots = {lot["lot_id"] for lot in portfolio["lots"]}
-    for lot in imported.get("lots", []):
-        if lot["lot_id"] in seen_lots:
-            portfolio["import_issues"].append(
-                {
-                    "severity": "warning",
-                    "type": "duplicate_lot_id",
-                    "message": f"lot {lot['lot_id']} already exists; duplicate import record ignored",
-                    "source_batch_id": batch_id,
-                    "lot_id": lot["lot_id"],
-                }
-            )
-            continue
-        seen_lots.add(lot["lot_id"])
-        portfolio["lots"].append(lot)
-    seen_tx = {tx["transaction_id"] for tx in portfolio["transactions"]}
-    for tx in imported.get("transactions", []):
-        if tx["transaction_id"] in seen_tx:
-            continue
-        seen_tx.add(tx["transaction_id"])
-        portfolio["transactions"].append(tx)
-    # Cash balances are statement snapshots: replace same account/currency snapshot with latest import.
-    cash_index = {(row["account_id"], row["currency"]): idx for idx, row in enumerate(portfolio["cash_positions"])}
-    for row in imported.get("cash_positions", []):
-        key = (row["account_id"], row["currency"])
-        if key in cash_index:
-            portfolio["cash_positions"][cash_index[key]] = row
-        else:
-            cash_index[key] = len(portfolio["cash_positions"])
-            portfolio["cash_positions"].append(row)
-    for key in ("pending_orders", "corporate_actions", "broker_totals", "lookthrough_holdings"):
-        existing_ids = {row.get("order_id") or row.get("action_id") or row.get("lookthrough_id") or row.get("account_id") for row in portfolio[key]}
-        for row in imported.get(key, []):
-            ident = row.get("order_id") or row.get("action_id") or row.get("lookthrough_id") or row.get("account_id")
-            if key == "broker_totals" or ident not in existing_ids:
-                portfolio[key].append(row)
-                existing_ids.add(ident)
-    portfolio["updated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    return {
+    _merge_transactions(portfolio, imported, batch_id)
+    _merge_corporate_actions(portfolio, imported, batch_id=batch_id, mode=mode, statement_date=resolved_statement_date)
+    _merge_lookthrough(portfolio, imported, batch_id)
+    result = {
         "imported": True,
         "import_id": batch_id,
+        "import_mode": mode,
+        "statement_date": resolved_statement_date,
+        "statement_date_source": date_source,
         "lots": len(imported.get("lots", [])),
         "transactions": len(imported.get("transactions", [])),
         "accounts": sorted((imported.get("accounts") or {}).keys()),
     }
-
+    if mode == "snapshot":
+        snapshot_summary = _merge_snapshot(
+            portfolio,
+            imported,
+            batch_id=batch_id,
+            statement_date=resolved_statement_date,
+            statement_date_source=date_source,
+            imported_at=imported_at,
+        )
+        result.update(snapshot_summary)
+        result["active_state_updated"] = bool(snapshot_summary["updated_accounts"])
+        result["stale"] = bool(snapshot_summary["stale_accounts"])
+    else:
+        result["active_state_updated"] = False
+        result["stale"] = False
+    portfolio["updated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return result
 
 def load_portfolio(path: Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -177,10 +407,20 @@ def _parse_date(value) -> date | None:
         return None
 
 
+def _corporate_action_reflected_in_lot(action: dict, lot: dict) -> bool:
+    if action.get("source_import_mode") != "snapshot":
+        return False
+    effective = _parse_date(action.get("effective_date"))
+    lot_statement_date = _parse_date(lot.get("_snapshot_statement_date"))
+    if effective and lot_statement_date:
+        return lot_statement_date >= effective
+    return bool(action.get("reflected_in_statement"))
+
+
 def _apply_corporate_actions(portfolio: dict, lots: list[dict], as_of: date | None, issues: list) -> tuple[list[dict], list[dict]]:
     applied = []
     current = copy.deepcopy(lots)
-    actions = sorted(portfolio.get("corporate_actions", []), key=lambda row: str(row.get("effective_date") or ""))
+    actions = sorted((copy.deepcopy(row) for row in portfolio.get("corporate_actions", [])), key=lambda row: str(row.get("effective_date") or ""))
     for action in actions:
         eff = _parse_date(action.get("effective_date"))
         if as_of and eff and eff > as_of:
@@ -206,6 +446,12 @@ def _apply_corporate_actions(portfolio: dict, lots: list[dict], as_of: date | No
                 }
             )
             continue
+        actionable = [lot for lot in matched if not _corporate_action_reflected_in_lot(action, lot)]
+        if not actionable:
+            action["applied"] = True
+            action["application_basis"] = "reflected_in_imported_statement_snapshot"
+            continue
+        matched = actionable
         ratio = action.get("ratio")
         if atype in {"split", "reverse_split"}:
             if not ratio or float(ratio) <= 0:
@@ -343,12 +589,90 @@ def _match_analysis(portfolio: dict, lot: dict, analysis: dict) -> dict | None:
     return None
 
 
+def _state_as_of(portfolio: dict, as_of: date) -> dict:
+    snapshots = portfolio.get("snapshots") or []
+    if not snapshots:
+        return {
+            "lots": copy.deepcopy(portfolio.get("lots", [])),
+            "cash_positions": copy.deepcopy(portfolio.get("cash_positions", [])),
+            "pending_orders": copy.deepcopy(portfolio.get("pending_orders", [])),
+            "broker_totals": copy.deepcopy(portfolio.get("broker_totals", [])),
+        }
+    as_of_text = as_of.isoformat()
+    grouped = {}
+    for idx, snapshot in enumerate(snapshots):
+        grouped.setdefault(snapshot.get("account_id"), []).append((idx, snapshot))
+    covered = set(grouped)
+    selected = {}
+    for account_id, entries in grouped.items():
+        candidates = []
+        for idx, snapshot in entries:
+            snapshot_date = parse_date_value(snapshot.get("statement_date"))
+            if not snapshot_date or snapshot_date <= as_of_text:
+                candidates.append((_snapshot_sort_key(idx, snapshot), snapshot))
+        if candidates:
+            candidates.sort(key=lambda item: item[0])
+            selected[account_id] = candidates[-1][1]
+    state = {"lots": [], "cash_positions": [], "pending_orders": [], "broker_totals": []}
+    for snapshot in selected.values():
+        snapshot_date = parse_date_value(snapshot.get("statement_date"))
+        for raw in snapshot.get("lots", []) or []:
+            row = copy.deepcopy(raw)
+            row["_snapshot_statement_date"] = snapshot_date
+            row["_snapshot_id"] = snapshot.get("snapshot_id")
+            state["lots"].append(row)
+        for key in ("cash_positions", "pending_orders", "broker_totals"):
+            for raw in snapshot.get(key, []) or []:
+                row = copy.deepcopy(raw)
+                if key == "broker_totals":
+                    row["_snapshot_statement_date"] = snapshot_date
+                state[key].append(row)
+    for key in ("lots", "cash_positions", "pending_orders", "broker_totals"):
+        for raw in portfolio.get(key, []) or []:
+            if raw.get("account_id") not in covered:
+                state[key].append(copy.deepcopy(raw))
+    return state
+
+
+def _dedupe_cash_positions(rows: list[dict]) -> list[dict]:
+    keyed = {}
+    for row in rows:
+        keyed[(row.get("account_id"), str(row.get("currency") or "").upper())] = row
+    return list(keyed.values())
+
+
+def _latest_pending_orders(rows: list[dict]) -> list[dict]:
+    keyed = {}
+    for idx, row in enumerate(rows):
+        key = row.get("order_id") or ("__row__", idx)
+        keyed[key] = row
+    return [row for row in keyed.values() if _is_pending_order_active(row)]
+
+
+def _latest_broker_totals(rows: list[dict], as_of: date) -> list[dict]:
+    as_of_text = as_of.isoformat()
+    latest = {}
+    for idx, row in enumerate(rows):
+        row_date = parse_date_value(row.get("as_of")) or parse_date_value(row.get("_snapshot_statement_date"))
+        if row_date and row_date > as_of_text:
+            continue
+        aid = row.get("account_id")
+        key = (row_date or "", idx)
+        if aid not in latest or key >= latest[aid][0]:
+            latest[aid] = (key, row)
+    return [row for _, row in sorted(latest.values(), key=lambda item: str(item[1].get("account_id")))]
+
+
 def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_results: dict | None = None, tolerance: float = 1.0, include_lookthrough: bool = False) -> dict:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     """Compute read-only inventory totals, exposures, reconciliation and validation issues."""
     as_of = as_of or datetime.now(UTC).date()
     issues = list(portfolio.get("import_issues", []))
     base_currency = portfolio.get("base_currency", "EUR")
-    lots, applied_actions = _apply_corporate_actions(portfolio, portfolio.get("lots", []), as_of, issues)
+    state = _state_as_of(portfolio, as_of)
+    pending_orders = _latest_pending_orders(state["pending_orders"])
+    cash_positions = _dedupe_cash_positions(state["cash_positions"])
+    broker_totals = _latest_broker_totals(state["broker_totals"], as_of)
+    lots, applied_actions = _apply_corporate_actions(portfolio, state["lots"], as_of, issues)
     analysis_results = analysis_results or {}
     positions = []
     for lot in lots:
@@ -449,12 +773,12 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
     # Cash and reserved amounts.
     cash_rows = []
     order_reserved = {}
-    for order in portfolio.get("pending_orders", []):
+    for order in pending_orders:
         if str(order.get("status") or "pending").lower() not in {"filled", "cancelled", "canceled", "rejected"}:
             key = (order.get("account_id"), str(order.get("currency") or base_currency).upper())
             order_reserved[key] = order_reserved.get(key, 0.0) + float(order.get("reserved_cash") or 0.0)
     cash_by_key = {}
-    for cash in portfolio.get("cash_positions", []):
+    for cash in cash_positions:
         key = (cash.get("account_id"), str(cash.get("currency") or base_currency).upper())
         cash_by_key[key] = cash
     for key, cash in cash_by_key.items():
@@ -585,7 +909,7 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
         lookthrough_rows.append({**row, "exposure_value_base": value_base, "weight_of_nav_pct": (value_base / total_net_assets * 100.0) if value_base is not None and total_net_assets else None})
     # Reconciliation against broker statement totals.
     reconciliations = []
-    for total in portfolio.get("broker_totals", []):
+    for total in broker_totals:
         aid = total.get("account_id")
         computed_total = accounts_summary.get(aid, {}).get("total_net_assets")
         broker_total_base = _to_base(total.get("total_net_assets"), total.get("currency") or base_currency, portfolio, issues, f"broker total account {aid}")
@@ -619,7 +943,7 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
     # Validation and data quality.
     duplicate_lot_ids = []
     seen_ids = set()
-    for lot in portfolio.get("lots", []):
+    for lot in state["lots"]:
         if lot.get("lot_id") in seen_ids:
             duplicate_lot_ids.append(lot.get("lot_id"))
         seen_ids.add(lot.get("lot_id"))
@@ -673,6 +997,8 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
                 "source_sha256": row.get("source_sha256"),
                 "row_count": row.get("row_count"),
                 "imported_at": row.get("imported_at"),
+                "statement_date": row.get("statement_date"),
+                "import_mode": row.get("import_mode"),
             }
             for row in portfolio.get("imports", [])
         ],
@@ -708,7 +1034,7 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
         },
         "positions": positions,
         "cash_positions": cash_rows,
-        "pending_orders": portfolio.get("pending_orders", []),
+        "pending_orders": pending_orders,
         "applied_corporate_actions": applied_actions,
         "accounts": accounts_summary,
         "asset_classes": asset_classes,
