@@ -195,43 +195,130 @@ class GraphCompiler:
                 return f"sensitivity unit mismatch: {exc}"
         return None
 
+    @staticmethod
+    def _has_quantitative_sensitivity(edge: DependencyEdge) -> bool:
+        return isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None
+
+    @staticmethod
+    def _method_specificity(edge: DependencyEdge) -> int:
+        method = str(edge.estimation_method or "").upper()
+        order = {"A": 6, "B": 5, "C": 4, "D": 3, "E": 2, "F": 1}
+        for code, score in order.items():
+            if method.startswith(code):
+                return score
+        return 0
+
+    @staticmethod
+    def _edge_rank(edge: DependencyEdge, priority: dict) -> tuple:
+        confidence_rank = {"high": 3, "medium": 2, "low": 1}
+        return (
+            1 if GraphCompiler._has_quantitative_sensitivity(edge) else 0,
+            GraphCompiler._method_specificity(edge),
+            priority.get(edge.source, 0),
+            len(edge.supporting_evidence_ids),
+            1 if edge.status.startswith("validated") else 0,
+            confidence_rank.get(str(edge.confidence).lower(), 0),
+        )
+
+    @staticmethod
+    def _edge_summary(edge: DependencyEdge) -> dict:
+        return {
+            "edge_id": edge.edge_id,
+            "estimation_method": edge.estimation_method,
+            "status": edge.status,
+            "source": edge.source,
+            "basis_label": edge.basis_label,
+            "sensitivity": dict(edge.sensitivity or {}),
+            "direction": edge.direction,
+            "direction_status": edge.direction_status,
+            "supporting_evidence_ids": list(edge.supporting_evidence_ids),
+            "calculation_audit": dict(edge.calculation_audit or {}),
+        }
+
     def _dedupe_and_reconcile(
         self,
         edges: list[DependencyEdge],
     ) -> tuple[list[DependencyEdge], list[dict], list[dict]]:
+        """Reconcile duplicates without discarding quantitative refinements or evidence.
+
+        Classification distinctions:
+        - duplicate_relationship: same cause/effect/mechanism with no refinement difference;
+        - quantitative_refinement: a quantitative estimate refines a qualitative route;
+        - alternative_estimate: same relationship with competing quantitative estimates;
+        - overlapping_economic_effect: explicit overlap-group route reconciliation later.
+        Evidence and dropped-edge provenance are merged into the retained edge and also kept in
+        the duplicate ledger.
+        """
         duplicates: list[dict] = []
-        kept: list[DependencyEdge] = []
-        seen: dict[tuple, DependencyEdge] = {}
-        priority = {"deterministic": 3, "synthetic_fixture": 3, "ai_discovery": 2, "recorded_live_ai": 2, "analyst_assumption": 1}
+        priority = {"deterministic": 3, "synthetic_fixture": 3, "ai_discovery": 2, "recorded_live_ai": 2, "m5_1_estimation": 2, "analyst_assumption": 1}
+        grouped: dict[tuple, list[DependencyEdge]] = {}
         for edge in sorted(edges, key=lambda item: item.edge_id):
             key = (edge.company_id, edge.cause_id, edge.effect_id, edge.mechanism, edge.financial_line, edge.scenario)
-            if key not in seen:
-                seen[key] = edge
-                kept.append(edge)
+            grouped.setdefault(key, []).append(edge)
+
+        kept_stage1: list[DependencyEdge] = []
+        for _key, members in sorted(grouped.items()):
+            if len(members) == 1:
+                kept_stage1.append(copy.deepcopy(members[0]))
                 continue
-            existing = seen[key]
-            existing_score = (priority.get(existing.source, 0), len(existing.supporting_evidence_ids), existing.status == "validated")
-            new_score = (priority.get(edge.source, 0), len(edge.supporting_evidence_ids), edge.status == "validated")
-            if new_score > existing_score:
-                kept.remove(existing)
-                kept.append(edge)
-                seen[key] = edge
-                dropped = existing
-            else:
-                dropped = edge
-            duplicates.append(
-                {
-                    "kept_edge_id": seen[key].edge_id,
-                    "dropped_edge_id": dropped.edge_id,
-                    "reason": "duplicate_dependency_same_cause_effect_mechanism",
-                }
-            )
-        kept.sort(key=lambda item: item.edge_id)
+            quantitative = [edge for edge in members if self._has_quantitative_sensitivity(edge)]
+
+            def _best(candidates):
+                best_rank = max(self._edge_rank(item, priority) for item in candidates)
+                return min((item for item in candidates if self._edge_rank(item, priority) == best_rank), key=lambda item: item.edge_id)
+
+            primary = _best(quantitative) if quantitative else _best(members)
+            merged = copy.deepcopy(primary)
+            evidence_union = sorted({eid for member in members for eid in (member.supporting_evidence_ids or [])})
+            merged.supporting_evidence_ids = evidence_union
+            dropped_members = [member for member in members if member.edge_id != primary.edge_id]
+            relation = {
+                "kept_edge_id": primary.edge_id,
+                "superseded_edge_ids": sorted(member.edge_id for member in dropped_members),
+                "merged_evidence_ids": evidence_union,
+                "relationships": [],
+            }
+            for dropped in dropped_members:
+                both_quant = self._has_quantitative_sensitivity(primary) and self._has_quantitative_sensitivity(dropped)
+                if both_quant:
+                    same_estimate = (
+                        primary.estimation_method == dropped.estimation_method
+                        and primary.sensitivity.get("base") == dropped.sensitivity.get("base")
+                        and primary.sensitivity.get("low") == dropped.sensitivity.get("low")
+                        and primary.sensitivity.get("high") == dropped.sensitivity.get("high")
+                        and primary.direction == dropped.direction
+                    )
+                    classification = "duplicate_relationship" if same_estimate else "alternative_estimate"
+                    reason = "duplicate_quantitative_relationship" if same_estimate else "alternative_quantitative_estimates_reconciled_to_higher_specificity_estimate"
+                elif self._has_quantitative_sensitivity(primary):
+                    classification = "quantitative_refinement"
+                    reason = "qualitative_route_refined_by_quantitative_estimate; evidence and provenance preserved"
+                else:
+                    classification = "duplicate_relationship"
+                    reason = "duplicate_dependency_same_cause_effect_mechanism"
+                relation["relationships"].append({"dropped_edge_id": dropped.edge_id, "classification": classification, "reason": reason})
+                duplicates.append(
+                    {
+                        "kept_edge_id": primary.edge_id,
+                        "dropped_edge_id": dropped.edge_id,
+                        "classification": classification,
+                        "reason": reason,
+                        "kept_edge_summary": self._edge_summary(primary),
+                        "dropped_edge_summary": self._edge_summary(dropped),
+                        "merged_evidence_ids": sorted(set(primary.supporting_evidence_ids or []) | set(dropped.supporting_evidence_ids or [])),
+                    }
+                )
+            if dropped_members:
+                audit = dict(merged.calculation_audit or {})
+                audit["reconciliation"] = relation
+                merged.calculation_audit = audit
+                merged.route_note = (merged.route_note + " | " if merged.route_note else "") + "quantitative_refinement_preserved_over_qualitative:" + ",".join(relation["superseded_edge_ids"])
+            kept_stage1.append(merged)
 
         overlap_resolutions: list[dict] = []
         groups: dict[tuple, list[DependencyEdge]] = {}
         ungrouped: list[DependencyEdge] = []
-        for edge in kept:
+        for edge in kept_stage1:
             if edge.overlap_group:
                 groups.setdefault((edge.company_id, edge.effect_id, edge.overlap_group), []).append(edge)
             else:
@@ -269,8 +356,10 @@ class GraphCompiler:
                         "company_id": company_id,
                         "effect_id": effect_id,
                         "overlap_group": group,
+                        "classification": "overlapping_economic_effect",
                         "kept_edge_ids": [edge.edge_id for edge in sorted(keep, key=lambda item: item.edge_id)],
                         "dropped_edge_ids": [edge.edge_id for edge in sorted(drop, key=lambda item: item.edge_id)],
+                        "dropped_edges": [self._edge_summary(edge) for edge in sorted(drop, key=lambda item: item.edge_id)],
                         "reason": reason,
                         "additive_roles_allowed": sorted(additive_roles),
                     }

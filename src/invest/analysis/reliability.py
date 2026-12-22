@@ -228,3 +228,100 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
         "investment_attractiveness_note": "Valuation upside/downside vs price is reported separately and is not the same as confidence, business risk or data quality.",
         "uncertainty_interval_note": "Valuation range combines scenarios, method outputs, claim-bound adjustments and explicit AI/economic challenges; intervals widen rather than average incompatible theses.",
     }
+
+
+def assess_cost_of_capital_valuation_reliability(cost_cap: dict, valuation: dict) -> dict:
+    """Flag narrow WACC/terminal spreads and excessive terminal sensitivity; refuse central estimates when justified."""
+    wacc = float(cost_cap.get("wacc") or 0.0)
+    terminal_growth = None
+    for assumption in valuation.get("assumptions") or []:
+        if assumption.get("metric") == "terminal_growth":
+            values = assumption.get("values") or []
+            if values:
+                terminal_growth = float(values[0])
+            break
+    if terminal_growth is None:
+        terminal_growth = 0.03
+    spread = wacc - terminal_growth
+    terminal_dep = valuation.get("terminal_value_dependence") or {}
+    terminal_share = float(terminal_dep.get("terminal_value_share") or 0.0)
+    base_value = valuation.get("base_value_per_share")
+    sensitivity = (valuation.get("sensitivity") or {}).get("wacc_terminal_growth") or {}
+    row_values = [float(v) for v in sensitivity.get("row_values") or []]
+    col_values = [float(v) for v in sensitivity.get("column_values") or []]
+    cells = sensitivity.get("cells") or []
+    base_cell_value = None
+    wacc_plus_value = None
+    growth_reference_value = None
+    growth_reference_step = None
+
+    def _nearest_index(values: list[float], target: float):
+        if not values:
+            return None
+        return min(range(len(values)), key=lambda idx: abs(values[idx] - target))
+
+    def _value_at(row_idx, col_idx):
+        if row_idx is None or col_idx is None or row_idx >= len(cells):
+            return None
+        row = cells[row_idx]
+        row_cells = row.get("cells") or []
+        if col_idx >= len(row_cells):
+            return None
+        return row_cells[col_idx].get("value")
+
+    if cells and row_values and col_values:
+        row_idx = _nearest_index(row_values, wacc)
+        col_idx = _nearest_index(col_values, terminal_growth)
+        base_cell_value = _value_at(row_idx, col_idx)
+        row_plus = _nearest_index(row_values, wacc + 0.01)
+        if row_plus is not None and row_values[row_plus] > wacc:
+            wacc_plus_value = _value_at(row_plus, col_idx)
+        growth_plus_idx = _nearest_index(col_values, terminal_growth + 0.005)
+        if growth_plus_idx is not None and col_values[growth_plus_idx] > terminal_growth:
+            growth_reference_value = _value_at(row_idx, growth_plus_idx)
+            growth_reference_step = col_values[growth_plus_idx] - terminal_growth
+        else:
+            growth_minus_idx = _nearest_index(col_values, terminal_growth - 0.005)
+            if growth_minus_idx is not None and col_values[growth_minus_idx] < terminal_growth:
+                growth_reference_value = _value_at(row_idx, growth_minus_idx)
+                growth_reference_step = col_values[growth_minus_idx] - terminal_growth
+    denominator = float(base_cell_value if base_cell_value not in (None, 0) else (base_value or 0.0))
+    wacc_sensitivity = abs(float(wacc_plus_value) / denominator - 1.0) if wacc_plus_value is not None and denominator else None
+    growth_sensitivity = abs(float(growth_reference_value) / denominator - 1.0) if growth_reference_value is not None and denominator else None
+    beta_reliability = cost_cap.get("beta_reliability") or {}
+    beta_status = str(beta_reliability.get("status") or ((cost_cap.get("company_beta_detail") or {}).get("reliability") or "unknown"))
+    checks = {
+        "wacc": wacc,
+        "terminal_growth": terminal_growth,
+        "wacc_minus_terminal_growth": spread,
+        "narrow_wacc_terminal_spread": bool(spread < 0.015),
+        "terminal_value_share": terminal_share,
+        "excessive_terminal_value_dependence": bool(terminal_share > 0.85),
+        "wacc_plus_1pp_value": wacc_plus_value,
+        "terminal_growth_reference_value": growth_reference_value,
+        "terminal_growth_reference_step": growth_reference_step,
+        "wacc_plus_1pp_relative_change": wacc_sensitivity,
+        "terminal_growth_0_5pp_relative_change": growth_sensitivity,
+        "excessive_terminal_sensitivity": bool((wacc_sensitivity is not None and wacc_sensitivity > 0.35) or (growth_sensitivity is not None and growth_sensitivity > 0.35)),
+        "beta_reliability_status": beta_status,
+        "beta_uncertainty_range": cost_cap.get("beta_uncertainty_range"),
+        "country_risk_premium_weighted": cost_cap.get("country_risk_premium_weighted"),
+        "country_exposure_basis": cost_cap.get("country_exposure_basis"),
+    }
+    reasons = []
+    if checks["narrow_wacc_terminal_spread"]:
+        reasons.append("narrow_wacc_minus_terminal_growth_spread")
+    if checks["excessive_terminal_value_dependence"] and checks["excessive_terminal_sensitivity"]:
+        reasons.append("excessive_terminal_value_dependence_and_sensitivity")
+    if checks["narrow_wacc_terminal_spread"] and beta_status in {"low", "unreliable"}:
+        reasons.append("narrow_spread_with_low_reliability_beta")
+    refused = bool(reasons)
+    return {
+        "checks": checks,
+        "central_estimate_refused": refused,
+        "refusal_reasons": reasons,
+        "status": "conditional_scenarios_only_wacc_terminal_unreliable" if refused else "central_estimate_allowed_with_reliability_checks",
+        "notice": "Narrow WACC-minus-terminal-growth spreads and excessive terminal sensitivity make a single central value unreliable; conditional scenario values are reported instead."
+        if refused
+        else "WACC/terminal spread and sensitivity within configured reliability thresholds.",
+    }

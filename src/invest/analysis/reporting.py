@@ -215,24 +215,79 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     # Dependencies
     lines.append("## Economic dependency analysis")
     summary = result.get("dependency_summary") or {}
+    coverage = dependencies.get("coverage") or {}
     lines.append(
-        f"- Research: accepted edges {summary.get('accepted_edges')}, quantitative {summary.get('quantitative_edges')}, qualitative/unquantified {summary.get('qualitative_edges')}, planner rounds {summary.get('research_rounds')}."
+        f"- Lifecycle: discovered {summary.get('discovered_edges')}, validated/accepted {summary.get('validated_edges', summary.get('accepted_edges'))}, quantified {summary.get('quantitative_edges')}, qualitative/unquantified {summary.get('qualitative_edges')}; "
+        f"compiled active {summary.get('compiled_active_dependencies')} (quantitative {summary.get('compiled_active_quantitative_dependencies')}); "
+        f"affecting financial statements {summary.get('dependencies_affecting_financial_statements')}; actually affecting valuation {summary.get('dependencies_affecting_valuation')}; planner rounds {summary.get('research_rounds')}."
     )
     lines.append(f"- Stopping reasons: {summary.get('stopping_reasons')}")
     lines.append(
-        f"- Shared-factor reuse: {dependencies.get('coverage', {}).get('factor_reuse_ids')} (shared registry factors: {dependencies.get('registry_factor_count')}; unique shared keys: {len(dependencies.get('shared_factor_keys') or [])})."
+        f"- Shared-factor reuse: {coverage.get('factor_reuse_ids')} (shared registry factors: {dependencies.get('registry_factor_count')}; unique shared keys: {len(dependencies.get('shared_factor_keys') or [])}); "
+        f"compiled active quantitative affecting valuation: {summary.get('compiled_active_quantitative_affecting_valuation')}."
     )
-    for dep in (dependencies.get("dependencies") or [])[:10]:
+    for dep in (dependencies.get("dependencies") or [])[:12]:
+        lifecycle = dep.get("lifecycle") or {}
         lines.append(
-            f"- **{dep.get('financial_line')}** ← {dep.get('cause_id')} via {dep.get('estimation_method')} ({'quantified' if dep.get('quantified') else 'unquantified/refused'}): {dep.get('mechanism')} "
-            f"[uncertainty {dep.get('uncertainty')}; scenario contributions {dep.get('scenario_contributions')}; missing {dep.get('missing_information')}]"
+            f"- **{dep.get('financial_line')}** ← {dep.get('cause_id')} via {dep.get('estimation_method')} ({'quantified' if dep.get('quantified') else 'unquantified/refused'}; direction {dep.get('direction')}/{dep.get('direction_status')}): {dep.get('mechanism')} "
+            f"[compiled active {lifecycle.get('compiled_active')}; statements {lifecycle.get('affects_financial_statements')}; valuation {lifecycle.get('affects_valuation')}; "
+            f"superseded by {lifecycle.get('superseded_by_edge_id')}; scenario contributions {dep.get('scenario_contributions')}; missing {dep.get('missing_information')}]"
         )
+    if dependencies.get("graph_reconciliation"):
+        recon = dependencies["graph_reconciliation"]
+        if recon.get("duplicates_removed"):
+            lines.append(
+                "- Dependency reconciliation: "
+                + "; ".join(f"{item.get('classification')}: dropped {item.get('dropped_edge_id')} → kept {item.get('kept_edge_id')}" for item in recon["duplicates_removed"][:10])
+            )
+        if recon.get("overlap_resolutions"):
+            lines.append(
+                "- Overlapping economic effects: "
+                + "; ".join(
+                    f"{item.get('overlap_group')}: dropped {item.get('dropped_edge_ids')} → kept {item.get('kept_edge_ids')} ({item.get('reason')})" for item in recon["overlap_resolutions"][:10]
+                )
+            )
     if dependencies.get("qualitative_dependencies"):
         lines.append(f"- Unquantified/qualitative dependencies: {dependencies['qualitative_dependencies'][:5]}")
+    if result.get("isolated_factor_valuations"):
+        lines.append("- Isolated single-factor dependency path (generic overlays held at zero):")
+        for factor_id, impact in result["isolated_factor_valuations"].items():
+            iv = impact.get("intrinsic_value_per_share") or {}
+            ff = impact.get("forecast_fcff") or {}
+            lines.append(
+                f"  - {factor_id}: {impact.get('status') or 'evaluated'}; edge contributions {[(c.get('edge_id'), [(p.get('period'), round(float(p.get('delta_base') or 0), 4)) for p in c.get('periods') or []]) for c in (impact.get('dependency_edges') or [])[:3]]}; "
+                f"year1 statement adjustments {impact.get('financial_statement_adjustments_year1')}; FCFF year1 {_fmt(ff.get('base_year1'), 2)} → {_fmt(ff.get('shocked_year1'), 2)} (Δ {_fmt(ff.get('delta_year1'), 2)}); "
+                f"value/share {_fmt(iv.get('base'), 2)} → {_fmt(iv.get('shocked'), 2)} (Δ {_fmt(iv.get('value_change'), 2)}); dependency_only={impact.get('dependency_only')}."
+            )
     if result.get("dependency_value_impacts"):
-        lines.append("- Valuation changes attributable to integrated shared scenarios/drivers:")
+        lines.append("- Shared-scenario valuation changes (labeled by actual transmission source):")
         for sid, impact in result["dependency_value_impacts"].items():
-            lines.append(f"  - {sid}: {_fmt(impact.get('value_delta_per_share'), 2)} per share ({_pct(impact.get('value_change_pct'))}), channels {impact.get('channels_modeled')}")
+            lines.append(
+                f"  - {sid}: {_fmt(impact.get('value_delta_per_share'), 2)} per share ({_pct(impact.get('value_change_pct'))}), channels {impact.get('channels_modeled')}; "
+                f"dependency_only={impact.get('dependency_only')}; generic_overlay_applied={impact.get('generic_overlay_applied')}; source {impact.get('dependency_schedule_source')}"
+            )
+    lines.append("")
+
+    # Cost of capital reliability
+    cc = model.get("cost_of_capital") or result.get("cost_of_capital") or {}
+    vr = result.get("valuation_reliability") or model.get("valuation_reliability") or {}
+    checks = vr.get("checks") or {}
+    detail = cc.get("company_beta_detail") or {}
+    lines.append("## Cost of capital and terminal reliability")
+    lines.append(
+        f"- Beta: selected {_fmt(cc.get('selected_beta'), 4)} (company input {_fmt(cc.get('company_beta'), 4)}; raw company beta {_fmt(detail.get('raw_beta'), 4)}; "
+        f"source {detail.get('source')}; window {detail.get('window')}; observations {detail.get('observations')}; correlation {_fmt(detail.get('correlation'), 3)}; reliability {detail.get('reliability') or (cc.get('beta_reliability') or {}).get('status')})."
+    )
+    lines.append(f"- Beta selection: {detail.get('selection_basis') or cc.get('beta_selection_basis')}; uncertainty range {detail.get('uncertainty_range') or cc.get('beta_uncertainty_range')}.")
+    lines.append(
+        f"- WACC {_pct((cc.get('wacc') or 0) * 100 if cc.get('wacc') is not None else None)}; COE {_pct((cc.get('cost_of_equity') or 0) * 100 if cc.get('cost_of_equity') is not None else None)}; country CRP {_pct((cc.get('country_risk_premium_weighted') or 0) * 100 if cc.get('country_risk_premium_weighted') is not None else None)} ({cc.get('country_exposure_basis')})."
+    )
+    lines.append(
+        f"- Reliability: {vr.get('status')}; WACC-terminal growth spread {_pct((checks.get('wacc_minus_terminal_growth') or 0) * 100 if checks.get('wacc_minus_terminal_growth') is not None else None)}; "
+        f"terminal share {_pct((checks.get('terminal_value_share') or 0) * 100 if checks.get('terminal_value_share') is not None else None)}; "
+        f"WACC +1pp value change {_pct((checks.get('wacc_plus_1pp_relative_change') or 0) * 100 if checks.get('wacc_plus_1pp_relative_change') is not None else None)}; "
+        f"g +0.5pp value change {_pct((checks.get('terminal_growth_0_5pp_relative_change') or 0) * 100 if checks.get('terminal_growth_0_5pp_relative_change') is not None else None)}; refusal reasons {vr.get('refusal_reasons')}."
+    )
     lines.append("")
 
     # Scenarios and forecast
@@ -458,6 +513,37 @@ def shared_factor_reuse_summary(results: list[dict]) -> dict:
     common = set.intersection(*shared_key_sets) if shared_key_sets else set()
     scenario_common = set.intersection(*scenario_factor_sets) if scenario_factor_sets else set()
     reused = {factor: tickers for factor, tickers in reuse.items() if len(set(tickers)) > 1}
+    transmission = {}
+    for result in results:
+        ticker = result.get("ticker")
+        coverage = (result.get("dependencies") or {}).get("coverage") or {}
+        rows = (result.get("dependencies") or {}).get("dependencies") or []
+        affecting_statements = sorted(
+            {
+                row.get("cause_id")
+                for row in rows
+                if (row.get("lifecycle") or {}).get("compiled_active") and (row.get("lifecycle") or {}).get("quantified") and (row.get("lifecycle") or {}).get("affects_financial_statements")
+            }
+        )
+        affecting_valuation = sorted(
+            {
+                row.get("cause_id")
+                for row in rows
+                if (row.get("lifecycle") or {}).get("compiled_active") and (row.get("lifecycle") or {}).get("quantified") and (row.get("lifecycle") or {}).get("affects_valuation")
+            }
+        )
+        isolated = sorted(factor for factor, impact in (result.get("isolated_factor_valuations") or {}).items() if impact.get("affects_valuation"))
+        transmission[ticker] = {
+            "compiled_active_quantitative_dependencies": coverage.get("compiled_active_quantitative_affecting_valuation"),
+            "quantified_factors_affecting_financial_statements": affecting_statements,
+            "quantified_factors_affecting_valuation": affecting_valuation,
+            "isolated_factors_affecting_valuation": isolated,
+        }
+    reused_valuation_factors = {}
+    for ticker, row in transmission.items():
+        for factor in set(row.get("quantified_factors_affecting_valuation") or []) | set(row.get("isolated_factors_affecting_valuation") or []):
+            reused_valuation_factors.setdefault(factor, []).append(ticker)
+    reused_valuation = {factor: sorted(set(tickers)) for factor, tickers in reused_valuation_factors.items() if len(set(tickers)) > 1}
     return {
         "companies_analyzed": sorted({r.get("ticker") for r in results if r.get("ticker")}),
         "companies_with_shared_factor_registry": len(shared_key_sets),
@@ -467,6 +553,8 @@ def shared_factor_reuse_summary(results: list[dict]) -> dict:
         "common_scenario_factor_ids": sorted(scenario_common),
         "quantitative_edge_factor_reuse": {factor: sorted(set(tickers)) for factor, tickers in reuse.items()},
         "quantitative_edges_reused_across_multiple_companies": reused,
+        "quantitative_transmission_by_company": transmission,
+        "quantitative_valuation_transmission_reused_across_companies": reused_valuation,
         "qualitative_factor_ids_by_company": {
             r.get("ticker"): sorted(
                 {
@@ -478,8 +566,8 @@ def shared_factor_reuse_summary(results: list[dict]) -> dict:
             for r in results
         },
         "verification": (
-            "Shared-factor registry and shared scenario factor paths are reused across all analyzed companies. "
-            "Only quantified edges (base sensitivity present) enter quantitative reuse reporting; qualitative exposures are listed separately. "
-            "Empty quantitative reuse means no same factor was quantified for multiple companies yet, even if the shared registry and scenarios are reused."
+            "Shared-factor registry IDs and shared scenario paths are necessary but NOT sufficient evidence of quantitative integration. "
+            "Quantitative transmission is verified separately through compiled active edges, financial-statement effects, isolated-factor schedules without generic overlays, and actual valuation scenario audits. "
+            "If registry IDs match but no factor appears in quantitative_valuation_transmission_reused_across_companies, the shared factor was not demonstrated to transmit numerically into valuation for multiple companies."
         ),
     }

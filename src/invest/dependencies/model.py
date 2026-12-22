@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..errors import ValidationError
+from .direction import canonical_direction, direction_components
 
 
 @dataclass
@@ -54,6 +55,10 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
     missing_information: list[str] = field(default_factory=list)
     scenario_overrides: dict = field(default_factory=dict)
     research_origin: str = "fixture"
+    direction_status: str = "unknown"
+    reported_direction: int | None = None
+    direction_basis: str = ""
+    direction_metadata: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """Return a serializable edge."""
@@ -64,6 +69,11 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             "company_id": self.company_id,
             "mechanism": self.mechanism,
             "direction": self.direction,
+            "direction_status": self.direction_status,
+            "direction_components": direction_components(self.direction, self.direction_status, self.effect_id, self.financial_line),
+            "reported_direction": self.reported_direction,
+            "direction_basis": self.direction_basis,
+            "direction_metadata": dict(self.direction_metadata),
             "financial_line": self.financial_line,
             "factor_unit": self.factor_unit,
             "effect_unit": self.effect_unit,
@@ -110,13 +120,17 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
         missing = [name for name in required if not str(payload.get(name, "")).strip()]
         if missing:
             raise ValidationError(f"dependency edge missing required fields: {', '.join(missing)}")
-        direction = payload.get("direction", 1)
-        if direction in ("positive", "increase", "+", "+1", 1):
-            direction = 1
-        elif direction in ("negative", "decrease", "-", "-1", -1):
-            direction = -1
-        if direction not in (-1, 1):
-            raise ValidationError(f"edge {payload['edge_id']} direction must be +1 or -1")
+        direction, direction_status = canonical_direction(payload.get("direction"))
+        if payload.get("direction_status") in {"positive", "negative", "unknown", "ambiguous"}:
+            direction_status = str(payload["direction_status"])
+            if direction_status == "positive":
+                direction = 1
+            elif direction_status == "negative":
+                direction = -1
+            elif direction_status in {"unknown", "ambiguous"}:
+                direction = 0
+        reported_raw = payload.get("reported_direction")
+        reported_direction = canonical_direction(reported_raw)[0] if reported_raw is not None else None
         sensitivity = payload.get("sensitivity") or {"low": None, "base": None, "high": None, "unit": payload["effect_unit"]}
         if not isinstance(sensitivity, dict):
             raise ValidationError(f"edge {payload['edge_id']} sensitivity must be an object")
@@ -131,6 +145,10 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             company_id=str(payload["company_id"]),
             mechanism=str(payload["mechanism"]),
             direction=int(direction),
+            direction_status=str(direction_status),
+            reported_direction=reported_direction,
+            direction_basis=str(payload.get("direction_basis", "")),
+            direction_metadata=dict(payload.get("direction_metadata") or {}),
             financial_line=str(payload["financial_line"]),
             factor_unit=str(payload["factor_unit"]),
             effect_unit=str(payload["effect_unit"]),

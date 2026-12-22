@@ -25,14 +25,14 @@ from ..valuation.external import compare_frozen_to_external, fetch_external_anal
 from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
-from .acquisition import _profile_snapshot
+from .acquisition import _profile_snapshot, estimate_robust_beta
 from .dependencies import run_generic_dependency_research
 from .economic_validation import run_adversarial_review, validate_economic_forecast
 from .eligibility import assess_eligibility
 from .evidence import run_initial_acquisition
 from .financials import acquire_financial_package
 from .peers import discover_peers
-from .reliability import _compute_claim_bounds, _confidence_and_uncertainty
+from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, assess_cost_of_capital_valuation_reliability
 from .research import build_company_research
 from .stability import _metrics_from_run, run_forecast_stability
 
@@ -92,6 +92,8 @@ def _dependency_summary(dependencies: dict) -> dict:
                 "financial_line": row.get("financial_line"),
                 "estimation_method": row.get("estimation_method"),
                 "quantified": row.get("quantified"),
+                "direction_status": row.get("direction_status"),
+                "lifecycle": row.get("lifecycle"),
                 "uncertainty": row.get("uncertainty"),
                 "evidence_ids": row.get("evidence_ids"),
                 "scenario_contributions": row.get("scenario_contributions"),
@@ -99,8 +101,17 @@ def _dependency_summary(dependencies: dict) -> dict:
         )
     return {
         "accepted_edges": coverage.get("accepted_edges"),
+        "discovered_edges": coverage.get("discovered_edges"),
+        "validated_edges": coverage.get("validated_edges"),
         "quantitative_edges": coverage.get("quantitative_edges"),
         "qualitative_edges": coverage.get("qualitative_edges"),
+        "compiled_active_dependencies": coverage.get("compiled_active_dependencies"),
+        "compiled_active_quantitative_dependencies": coverage.get("compiled_active_quantitative_dependencies"),
+        "dependencies_affecting_financial_statements": coverage.get("dependencies_affecting_financial_statements"),
+        "dependencies_affecting_valuation": coverage.get("dependencies_affecting_valuation"),
+        "compiled_active_quantitative_affecting_financial_statements": coverage.get("compiled_active_quantitative_affecting_financial_statements"),
+        "compiled_active_quantitative_affecting_valuation": coverage.get("compiled_active_quantitative_affecting_valuation"),
+        "graph_reconciliation": dependencies.get("graph_reconciliation"),
         "research_rounds": len(coverage.get("research_rounds", [])),
         "stopping_reasons": coverage.get("stopping_reasons"),
         "materials": rows,
@@ -133,6 +144,161 @@ def _scenario_schedule_provider(profile: dict, dependencies: dict):
         return converted, {"source": "generic_m51_dependency_schedule", "shared_scenario": shared, "applied_lines": converted["applied_lines"]}
 
     return provider
+
+
+def _convert_schedule_for_profile(schedule: dict, profile: dict) -> dict:
+    converted = copy.deepcopy(schedule)
+    rate = float(profile.get("reporting_to_valuation_rate") or 1.0)
+    for line in (converted.get("lines") or {}).values():
+        for key in ("values", "low_values", "high_values"):
+            if key in line:
+                line[key] = [float(value) / rate for value in line[key]]
+    converted["currency_conversion"] = f"{profile['reporting_currency']}_m / {rate:.6f} -> {profile['valuation_currency']}_m"
+    converted["applied_lines"] = sorted((converted.get("lines") or {}).keys())
+    return converted
+
+
+def _run_isolated_factor_valuations(
+    *,
+    profile: dict,
+    cost_cap: dict,
+    base_assumptions: list[dict],
+    assumptions_fixture: dict,
+    evidence_by_id: dict,
+    peer_metrics: dict,
+    ai_validation: dict,
+    horizon: int,
+    dependencies: dict,
+    base_valuation: dict,
+) -> dict:
+    """Value isolated single-factor dependency shocks with generic overlays held at zero."""
+    impacts = {}
+    base_rows = (base_valuation.get("base_forecast") or {}).get("rows") or []
+    base_fcff_year1 = float(base_rows[0].get("fcff")) if base_rows else None
+    base_value = base_valuation.get("base_value_per_share")
+    for factor_id, isolated in sorted((dependencies.get("isolated_factor_simulations") or {}).items()):
+        schedule = isolated.get("schedule_reporting_currency") or {}
+        lines = schedule.get("lines") or {}
+        nonzero_lines = {line: row for line, row in lines.items() if any(abs(float(v)) > 1e-12 for v in (row.get("values") or []))}
+        if not nonzero_lines:
+            impacts[factor_id] = {
+                "factor_id": factor_id,
+                "status": "no_nonzero_dependency_schedule_line",
+                "affects_valuation": False,
+            }
+            continue
+        converted = _convert_schedule_for_profile(schedule, profile)
+        scenario_id = "ISOLATED_FACTOR_SHOCK"
+
+        def provider(_cid: str, scenario_name: str, _horizon: int, _scenario_id=scenario_id, _converted=converted, _factor_id=factor_id) -> tuple[dict | None, dict]:
+            if scenario_name == _scenario_id:
+                return _converted, {
+                    "source": "isolated_dependency_schedule",
+                    "shared_scenario": _factor_id,
+                    "applied_lines": _converted.get("applied_lines"),
+                    "generic_overlay_held_at_zero": True,
+                }
+            return None, {"source": "base_no_dependency_schedule", "shared_scenario": "baseline"}
+
+        isolated_valuation = value_company(
+            profile,
+            cost_cap,
+            base_assumptions=base_assumptions,
+            assumptions_fixture=assumptions_fixture,
+            valuation_assumptions_all={
+                "scenarios": {
+                    "base": {"description": "Base forecast", "generic_overlay": {}},
+                    scenario_id: {"description": isolated.get("description"), "generic_overlay": {}},
+                }
+            },
+            evidence_by_id=evidence_by_id,
+            peer_metrics=peer_metrics,
+            ai_validation=ai_validation,
+            horizon=horizon,
+            dependency_schedule_provider=provider,
+        )
+        scenario_row = (isolated_valuation.get("scenarios") or {}).get(scenario_id) or {}
+        scenario_value = scenario_row.get("value_per_share")
+        fcff_year1 = ((scenario_row.get("financial_estimates") or {}).get("fcff") or {}).get("year1")
+        simulation = isolated.get("simulation") or {}
+        edge_contributions = [
+            contribution for contribution in simulation.get("edge_contributions") or [] if any(abs(float(period.get("delta_base", 0.0))) > 1e-12 for period in contribution.get("periods") or [])
+        ]
+        impacts[factor_id] = {
+            "factor_id": factor_id,
+            "scenario_id": isolated.get("scenario_id"),
+            "description": isolated.get("description"),
+            "factor_shocks": isolated.get("factor_shocks"),
+            "dependency_edges": edge_contributions,
+            "financial_statement_schedule": converted,
+            "financial_statement_adjustments_year1": {line: row.get("year1_annual_delta") for line, row in converted.get("lines", {}).items()},
+            "forecast_fcff": {
+                "base_year1": base_fcff_year1,
+                "shocked_year1": fcff_year1,
+                "delta_year1": (float(fcff_year1) - base_fcff_year1) if fcff_year1 is not None and base_fcff_year1 is not None else None,
+            },
+            "intrinsic_value_per_share": {
+                "base": base_value,
+                "shocked": scenario_value,
+                "value_change": (float(scenario_value) - float(base_value)) if scenario_value is not None and base_value is not None else None,
+                "pct_change": ((float(scenario_value) / float(base_value) - 1.0) * 100.0) if scenario_value and base_value else None,
+            },
+            "valuation_scenario_audit": (isolated_valuation.get("scenario_audit") or {}).get(scenario_id),
+            "generic_overlay_held_at_zero": True,
+            "dependency_only": True,
+            "affects_valuation": scenario_value is not None and base_value is not None and abs(float(scenario_value) - float(base_value)) > 1e-12,
+            "numerical_path": "shared factor shock -> operating dependency edge -> financial statement adjustment -> forecast FCFF -> intrinsic value",
+        }
+    return impacts
+
+
+def _enrich_dependency_lifecycle(dependencies: dict, valuation: dict, isolated_impacts: dict) -> None:
+    """Mark valuation transmission only where the actual valuation used dependency schedules."""
+    audit = valuation.get("scenario_audit") or {}
+    rows = dependencies.get("dependencies") or []
+    schedule_map = dependencies.get("scenario_schedules_reporting_currency") or {}
+    for row in rows:
+        lifecycle = row.setdefault("lifecycle", {})
+        applied = []
+        for shared_id in lifecycle.get("affects_financial_statements_scenarios") or []:
+            scenario_audit = audit.get(shared_id)
+            if not scenario_audit:
+                continue
+            if (scenario_audit.get("dependency_schedule") or {}).get("source") != "generic_m51_dependency_schedule":
+                continue
+            if scenario_audit.get("generic_overlay_applied"):
+                continue
+            schedule_line = ((schedule_map.get(shared_id) or {}).get("lines") or {}).get(row.get("financial_line")) or {}
+            if any(abs(float(v)) > 1e-12 for v in (schedule_line.get("values") or [])):
+                applied.append(shared_id)
+        isolated_applied = []
+        for factor_id, impact in isolated_impacts.items():
+            if not impact.get("affects_valuation"):
+                continue
+            if factor_id not in {row.get("cause_id"), row.get("cause_factor_id")}:
+                continue
+            contributions = impact.get("dependency_edges") or []
+            if not any(c.get("edge_id") == row.get("edge_id") for c in contributions):
+                continue
+            schedule_line = ((impact.get("financial_statement_schedule") or {}).get("lines") or {}).get(row.get("financial_line")) or {}
+            if any(abs(float(v)) > 1e-12 for v in (schedule_line.get("values") or [])):
+                isolated_applied.append(factor_id)
+        lifecycle["affects_valuation"] = bool(applied or isolated_applied)
+        lifecycle["affects_valuation_scenarios"] = sorted(applied)
+        lifecycle["affects_valuation_isolated_factor_ids"] = sorted(isolated_applied)
+        lifecycle["affects_valuation_basis"] = (
+            "actual valuation scenario audit confirms dependency schedule applied with generic overlay disabled"
+            if (applied or isolated_applied)
+            else "no valuation scenario used this edge's dependency schedule; generic overlays are not counted as dependency transmission"
+        )
+    coverage = dependencies.setdefault("coverage", {})
+    coverage["dependencies_affecting_valuation"] = sum(1 for row in rows if (row.get("lifecycle") or {}).get("affects_valuation"))
+    coverage["compiled_active_quantitative_affecting_financial_statements"] = sum(
+        1 for row in rows if (row.get("lifecycle") or {}).get("compiled_active") and (row.get("lifecycle") or {}).get("quantified") and (row.get("lifecycle") or {}).get("affects_financial_statements")
+    )
+    coverage["compiled_active_quantitative_affecting_valuation"] = sum(
+        1 for row in rows if (row.get("lifecycle") or {}).get("compiled_active") and (row.get("lifecycle") or {}).get("quantified") and (row.get("lifecycle") or {}).get("affects_valuation")
+    )
 
 
 def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
@@ -246,6 +412,34 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             else None
         ),
     )
+    robust_beta = estimate_robust_beta(
+        ticker,
+        peers=peers,
+        http=http,
+        as_of=as_of,
+        market=market,
+    )
+    if robust_beta.get("selected_own_beta") is not None:
+        prior_beta = market.get("beta")
+        prior_beta_detail = market.get("beta_detail") or {}
+        if prior_beta_detail.get("status") == "computed_short_window_provider_limited":
+            market["raw_short_window_beta"] = prior_beta
+        market["beta"] = robust_beta["selected_own_beta"]
+        market["beta_detail"] = robust_beta["company_beta_detail"]
+        market["beta_provenance"] = {
+            "selection_basis": robust_beta.get("selection_basis"),
+            "uncertainty_range": robust_beta.get("uncertainty_range"),
+            "reliability": robust_beta.get("reliability"),
+            "warnings": robust_beta.get("warnings"),
+        }
+        interventions.append(f"beta_estimation:{robust_beta.get('selection_basis')}")
+    for peer_row in robust_beta.get("peer_betas") or []:
+        ticker_key = peer_row.get("peer")
+        metric_row = (peers.get("peer_metrics") or {}).get(ticker_key)
+        if metric_row is not None and peer_row.get("beta") is not None:
+            metric_row["beta"] = peer_row["beta"]
+            metric_row["beta_source"] = "Yahoo Finance monthly adjusted close vs SPY (5y)"
+            metric_row["beta_detail"] = peer_row
     # 4. Initial public evidence acquisition.
     acquisition = run_initial_acquisition(
         company_id=company_id,
@@ -323,10 +517,31 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if exposure_warning:
         interventions.append(f"country_exposure_fallback:{exposure_warning}")
     beta_own = market.get("beta")
-    beta_data = {"company_beta": {"beta": beta_own, "source": "FMP profile beta", "window": "provider estimate"} if beta_own is not None else None, "peers": _peer_beta_data(peers)["peers"]}
+    beta_data = {
+        "company_beta": robust_beta.get("company_beta_detail")
+        or (
+            {"beta": beta_own, "source": (market.get("beta_detail") or {}).get("source") or "market profile beta", "window": (market.get("beta_detail") or {}).get("window") or "provider estimate"}
+            if beta_own is not None
+            else None
+        ),
+        "peers": _peer_beta_data(peers)["peers"],
+        "beta_reliability": {
+            "status": robust_beta.get("reliability"),
+            "raw_company_beta": robust_beta.get("raw_company_beta"),
+            "selected_company_beta": robust_beta.get("selected_own_beta"),
+            "uncertainty_range": robust_beta.get("uncertainty_range"),
+            "selection_basis": robust_beta.get("selection_basis"),
+            "candidates": robust_beta.get("candidates"),
+            "peer_betas": robust_beta.get("peer_betas"),
+            "warnings": robust_beta.get("warnings"),
+        },
+        "beta_uncertainty_range": robust_beta.get("uncertainty_range"),
+        "beta_candidates": robust_beta.get("candidates"),
+        "selection_basis": robust_beta.get("selection_basis"),
+    }
     if beta_own is None:
-        beta_data["company_beta"] = {"beta": 1.0, "source": "fallback beta 1.0 (FMP beta unavailable)", "window": "fallback"}
-        interventions.append("beta_fallback: FMP profile beta unavailable; used 1.0 with disclosed low confidence")
+        beta_data["company_beta"] = {"beta": 1.0, "source": "fallback beta 1.0 (company monthly beta unavailable)", "window": "fallback"}
+        interventions.append("beta_fallback: company monthly beta unavailable; used 1.0 with disclosed low confidence")
     cost_cap = build_cost_of_capital(
         profile,
         cap_data,
@@ -438,6 +653,23 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     valuation["cost_of_capital"] = cost_cap
     valuation["profile"] = profile
+    valuation_reliability = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
+    valuation["valuation_reliability"] = valuation_reliability
+    if valuation_reliability.get("central_estimate_refused"):
+        interventions.append("cost_of_capital_valuation_reliability:" + ",".join(valuation_reliability.get("refusal_reasons") or []))
+    isolated_factor_valuations = _run_isolated_factor_valuations(
+        profile=profile,
+        cost_cap=cost_cap,
+        base_assumptions=final_base_assumptions,
+        assumptions_fixture=assumptions_fixture,
+        evidence_by_id=evidence_by_id,
+        peer_metrics=_peer_metrics_for_engine(peers),
+        ai_validation=ai_validation,
+        horizon=horizon,
+        dependencies=dependencies,
+        base_valuation=valuation,
+    )
+    _enrich_dependency_lifecycle(dependencies, valuation, isolated_factor_valuations)
     # 12. Claim bounds, uncertainty and conditional/refusal handling.
     claims_bounds = _compute_claim_bounds(profile, peers, financial_package["company_inputs"].get("stale_metrics", {}), valuation)
     if adv_high := [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]:
@@ -552,10 +784,16 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     base_value = valuation.get("base_value_per_share")
     for sid in ("GLOBAL_INFLATION_SHOCK", "SUPPLY_DISRUPTION", "TARIFF_ESCALATION_PARTIAL_YEAR", "GLOBAL_STRONGER_GROWTH", "GLOBAL_CONTRACTION"):
         if sid in scenarios and scenarios[sid].get("value_per_share") is not None and base_value:
+            scenario_audit = (valuation.get("scenario_audit") or {}).get(sid) or {}
+            schedule_source = (scenario_audit.get("dependency_schedule") or {}).get("source")
+            generic_overlay = bool(scenario_audit.get("generic_overlay_applied"))
             dependency_value_impacts[sid] = {
                 "value_delta_per_share": scenarios[sid]["value_per_share"] - base_value,
                 "value_change_pct": (scenarios[sid]["value_per_share"] / base_value - 1.0) * 100.0,
                 "channels_modeled": scenarios[sid].get("channels_modeled"),
+                "dependency_schedule_source": schedule_source,
+                "generic_overlay_applied": generic_overlay,
+                "dependency_only": bool(schedule_source == "generic_m51_dependency_schedule" and not generic_overlay),
             }
     # 17. Assemble research report result.
     ai_after = ai_client.usage_summary()
@@ -579,7 +817,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             if url
         }
     )
-    point_estimate_justified = not claims_bounds.get("point_estimate_refused")
+    point_estimate_justified = not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused")
+    point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
     result = {
         "milestone": "Generic Research Integration and Valuation Reliability",
         "mode": "unified_generic_analysis",
@@ -599,10 +838,12 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "claims": profile["claims"],
         "claim_bounds": claims_bounds,
         "point_estimate_justified": point_estimate_justified,
-        "point_estimate_refusal_reasons": claims_bounds.get("refusal_reasons", []),
+        "point_estimate_refusal_reasons": point_estimate_refusal_reasons,
         "base_value_per_share_published": valuation.get("base_value_per_share") if point_estimate_justified else None,
         "base_value_per_share_conditional": valuation.get("base_value_per_share"),
         "cost_of_capital": cost_cap,
+        "valuation_reliability": valuation_reliability,
+        "isolated_factor_valuations": isolated_factor_valuations,
         "peers": peers,
         "peer_metrics_for_engine": _peer_metrics_for_engine(peers),
         "research": research,

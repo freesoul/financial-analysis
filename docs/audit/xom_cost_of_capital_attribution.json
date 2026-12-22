@@ -1,0 +1,98 @@
+{
+  "method": "Sequential valuation-engine swaps holding other inputs constant; consolidated audited inputs are the base case.",
+  "audited_reference": {
+    "value_per_share": 122.59,
+    "beta": 0.312,
+    "beta_basis": "bottom-up peer beta (median unlevered relevered to target market D/E); peer count >=3 and within 35% of company beta",
+    "wacc": 6.97,
+    "coe": 7.13,
+    "terminal_growth": 0.025,
+    "terminal_roi": 0.12,
+    "terminal_margin": 0.126,
+    "terminal_value_share": 78.4
+  },
+  "pre_repair_generic": {
+    "value_per_share": 483.1217017903,
+    "beta_selected": -0.3744730060776934,
+    "beta_raw": null,
+    "beta_source": "FMP profile beta",
+    "wacc": 0.03658188990448185,
+    "terminal_value_share": 0.909959908588291
+  },
+  "pre_repair_vs_audited_bridge": {
+    "total_difference": 360.53170179029996,
+    "cost_of_capital_beta_wacc_effect": 359.22067800192605,
+    "terminal_assumption_effect": -3.50103500722922,
+    "forecast_method_residual": 4.812058795603164,
+    "components_sum_check": 360.53170179029996,
+    "stages": {
+      "pre_repair_generic_value": 483.1217017903,
+      "old_forecast_at_audited_cost_of_capital": 123.90102378837395,
+      "old_forecast_at_audited_cost_and_terminal": 127.40205879560317,
+      "audited_value": 122.59
+    },
+    "interpretation": "Nearly all of the pre-repair generic overvaluation versus the previous audited value came from the negative/unreliable selected company beta and collapsed WACC/terminal spread; terminal fixture differences and forecast/method residual were small."
+  },
+  "repaired_generic": {
+    "value_per_share": 113.53155158826279,
+    "beta_selected": 0.5696977923385333,
+    "beta_raw": 0.33758994431217154,
+    "beta_reliability": "medium",
+    "beta_selection_basis": "reliability-weighted beta: 65% raw beta 0.3376 + 35% peer_median_5y 0.5971; company beta reliability=medium, correlation=0.20023629187552988, observations=59",
+    "beta_uncertainty_range": {
+      "low": -0.3034803097418257,
+      "base": 0.5696977923385333,
+      "high": 0.8477270467900606,
+      "basis": "min/max across available monthly company windows and peer 5y betas; includes raw negative/noisy observations if present and is not clamped",
+      "company_own_base": 0.4284102784762792,
+      "includes_final_selected_beta": true
+    },
+    "wacc": 0.07435157590095152,
+    "terminal_value_share": 0.6712163784434046,
+    "valuation_reliability": {
+      "checks": {
+        "wacc": 0.07435157590095152,
+        "terminal_growth": 0.03,
+        "wacc_minus_terminal_growth": 0.044351575900951526,
+        "narrow_wacc_terminal_spread": false,
+        "terminal_value_share": 0.6712163784434046,
+        "excessive_terminal_value_dependence": false,
+        "wacc_plus_1pp_value": 95.88145639740682,
+        "terminal_growth_reference_value": 113.41884831252656,
+        "terminal_growth_reference_step": -0.0049999999999999975,
+        "wacc_plus_1pp_relative_change": 0.18310836687389143,
+        "terminal_growth_0_5pp_relative_change": 0.03369314874311802,
+        "excessive_terminal_sensitivity": false,
+        "beta_reliability_status": "medium",
+        "beta_uncertainty_range": {
+          "low": -0.3034803097418257,
+          "base": 0.5696977923385333,
+          "high": 0.8477270467900606,
+          "basis": "min/max across available monthly company windows and peer 5y betas; includes raw negative/noisy observations if present and is not clamped",
+          "company_own_base": 0.4284102784762792,
+          "includes_final_selected_beta": true
+        },
+        "country_risk_premium_weighted": 0.002333679169992019,
+        "country_exposure_basis": "domicile-based country exposure (FMP profile country), not revenue-weighted; peer beta set from discovered peer profiles"
+      },
+      "central_estimate_refused": false,
+      "refusal_reasons": [],
+      "status": "central_estimate_allowed_with_reliability_checks",
+      "notice": "WACC/terminal spread and sensitivity within configured reliability thresholds."
+    }
+  },
+  "repaired_vs_audited_bridge": {
+    "total_difference": -9.058448411737217,
+    "cost_of_capital_beta_wacc_effect": -11.951620260281771,
+    "terminal_assumption_effect": -3.50103500722922,
+    "forecast_method_residual": 6.394206855773774,
+    "components_sum_check": -9.058448411737217,
+    "stages": {
+      "repaired_generic_value": 113.53155158826279,
+      "repaired_forecast_at_audited_cost_of_capital": 125.48317184854456,
+      "repaired_forecast_at_audited_cost_and_terminal": 128.98420685577378,
+      "audited_value": 122.59
+    },
+    "interpretation": "After robust beta estimation the repaired value is close to the previous audited value; the remaining difference is explained by the modestly higher repaired WACC, terminal assumptions and lower generic forecast/method residual."
+  }
+}

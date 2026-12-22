@@ -307,7 +307,7 @@ def _is_reit(archetype: str) -> bool:
     return "reit" in str(archetype or "").lower()
 
 
-def build_cost_of_capital(
+def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-statements
     profile: dict, cap_data: dict, *, company_id: str | None = None, exposures: dict[str, float] | None = None, exposure_basis: str | None = None, beta_data: dict | None = None
 ) -> dict:
     """Transparent cost of capital with financial-institution and noisy-peer beta safeguards."""
@@ -426,6 +426,45 @@ def build_cost_of_capital(
         include_country_risk_in_discount_rate=True,
         country_risk_reflected_in_cash_flows=False,
     )
+    base_detail = dict(beta_data.get("company_beta") or {})
+    base_range = dict(beta_data.get("beta_uncertainty_range") or base_detail.get("uncertainty_range") or {})
+    if base_range:
+        base_range["company_own_base"] = base_range.get("base")
+        base_range["base"] = beta_selected
+        base_range["low"] = min(float(base_range.get("low", beta_selected)), float(beta_selected), float(own_beta if own_beta is not None else beta_selected))
+        base_range["high"] = max(float(base_range.get("high", beta_selected)), float(beta_selected), float(own_beta if own_beta is not None else beta_selected))
+        base_range["includes_final_selected_beta"] = True
+        base_detail["uncertainty_range"] = base_range
+        beta_data = {**beta_data, "beta_uncertainty_range": base_range}
+    base_detail["selected_cost_of_capital_beta"] = beta_selected
+    base_detail["selected_beta_basis"] = beta_choice_basis
+    if not base_detail.get("selection_basis"):
+        base_detail["selection_basis"] = beta_choice_basis
+    beta_data = {**beta_data, "company_beta": base_detail}
+    beta_reliability_detail = beta_data.get("beta_reliability") or {}
+    beta_reliability_detail = beta_data.get("beta_reliability") or {}
+    if not beta_reliability_detail:
+        detail = beta_data.get("company_beta") or {}
+        detail_reliability = detail.get("reliability") or detail.get("status") or "unknown"
+        beta_reliability_detail = {
+            "status": detail_reliability,
+            "raw_company_beta": detail.get("raw_beta", own_beta),
+            "selected_company_beta": beta_selected,
+            "uncertainty_range": base_range or detail.get("uncertainty_range"),
+            "selection_basis": detail.get("selection_basis") or beta_choice_basis,
+            "warnings": list(detail.get("warnings") or []),
+        }
+    beta_reliability_detail = {
+        **beta_reliability_detail,
+        "selected_company_beta": beta_selected,
+        "uncertainty_range": base_range or beta_reliability_detail.get("uncertainty_range"),
+    }
+    if beta_reliability_detail.get("status") in {"low", "unreliable", "unavailable"}:
+        beta_policy_warnings.append(f"beta_reliability_{beta_reliability_detail.get('status')}:central estimate requires peer/forecast consistency checks")
+    if "domicile" in str(exposure_basis or "").lower():
+        beta_policy_warnings.append("country_risk_premium_uses_domicile_exposure_proxy_not_revenue_or_asset_mix")
+    if abs(sum(float(v) for v in exposures.values()) - 1.0) > 1e-6:
+        beta_policy_warnings.append("country_exposure_weights_do_not_sum_to_one")
     warnings = list(wacc_result.get("warnings", [])) + beta_warnings + beta_policy_warnings + list(profile["claims"].get("warnings", []))
     return {
         "company_id": cid,
@@ -440,6 +479,10 @@ def build_cost_of_capital(
         "country_risk_detail": ke_result["country_risk_detail"],
         "company_beta": own_beta,
         "company_beta_detail": beta_data.get("company_beta"),
+        "beta_reliability": beta_reliability_detail,
+        "beta_uncertainty_range": beta_data.get("beta_uncertainty_range") or ((beta_data.get("company_beta") or {}).get("uncertainty_range")),
+        "beta_candidates": beta_data.get("beta_candidates") or ((beta_data.get("company_beta") or {}).get("candidates") or []),
+        "beta_selection_basis": beta_data.get("selection_basis") or beta_choice_basis,
         "bottom_up_beta": bottom_up,
         "peer_equity_beta_median": peer_equity_median,
         "excluded_beta_peers": excluded_peers,

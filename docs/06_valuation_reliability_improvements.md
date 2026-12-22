@@ -1,4 +1,6 @@
-# Valuation Reliability Improvements and Milestone 7.0 Portfolio Inventory
+# Valuation Reliability Improvements
+
+> **Correction notice (2026-12-22):** The dependency/direction, robust beta, shared-factor transmission and XOM cost-of-capital defects identified in review of the earlier work are repaired and superseded by `docs/08_dependency_valuation_correctness_repair.md`. The final repaired artifact is `docs/audit/wp_a_dependency_results_v2.json`; the pre-repair results are preserved as `docs/audit/wp_a_dependency_results_v2_pre_repair.json`.
 
 This document covers sequential work package **A: Targeted valuation reliability improvements** and **B: Milestone 7.0 portfolio inventory and accounting**. Portfolio optimization, trading, allocation recommendations and Milestone 7.1 were not implemented.
 

@@ -31,8 +31,10 @@ def assess_eligibility(
     financially_reconciled = bool(has_annual and required_actuals_present and not unresolved_required and not interim_gap)
     valuation_available = bool(valuation.get("base_value_per_share") is not None and valuation.get("methods"))
     point_refused = bool(claims_bounds.get("point_estimate_refused"))
+    valuation_reliability = valuation.get("valuation_reliability") or {}
+    cost_cap_refused = bool(valuation_reliability.get("central_estimate_refused"))
     bridge_conditional = bool((provenance.get("claims") or {}).get("bridge_conditional"))
-    conditional_valuation = bool(bridge_conditional or claims_bounds.get("claim_bounds_material") or provenance.get("fx_ads_low_confidence"))
+    conditional_valuation = bool(bridge_conditional or claims_bounds.get("claim_bounds_material") or provenance.get("fx_ads_low_confidence") or cost_cap_refused)
     short_window_beta = provenance.get("short_window_beta", False)
     material_claim = bool(claims_bounds.get("claim_bounds_material"))
     material_ai_instability = bool(stability and stability.get("material_instability_detected"))
@@ -46,10 +48,12 @@ def assess_eligibility(
     business_risk = ((confidence.get("category_assessment") or {}).get("company_business_risk") or {}).get("label")
     economic_revisions = economic_validation.get("revisions") or []
     missing_core = not (research_available and financially_reconciled)
-    eligible_risk = bool(valuation_available and financially_reconciled and not point_refused and not missing_core)
+    eligible_risk = bool(valuation_available and financially_reconciled and not point_refused and not cost_cap_refused and not missing_core)
     flags_for_review = []
     if point_refused:
         flags_for_review.append("point_estimate_refused_unbounded_claims")
+    if cost_cap_refused:
+        flags_for_review.append("cost_of_capital_valuation_reliability_refusal")
     if bridge_conditional:
         flags_for_review.append("conditional_claim_bridge")
     if material_claim:
@@ -80,6 +84,7 @@ def assess_eligibility(
         and not conditional_valuation
         and not material_claim
         and not point_refused
+        and not cost_cap_refused
         and not material_ai_instability
         and not primary_outside
         and not short_window_beta
@@ -115,6 +120,8 @@ def assess_eligibility(
             "material_ai_instability": material_ai_instability,
             "primary_outside_stability_range": primary_outside,
             "short_window_beta": short_window_beta,
+            "cost_of_capital_valuation_reliability_refused": cost_cap_refused,
+            "cost_of_capital_reliability": valuation_reliability,
             "high_adversarial_challenges": len(high_challenges),
             "economic_validation_revisions": len(economic_revisions),
             "provenance": provenance,

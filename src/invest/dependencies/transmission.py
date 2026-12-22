@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ..errors import UnitMismatchError, ValidationError
 from ..units import Quantity
+from .direction import direction_components
 from .factors import EconomicFactorRegistry
 from .graph import CompiledGraph, ResearchGraph
 from .model import CompanyBusinessMap, DependencyEdge
@@ -166,11 +167,33 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
                             "effect_id": edge.effect_id,
                             "period": period,
                             "direction": edge.direction,
+                            "direction_status": edge.direction_status,
+                            "direction_components": direction_components(edge.direction, edge.direction_status, edge.effect_id, edge.financial_line),
                             "mechanism": edge.mechanism,
                             "financial_line": edge.financial_line,
                             "affected_share": edge.affected_share,
                             "supporting_evidence_ids": edge.supporting_evidence_ids,
                             "note": "No quantitative coefficient is supported by evidence; dependency remains qualitative/unresolved. See break-even gap analysis.",
+                        }
+                    )
+                continue
+            if edge.direction == 0:
+                if abs(cause_delta) > 1e-12:
+                    qualitative.append(
+                        {
+                            "edge_id": edge.edge_id,
+                            "company_id": edge.company_id,
+                            "cause_id": edge.cause_id,
+                            "effect_id": edge.effect_id,
+                            "period": period,
+                            "direction": edge.direction,
+                            "direction_status": edge.direction_status,
+                            "direction_components": direction_components(edge.direction, edge.direction_status, edge.effect_id, edge.financial_line),
+                            "mechanism": edge.mechanism,
+                            "financial_line": edge.financial_line,
+                            "affected_share": edge.affected_share,
+                            "supporting_evidence_ids": edge.supporting_evidence_ids,
+                            "note": "Direction is unknown/ambiguous; no numerical transmission is applied and no favorable sign is inferred.",
                         }
                     )
                 continue
@@ -287,6 +310,10 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
                     "estimation_method": edge.estimation_method,
                     "evidence_class": edge.evidence_class,
                     "causal_status": edge.causal_status,
+                    "direction": edge.direction,
+                    "direction_status": edge.direction_status,
+                    "direction_components": direction_components(edge.direction, edge.direction_status, edge.effect_id, edge.financial_line),
+                    "reconciliation": dict((edge.calculation_audit or {}).get("reconciliation") or {}),
                 },
             )
             record["delta_base"] += base_contrib
@@ -385,14 +412,15 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
             "threshold_pct_operating_profit": decision_threshold_pct_operating_profit,
             "observed_factor_delta": converted_peak,
             "factor_unit": edge.factor_unit,
-            "coefficient_status": "known" if base_sens is not None and base_sens != 0 else "unknown",
+            "coefficient_status": "known" if base_sens is not None and base_sens != 0 and edge.direction != 0 else ("direction_unknown" if edge.direction == 0 else "unknown"),
+            "direction_status": edge.direction_status,
         }
-        if base_sens is None or base_sens == 0:
+        if base_sens is None or base_sens == 0 or edge.direction == 0:
             required_sensitivity = threshold_amount / abs(converted_peak) / max(share * protection, 1e-9)
             row.update(
                 {
                     "required_impact_per_factor_unit": required_sensitivity,
-                    "gap": "coefficient unknown; cannot compute break-even factor move from evidence, only required sensitivity per unit shown",
+                    "gap": "coefficient unknown (direction may also be unknown); cannot compute break-even factor move from evidence, only required sensitivity per unit shown",
                 }
             )
         else:

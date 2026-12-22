@@ -1,3 +1,4 @@
+# pylint: disable=too-many-nested-blocks
 # ruff: noqa: E501
 # pylint: disable=duplicate-code,line-too-long
 """Generic recursive economic dependency research integrated with shared scenarios and valuation schedules."""
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from ..config import fixtures_dir
 from ..dependencies.agent import propose_estimates
+from ..dependencies.direction import direction_components, infer_economic_direction, operating_profit_effect
 from ..dependencies.estimation import DeterministicEstimator
 from ..dependencies.factors import EconomicFactorRegistry, FactorKey
 from ..dependencies.graph import GraphCompiler, ResearchGraph
@@ -256,13 +258,27 @@ def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], e
         if effect_node_id not in node_map:
             continue
         target = node_map[effect_node_id]
-        direction = str(dep.get("direction") or "positive").lower()
         mechanism = str(dep.get("mechanism") or "").strip()
+        source_line = target.get("financial_line") or effect_node_id.split(".")[-1]
+        direction_info = infer_economic_direction(dep, effect_node=effect_node_id, financial_line=source_line, effect_unit=target.get("unit"))
+        affected_direction = int(direction_info["direction"])
+        if affected_direction == 0:
+            # Unknown or ambiguous directions stay qualitative; never manufacture a favorable coefficient.
+            continue
         scale_node = target
+        target_effect_node = effect_node_id
+        profit_direction = operating_profit_effect(affected_direction, effect_node_id, source_line)
         if effect_node_id.endswith(".operating_expense") and f"{company_id}.operating_profit" in node_map:
             target = node_map[f"{company_id}.operating_profit"]
-            direction = "negative" if direction == "positive" else "positive"
-            mechanism = mechanism + " Higher expense reduces operating profit."
+            target_effect_node = target["node_id"]
+            affected_direction = int(profit_direction)
+            if affected_direction == 0:
+                continue
+            direction_info = {
+                **direction_info,
+                "direction_basis": str(direction_info.get("direction_basis") or "") + "; higher operating expense reduces operating profit via accounting sign -1",
+            }
+            mechanism = (mechanism + " Higher expense reduces operating profit.").strip()
         baseline = abs(float(scale_node.get("baseline_value") or target.get("baseline_value") or 0.0))
         if baseline <= 0:
             continue
@@ -289,7 +305,21 @@ def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], e
                 "effect_unit": target.get("unit") or "USD_m",
                 "financial_line": target.get("financial_line") or "operating_profit",
                 "mechanism": mechanism or "Qualitative economic exposure translated into a wide explicit assumption range.",
-                "direction": direction,
+                "direction": affected_direction,
+                "direction_status": "positive" if affected_direction > 0 else ("negative" if affected_direction < 0 else "unknown"),
+                "direction_already_canonical": True,
+                "reported_direction": direction_info.get("reported_direction"),
+                "direction_corrected": bool(direction_info.get("direction_corrected")),
+                "direction_basis": direction_info.get("direction_basis"),
+                "economic_role": direction_info.get("economic_role"),
+                "direction_metadata": {
+                    **direction_info,
+                    "components": direction_components(
+                        affected_direction, str(direction_info.get("direction_status") or "unknown"), target_effect_node, target.get("financial_line") or target_effect_node.split(".")[-1]
+                    ),
+                },
+                "derived_from_dependency_id": dep.get("dependency_id"),
+                "supersedes_dependency_id": dep.get("dependency_id"),
                 "estimation_method": "E_explicit_assumption_range",
                 "assumption": True,
                 "formula": "annual_scale_proxy * assumed_fraction_per_factor_unit / quarters_per_year",
@@ -340,6 +370,83 @@ def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], e
         if len(results) >= 3:
             break
     return results
+
+
+def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared):  # pylint: disable=too-many-nested-blocks,too-many-locals,too-many-branches
+    """Add explicit discovered/validated/quantified/compiled/statement/valuation lifecycle to rows.
+
+    ``affects_valuation`` is initially set from whether a non-zero simulated financial-line delta
+    reaches a non-zero dependency schedule line. The orchestrator refines it with the actual
+    valuation scenario audit so generic overlays are never counted as dependency transmission.
+    """
+    row_by_id = {row["edge_id"]: row for row in dependency_rows}
+    compiled_ids = set()
+    superseded_by = {}
+    kept_supersedes = {}
+    for scenario in scenario_results.values():
+        summary = scenario.get("compiled_summary") or {}
+        active_ids = set(summary.get("active_edge_ids") or [])
+        compiled_ids |= active_ids
+        for record in summary.get("duplicates_removed") or []:
+            kept = record.get("kept_edge_id")
+            dropped = record.get("dropped_edge_id")
+            if kept and dropped:
+                superseded_by[dropped] = kept
+                kept_supersedes.setdefault(kept, []).append(dropped)
+    compiled_rows = []
+    for edge in accepted_edges:
+        row = row_by_id.get(edge.edge_id)
+        if row is None:
+            continue
+        active_scenarios = []
+        statement_scenarios = []
+        valuation_candidate_scenarios = []
+        max_abs_delta = 0.0
+        for scenario_id, scenario in scenario_results.items():
+            summary = scenario.get("compiled_summary") or {}
+            active_ids = set(summary.get("active_edge_ids") or [])
+            effective_id = superseded_by.get(edge.edge_id, edge.edge_id)
+            if edge.edge_id in active_ids or effective_id in active_ids:
+                active_scenarios.append(scenario_id)
+            for contribution in scenario.get("simulation", {}).get("edge_contributions", []):
+                if contribution.get("edge_id") != edge.edge_id:
+                    continue
+                for period in contribution.get("periods", []):
+                    values = [abs(float(period.get(key, 0.0))) for key in ("delta_base", "delta_low", "delta_high")]
+                    peak = max(values) if values else 0.0
+                    max_abs_delta = max(max_abs_delta, peak)
+                    if peak > 1e-12:
+                        if scenario_id not in statement_scenarios:
+                            statement_scenarios.append(scenario_id)
+                        schedule = schedules_by_shared.get(scenario_id) or {}
+                        line = schedule.get("lines", {}).get(edge.financial_line) or {}
+                        if any(abs(float(v)) > 1e-12 for v in (line.get("values") or [])) and scenario_id not in valuation_candidate_scenarios:
+                            valuation_candidate_scenarios.append(scenario_id)
+                        break
+        quantified = isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None
+        row["direction_status"] = edge.direction_status
+        row["direction_components"] = direction_components(edge.direction, edge.direction_status, edge.effect_id, edge.financial_line)
+        row["reported_direction"] = edge.reported_direction
+        row["direction_basis"] = edge.direction_basis
+        row["quantified"] = bool(quantified)
+        row["lifecycle"] = {
+            "discovered": True,
+            "validated": True,
+            "quantified": bool(quantified),
+            "compiled_active": bool(active_scenarios),
+            "compiled_active_scenarios": sorted(active_scenarios),
+            "affects_financial_statements": bool(statement_scenarios),
+            "affects_financial_statements_scenarios": sorted(statement_scenarios),
+            "affects_valuation": bool(valuation_candidate_scenarios),
+            "affects_valuation_scenarios": sorted(valuation_candidate_scenarios),
+            "affects_valuation_basis": "dependency_schedule_only_candidate_pending_valuation_audit",
+            "max_abs_quarterly_delta_reported_currency_m": max_abs_delta,
+            "superseded_by_edge_id": superseded_by.get(edge.edge_id),
+            "superseded_edge_ids": sorted(kept_supersedes.get(edge.edge_id, [])),
+            "compile_role": "superseded_by_quantitative_refinement" if edge.edge_id in superseded_by else ("active_compiled_edge" if active_scenarios else "validated_not_compiled"),
+        }
+        compiled_rows.append(row)
+    return compiled_rows
 
 
 def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
@@ -588,11 +695,31 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 )
         except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
             planned_rounds.append({"round": len(planned_rounds) + 1, "trigger": "method_E_fallback_error", "error": f"{type(exc).__name__}: {exc}", "new_evidence_count": 0})
+    raw_dependency_by_id = {str(dep.get("dependency_id")): dep for dep in (payload.get("dependencies") or []) if dep.get("dependency_id")}
     accepted_edges = []
     for outcome in result["accepted"]:
         edge = outcome.edge
         if edge is None:
             continue
+        raw_dep = raw_dependency_by_id.get(edge.edge_id)
+        if raw_dep is not None and not (edge.calculation_audit or {}).get("direction_already_canonical"):
+            reconciled_dir = infer_economic_direction(
+                raw_dep,
+                effect_node=edge.effect_id,
+                financial_line=edge.financial_line,
+                effect_unit=edge.effect_unit,
+            )
+            edge.direction = int(reconciled_dir["direction"])
+            edge.direction_status = str(reconciled_dir["direction_status"])
+            edge.reported_direction = reconciled_dir.get("reported_direction")
+            edge.direction_basis = str(reconciled_dir.get("direction_basis") or "")
+            edge.direction_metadata = {
+                **reconciled_dir,
+                "components": direction_components(edge.direction, edge.direction_status, edge.effect_id, edge.financial_line),
+            }
+            audit = dict(edge.calculation_audit or {})
+            audit["direction"] = edge.direction_metadata
+            edge.calculation_audit = audit
         if outcome.node and outcome.node["node_id"] not in graph.nodes:
             graph.add_node(outcome.node)
         graph.add_edge(edge)
@@ -616,10 +743,55 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
             continue
         schedule = dependency_adjustment_schedule(scenario.get("simulation", {}), company_id, horizon=valuation_horizon, duration_years=1, fade_years=1)
         schedules_by_shared[scenario_id] = schedule
+    # Isolated single-factor scenarios for end-to-end numerical transmission checks.
+    isolated_defs = {}
+    quant_factor_ids = {edge.cause_id for edge in accepted_edges if isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None}
+    for scenario in scenarios_fixture:
+        for path in scenario.get("factor_paths") or []:
+            key = path.get("factor_key")
+            if not isinstance(key, dict):
+                continue
+            try:
+                canonical = FactorKey.from_dict(key).normalized().canonical_id
+            except ValidationError:
+                continue
+            target_id = path.get("factor_id") if path.get("factor_id") in quant_factor_ids else canonical
+            if target_id in quant_factor_ids and target_id not in isolated_defs:
+                isolated_defs[target_id] = {
+                    "scenario_id": "ISOLATED_" + re.sub(r"[^A-Za-z0-9_]+", "_", str(target_id)).upper(),
+                    "description": f"Isolated single-factor shock for {target_id}; all other factors and generic overlays held constant.",
+                    "basis": "isolated_shared_factor_verification",
+                    "factor_paths": [path],
+                }
+    isolated_simulations = {}
+    if isolated_defs:
+        isolated_results = evaluate_shared_scenarios(
+            scenarios=list(isolated_defs.values()),
+            graph=graph,
+            compiler=compiler,
+            registry=registry,
+            companies={company_id: company},
+            as_of=as_of,
+            horizon=horizon_quarters,
+        )
+        for factor_id, scenario_def in isolated_defs.items():
+            scenario_id = scenario_def["scenario_id"]
+            result_row = isolated_results.get(scenario_id)
+            if not result_row:
+                continue
+            schedule = dependency_adjustment_schedule(result_row.get("simulation", {}), company_id, horizon=valuation_horizon, duration_years=1, fade_years=1)
+            isolated_simulations[factor_id] = {
+                "factor_id": factor_id,
+                "scenario_id": scenario_id,
+                "description": scenario_def["description"],
+                "factor_shocks": result_row.get("factor_shocks"),
+                "compiled_summary": result_row.get("compiled_summary"),
+                "simulation": result_row.get("simulation"),
+                "schedule_reporting_currency": schedule,
+            }
     # Dependency summary for reporting.
     dependency_rows = []
     for edge in accepted_edges:
-        scenario_results.get("GLOBAL_INFLATION_SHOCK", {}).get("simulation", {}).get("edge_contributions", [])
         scenario_contrib = {}
         for scenario_id, scenario in scenario_results.items():
             for contribution in scenario.get("simulation", {}).get("edge_contributions", []):
@@ -641,7 +813,13 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 "financial_line": edge.financial_line,
                 "mechanism": edge.mechanism,
                 "direction": edge.direction,
+                "direction_status": edge.direction_status,
+                "reported_direction": edge.reported_direction,
+                "direction_basis": edge.direction_basis,
+                "direction_components": direction_components(edge.direction, edge.direction_status, edge.effect_id, edge.financial_line),
                 "estimation_method": edge.estimation_method,
+                "evidence_class": edge.evidence_class,
+                "basis_label": edge.basis_label,
                 "calculation_status": edge.causal_status,
                 "status": edge.status,
                 "affected_share": edge.affected_share,
@@ -655,9 +833,24 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 "limitations": edge.estimation_limitations,
                 "missing_information": edge.missing_information,
                 "scenario_contributions": scenario_contrib,
-                "quantified": edge.sensitivity is not None and edge.sensitivity.get("base") not in (None, 0),
+                "quantified": isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None,
+                "calculation_audit": dict(edge.calculation_audit or {}),
             }
         )
+    dependency_rows = _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared)
+    duplicate_records = []
+    overlap_records = []
+    seen_duplicates = set()
+    for scenario in scenario_results.values():
+        summary = scenario.get("compiled_summary") or {}
+        duplicate_records.extend(summary.get("duplicates_removed") or [])
+        overlap_records.extend(summary.get("overlap_resolutions") or [])
+    unique_duplicates = []
+    for record in duplicate_records:
+        key = (record.get("kept_edge_id"), record.get("dropped_edge_id"), record.get("classification"))
+        if key not in seen_duplicates:
+            seen_duplicates.add(key)
+            unique_duplicates.append(record)
     qualitative = []
     for scenario_id, scenario in scenario_results.items():
         for row in scenario.get("simulation", {}).get("company_impacts", {}).get(company_id, {}).get("qualitative_dependencies", []):
@@ -678,20 +871,31 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         "assumption_fallback_used": assumption_fallback_used,
         "shared_factors_registered": shared_factors,
         "factor_reuse_ids": sorted({edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids()}),
-        "quantitative_factor_reuse_ids": sorted(
-            {edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids() and edge.sensitivity and edge.sensitivity.get("base") not in (None, 0)}
-        ),
-        "qualitative_factor_ids": sorted({edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids() and (not edge.sensitivity or edge.sensitivity.get("base") in (None, 0))}),
+        "qualitative_factor_ids": sorted({edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids() and (not edge.sensitivity or edge.sensitivity.get("base") is None)}),
         "company_nodes": company_nodes,
+        "discovered_edges": len(payload.get("dependencies") or []),
+        "validated_edges": len(dependency_rows),
+        "quantified_dependencies": sum(1 for row in dependency_rows if row["lifecycle"]["quantified"]),
+        "compiled_active_edge_ids": sorted({edge_id for scenario in scenario_results.values() for edge_id in ((scenario.get("compiled_summary") or {}).get("active_edge_ids") or [])}),
+        "compiled_active_dependencies": sum(1 for row in dependency_rows if row["lifecycle"]["compiled_active"]),
+        "compiled_active_quantitative_dependencies": sum(1 for row in dependency_rows if row["lifecycle"]["compiled_active"] and row["lifecycle"]["quantified"]),
+        "dependencies_affecting_financial_statements": sum(1 for row in dependency_rows if row["lifecycle"]["affects_financial_statements"]),
+        "dependencies_affecting_valuation": sum(1 for row in dependency_rows if row["lifecycle"]["affects_valuation"]),
+        "quantitative_factor_reuse_ids": sorted({edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids() and edge.sensitivity and edge.sensitivity.get("base") is not None}),
     }
     return {
         "company_map": company.to_dict(),
         "graph": graph.to_dict(),
+        "graph_reconciliation": {
+            "duplicates_removed": unique_duplicates,
+            "overlap_resolutions": overlap_records,
+        },
         "edges": [edge.to_dict() for edge in accepted_edges],
         "dependencies": dependency_rows,
         "qualitative_dependencies": qualitative,
         "scenario_results": scenario_results,
         "scenario_schedules_reporting_currency": schedules_by_shared,
+        "isolated_factor_simulations": isolated_simulations,
         "research": {
             "mode": propose_response.get("mode"),
             "assumption_fallback_attempt": fallback_attempt,

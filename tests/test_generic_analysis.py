@@ -144,7 +144,8 @@ class DependencyFallbackTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         edge = result[0]
         self.assertEqual(edge["effect_node"], "test.operating_profit")
-        self.assertEqual(edge["direction"], "negative")
+        self.assertEqual(edge["direction"], -1)
+        self.assertEqual(edge["direction_status"], "negative")
         self.assertEqual(edge["estimation_method"], "E_explicit_assumption_range")
         self.assertTrue(edge["inputs"][1]["assumption"])
         self.assertIn("Deterministic method-E fallback", edge["inputs"][1]["reason"])

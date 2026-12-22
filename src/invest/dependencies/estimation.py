@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 
 from ..company.ai import evidence_supports_claim, evidence_supports_numbers
 from ..errors import ValidationError
+from .direction import canonical_direction, direction_components, infer_economic_direction
 from .factors import EconomicFactorRegistry as FactorRegistry
 from .model import CompanyBusinessMap, DependencyEdge
 
@@ -732,13 +733,10 @@ class DeterministicEstimator:
                 return EstimateOutcome(ok=False, errors=["effect_node_required"])
             effect_unit = str(proposal.get("effect_unit") or company.unit)
             financial_line = str(proposal.get("financial_line") or effect_node.split(".")[-1])
-            direction = proposal.get("direction", 1)
-            if str(direction).lower() in ("negative", "decrease", "-", "-1", -1):
-                direction_value = -1
-            elif str(direction).lower() in ("positive", "increase", "+", "+1", 1):
-                direction_value = 1
+            if proposal.get("direction_already_canonical"):
+                direction_value, direction_status = canonical_direction(proposal.get("direction"))
             else:
-                raise ValidationError(f"invalid direction: {direction}")
+                direction_value, direction_status = canonical_direction(proposal.get("direction"))
             node = {
                 "node_id": effect_node,
                 "company_id": company.company_id,
@@ -749,6 +747,37 @@ class DeterministicEstimator:
                 "baseline_value": proposal.get("effect_baseline", company.financial_estimates.get(financial_line)),
                 "evidence_ids": evidence_ids,
             }
+            if proposal.get("direction_already_canonical"):
+                supplied_meta = dict(proposal.get("direction_metadata") or {})
+                direction_info = {
+                    "direction": direction_value,
+                    "direction_status": direction_status,
+                    "reported_direction": proposal.get("reported_direction"),
+                    "reported_direction_status": canonical_direction(proposal.get("reported_direction"))[1] if proposal.get("reported_direction") is not None else None,
+                    "direction_corrected": bool(proposal.get("direction_corrected", False)),
+                    "direction_basis": str(proposal.get("direction_basis") or supplied_meta.get("direction_basis") or "canonical_direction_supplied_by_caller"),
+                    "economic_role": proposal.get("economic_role") or supplied_meta.get("economic_role") or "unspecified",
+                }
+            else:
+                direction_info = infer_economic_direction(proposal, effect_node=effect_node, financial_line=financial_line, effect_unit=effect_unit)
+                direction_value = int(direction_info["direction"])
+                direction_status = str(direction_info["direction_status"])
+                if direction_value == 0 and method != "F":
+                    return EstimateOutcome(
+                        ok=False,
+                        errors=[
+                            f"direction_unknown_or_ambiguous:{direction_status}:{direction_info.get('direction_basis')}; no quantitative coefficient manufactured without a defensible economic sign"
+                        ],
+                        warnings=warnings,
+                    )
+            direction_meta = {
+                **direction_info,
+                "components": direction_components(direction_value, direction_status, effect_node, financial_line),
+            }
+            if proposal.get("direction_already_canonical") and proposal.get("direction_metadata"):
+                supplied = dict(proposal["direction_metadata"])
+                supplied.update(direction_meta)
+                direction_meta = supplied
             if method == "F":
                 # Qualitative-only refusal: no coefficient will be manufactured.
                 text_ok, text_reason = evidence_supports_claim(mechanism, [self.evidence_by_id[eid]["text"] for eid in evidence_ids]) if evidence_ids else (False, "no evidence")
@@ -762,6 +791,10 @@ class DeterministicEstimator:
                         "company_id": company.company_id,
                         "mechanism": mechanism,
                         "direction": direction_value,
+                        "direction_status": direction_status,
+                        "reported_direction": direction_info.get("reported_direction"),
+                        "direction_basis": direction_info.get("direction_basis"),
+                        "direction_metadata": direction_meta,
                         "financial_line": financial_line,
                         "factor_unit": factor_unit,
                         "effect_unit": effect_unit,
@@ -796,6 +829,7 @@ class DeterministicEstimator:
                             "reason": proposal.get("refusal_reason") or "Insufficient evidence for a defensible quantitative coefficient.",
                             "missing_information": list(proposal.get("missing_information") or []),
                             "supporting_evidence_ids": evidence_ids,
+                            "direction": direction_meta,
                         },
                         "uncertainty": dict(proposal.get("uncertainty") or {"basis": "unquantified; break-even gap required"}),
                         "estimation_limitations": [*(proposal.get("limitations") or []), "No quantitative coefficient estimated; break-even sensitivity shown in shock analysis."],
@@ -1001,6 +1035,7 @@ class DeterministicEstimator:
                 return EstimateOutcome(ok=False, errors=["negative_sensitivity_magnitude: encode sign in direction and use a positive magnitude formula"])
             if sensitivity["base"] == 0.0 and method in ("A", "B", "C"):
                 warnings.append("zero_estimated_sensitivity")
+            audit["direction"] = direction_meta
             edge = DependencyEdge.from_dict(
                 {
                     "edge_id": str(proposal.get("dependency_id") or f"{company.company_id}:{effect_node}:{factor_id}:{index}"),
@@ -1009,6 +1044,10 @@ class DeterministicEstimator:
                     "company_id": company.company_id,
                     "mechanism": mechanism,
                     "direction": direction_value,
+                    "direction_status": direction_status,
+                    "reported_direction": direction_info.get("reported_direction"),
+                    "direction_basis": direction_info.get("direction_basis"),
+                    "direction_metadata": direction_meta,
                     "financial_line": financial_line,
                     "factor_unit": factor_unit,
                     "effect_unit": effect_unit,
@@ -1055,6 +1094,10 @@ class DeterministicEstimator:
                     "research_origin": str(proposal.get("research_origin") or "ai_proposed"),
                 }
             )
+            if proposal.get("derived_from_dependency_id"):
+                edge.calculation_audit["derived_from_qualitative_dependency_id"] = proposal.get("derived_from_dependency_id")
+            if proposal.get("supersedes_dependency_id"):
+                edge.calculation_audit["supersedes_dependency_id"] = proposal.get("supersedes_dependency_id")
             if method == "E":
                 edge.category = "assumption"
                 edge.evidence_class = METHOD_EVIDENCE_CLASS["E"]
