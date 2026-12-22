@@ -1,10 +1,10 @@
 import math
 from dataclasses import dataclass
 
-from .errors import ModelValidationError
+from ..errors import ModelValidationError
 from .graph import CalculationGraph
-from .units import Quantity
-from .valuation import ValuationResult
+from ..units import Quantity
+from .dcf import ValuationResult
 
 
 @dataclass(frozen=True)

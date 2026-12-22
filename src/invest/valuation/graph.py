@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from typing import Callable
 
-from .errors import CycleError, UnitMismatchError
-from .units import Quantity
+from ..errors import CycleError, UnitMismatchError
+from ..units import Quantity
 
 
 @dataclass(frozen=True)

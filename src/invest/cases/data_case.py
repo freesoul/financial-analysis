@@ -4,15 +4,15 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .config import fixtures_dir
-from .coverage import coverage_gaps, load_coverage_snapshot
-from .errors import AmbiguousIdentityError, EvidenceError, IdentityError, ValidationError
-from .identity import IdentityRegistry
-from .lots import load_lots, value_lots
-from .market import FxTable, apply_split, load_corporate_actions
-from .sec import SecCompanySnapshot, reconcile_balance_sheet
+from ..config import fixtures_dir
+from ..data.coverage import coverage_gaps, load_coverage_snapshot
+from ..data.sec import SecCompanySnapshot, reconcile_balance_sheet
+from ..errors import AmbiguousIdentityError, EvidenceError, IdentityError, ValidationError
+from ..market.corporate import FxTable, apply_split, load_corporate_actions
+from ..market.identity import IdentityRegistry
+from ..market.lots import load_lots, value_lots
 
-DEFAULT_M1_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=timezone.utc)
+DEFAULT_REPORT_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=timezone.utc)
 
 FORMULAS = {
     "sec_fact_normalization": "value_in_millions = raw_value / 1_000_000; preserve raw tag, unit and period",
@@ -304,7 +304,7 @@ def _lots_case(
 
 
 def build_data_case_report(
-    as_of: datetime = DEFAULT_M1_AS_OF,
+    as_of: datetime = DEFAULT_REPORT_AS_OF,
     fixtures: Path | None = None,
 ) -> dict:
     if as_of.tzinfo is None:

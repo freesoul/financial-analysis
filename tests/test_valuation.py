@@ -1,7 +1,7 @@
 import unittest
 
 from invest.errors import ModelValidationError
-from invest.valuation import ValuationInputs, value_fcff
+from invest.valuation.dcf import ValuationInputs, value_fcff
 
 
 class ValuationTests(unittest.TestCase):

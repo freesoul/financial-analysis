@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from .errors import AmbiguousIdentityError, IdentityError, ValidationError
+from ..errors import AmbiguousIdentityError, IdentityError, ValidationError
 
 
 def _parse_date(value: str) -> date:

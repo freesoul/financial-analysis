@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
-from .errors import ProviderError
+from ..errors import ProviderError
 
 
 def _utc_now() -> datetime:

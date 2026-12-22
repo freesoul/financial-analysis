@@ -1,11 +1,10 @@
 import csv
 import io
-import json
 import urllib.parse
 from datetime import timezone
 
-from .errors import ProviderError
-from .net import CachedHttpClient, HttpResponse
+from ..errors import ProviderError
+from .http import CachedHttpClient, HttpResponse
 
 GLEIF_BASE = "https://api.gleif.org/api/v1/lei-records"
 OPENFIGI_MAPPING = "https://api.openfigi.com/v3/mapping"

@@ -8,10 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from invest.config import fixtures_dir
-from invest.coverage import coverage_gaps, load_coverage_snapshot
-from invest.data_case import build_data_case_report, replay_data_case_report
+from invest.data.coverage import coverage_gaps, load_coverage_snapshot
+from invest.cases.data_case import build_data_case_report, replay_data_case_report
 from invest.errors import EvidenceError
-from invest.report import report_to_json
+from invest.reporting.render import report_to_json
 
 ROOT = Path(__file__).resolve().parents[1]
 

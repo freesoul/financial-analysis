@@ -6,9 +6,9 @@ from pathlib import Path
 
 from invest.config import fixtures_dir
 from invest.errors import ProviderError, ValidationError
-from invest.net import CachedHttpClient
-from invest.providers import EcbFxCsvClient, GleifClient, OpenFigiClient
-from invest.sec import (
+from invest.data.http import CachedHttpClient
+from invest.data.providers import EcbFxCsvClient, GleifClient, OpenFigiClient
+from invest.data.sec import (
     SecCompanySnapshot,
     SecEdgarClient,
     companyfacts_url,

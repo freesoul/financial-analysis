@@ -4,29 +4,31 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .case import parse_iso as parse_case_iso
-from .case import replay_report, run_offline_case
-from .config import env, fixtures_dir, load_dotenv, sec_user_agent
-from .coverage import build_coverage_snapshot, load_coverage_snapshot
-from .data_case import (
-    DEFAULT_M1_AS_OF,
+from .cases.data_case import (
+    DEFAULT_REPORT_AS_OF,
     build_data_case_report,
     parse_iso as parse_data_case_iso,
     replay_data_case_report,
 )
+from .cases.offline_case import (
+    parse_iso as parse_case_iso,
+    replay_report,
+    run_offline_case,
+)
+from .cases.offline_fixture import DEFAULT_AS_OF
+from .config import env, fixtures_dir, load_dotenv, sec_user_agent
+from .data.coverage import build_coverage_snapshot, load_coverage_snapshot
+from .data.evidence import EvidenceCache
+from .data.http import CachedHttpClient
 from .errors import InvestError
-from .evidence import EvidenceCache
-from .fixture import DEFAULT_AS_OF
-from .identity import IdentityRegistry
-from .net import CachedHttpClient
-from .report import (
+from .market.identity import IdentityRegistry
+from .reporting.render import (
     render_coverage_text,
     render_data_case_text,
     render_identity_text,
     render_text,
     report_to_json,
 )
-
 
 def _json_text(payload: object) -> str:
     return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
@@ -42,7 +44,7 @@ def _write_output(payload: str, output: str | None) -> None:
     sys.stderr.write(f"wrote {path}\n")
 
 
-def _render_m0(report: dict, output_format: str) -> str:
+def _render_offline_report(report: dict, output_format: str) -> str:
     if output_format == "json":
         return report_to_json(report)
     return render_text(report)
@@ -138,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     data_case.add_argument(
         "--as-of",
-        default=DEFAULT_M1_AS_OF.isoformat().replace("+00:00", "Z"),
+        default=DEFAULT_REPORT_AS_OF.isoformat().replace("+00:00", "Z"),
         help="Point-in-time cutoff in ISO-8601 UTC",
     )
     data_case.add_argument(
@@ -181,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
                 cache=cache,
                 overrides=overrides,
             )
-            _write_output(_render_m0(report, args.output_format), args.output)
+            _write_output(_render_offline_report(report, args.output_format), args.output)
         elif args.command == "coverage":
             if args.live:
                 registry = json.loads(
@@ -258,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             else:
                 replayed = replay_report(report)
-                payload = _render_m0(replayed, args.output_format)
+                payload = _render_offline_report(replayed, args.output_format)
             _write_output(payload, args.output)
         return 0
     except (InvestError, ValueError, OSError) as exc:

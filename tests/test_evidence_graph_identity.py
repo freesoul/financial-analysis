@@ -2,10 +2,10 @@ import unittest
 from datetime import datetime, timezone
 
 from invest.errors import CycleError, EvidenceError, UnitMismatchError
-from invest.evidence import EvidenceRecord, EvidenceStore
-from invest.fixture import fixture_companies, fixture_evidence
-from invest.graph import CalculationGraph
-from invest.identity import validate_listings
+from invest.data.evidence import EvidenceRecord, EvidenceStore
+from invest.cases.offline_fixture import fixture_companies, fixture_evidence
+from invest.valuation.graph import CalculationGraph
+from invest.market.identity import validate_listings
 from invest.units import Quantity
 
 
@@ -98,7 +98,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_fixture_has_two_dated_versions(self):
         store = EvidenceStore(fixture_evidence())
-        from invest.fixture import DUTY_RATE_KEY
+        from invest.cases.offline_fixture import DUTY_RATE_KEY
 
         versions = store.versions(DUTY_RATE_KEY)
         self.assertEqual([version.version for version in versions], [1, 2])

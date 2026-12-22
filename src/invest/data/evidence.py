@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Protocol
 
-from .errors import EvidenceError
+from ..errors import EvidenceError
 
 
 def to_iso(value: datetime) -> str:

@@ -1,9 +1,8 @@
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
 
-from .errors import ProviderError
+from ..errors import ProviderError
 from .providers import (
     EcbFxCsvClient,
     EodhdClient,
@@ -119,7 +118,6 @@ def _row(
 
 def _pilot_rows(
     issuer: dict,
-    registry_payload: dict,
     gleif_result: dict | None,
     sec_probe: dict | None,
     openfigi_results: dict[str, dict],
@@ -593,7 +591,6 @@ def build_coverage_snapshot(
         if role == "pilot":
             rows = _pilot_rows(
                 issuer,
-                registry_payload,
                 gleif_result,
                 sec_probe,
                 openfigi_results,

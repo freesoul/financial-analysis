@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
 
-from .errors import FxError, ValidationError
+from ..errors import FxError, ValidationError
 
 
 def _parse_date(value: str) -> date:

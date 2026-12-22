@@ -1,7 +1,7 @@
 import math
 from dataclasses import dataclass
 
-from .errors import ModelValidationError
+from ..errors import ModelValidationError
 
 
 @dataclass(frozen=True)

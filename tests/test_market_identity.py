@@ -4,9 +4,9 @@ from datetime import date, datetime, timezone
 
 from invest.config import fixtures_dir
 from invest.errors import AmbiguousIdentityError, FxError, IdentityError, ValidationError
-from invest.identity import IdentityRegistry, Issuer, Listing, Security, validate_listings
-from invest.lots import HoldingLot, load_lots, value_lots
-from invest.market import FxTable, apply_split, load_corporate_actions
+from invest.market.identity import IdentityRegistry, Issuer, Listing, Security, validate_listings
+from invest.market.lots import HoldingLot, load_lots, value_lots
+from invest.market.corporate import FxTable, apply_split, load_corporate_actions
 
 
 def _payload():

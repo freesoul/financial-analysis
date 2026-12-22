@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .errors import ProviderError, ValidationError
-from .net import CachedHttpClient, HttpResponse
+from ..errors import ProviderError, ValidationError
+from .http import CachedHttpClient, HttpResponse
 
 TAG_TO_METRIC = {
     ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"): "revenue",

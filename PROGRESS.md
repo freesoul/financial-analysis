@@ -97,7 +97,7 @@ Explicitly labelled / limited / not verified:
 - FX verified for USD/EUR/TWD only; JPY/KRW/HKD/INR/BRL/AUD conversions remain limited.
 - Analyst views, translated evidence, corrected releases and intraday/bid-ask data are not integrated.
 - Provider responses stored in fixtures are trimmed field subsets with recorded digests/transformations, not full raw archives; SEC full 10-K excerpt/digest is recorded.
-- Milestone 0 fixtures remain synthetic by design (fictional issuers) and are kept separate under `src/invest/fixture.py`.
+- Milestone 0 fixtures remain synthetic by design (fictional issuers) and are kept separate under `src/invest/cases/offline_fixture.py`.
 
 ## Required and optional API credentials
 

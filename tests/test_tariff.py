@@ -1,9 +1,9 @@
 import unittest
 
 from invest.errors import ModelValidationError, UnitMismatchError
-from invest.tariff import DutyExposure, annual_ebit_loss, temporary_duty_impact
+from invest.valuation.tariff import DutyExposure, annual_ebit_loss, temporary_duty_impact
 from invest.units import Quantity
-from invest.valuation import ValuationInputs, value_fcff
+from invest.valuation.dcf import ValuationInputs, value_fcff
 
 
 class TariffTests(unittest.TestCase):

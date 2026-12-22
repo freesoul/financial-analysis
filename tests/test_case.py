@@ -2,16 +2,16 @@ import json
 import unittest
 from dataclasses import replace
 
-from invest.case import replay_report, run_offline_case
+from invest.cases.offline_case import replay_report, run_offline_case
 from invest.errors import EvidenceError, ModelValidationError, UnitMismatchError, ValidationError
-from invest.evidence import EvidenceCache, FixtureProvider
-from invest.fixture import (
+from invest.data.evidence import EvidenceCache, FixtureProvider
+from invest.cases.offline_fixture import (
     DUTY_RATE_KEY,
     EARLY_AS_OF,
     REVISED_AS_OF,
     fixture_evidence,
 )
-from invest.report import report_to_json
+from invest.reporting.render import report_to_json
 
 
 class CountingProvider(FixtureProvider):

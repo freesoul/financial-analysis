@@ -3,9 +3,9 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from .errors import ValidationError
+from ..errors import ValidationError
 from .identity import IdentityRegistry
-from .market import FxTable
+from .corporate import FxTable
 
 
 @dataclass(frozen=True)
