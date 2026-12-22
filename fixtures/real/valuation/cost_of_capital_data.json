@@ -1,0 +1,1361 @@
+{
+  "snapshot_version": 1,
+  "as_of": "2026-12-22T12:00:00Z",
+  "damodaran": {
+    "ctryprem": {
+      "source": {
+        "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx",
+        "sha256": "b5200e8abcb09f55a4a56c9493657d7556af30ede0d10928c403e352627109c9",
+        "bytes": 379527,
+        "retrieved_at": "2026-12-22T14:08:41.772817Z",
+        "cache_hit": true
+      },
+      "mature_market_erp": 0.0423,
+      "us_erp": 0.0446,
+      "country_table": {
+        "Abu Dhabi": {
+          "country_risk_premium": 0.0063906451636495986,
+          "total_erp": 0.0486906451636496
+        },
+        "Albania": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Andorra (Principality of)": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Angola": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Argentina": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Armenia": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Aruba": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Australia": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Austria": {
+          "country_risk_premium": 0.0035550758137721547,
+          "total_erp": 0.04585507581377215
+        },
+        "Azerbaijan": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Bahamas": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Bahrain": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Bangladesh": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Barbados": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Belarus": {
+          "country_risk_premium": 0.26659117303269014,
+          "total_erp": 0.30889117303269015
+        },
+        "Belgium": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Belize": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Benin": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Bermuda": {
+          "country_risk_premium": 0.010955391709113598,
+          "total_erp": 0.05325539170911359
+        },
+        "Bolivia": {
+          "country_risk_premium": 0.1553535407639581,
+          "total_erp": 0.1976535407639581
+        },
+        "Bosnia and Herzegovina": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Botswana": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Brazil": {
+          "country_risk_premium": 0.032409700472794394,
+          "total_erp": 0.07470970047279439
+        },
+        "Bulgaria": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Burkina Faso": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Cambodia": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Cameroon": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Canada": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Cape Verde": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Cayman Islands": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Chile": {
+          "country_risk_premium": 0.010955391709113598,
+          "total_erp": 0.05325539170911359
+        },
+        "China": {
+          "country_risk_premium": 0.009129493090928,
+          "total_erp": 0.051429493090927994
+        },
+        "Colombia": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Congo (Democratic Republic of)": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Congo (Republic of)": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        },
+        "Cook Islands": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Costa Rica": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "C\u00f4te d'Ivoire": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Croatia": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Cuba": {
+          "country_risk_premium": 0.1553535407639581,
+          "total_erp": 0.1976535407639581
+        },
+        "Curacao": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Cyprus": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Czech Republic": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Denmark": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Dominican Republic": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Ecuador": {
+          "country_risk_premium": 0.12948664367299545,
+          "total_erp": 0.17178664367299545
+        },
+        "Egypt": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "El Salvador": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Estonia": {
+          "country_risk_premium": 0.009129493090928,
+          "total_erp": 0.051429493090927994
+        },
+        "Ethiopia": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        },
+        "Fiji": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Finland": {
+          "country_risk_premium": 0.0035550758137721547,
+          "total_erp": 0.04585507581377215
+        },
+        "France": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Gabon": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        },
+        "Georgia": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Germany": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Ghana": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Greece": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Guatemala": {
+          "country_risk_premium": 0.032409700472794394,
+          "total_erp": 0.07470970047279439
+        },
+        "Guernsey (States of)": {
+          "country_risk_premium": 0.009129493090928,
+          "total_erp": 0.051429493090927994
+        },
+        "Honduras": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Hong Kong": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Hungary": {
+          "country_risk_premium": 0.024649631345505598,
+          "total_erp": 0.06694963134550559
+        },
+        "Iceland": {
+          "country_risk_premium": 0.009129493090928,
+          "total_erp": 0.051429493090927994
+        },
+        "India": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Indonesia": {
+          "country_risk_premium": 0.024649631345505598,
+          "total_erp": 0.06694963134550559
+        },
+        "Iraq": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Ireland": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Isle of Man": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Israel": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Italy": {
+          "country_risk_premium": 0.024649631345505598,
+          "total_erp": 0.06694963134550559
+        },
+        "Jamaica": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Japan": {
+          "country_risk_premium": 0.009129493090928,
+          "total_erp": 0.051429493090927994
+        },
+        "Jersey (States of)": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Jordan": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Kazakhstan": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Kenya": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Korea": {
+          "country_risk_premium": 0.0063906451636495986,
+          "total_erp": 0.0486906451636496
+        },
+        "Kuwait": {
+          "country_risk_premium": 0.009129493090928,
+          "total_erp": 0.051429493090927994
+        },
+        "Kyrgyzstan": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Laos": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        },
+        "Latvia": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Lebanon": {
+          "country_risk_premium": 0.26659117303269014,
+          "total_erp": 0.30889117303269015
+        },
+        "Liechtenstein": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Lithuania": {
+          "country_risk_premium": 0.010955391709113598,
+          "total_erp": 0.05325539170911359
+        },
+        "Luxembourg": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Macao": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Macedonia": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Malaysia": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Maldives": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        },
+        "Mali": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        },
+        "Malta": {
+          "country_risk_premium": 0.010955391709113598,
+          "total_erp": 0.05325539170911359
+        },
+        "Mauritius": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Mexico": {
+          "country_risk_premium": 0.024649631345505598,
+          "total_erp": 0.06694963134550559
+        },
+        "Moldova": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Mongolia": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Montenegro": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Montserrat": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Morocco": {
+          "country_risk_premium": 0.032409700472794394,
+          "total_erp": 0.07470970047279439
+        },
+        "Mozambique": {
+          "country_risk_premium": 0.12948664367299545,
+          "total_erp": 0.17178664367299545
+        },
+        "Namibia": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Nepal": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Netherlands": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "New Zealand": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Nicaragua": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Niger": {
+          "country_risk_premium": 0.12948664367299545,
+          "total_erp": 0.17178664367299545
+        },
+        "Nigeria": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Norway": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Oman": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Pakistan": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Panama": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Papua New Guinea": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Paraguay": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Peru": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Philippines": {
+          "country_risk_premium": 0.024649631345505598,
+          "total_erp": 0.06694963134550559
+        },
+        "Poland": {
+          "country_risk_premium": 0.010955391709113598,
+          "total_erp": 0.05325539170911359
+        },
+        "Portugal": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Qatar": {
+          "country_risk_premium": 0.0063906451636495986,
+          "total_erp": 0.0486906451636496
+        },
+        "Ras Al Khaimah (Emirate of)": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Romania": {
+          "country_risk_premium": 0.028453586800058932,
+          "total_erp": 0.07075358680005893
+        },
+        "Rwanda": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Saudi Arabia": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Senegal": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Serbia": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Sharjah": {
+          "country_risk_premium": 0.032409700472794394,
+          "total_erp": 0.07470970047279439
+        },
+        "Singapore": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Slovakia": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Slovenia": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Solomon Islands": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "South Africa": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Spain": {
+          "country_risk_premium": 0.015520138254577596,
+          "total_erp": 0.057820138254577595
+        },
+        "Sri Lanka": {
+          "country_risk_premium": 0.1553535407639581,
+          "total_erp": 0.1976535407639581
+        },
+        "St. Maarten": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "St. Vincent & the Grenadines": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Suriname": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Swaziland": {
+          "country_risk_premium": 0.07121004610923838,
+          "total_erp": 0.11351004610923837
+        },
+        "Sweden": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Switzerland": {
+          "country_risk_premium": 0.0,
+          "total_erp": 0.0423
+        },
+        "Taiwan": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "Tajikistan": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Tanzania": {
+          "country_risk_premium": 0.05827659756375704,
+          "total_erp": 0.10057659756375703
+        },
+        "Thailand": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Togo": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Trinidad and Tobago": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Tunisia": {
+          "country_risk_premium": 0.09707694320020104,
+          "total_erp": 0.13937694320020103
+        },
+        "Turkey": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Turks and Caicos Islands": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Uganda": {
+          "country_risk_premium": 0.08414349465471971,
+          "total_erp": 0.1264434946547197
+        },
+        "Ukraine": {
+          "country_risk_premium": 0.1553535407639581,
+          "total_erp": 0.1976535407639581
+        },
+        "United Arab Emirates": {
+          "country_risk_premium": 0.0063906451636495986,
+          "total_erp": 0.0486906451636496
+        },
+        "United Kingdom": {
+          "country_risk_premium": 0.007760069127288798,
+          "total_erp": 0.050060069127288796
+        },
+        "United States": {
+          "country_risk_premium": 0.002333679169992019,
+          "total_erp": 0.0446
+        },
+        "Uruguay": {
+          "country_risk_premium": 0.020693517672770126,
+          "total_erp": 0.06299351767277012
+        },
+        "Uzbekistan": {
+          "country_risk_premium": 0.04656041476373279,
+          "total_erp": 0.08886041476373278
+        },
+        "Venezuela": {
+          "country_risk_premium": 0.26659117303269014,
+          "total_erp": 0.30889117303269015
+        },
+        "Vietnam": {
+          "country_risk_premium": 0.038952503854626126,
+          "total_erp": 0.08125250385462612
+        },
+        "Zambia": {
+          "country_risk_premium": 0.11655319512751408,
+          "total_erp": 0.15885319512751409
+        }
+      }
+    },
+    "histimpl": {
+      "source": {
+        "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/histimpl.xlsx",
+        "sha256": "8fd46aee82b0475d58a1f72e916440607e6968f4ee176d7591e513ff774b69ef",
+        "bytes": 56245,
+        "retrieved_at": "2026-12-22T14:08:42.496723Z",
+        "cache_hit": false
+      },
+      "rows_tail": {
+        "78": {
+          "B": "1960-2025",
+          "C": "4.2476923076923086E-2",
+          "D": "9.9267692307692335E-2"
+        },
+        "79": {
+          "B": "2006-2025",
+          "C": "5.1580000000000001E-2",
+          "D": "8.0380000000000007E-2"
+        },
+        "80": {
+          "B": "2016-2025",
+          "C": "4.999E-2",
+          "D": "7.8410000000000007E-2"
+        },
+        "81": {
+          "B": "End of 2024",
+          "C": "4.3299999999999998E-2",
+          "D": "8.8099999999999998E-2"
+        },
+        "82": {
+          "A": "",
+          "B": "End of 2024",
+          "C": "4.2299999999999997E-2",
+          "D": "8.4099999999999994E-2",
+          "E": "",
+          "F": "",
+          "G": "",
+          "H": "",
+          "I": "",
+          "J": "",
+          "K": "",
+          "L": "",
+          "M": "",
+          "N": "",
+          "O": "",
+          "P": "",
+          "Q": "",
+          "R": "",
+          "S": ""
+        }
+      }
+    }
+  },
+  "risk_free_rates": {
+    "USD": {
+      "series_id": "DGS10",
+      "label": "US Treasury 10Y constant maturity",
+      "value_pct": 4.98,
+      "date": "2026-12-18",
+      "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DGS10&limit=100000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "retrieved_at": "2026-12-22T14:08:43.033892Z",
+      "sha256": "c7894a41ab54b44104e9d5974f567b76992945b39cd4f017bcb601bbc56cb9a4",
+      "units": "Percent"
+    },
+    "EUR": {
+      "series_id": "IRLTLT01DEM156N",
+      "label": "Germany 10Y benchmark government bond yield",
+      "value_pct": 3.2955,
+      "date": "2026-11-01",
+      "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=IRLTLT01DEM156N&limit=100000&sort_order=asc&observation_start=2025-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "retrieved_at": "2026-12-22T14:08:43.388322Z",
+      "sha256": "507da74b3b77336a2beb1e59006793407b82961c04c881be6ab852c43509d366",
+      "units": "Percent"
+    }
+  },
+  "market_betas": {
+    "market_proxy": "SPY",
+    "market_source": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPY?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+      "sha256": "2657927f256810832bdb201fb74a44b5a338c3d9e9d03f0fb62e7abec06c20f6",
+      "retrieved_at": "2026-12-22T14:08:56.427884Z",
+      "cache_hit": false,
+      "points": 61
+    },
+    "companies": {
+      "microsoft": {
+        "ticker": "MSFT",
+        "company_beta": {
+          "beta": 1.0590612430259445,
+          "correlation": 0.6232533348956513,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSFT?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "ee05494a18dd17d1abb24a3a30720c158761c31c16a12a58831d03b8ad99e593",
+          "retrieved_at": "2026-12-22T14:09:03.905380Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "GOOGL",
+            "beta": 1.2006646263384204,
+            "debt_to_equity": 0.14277870757227312,
+            "tax_rate": 0.16783146336242177,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.2006646263384204,
+              "correlation": 0.5769895684820757,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "ADBE",
+            "beta": 1.5187726685779466,
+            "debt_to_equity": 0.5380314118904695,
+            "tax_rate": 0.2235707441711913,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.5187726685779466,
+              "correlation": 0.598468216941435,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "CRM",
+            "beta": 1.3054322290754108,
+            "debt_to_equity": 0.24414121943796288,
+            "tax_rate": 0.21670168067226891,
+            "fundamentals_source": "SEC companyfacts 1108524",
+            "beta_detail": {
+              "beta": 1.3054322290754108,
+              "correlation": 0.4963099032058322,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "ferrari": {
+        "ticker": "RACE",
+        "company_beta": {
+          "beta": 0.8260388717180208,
+          "correlation": 0.4511700307971545,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/RACE?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "fb47318daf579372e43ad741b27db91bd2e3fd3e688570ea4c780d8382306d18",
+          "retrieved_at": "2026-12-22T14:09:06.115029Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "GM",
+            "beta": 1.4297904469378862,
+            "debt_to_equity": 2.062389184397163,
+            "tax_rate": 0.10843760025665704,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.4297904469378862,
+              "correlation": 0.64422281675588,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "F",
+            "beta": 1.9340596766886773,
+            "debt_to_equity": 4.65739299610895,
+            "tax_rate": 0.25,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.9340596766886773,
+              "correlation": 0.688207281895782,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "TM",
+            "beta": 0.6477052884516348,
+            "debt_to_equity": 1.0518986554728442,
+            "tax_rate": 0.25330301702836816,
+            "fundamentals_source": "SEC companyfacts 1094517",
+            "beta_detail": {
+              "beta": 0.6477052884516348,
+              "correlation": 0.3842701354245837,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "xom": {
+        "ticker": "XOM",
+        "company_beta": {
+          "beta": 0.3344191453011295,
+          "correlation": 0.19855894442161034,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/XOM?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "abf0927930a3841b44b0399ae780e091492eb760779c5fc78fd2ceee1034ec10",
+          "retrieved_at": "2026-12-22T14:09:08.632722Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "CVX",
+            "beta": 0.5942708095978423,
+            "debt_to_equity": 0.2120868370660228,
+            "tax_rate": 0.3676239679886542,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 0.5942708095978423,
+              "correlation": 0.31349454545959987,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "COP",
+            "beta": 0.3474927077670605,
+            "debt_to_equity": 0.2503915517856312,
+            "tax_rate": 0.3688369152970923,
+            "fundamentals_source": "SEC companyfacts 1163165",
+            "beta_detail": {
+              "beta": 0.3474927077670605,
+              "correlation": 0.17672515905000974,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "SHEL",
+            "beta": 0.2243770704800638,
+            "debt_to_equity": 0.43145922575419665,
+            "tax_rate": 0.3910807904288211,
+            "fundamentals_source": "SEC companyfacts 1306965",
+            "beta_detail": {
+              "beta": 0.2243770704800638,
+              "correlation": 0.1593737095098193,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "delta": {
+        "ticker": "DAL",
+        "company_beta": {
+          "beta": 1.4577244493315564,
+          "correlation": 0.550678794225251,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/DAL?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "0bfb9a7985e672ffaaea03764035c0642602faa7c4f388c34dea2b9a2f11396b",
+          "retrieved_at": "2026-12-22T14:09:00.708257Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "UAL",
+            "beta": 1.3899622949076158,
+            "debt_to_equity": 2.0308860096845964,
+            "tax_rate": 0.2213190896423595,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.3899622949076158,
+              "correlation": 0.46559751118723347,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "AAL",
+            "beta": 1.470161035388063,
+            "debt_to_equity": -9.651193989804131,
+            "tax_rate": 0.41578947368421054,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.470161035388063,
+              "correlation": 0.5055746630841926,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "LUV",
+            "beta": 1.297076919789759,
+            "debt_to_equity": 0.6175917804786367,
+            "tax_rate": 0.216696269982238,
+            "fundamentals_source": "SEC companyfacts 92380",
+            "beta_detail": {
+              "beta": 1.297076919789759,
+              "correlation": 0.5072250472308305,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "tsmc": {
+        "ticker": "TSMC",
+        "company_beta": {
+          "beta": 1.5053263820931593,
+          "correlation": 0.6237927224398186,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSM?period1=1640995200&period2=1798761600&interval=1mo",
+          "sha256": "b5e7c9107ed32223aba923941d044c9eda9555a5dea6d24cad3c9603d5e2fab7",
+          "retrieved_at": "2026-12-22T14:22:45.765958Z",
+          "points": 61,
+          "note": "TSM US ADR monthly adjusted close used for beta consistent with USD ADR valuation listing"
+        },
+        "peers": [
+          {
+            "peer": "ASML",
+            "beta": 1.8327433229240422,
+            "debt_to_equity": 0.1533484259797473,
+            "tax_rate": 0.17651958162737483,
+            "fundamentals_source": "SEC companyfacts 937966",
+            "beta_detail": {
+              "beta": 1.8327433229240422,
+              "correlation": 0.6663358967159835,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "INTC",
+            "beta": 2.2257840702151506,
+            "debt_to_equity": 0.36866888255777147,
+            "tax_rate": 0.5,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 2.2257840702151506,
+              "correlation": 0.4968068112569205,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "GFS",
+            "beta": 1.82308221690221,
+            "debt_to_equity": 0.09605274138362681,
+            "tax_rate": 0.025246981339187707,
+            "fundamentals_source": "SEC companyfacts 1709048",
+            "beta_detail": {
+              "beta": 1.82308221690221,
+              "correlation": 0.5476402647182489,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "salesforce": {
+        "ticker": "CRM",
+        "company_beta": {
+          "beta": 1.3054322290754108,
+          "correlation": 0.4963099032058322,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/CRM?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "c51deaa4efba1765b864961196aee5bdfb3a724b852d1cf8372f299c858696a8",
+          "retrieved_at": "2026-12-22T14:08:59.996308Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "MSFT",
+            "beta": 1.0590612430259445,
+            "debt_to_equity": 0.29116655778763845,
+            "tax_rate": 0.19396265985271252,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.0590612430259445,
+              "correlation": 0.6232533348956513,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "ADBE",
+            "beta": 1.5187726685779466,
+            "debt_to_equity": 0.5380314118904695,
+            "tax_rate": 0.2235707441711913,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.5187726685779466,
+              "correlation": 0.598468216941435,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "ORCL",
+            "beta": 1.8226381136137668,
+            "debt_to_equity": 0.0,
+            "tax_rate": 0.25,
+            "fundamentals_source": "SEC companyfacts 1341439",
+            "beta_detail": {
+              "beta": 1.8226381136137668,
+              "correlation": 0.5961458976831621,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "jpmorgan": {
+        "ticker": "JPM",
+        "company_beta": {
+          "beta": 1.0429202375422417,
+          "correlation": 0.6751665579905793,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/JPM?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "371f11a8dec39153c3985a0c6d7cc42f7b26f70e7566358baffeac14ea043e53",
+          "retrieved_at": "2026-12-22T14:09:03.182260Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "BAC",
+            "beta": 1.2541609841464507,
+            "debt_to_equity": 1.2066362620076967,
+            "tax_rate": 0.19063536278020957,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.2541609841464507,
+              "correlation": 0.7016879962720526,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "WFC",
+            "beta": 1.022931425314058,
+            "debt_to_equity": 2.325866759907779,
+            "tax_rate": 0.1524266835985555,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.022931425314058,
+              "correlation": 0.5729791901260098,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "C",
+            "beta": 1.2772356977920587,
+            "debt_to_equity": 3.3476583326318154,
+            "tax_rate": 0.27098043171272945,
+            "fundamentals_source": "FMP statements",
+            "beta_detail": {
+              "beta": 1.2772356977920587,
+              "correlation": 0.7012080747450344,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "vici": {
+        "ticker": "VICI",
+        "company_beta": {
+          "beta": 0.5744402005585391,
+          "correlation": 0.4861614952607668,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/VICI?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "8866459fbfc8a13683868efa2eb8933f4623053fae874e5a53853b5cdfaf9d7a",
+          "retrieved_at": "2026-12-22T14:09:07.870082Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "O",
+            "beta": 0.623425295972753,
+            "debt_to_equity": 0.10078933899815905,
+            "tax_rate": 0.07388438867001001,
+            "fundamentals_source": "SEC companyfacts 726728",
+            "beta_detail": {
+              "beta": 0.623425295972753,
+              "correlation": 0.47572610577592256,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "ADC",
+            "beta": 0.3205716235357349,
+            "debt_to_equity": 0.2700870756348484,
+            "tax_rate": 0.25,
+            "fundamentals_source": "SEC companyfacts 917251",
+            "beta_detail": {
+              "beta": 0.3205716235357349,
+              "correlation": 0.2831912789001556,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "NNN",
+            "beta": 0.7211376471649382,
+            "debt_to_equity": 0.04536894250892974,
+            "tax_rate": 0.0,
+            "fundamentals_source": "SEC companyfacts 751364",
+            "beta_detail": {
+              "beta": 0.7211376471649382,
+              "correlation": 0.5855531987528757,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 3
+      },
+      "caterpillar": {
+        "ticker": "CAT",
+        "company_beta": {
+          "beta": 1.6408123430581742,
+          "correlation": 0.6392708739201223,
+          "months": 59,
+          "start": "2022-02",
+          "end": "2026-12",
+          "method": "5y monthly log returns vs SPY.US adjusted close"
+        },
+        "company_beta_source": {
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/CAT?period1=1640995200&period2=1798761600&interval=1mo&events=div%2Csplit",
+          "sha256": "0a5552e233cb7dedb5bb7659ac3520719e9629caffe7b143f5a43c4a832109a2",
+          "retrieved_at": "2026-12-22T14:08:58.920030Z",
+          "cache_hit": false,
+          "points": 61
+        },
+        "peers": [
+          {
+            "peer": "CMI",
+            "beta": 1.2769684076949894,
+            "debt_to_equity": 0.550004048910843,
+            "tax_rate": 0.25384809487761795,
+            "fundamentals_source": "SEC companyfacts 26172",
+            "beta_detail": {
+              "beta": 1.2769684076949894,
+              "correlation": 0.6498018948028589,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "DE",
+            "beta": 0.9721093493515786,
+            "debt_to_equity": 1.698881336731804,
+            "tax_rate": 0.2476160700328279,
+            "fundamentals_source": "SEC companyfacts 315189",
+            "beta_detail": {
+              "beta": 0.9721093493515786,
+              "correlation": 0.5166257481862648,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "HON",
+            "beta": 0.7932522850912814,
+            "debt_to_equity": 2.0890391254315306,
+            "tax_rate": 0.18407596785975164,
+            "fundamentals_source": "SEC companyfacts 773840",
+            "beta_detail": {
+              "beta": 0.7932522850912814,
+              "correlation": 0.5260964147235251,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          },
+          {
+            "peer": "ETN",
+            "beta": 1.1059498100515484,
+            "debt_to_equity": 0.5093436293436293,
+            "tax_rate": 0.1705190592051906,
+            "fundamentals_source": "SEC companyfacts 1551182",
+            "beta_detail": {
+              "beta": 1.1059498100515484,
+              "correlation": 0.6026306838338602,
+              "months": 59,
+              "start": "2022-02",
+              "end": "2026-12",
+              "method": "5y monthly log returns vs SPY.US adjusted close"
+            }
+          }
+        ],
+        "peer_count": 4
+      }
+    },
+    "note": "Betas computed from 5-year monthly adjusted-close log returns vs SPY; peer D/E and tax from FMP standardized statements when accessible, otherwise SEC company facts (latest annual 10-K/20-F)."
+  },
+  "fx_rates": {
+    "EURUSD": {
+      "rate": 1.0693,
+      "date": "2026-12-18",
+      "series_id": "DEXUSEU",
+      "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXUSEU&limit=100000&sort_order=asc&observation_start=2026-12-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "retrieved_at": "2026-12-22T14:11:24.730913Z",
+      "sha256": "5d41fe7e6eef4d9397b539240825562c358c2008596f11c3335a0a1230305ae3"
+    },
+    "USDTWD": {
+      "rate": 33.14,
+      "date": "2026-12-18",
+      "series_id": "DEXTAUS",
+      "source_url": "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXTAUS&limit=100000&sort_order=asc&observation_start=2026-12-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "retrieved_at": "2026-12-22T14:11:25.007025Z",
+      "sha256": "3fe3eae91dbf7b3ddf2f5509d0af5d113b4afb67e2f1d4dbf37f4f994be308eb"
+    }
+  }
+}

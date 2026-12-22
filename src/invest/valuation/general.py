@@ -284,6 +284,7 @@ def reverse_dcf_fcff(
     unknown: str = "growth_shift",
     bounds: tuple[float, float] | None = None,
     currency: str = "USD",
+    terminal_fcf_normalizer=None,
 ) -> dict:
     """Solve for one unknown growth/margin/terminal-growth/WACC that matches a market price."""
     target = _finite(target_value_per_share, "target_value_per_share")
@@ -321,11 +322,16 @@ def reverse_dcf_fcff(
                 row_copy["fcff"] = row_copy["nopat"] + float(row_copy.get("depreciation_amortization", 0.0)) - float(row_copy.get("capex", 0.0)) - float(row_copy.get("nwc_change", 0.0))
             adjusted_rows.append(row_copy)
         if unknown in {"growth_shift", "margin_shift"}:
-            result = consolidated_fcff_dcf({**forecast, "rows": adjusted_rows}, wacc=wacc, terminal_growth=terminal_growth, claims=claims, currency=currency)
+            rows_for_terminal = adjusted_rows
+            growth_for_terminal = terminal_growth
+            override = terminal_fcf_normalizer(rows_for_terminal, growth_for_terminal) if terminal_fcf_normalizer else None
+            result = consolidated_fcff_dcf({**forecast, "rows": adjusted_rows}, wacc=wacc, terminal_growth=terminal_growth, claims=claims, currency=currency, terminal_fcff_override=override)
         elif unknown == "terminal_growth":
-            result = consolidated_fcff_dcf(forecast, wacc=wacc, terminal_growth=param, claims=claims, currency=currency)
+            override = terminal_fcf_normalizer(forecast["rows"], param) if terminal_fcf_normalizer else None
+            result = consolidated_fcff_dcf(forecast, wacc=wacc, terminal_growth=param, claims=claims, currency=currency, terminal_fcff_override=override)
         else:
-            result = consolidated_fcff_dcf(forecast, wacc=param, terminal_growth=terminal_growth, claims=claims, currency=currency)
+            override = terminal_fcf_normalizer(forecast["rows"], terminal_growth) if terminal_fcf_normalizer else None
+            result = consolidated_fcff_dcf(forecast, wacc=param, terminal_growth=terminal_growth, claims=claims, currency=currency, terminal_fcff_override=override)
         return result["outputs"]["value_per_share"] - target
 
     if bounds is None:

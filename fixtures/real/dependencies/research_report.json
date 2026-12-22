@@ -24229,6 +24229,8 @@
           "effect": "empirical_regime_pass_through_switch"
         }
       ],
+      "extrapolation_events": [],
+      "empirical_model_usage": [],
       "unmapped_factors": []
     },
     "GLOBAL_INFLATION_SHOCK": {
@@ -25986,6 +25988,76 @@
         }
       ],
       "threshold_events": [],
+      "extrapolation_events": [],
+      "empirical_model_usage": [
+        {
+          "edge_id": "brent_to_jet_price",
+          "applicable_range": {
+            "independent_series_id": "DCOILBRENTEU",
+            "independent_level_min": 29.69901639344262,
+            "independent_level_max": 113.60491525423728,
+            "unit": "series_native_unit",
+            "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+          },
+          "geographic_scope": {
+            "dependent_series_id": "DJFUELUSGULF",
+            "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+            "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+            "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+          },
+          "statistical_limitations": [
+            "Observational relationship; causality is not established by statistics alone.",
+            "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+            "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+          ],
+          "uncertainty_range": {
+            "low": 1.087480873688412,
+            "base": 1.6913932325345082,
+            "high": 1.6913932325345082,
+            "unit": "USD_per_bbl"
+          },
+          "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+          "periods": [
+            {
+              "period": 0,
+              "cause_level": 76.6875,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 1,
+              "cause_level": 76.6875,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 2,
+              "cause_level": 76.6875,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 3,
+              "cause_level": 76.6875,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            }
+          ],
+          "extrapolation_flagged": false
+        }
+      ],
       "unmapped_factors": []
     },
     "GLOBAL_CONTRACTION": {
@@ -27800,6 +27872,76 @@
           "effect": "empirical_regime_pass_through_switch"
         }
       ],
+      "extrapolation_events": [],
+      "empirical_model_usage": [
+        {
+          "edge_id": "brent_to_jet_price",
+          "applicable_range": {
+            "independent_series_id": "DCOILBRENTEU",
+            "independent_level_min": 29.69901639344262,
+            "independent_level_max": 113.60491525423728,
+            "unit": "series_native_unit",
+            "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+          },
+          "geographic_scope": {
+            "dependent_series_id": "DJFUELUSGULF",
+            "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+            "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+            "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+          },
+          "statistical_limitations": [
+            "Observational relationship; causality is not established by statistics alone.",
+            "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+            "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+          ],
+          "uncertainty_range": {
+            "low": 1.087480873688412,
+            "base": 1.6913932325345082,
+            "high": 1.6913932325345082,
+            "unit": "USD_per_bbl"
+          },
+          "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+          "periods": [
+            {
+              "period": 0,
+              "cause_level": 46.0125,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 1,
+              "cause_level": 46.0125,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 2,
+              "cause_level": 46.0125,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 3,
+              "cause_level": 46.0125,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            }
+          ],
+          "extrapolation_flagged": false
+        }
+      ],
       "unmapped_factors": []
     },
     "GLOBAL_STRONGER_GROWTH": {
@@ -29487,6 +29629,76 @@
           "effect": "empirical_regime_pass_through_switch"
         }
       ],
+      "extrapolation_events": [],
+      "empirical_model_usage": [
+        {
+          "edge_id": "brent_to_jet_price",
+          "applicable_range": {
+            "independent_series_id": "DCOILBRENTEU",
+            "independent_level_min": 29.69901639344262,
+            "independent_level_max": 113.60491525423728,
+            "unit": "series_native_unit",
+            "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+          },
+          "geographic_scope": {
+            "dependent_series_id": "DJFUELUSGULF",
+            "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+            "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+            "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+          },
+          "statistical_limitations": [
+            "Observational relationship; causality is not established by statistics alone.",
+            "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+            "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+          ],
+          "uncertainty_range": {
+            "low": 1.087480873688412,
+            "base": 1.6913932325345082,
+            "high": 1.6913932325345082,
+            "unit": "USD_per_bbl"
+          },
+          "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+          "periods": [
+            {
+              "period": 0,
+              "cause_level": 67.485,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 1,
+              "cause_level": 67.485,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 2,
+              "cause_level": 67.485,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 3,
+              "cause_level": 67.485,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            }
+          ],
+          "extrapolation_flagged": false
+        }
+      ],
       "unmapped_factors": []
     },
     "SUPPLY_DISRUPTION": {
@@ -30199,6 +30411,67 @@
           "effect": "empirical_regime_pass_through_switch"
         }
       ],
+      "extrapolation_events": [],
+      "empirical_model_usage": [
+        {
+          "edge_id": "brent_to_jet_price",
+          "applicable_range": {
+            "independent_series_id": "DCOILBRENTEU",
+            "independent_level_min": 29.69901639344262,
+            "independent_level_max": 113.60491525423728,
+            "unit": "series_native_unit",
+            "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+          },
+          "geographic_scope": {
+            "dependent_series_id": "DJFUELUSGULF",
+            "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+            "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+            "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+          },
+          "statistical_limitations": [
+            "Observational relationship; causality is not established by statistics alone.",
+            "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+            "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+          ],
+          "uncertainty_range": {
+            "low": 1.087480873688412,
+            "base": 1.6913932325345082,
+            "high": 1.6913932325345082,
+            "unit": "USD_per_bbl"
+          },
+          "causal_status": "not_established_by_statistics; used_for_scenario_calibration_only",
+          "periods": [
+            {
+              "period": 0,
+              "cause_level": 79.755,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 1,
+              "cause_level": 79.755,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            },
+            {
+              "period": 2,
+              "cause_level": 67.485,
+              "observed_range": [
+                29.69901639344262,
+                113.60491525423728
+              ],
+              "extrapolated": false
+            }
+          ],
+          "extrapolation_flagged": false
+        }
+      ],
       "unmapped_factors": []
     },
     "TARIFF_ESCALATION_PARTIAL_YEAR": {
@@ -30674,6 +30947,8 @@
           "effect": "empirical_regime_pass_through_switch"
         }
       ],
+      "extrapolation_events": [],
+      "empirical_model_usage": [],
       "unmapped_factors": []
     },
     "CHIP_CYCLE_DOWN": {
@@ -31317,6 +31592,8 @@
           "effect": "empirical_regime_pass_through_switch"
         }
       ],
+      "extrapolation_events": [],
+      "empirical_model_usage": [],
       "unmapped_factors": []
     }
   },

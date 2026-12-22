@@ -432,6 +432,8 @@ def build_dependencies_research_report(  # pylint: disable=too-many-locals,too-m
                     "qualitative_impacts": result.get("simulation", {}).get("qualitative_impacts", []),
                     "break_even": result.get("simulation", {}).get("break_even", []),
                     "threshold_events": result.get("simulation", {}).get("threshold_events", []),
+                    "extrapolation_events": result.get("simulation", {}).get("extrapolation_events", []),
+                    "empirical_model_usage": result.get("simulation", {}).get("empirical_model_usage", []),
                     "unmapped_factors": result.get("unmapped_factors"),
                 }
                 for scenario_id, result in scenario_results.items()

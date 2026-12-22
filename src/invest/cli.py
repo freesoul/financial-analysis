@@ -1,6 +1,7 @@
 """Command-line entry points for offline cases, coverage, identity and replay."""
 
 import argparse
+import copy
 import json
 import sys
 from datetime import date
@@ -39,6 +40,12 @@ from .cases.statements_case import (
     build_statements_case_report,
     replay_statements_case_report,
 )
+from .cases.valuation_case import (
+    DEFAULT_VALUATION_AS_OF,
+    build_valuation_report,
+    export_valuation_workbook,
+    replay_valuation_report,
+)
 from .company.ai import OpenAIClient
 from .company.analysis import DEFAULT_COMPANY_AS_OF, build_company_case_report, replay_company_case_report
 from .config import env, fixtures_dir, load_dotenv, sec_user_agent
@@ -62,8 +69,11 @@ from .reporting.render import (
     render_provider_status_text,
     render_statements_text,
     render_text,
+    render_valuation_report_text,
+    render_valuation_templates_text,
     report_to_json,
 )
+from .valuation.library import build_template_registry
 
 
 def _json_text(payload: object) -> str:
@@ -86,7 +96,7 @@ def _render_offline_report(report: dict, output_format: str) -> str:
     return render_text(report)
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-statements
     """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="invest",
@@ -261,6 +271,18 @@ def build_parser() -> argparse.ArgumentParser:
     drivers_research.add_argument("--budget-eur", type=float, default=3.0)
     drivers_research.add_argument("--as-of", default=None)
     drivers_research.add_argument("--output", default=None)
+    valuation_case = subparsers.add_parser(
+        "valuation-case",
+        help="Milestone 6 independent valuation cases, cost of capital, scenarios, sensitivity and external cross-checks",
+    )
+    valuation_case.add_argument("--company", default=None, help="Optional comma-separated company ids to display")
+    valuation_case.add_argument("--format", dest="valuation_format", choices=("text", "json"), default="text")
+    valuation_case.add_argument("--xlsx", default=None, help="Optional Excel workbook output path")
+    valuation_case.add_argument("--as-of", default=None)
+    valuation_case.add_argument("--output", default=None)
+    valuation_templates = subparsers.add_parser("valuation-templates", help="List versioned valuation template contracts and status")
+    valuation_templates.add_argument("--format", choices=("text", "json"), default="text")
+    valuation_templates.add_argument("--output", default=None)
     company_case.add_argument("--model", default="gpt-6.1-terra")
     company_case.add_argument("--ai-budget-eur", type=float, default=3.0)
 
@@ -461,12 +483,39 @@ def _handle_drivers_research(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_valuation_case(args) -> None:
+    """Inspect independent valuation cases, scenarios, sensitivities and frozen external cross-checks."""
+    report = build_valuation_report(as_of=DEFAULT_VALUATION_AS_OF if args.as_of is None else parse_statements_iso(args.as_of))
+    if args.company:
+        requested = [item.strip() for item in args.company.split(",") if item.strip()]
+        unknown = [item for item in requested if item not in report["companies"]]
+        if unknown:
+            raise ValueError(f"unknown valuation company id(s): {', '.join(unknown)}")
+        report = copy.deepcopy(report)
+        report["company_order"] = [cid for cid in report["company_order"] if cid in requested]
+        report["companies"] = {cid: report["companies"][cid] for cid in report["company_order"]}
+    if args.xlsx:
+        export_valuation_workbook(report, Path(args.xlsx))
+    payload = report_to_json(report) if args.valuation_format == "json" else render_valuation_report_text(report)
+    _write_output(payload, args.output)
+
+
+def _handle_valuation_templates(args) -> None:
+    """List versioned valuation templates."""
+    specs = build_template_registry().specs()
+    payload = report_to_json({"library_version": "valuation-templates-v1", "templates": specs}) if args.format == "json" else render_valuation_templates_text(specs)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     milestone = report.get("manifest", {}).get("milestone")
-    if milestone == "5.1":
+    if milestone == "6":
+        replayed = replay_valuation_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_valuation_report_text(replayed)
+    elif milestone == "5.1":
         replayed = replay_dependencies_research_report(report)
         payload = report_to_json(replayed) if args.output_format == "json" else render_dependencies_research_text(replayed)
     elif milestone == "5":
@@ -505,6 +554,8 @@ def main(argv: list[str] | None = None) -> int:
         "company-case": lambda: _handle_company_case(args),
         "drivers-case": lambda: _handle_drivers_case(args),
         "drivers-research": lambda: _handle_drivers_research(args),
+        "valuation-case": lambda: _handle_valuation_case(args),
+        "valuation-templates": lambda: _handle_valuation_templates(args),
         "providers": lambda: _handle_providers(args),
         "replay": lambda: _handle_replay(args),
     }

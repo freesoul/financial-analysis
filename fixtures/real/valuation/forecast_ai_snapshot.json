@@ -1,0 +1,4584 @@
+{
+  "snapshot_version": 1,
+  "generated_at": "2026-12-22T14:17:11.367853Z",
+  "model": "gpt-6.1-terra",
+  "metadata": {
+    "calls": 9,
+    "input_tokens": 36896,
+    "output_tokens": 21817,
+    "estimated_cost_usd": 0.145981,
+    "estimated_cost_eur": 0.136342,
+    "budget_eur": 2.0
+  },
+  "responses": {
+    "microsoft": {
+      "call": {
+        "role": "forecast_planner:microsoft",
+        "ok": true,
+        "input_tokens": 2768,
+        "output_tokens": 2666,
+        "estimated_cost_usd": 0.016098,
+        "estimated_cost_eur": 0.015035
+      },
+      "payload": {
+        "company_id": "microsoft",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast FY2027–FY2031 revenue, accounting for cloud and AI demand, competition and capacity constraints.",
+            "evidence_gap": "Segment growth, pricing, backlog and capacity utilization are not supplied.",
+            "evidence_ids": [
+              "VAL_MSFT_10K_EXCERPT",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Translate revenue into operating income, including AI infrastructure and depreciation costs.",
+            "evidence_gap": "Segment margins and incremental AI operating costs are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_OPERATING_INCOME",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes consistently with the model's pretax-income base.",
+            "evidence_gap": "Tax timing, geographic mix and future law are uncertain.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CASH_TAXES_PAID",
+              "VAL_FACT_MICROSOFT_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Model depreciation and amortization from existing assets and new capacity investment.",
+            "evidence_gap": "Asset lives, in-service timing and a separate amortization fact are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_MICROSOFT_CAPEX"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Forecast infrastructure investment and its cash-flow and depreciation consequences.",
+            "evidence_gap": "Capacity plans, lease-funded investment and the duration of the AI buildout are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CAPEX",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental working-capital investment and operating cash flow.",
+            "evidence_gap": "A multi-year working-capital history and the supplied change's sign convention need verification.",
+            "evidence_ids": []
+          },
+          {
+            "metric": "sbc_pct_revenue",
+            "why_needed": "Track stock compensation separately from operating cash flow and dilution.",
+            "evidence_gap": "Future grant policy and vesting schedules are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "share_dilution_pct",
+            "why_needed": "Translate aggregate forecasts into per-share results while reflecting issuance and repurchases.",
+            "evidence_gap": "Future buyback authorization, execution prices and equity issuance are unknown.",
+            "evidence_ids": []
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.14,
+              0.13,
+              0.12,
+              0.1,
+              0.09
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_MSFT_10K_EXCERPT",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Growth moderates from the FY2026 increase as scale, competition and infrastructure constraints offset cloud and AI demand.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.18,
+              "basis": "Plausible annual range across the forecast; sensitive to enterprise spending and AI monetization."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.46,
+              0.46,
+              0.46,
+              0.47,
+              0.47
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_OPERATING_INCOME",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Remain near the FY2026 margin; higher depreciation initially offsets operating leverage.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.4,
+              "high": 0.5,
+              "basis": "Annual range reflecting infrastructure utilization, pricing and cost mix."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.13,
+              0.14,
+              0.15,
+              0.16,
+              0.17
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CASH_TAXES_PAID",
+              "VAL_FACT_MICROSOFT_PRETAX_INCOME"
+            ],
+            "rationale": "Start near FY2026 cash taxes relative to pretax income, then allow for timing benefits to moderate.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.1,
+              "high": 0.22,
+              "basis": "Annual range reflecting timing, jurisdictional mix and tax-law uncertainty."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.14,
+              0.15,
+              0.16,
+              0.16,
+              0.16
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CAPEX",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Start near the supplied combined FY2026 depreciation and amortization actual; increase as capacity enters service.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.12,
+              "high": 0.2,
+              "basis": "Annual range dependent on asset lives, investment mix and commissioning dates."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.34,
+              0.32,
+              0.3,
+              0.28,
+              0.26
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CAPEX",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Remain close to FY2026 intensity initially, then moderate as the infrastructure buildout matures; capacity can constrain revenue growth.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.2,
+              "high": 0.42,
+              "basis": "Annual range reflecting AI demand, equipment availability and build-versus-lease choices."
+            }
+          },
+          {
+            "assumption_id": "nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.08
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [],
+            "rationale": "Broadcast a modest incremental working-capital investment across all five years; verify the historical cash-flow sign before calibration.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.2,
+              "basis": "Range reflects billing, collections and supplier-payment timing."
+            }
+          },
+          {
+            "assumption_id": "sbc",
+            "metric": "sbc_pct_revenue",
+            "values": [
+              0.037
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Broadcast near the supplied FY2026 stock-compensation intensity; avoid treating this noncash expense as economically free.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.025,
+              "high": 0.05,
+              "basis": "Range reflects grant policy, hiring and valuation changes."
+            }
+          },
+          {
+            "assumption_id": "dilution",
+            "metric": "share_dilution_pct",
+            "values": [
+              -0.005
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [],
+            "rationale": "Broadcast modest net share reduction, assuming repurchases slightly exceed issuance; cash needs may limit buybacks.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.02,
+              "high": 0.01,
+              "basis": "Range reflects repurchase spending, share prices and employee issuance; negative values reduce shares."
+            }
+          }
+        ],
+        "missing_information": [
+          "Segment revenue, margins, backlog, pricing and competitive trends.",
+          "Management guidance and detailed AI capacity, capex, lease and asset-life plans.",
+          "Working-capital history and sign convention, tax timing, and projected share issuance and repurchases.",
+          "Reconcile supplied combined FY2026 depreciation and amortization of USD 44,403 million with the depreciation-only evidence fact of USD 34,300 million.",
+          "Confirm whether the supplied debt figure includes current maturities before modeling interest or net debt."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.02,
+            "ebit_margin_shift": -0.03,
+            "rationale": "Weaker enterprise demand and lower infrastructure utilization.",
+            "confidence": "low",
+            "uncertainty": "Illustrative annual shifts, not probabilities; other assumptions remain unchanged."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.02,
+            "rationale": "Stronger AI monetization and infrastructure utilization.",
+            "confidence": "low",
+            "uncertainty": "Illustrative annual shifts, not probabilities; other assumptions remain unchanged."
+          }
+        },
+        "stop_reason": "The supplied evidence supports a preliminary forecast; further research is warranted before investment use."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.14,
+              0.13,
+              0.12,
+              0.1,
+              0.09
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_MSFT_10K_EXCERPT",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Growth moderates from the FY2026 increase as scale, competition and infrastructure constraints offset cloud and AI demand.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.18,
+              "basis": "Plausible annual range across the forecast; sensitive to enterprise spending and AI monetization."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.46,
+              0.46,
+              0.46,
+              0.47,
+              0.47
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_OPERATING_INCOME",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Remain near the FY2026 margin; higher depreciation initially offsets operating leverage.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.4,
+              "high": 0.5,
+              "basis": "Annual range reflecting infrastructure utilization, pricing and cost mix."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.13,
+              0.14,
+              0.15,
+              0.16,
+              0.17
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CASH_TAXES_PAID",
+              "VAL_FACT_MICROSOFT_PRETAX_INCOME"
+            ],
+            "rationale": "Start near FY2026 cash taxes relative to pretax income, then allow for timing benefits to moderate.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.1,
+              "high": 0.22,
+              "basis": "Annual range reflecting timing, jurisdictional mix and tax-law uncertainty."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.14,
+              0.15,
+              0.16,
+              0.16,
+              0.16
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CAPEX",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Start near the supplied combined FY2026 depreciation and amortization actual; increase as capacity enters service.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.12,
+              "high": 0.2,
+              "basis": "Annual range dependent on asset lives, investment mix and commissioning dates."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.34,
+              0.32,
+              0.3,
+              0.28,
+              0.26
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CAPEX",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Remain close to FY2026 intensity initially, then moderate as the infrastructure buildout matures; capacity can constrain revenue growth.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.2,
+              "high": 0.42,
+              "basis": "Annual range reflecting AI demand, equipment availability and build-versus-lease choices."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.08,
+              0.08,
+              0.08,
+              0.08,
+              0.08
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [],
+            "rationale": "Broadcast a modest incremental working-capital investment across all five years; verify the historical cash-flow sign before calibration.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.2,
+              "basis": "Range reflects billing, collections and supplier-payment timing."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "sbc",
+            "metric": "sbc_pct_revenue",
+            "values": [
+              0.037,
+              0.037,
+              0.037,
+              0.037,
+              0.037
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ],
+            "rationale": "Broadcast near the supplied FY2026 stock-compensation intensity; avoid treating this noncash expense as economically free.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.025,
+              "high": 0.05,
+              "basis": "Range reflects grant policy, hiring and valuation changes."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "dilution",
+            "metric": "share_dilution_pct",
+            "values": [
+              -0.005,
+              -0.005,
+              -0.005,
+              -0.005,
+              -0.005
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [],
+            "rationale": "Broadcast modest net share reduction, assuming repurchases slightly exceed issuance; cash needs may limit buybacks.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.02,
+              "high": 0.01,
+              "basis": "Range reflects repurchase spending, share prices and employee issuance; negative values reduce shares."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast FY2027–FY2031 revenue, accounting for cloud and AI demand, competition and capacity constraints.",
+            "evidence_gap": "Segment growth, pricing, backlog and capacity utilization are not supplied.",
+            "evidence_ids": [
+              "VAL_MSFT_10K_EXCERPT",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Translate revenue into operating income, including AI infrastructure and depreciation costs.",
+            "evidence_gap": "Segment margins and incremental AI operating costs are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_OPERATING_INCOME",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes consistently with the model's pretax-income base.",
+            "evidence_gap": "Tax timing, geographic mix and future law are uncertain.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CASH_TAXES_PAID",
+              "VAL_FACT_MICROSOFT_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Model depreciation and amortization from existing assets and new capacity investment.",
+            "evidence_gap": "Asset lives, in-service timing and a separate amortization fact are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_MICROSOFT_CAPEX"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Forecast infrastructure investment and its cash-flow and depreciation consequences.",
+            "evidence_gap": "Capacity plans, lease-funded investment and the duration of the AI buildout are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_CAPEX",
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental working-capital investment and operating cash flow.",
+            "evidence_gap": "A multi-year working-capital history and the supplied change's sign convention need verification.",
+            "evidence_ids": []
+          },
+          {
+            "metric": "sbc_pct_revenue",
+            "why_needed": "Track stock compensation separately from operating cash flow and dilution.",
+            "evidence_gap": "Future grant policy and vesting schedules are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_MICROSOFT_REVENUE"
+            ]
+          },
+          {
+            "metric": "share_dilution_pct",
+            "why_needed": "Translate aggregate forecasts into per-share results while reflecting issuance and repurchases.",
+            "evidence_gap": "Future buyback authorization, execution prices and equity issuance are unknown.",
+            "evidence_ids": []
+          }
+        ],
+        "missing_information": [
+          "Segment revenue, margins, backlog, pricing and competitive trends.",
+          "Management guidance and detailed AI capacity, capex, lease and asset-life plans.",
+          "Working-capital history and sign convention, tax timing, and projected share issuance and repurchases.",
+          "Reconcile supplied combined FY2026 depreciation and amortization of USD 44,403 million with the depreciation-only evidence fact of USD 34,300 million.",
+          "Confirm whether the supplied debt figure includes current maturities before modeling interest or net debt."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.02,
+            "ebit_margin_shift": -0.03,
+            "rationale": "Weaker enterprise demand and lower infrastructure utilization.",
+            "confidence": "low",
+            "uncertainty": "Illustrative annual shifts, not probabilities; other assumptions remain unchanged."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.02,
+            "rationale": "Stronger AI monetization and infrastructure utilization.",
+            "confidence": "low",
+            "uncertainty": "Illustrative annual shifts, not probabilities; other assumptions remain unchanged."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 8
+        }
+      }
+    },
+    "ferrari": {
+      "call": {
+        "role": "forecast_planner:ferrari",
+        "ok": true,
+        "input_tokens": 5391,
+        "output_tokens": 2251,
+        "estimated_cost_usd": 0.016646,
+        "estimated_cost_eur": 0.015547000000000002
+      },
+      "payload": {
+        "company_id": "ferrari",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast shipments, pricing, mix and non-car revenue over five years.",
+            "evidence_gap": "Shipment, model-mix and capacity forecasts are not supplied.",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture mix, investment, inflation, tariffs and currency effects on operating profit.",
+            "evidence_gap": "Future product mix, tariff pass-through and hedge coverage are unknown.",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461",
+              "RES_SEC_RACE_20F_2026-02-19_0_23c1451c",
+              "RES_SEC_RACE_20F_2026-02-19_5_2267d562"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes on pretax income.",
+            "evidence_gap": "Tax payment timing and future incentives are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CASH_TAXES_PAID",
+              "VAL_FACT_FERRARI_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Bridge operating profit to operating cash flow.",
+            "evidence_gap": "Asset lives and future investment amortization are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_FERRARI_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate tangible reinvestment and free cash flow.",
+            "evidence_gap": "The supplied capex fact covers property, plant and equipment; intangible investment needs separate assessment.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental working-capital cash needs.",
+            "evidence_gap": "The supplied working-capital proxy includes other noncash items and is not a clean historical measure.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.07,
+              0.07,
+              0.06,
+              0.06,
+              0.05
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461",
+              "RES_SEC_RACE_20F_2026-02-19_5_2267d562"
+            ],
+            "rationale": "Growth moderates from recent history as premium mix supports revenue, subject to shipment capacity and luxury demand.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.02,
+              "high": 0.1,
+              "basis": "Indicative annual range across the forecast; mix and volumes are uncertain."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.295,
+              0.296,
+              0.297,
+              0.298,
+              0.298
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461",
+              "RES_SEC_RACE_20F_2026-02-19_2_5d965d3d"
+            ],
+            "rationale": "Starts at the 2025 margin; modest improvement assumes mix offsets cost and investment pressure.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.26,
+              "high": 0.32,
+              "basis": "Indicative annual range; tariffs, currency and mix may dominate."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.19,
+              0.19,
+              0.19,
+              0.19,
+              0.19
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CASH_TAXES_PAID",
+              "VAL_FACT_FERRARI_PRETAX_INCOME"
+            ],
+            "rationale": "Near the 2025 cash taxes paid divided by pretax income; payment timing may distort that baseline.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.16,
+              "high": 0.25,
+              "basis": "Indicative annual range reflecting tax timing and policy."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.092,
+              0.091,
+              0.09,
+              0.09,
+              0.09
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_FERRARI_REVENUE"
+            ],
+            "rationale": "Starts near the 2025 ratio and declines slightly as revenue grows.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.075,
+              "high": 0.11,
+              "basis": "Indicative annual range; future asset additions and amortization are unknown."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.07,
+              0.07,
+              0.07,
+              0.07,
+              0.07
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CAPEX",
+              "VAL_FACT_FERRARI_REVENUE"
+            ],
+            "rationale": "Tangible capex remains close to its 2025 revenue ratio; do not treat it as total investment including intangibles.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.1,
+              "basis": "Indicative annual range; product and capacity spending plans are missing."
+            }
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.05,
+              0.05,
+              0.05,
+              0.05,
+              0.05
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "A modest cash investment per increment of revenue; not inferred from the contaminated historical proxy.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.2,
+              "basis": "Indicative annual range; deposits, inventories and payables are unmodeled."
+            }
+          }
+        ],
+        "missing_information": [
+          "Management guidance, shipment and model-mix plans, capacity constraints and competitive pricing.",
+          "Intangible investment, capital allocation, debt composition and financial-services funding needs.",
+          "Future tariff pass-through, geographic revenue mix, hedge coverage and EUR/USD assumptions; USD market price requires currency conversion for EUR valuation.",
+          "Reconcile parent-attributable net income in the supplied actuals with consolidated net profit in the filing excerpt."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.03,
+            "ebit_margin_shift": -0.025,
+            "rationale": "Apply each shift annually versus baseline for weaker luxury demand and adverse cost or tariff effects; not a probability estimate."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.015,
+            "rationale": "Apply each shift annually versus baseline for stronger demand and favorable mix; not a probability estimate."
+          }
+        },
+        "stop_reason": "Preliminary assumptions are sufficient for a sensitivity model; further research remains necessary before relying on the forecast."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.07,
+              0.07,
+              0.06,
+              0.06,
+              0.05
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461",
+              "RES_SEC_RACE_20F_2026-02-19_5_2267d562"
+            ],
+            "rationale": "Growth moderates from recent history as premium mix supports revenue, subject to shipment capacity and luxury demand.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.02,
+              "high": 0.1,
+              "basis": "Indicative annual range across the forecast; mix and volumes are uncertain."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.295,
+              0.296,
+              0.297,
+              0.298,
+              0.298
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461",
+              "RES_SEC_RACE_20F_2026-02-19_2_5d965d3d"
+            ],
+            "rationale": "Starts at the 2025 margin; modest improvement assumes mix offsets cost and investment pressure.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.26,
+              "high": 0.32,
+              "basis": "Indicative annual range; tariffs, currency and mix may dominate."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.19,
+              0.19,
+              0.19,
+              0.19,
+              0.19
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CASH_TAXES_PAID",
+              "VAL_FACT_FERRARI_PRETAX_INCOME"
+            ],
+            "rationale": "Near the 2025 cash taxes paid divided by pretax income; payment timing may distort that baseline.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.16,
+              "high": 0.25,
+              "basis": "Indicative annual range reflecting tax timing and policy."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.092,
+              0.091,
+              0.09,
+              0.09,
+              0.09
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_FERRARI_REVENUE"
+            ],
+            "rationale": "Starts near the 2025 ratio and declines slightly as revenue grows.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.075,
+              "high": 0.11,
+              "basis": "Indicative annual range; future asset additions and amortization are unknown."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.07,
+              0.07,
+              0.07,
+              0.07,
+              0.07
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CAPEX",
+              "VAL_FACT_FERRARI_REVENUE"
+            ],
+            "rationale": "Tangible capex remains close to its 2025 revenue ratio; do not treat it as total investment including intangibles.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.1,
+              "basis": "Indicative annual range; product and capacity spending plans are missing."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.05,
+              0.05,
+              0.05,
+              0.05,
+              0.05
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "A modest cash investment per increment of revenue; not inferred from the contaminated historical proxy.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.2,
+              "basis": "Indicative annual range; deposits, inventories and payables are unmodeled."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast shipments, pricing, mix and non-car revenue over five years.",
+            "evidence_gap": "Shipment, model-mix and capacity forecasts are not supplied.",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture mix, investment, inflation, tariffs and currency effects on operating profit.",
+            "evidence_gap": "Future product mix, tariff pass-through and hedge coverage are unknown.",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_3_5bee8461",
+              "RES_SEC_RACE_20F_2026-02-19_0_23c1451c",
+              "RES_SEC_RACE_20F_2026-02-19_5_2267d562"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes on pretax income.",
+            "evidence_gap": "Tax payment timing and future incentives are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CASH_TAXES_PAID",
+              "VAL_FACT_FERRARI_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Bridge operating profit to operating cash flow.",
+            "evidence_gap": "Asset lives and future investment amortization are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_FERRARI_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate tangible reinvestment and free cash flow.",
+            "evidence_gap": "The supplied capex fact covers property, plant and equipment; intangible investment needs separate assessment.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental working-capital cash needs.",
+            "evidence_gap": "The supplied working-capital proxy includes other noncash items and is not a clean historical measure.",
+            "evidence_ids": [
+              "VAL_FACT_FERRARI_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "missing_information": [
+          "Management guidance, shipment and model-mix plans, capacity constraints and competitive pricing.",
+          "Intangible investment, capital allocation, debt composition and financial-services funding needs.",
+          "Future tariff pass-through, geographic revenue mix, hedge coverage and EUR/USD assumptions; USD market price requires currency conversion for EUR valuation.",
+          "Reconcile parent-attributable net income in the supplied actuals with consolidated net profit in the filing excerpt."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.03,
+            "ebit_margin_shift": -0.025,
+            "rationale": "Apply each shift annually versus baseline for weaker luxury demand and adverse cost or tariff effects; not a probability estimate."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.015,
+            "rationale": "Apply each shift annually versus baseline for stronger demand and favorable mix; not a probability estimate."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 6
+        }
+      }
+    },
+    "xom": {
+      "call": {
+        "role": "forecast_planner:xom",
+        "ok": true,
+        "input_tokens": 5922,
+        "output_tokens": 2138,
+        "estimated_cost_usd": 0.016611999999999995,
+        "estimated_cost_eur": 0.015514999999999998
+      },
+      "payload": {
+        "company_id": "xom",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast segment volumes and realized prices across the commodity cycle.",
+            "evidence_gap": "Forward production, commodity prices and segment revenue mix are unavailable.",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_4_82f9d5ea",
+              "VAL_FACT_XOM_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture upstream price exposure and separate refining and chemical cycles.",
+            "evidence_gap": "Segment margin forecasts and a separately reported operating-income figure are unavailable.",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert operating earnings into after-tax cash flow.",
+            "evidence_gap": "Future jurisdictional mix and cash tax timing are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CASH_TAXES_PAID",
+              "RES_SEC_XOM_10K_2026-02-18_5_f68aca8c"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Forecast noncash charges against the producing asset base.",
+            "evidence_gap": "Future asset lives, impairments and project schedules are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_DEPRECIATION_AMORTIZATION"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Fund production maintenance and growth while respecting investment capacity.",
+            "evidence_gap": "Project-level commitments and future capital budgets are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate working-capital cash needs.",
+            "evidence_gap": "A clean historical operating working-capital change is unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.01,
+              0.02,
+              0.02,
+              0.02,
+              0.02
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_REVENUE",
+              "RES_SEC_XOM_10K_2026-02-18_4_82f9d5ea",
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+            ],
+            "rationale": "Modest nominal growth from 2025 revenue, balancing higher historical liquids production against volatile commodity prices.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.1,
+              "high": 0.1,
+              "basis": "Illustrative annual range; commodity prices and volumes can move materially."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.125,
+              0.125,
+              0.125,
+              0.125,
+              0.125
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_PRETAX_INCOME",
+              "VAL_FACT_XOM_REVENUE",
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+            ],
+            "rationale": "Near the derived 2025 operating margin; integrated downstream and chemical exposures need separate cycle modeling. Derived EBIT assumes minimal other nonoperating income.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.08,
+              "high": 0.17,
+              "basis": "Illustrative commodity and product-margin range."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.28,
+              0.28,
+              0.28,
+              0.28,
+              0.28
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CASH_TAXES_PAID",
+              "VAL_FACT_XOM_PRETAX_INCOME",
+              "RES_SEC_XOM_10K_2026-02-18_5_f68aca8c"
+            ],
+            "rationale": "Anchored to 2025 cash taxes relative to pretax income; this is not the disclosed effective tax rate.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.23,
+              "high": 0.35,
+              "basis": "Jurisdictional mix, one-time items and payment timing."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.078,
+              0.078,
+              0.078,
+              0.078,
+              0.078
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_XOM_REVENUE"
+            ],
+            "rationale": "Held near the 2025 ratio pending asset-level depletion and investment schedules.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.065,
+              "high": 0.095,
+              "basis": "Asset mix and commodity-driven revenue fluctuations."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.085,
+              0.085,
+              0.085,
+              0.085,
+              0.085
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CAPEX",
+              "VAL_FACT_XOM_REVENUE",
+              "VAL_FACT_XOM_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Near the 2025 ratio; actual project commitments and cash available for investment may limit production growth.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.07,
+              "high": 0.11,
+              "basis": "Project timing, cost inflation and commodity-driven revenue."
+            }
+          },
+          {
+            "assumption_id": "nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.05,
+              0.05,
+              0.05,
+              0.05,
+              0.05
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_OPERATING_CASH_FLOW",
+              "VAL_FACT_XOM_NET_INCOME",
+              "VAL_FACT_XOM_DEPRECIATION_AMORTIZATION"
+            ],
+            "rationale": "Placeholder pending a clean working-capital bridge; the supplied 2025 proxy includes other noncash items and is not a direct working-capital measure.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.15,
+              "basis": "Commodity prices, inventory movements and settlement timing."
+            }
+          }
+        ],
+        "missing_information": [
+          "Forward segment volumes, realized prices, refining and chemical margins, project schedules and capital budgets.",
+          "A clean working-capital bridge, tax-by-jurisdiction forecast and reconciliation of derived EBIT to reported segment results.",
+          "Current debt and lease classification, plus capital-return plans; the supplied short-term investment fact dates to 2010.",
+          "For scenario FCFF, the dependency report provides after-tax upstream earnings changes: inflation shock +10,736.25, contraction -10,736.25, stronger growth +4,294.5 and supply disruption +7,515.375 USD_m. Do not tax these again or add them to margin shifts capturing the same exposure."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.05,
+            "ebit_margin_shift": -0.03,
+            "rationale": "Illustrative weaker commodity prices and demand; not a probability-weighted forecast."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.05,
+            "ebit_margin_shift": 0.03,
+            "rationale": "Illustrative stronger commodity prices or supply constraints; not a probability-weighted forecast."
+          }
+        },
+        "stop_reason": "Provisional five-year inputs are available; further research is needed before investment use."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.01,
+              0.02,
+              0.02,
+              0.02,
+              0.02
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_REVENUE",
+              "RES_SEC_XOM_10K_2026-02-18_4_82f9d5ea",
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+            ],
+            "rationale": "Modest nominal growth from 2025 revenue, balancing higher historical liquids production against volatile commodity prices.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.1,
+              "high": 0.1,
+              "basis": "Illustrative annual range; commodity prices and volumes can move materially."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.125,
+              0.125,
+              0.125,
+              0.125,
+              0.125
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_PRETAX_INCOME",
+              "VAL_FACT_XOM_REVENUE",
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+            ],
+            "rationale": "Near the derived 2025 operating margin; integrated downstream and chemical exposures need separate cycle modeling. Derived EBIT assumes minimal other nonoperating income.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.08,
+              "high": 0.17,
+              "basis": "Illustrative commodity and product-margin range."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.28,
+              0.28,
+              0.28,
+              0.28,
+              0.28
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CASH_TAXES_PAID",
+              "VAL_FACT_XOM_PRETAX_INCOME",
+              "RES_SEC_XOM_10K_2026-02-18_5_f68aca8c"
+            ],
+            "rationale": "Anchored to 2025 cash taxes relative to pretax income; this is not the disclosed effective tax rate.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.23,
+              "high": 0.35,
+              "basis": "Jurisdictional mix, one-time items and payment timing."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.078,
+              0.078,
+              0.078,
+              0.078,
+              0.078
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_XOM_REVENUE"
+            ],
+            "rationale": "Held near the 2025 ratio pending asset-level depletion and investment schedules.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.065,
+              "high": 0.095,
+              "basis": "Asset mix and commodity-driven revenue fluctuations."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.085,
+              0.085,
+              0.085,
+              0.085,
+              0.085
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CAPEX",
+              "VAL_FACT_XOM_REVENUE",
+              "VAL_FACT_XOM_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Near the 2025 ratio; actual project commitments and cash available for investment may limit production growth.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.07,
+              "high": 0.11,
+              "basis": "Project timing, cost inflation and commodity-driven revenue."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.05,
+              0.05,
+              0.05,
+              0.05,
+              0.05
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_XOM_OPERATING_CASH_FLOW",
+              "VAL_FACT_XOM_NET_INCOME",
+              "VAL_FACT_XOM_DEPRECIATION_AMORTIZATION"
+            ],
+            "rationale": "Placeholder pending a clean working-capital bridge; the supplied 2025 proxy includes other noncash items and is not a direct working-capital measure.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.15,
+              "basis": "Commodity prices, inventory movements and settlement timing."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast segment volumes and realized prices across the commodity cycle.",
+            "evidence_gap": "Forward production, commodity prices and segment revenue mix are unavailable.",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_4_82f9d5ea",
+              "VAL_FACT_XOM_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture upstream price exposure and separate refining and chemical cycles.",
+            "evidence_gap": "Segment margin forecasts and a separately reported operating-income figure are unavailable.",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert operating earnings into after-tax cash flow.",
+            "evidence_gap": "Future jurisdictional mix and cash tax timing are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CASH_TAXES_PAID",
+              "RES_SEC_XOM_10K_2026-02-18_5_f68aca8c"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Forecast noncash charges against the producing asset base.",
+            "evidence_gap": "Future asset lives, impairments and project schedules are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_DEPRECIATION_AMORTIZATION"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Fund production maintenance and growth while respecting investment capacity.",
+            "evidence_gap": "Project-level commitments and future capital budgets are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate working-capital cash needs.",
+            "evidence_gap": "A clean historical operating working-capital change is unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_XOM_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "missing_information": [
+          "Forward segment volumes, realized prices, refining and chemical margins, project schedules and capital budgets.",
+          "A clean working-capital bridge, tax-by-jurisdiction forecast and reconciliation of derived EBIT to reported segment results.",
+          "Current debt and lease classification, plus capital-return plans; the supplied short-term investment fact dates to 2010.",
+          "For scenario FCFF, the dependency report provides after-tax upstream earnings changes: inflation shock +10,736.25, contraction -10,736.25, stronger growth +4,294.5 and supply disruption +7,515.375 USD_m. Do not tax these again or add them to margin shifts capturing the same exposure."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.05,
+            "ebit_margin_shift": -0.03,
+            "rationale": "Illustrative weaker commodity prices and demand; not a probability-weighted forecast."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.05,
+            "ebit_margin_shift": 0.03,
+            "rationale": "Illustrative stronger commodity prices or supply constraints; not a probability-weighted forecast."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 6
+        }
+      }
+    },
+    "delta": {
+      "call": {
+        "role": "forecast_planner:delta",
+        "ok": true,
+        "input_tokens": 2572,
+        "output_tokens": 2041,
+        "estimated_cost_usd": 0.012777000000000004,
+        "estimated_cost_eur": 0.011933
+      },
+      "payload": {
+        "company_id": "delta",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast passenger demand, capacity, fares and ancillary revenue over 2026–2030.",
+            "evidence_gap": "Capacity plans, passenger yields, loyalty revenue and competitive position are not supplied.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture fuel, labor, maintenance and load-factor sensitivity.",
+            "evidence_gap": "Fuel costs, labor agreements and route-level profitability are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_INCOME",
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert operating earnings into after-tax cash flow.",
+            "evidence_gap": "Cash taxes, loss carryforwards and tax-credit schedules are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_INCOME_TAX_EXPENSE",
+              "VAL_FACT_DELTA_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Model noncash charges alongside fleet investment.",
+            "evidence_gap": "Aircraft delivery, retirement and depreciation schedules are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Fund fleet renewal and capacity while forecasting free cash flow.",
+            "evidence_gap": "Aircraft commitments and delivery timing are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_CAPEX",
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental working-capital cash needs.",
+            "evidence_gap": "Ticket liabilities, seasonal movements and a clean working-capital bridge are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.035,
+              0.035,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Modest growth from the 2025 revenue base assumes capacity and demand expand without a sustained fare boom.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.03,
+              "high": 0.08,
+              "basis": "Illustrative annual range reflecting economic cycles, capacity and fare uncertainty."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.09,
+              0.09,
+              0.09,
+              0.09,
+              0.09
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_INCOME",
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Approximately maintains the 2025 margin; revenue must cover fuel, labor and maintenance inflation.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.04,
+              "high": 0.13,
+              "basis": "Illustrative annual range reflecting fuel prices, demand and operating leverage."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.19,
+              0.2,
+              0.21,
+              0.21,
+              0.21
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_INCOME_TAX_EXPENSE",
+              "VAL_FACT_DELTA_PRETAX_INCOME"
+            ],
+            "rationale": "Starts near the 2025 book effective rate, used only as a provisional cash-tax proxy, then normalizes modestly.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.1,
+              "high": 0.28,
+              "basis": "Cash taxes may differ materially from book tax expense because of timing and tax attributes."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.04,
+              0.04,
+              0.04,
+              0.04,
+              0.04
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Stays near the 2025 relationship, conditional on fleet additions broadly tracking revenue.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.03,
+              "high": 0.05,
+              "basis": "Illustrative annual range for delivery timing and asset retirements."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.07,
+              0.07,
+              0.07,
+              0.065,
+              0.065
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_CAPEX",
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Remains near 2025 initially, easing only modestly as fleet investment continues.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.09,
+              "basis": "Illustrative annual range; firm aircraft commitments and delivery timing are unavailable."
+            }
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.02,
+              0.02,
+              0.02,
+              0.02,
+              0.02
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Assumes a small cash investment per increment of revenue; the supplied historical proxy is not clean working capital.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.1,
+              "high": 0.15,
+              "basis": "Illustrative range reflecting uncertain ticket liabilities and seasonal cash movements."
+            }
+          }
+        ],
+        "missing_information": [
+          "Management guidance, competitive disclosures, capacity plans, fleet commitments and fuel-cost exposure.",
+          "Cash-tax details, working-capital components, debt maturities and lease payment schedules.",
+          "Reconcile the supplied long-term debt and current debt figures before modeling interest and financing; establish dividend and repurchase policy."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.02,
+            "ebit_margin_shift": -0.01,
+            "rationale": "Weaker demand and cost pressure relative to the base case.",
+            "confidence": "low",
+            "uncertainty": "Illustrative shifts, not a probability or a downside limit."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.01,
+            "rationale": "Stronger demand and operating leverage relative to the base case.",
+            "confidence": "low",
+            "uncertainty": "Illustrative shifts, not a probability or an upside limit."
+          }
+        },
+        "stop_reason": "Sufficient evidence for a provisional baseline; further research is needed before relying on the forecast."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.035,
+              0.035,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Modest growth from the 2025 revenue base assumes capacity and demand expand without a sustained fare boom.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.03,
+              "high": 0.08,
+              "basis": "Illustrative annual range reflecting economic cycles, capacity and fare uncertainty."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.09,
+              0.09,
+              0.09,
+              0.09,
+              0.09
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_INCOME",
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Approximately maintains the 2025 margin; revenue must cover fuel, labor and maintenance inflation.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.04,
+              "high": 0.13,
+              "basis": "Illustrative annual range reflecting fuel prices, demand and operating leverage."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.19,
+              0.2,
+              0.21,
+              0.21,
+              0.21
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_INCOME_TAX_EXPENSE",
+              "VAL_FACT_DELTA_PRETAX_INCOME"
+            ],
+            "rationale": "Starts near the 2025 book effective rate, used only as a provisional cash-tax proxy, then normalizes modestly.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.1,
+              "high": 0.28,
+              "basis": "Cash taxes may differ materially from book tax expense because of timing and tax attributes."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.04,
+              0.04,
+              0.04,
+              0.04,
+              0.04
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Stays near the 2025 relationship, conditional on fleet additions broadly tracking revenue.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.03,
+              "high": 0.05,
+              "basis": "Illustrative annual range for delivery timing and asset retirements."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.07,
+              0.07,
+              0.07,
+              0.065,
+              0.065
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_CAPEX",
+              "VAL_FACT_DELTA_REVENUE"
+            ],
+            "rationale": "Remains near 2025 initially, easing only modestly as fleet investment continues.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.09,
+              "basis": "Illustrative annual range; firm aircraft commitments and delivery timing are unavailable."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.02,
+              0.02,
+              0.02,
+              0.02,
+              0.02
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Assumes a small cash investment per increment of revenue; the supplied historical proxy is not clean working capital.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.1,
+              "high": 0.15,
+              "basis": "Illustrative range reflecting uncertain ticket liabilities and seasonal cash movements."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast passenger demand, capacity, fares and ancillary revenue over 2026–2030.",
+            "evidence_gap": "Capacity plans, passenger yields, loyalty revenue and competitive position are not supplied.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture fuel, labor, maintenance and load-factor sensitivity.",
+            "evidence_gap": "Fuel costs, labor agreements and route-level profitability are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_INCOME",
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert operating earnings into after-tax cash flow.",
+            "evidence_gap": "Cash taxes, loss carryforwards and tax-credit schedules are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_INCOME_TAX_EXPENSE",
+              "VAL_FACT_DELTA_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Model noncash charges alongside fleet investment.",
+            "evidence_gap": "Aircraft delivery, retirement and depreciation schedules are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Fund fleet renewal and capacity while forecasting free cash flow.",
+            "evidence_gap": "Aircraft commitments and delivery timing are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_CAPEX",
+              "VAL_FACT_DELTA_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental working-capital cash needs.",
+            "evidence_gap": "Ticket liabilities, seasonal movements and a clean working-capital bridge are missing.",
+            "evidence_ids": [
+              "VAL_FACT_DELTA_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "missing_information": [
+          "Management guidance, competitive disclosures, capacity plans, fleet commitments and fuel-cost exposure.",
+          "Cash-tax details, working-capital components, debt maturities and lease payment schedules.",
+          "Reconcile the supplied long-term debt and current debt figures before modeling interest and financing; establish dividend and repurchase policy."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.02,
+            "ebit_margin_shift": -0.01,
+            "rationale": "Weaker demand and cost pressure relative to the base case.",
+            "confidence": "low",
+            "uncertainty": "Illustrative shifts, not a probability or a downside limit."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.01,
+            "rationale": "Stronger demand and operating leverage relative to the base case.",
+            "confidence": "low",
+            "uncertainty": "Illustrative shifts, not a probability or an upside limit."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 6
+        }
+      }
+    },
+    "tsmc": {
+      "call": {
+        "role": "forecast_planner:tsmc",
+        "ok": true,
+        "input_tokens": 4763,
+        "output_tokens": 2092,
+        "estimated_cost_usd": 0.015222999999999993,
+        "estimated_cost_eur": 0.014218000000000008
+      },
+      "payload": {
+        "company_id": "tsmc",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast wafer demand, pricing and advanced-node capacity over 2026–2030.",
+            "evidence_gap": "Customer demand, node mix and available capacity forecasts.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_b03724a6"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Model utilization, pricing, depreciation and currency exposure.",
+            "evidence_gap": "Forward utilization, node economics and FX sensitivity units.",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_OPERATING_INCOME",
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert operating forecasts into cash flows.",
+            "evidence_gap": "2025 cash taxes paid and future jurisdictional tax mix.",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CASH_TAXES_PAID"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Link capital investment to future noncash charges and margins.",
+            "evidence_gap": "Asset lives, commissioning dates and depreciation schedules.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Fund capacity expansion and calculate free cash flow.",
+            "evidence_gap": "Current management capex plans and project timing.",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental cash tied up in operations.",
+            "evidence_gap": "Detailed working-capital movements and other operating cash adjustments.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_5_cef25415"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.15,
+              0.13,
+              0.11,
+              0.09,
+              0.08
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_b03724a6"
+            ],
+            "rationale": "Growth moderates from the strong 2025 increase as the revenue base expands; foundry leadership supports continued growth, subject to customer demand and capacity.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.25,
+              "basis": "Plausible annual outcomes across the forecast horizon under different chip cycles."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.49,
+              0.48,
+              0.47,
+              0.47,
+              0.47
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_OPERATING_INCOME",
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ],
+            "rationale": "Start near 2025 profitability and allow some normalization from capacity-related depreciation and utilization risk.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.38,
+              "high": 0.53,
+              "basis": "Annual margin range reflecting utilization, mix and FX uncertainty."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.16,
+              0.16,
+              0.16,
+              0.16,
+              0.16
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CASH_TAXES_PAID",
+              "VAL_FACT_TSMC_PRETAX_INCOME"
+            ],
+            "rationale": "Use a provisional cash-tax rate near historical tax experience; the supplied 2025 rate is based on income tax expense, not cash taxes paid.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.12,
+              "high": 0.22,
+              "basis": "Cash payment timing and geographic tax mix."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.18,
+              0.18,
+              0.18,
+              0.18,
+              0.18
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ],
+            "rationale": "Keep D&A near the 2025 revenue share as capacity investments enter service; reconcile the schedule with EBIT to avoid double counting.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.15,
+              "high": 0.22,
+              "basis": "Revenue growth and timing of asset commissioning."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.34,
+              0.33,
+              0.32,
+              0.3,
+              0.29
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CAPEX",
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ],
+            "rationale": "Start near the 2025 investment intensity and ease gradually while retaining substantial advanced-capacity spending.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.24,
+              "high": 0.4,
+              "basis": "Capacity requirements, equipment costs and project timing."
+            }
+          },
+          {
+            "assumption_id": "nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.1,
+              0.1,
+              0.1,
+              0.1,
+              0.1
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_5_cef25415"
+            ],
+            "rationale": "Use a modest incremental investment pending detailed cash-flow data. The supplied 2025 NWC proxy also includes other cash-flow adjustments and is not pure working capital.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.25,
+              "basis": "Inventory, receivables, payables and timing volatility."
+            }
+          }
+        ],
+        "missing_information": [
+          "Current management guidance, node-specific demand, customer concentration and capacity plans.",
+          "2025 cash taxes paid, detailed working-capital movements and asset commissioning schedules.",
+          "Debt and lease reconciliation: the 2025 debt input is contractual-obligation principal, not necessarily balance-sheet debt.",
+          "Underlying FX sensitivity excerpts, units and scenario direction; the dependency report alone is insufficient to apply its numerical shifts reliably.",
+          "Updated FX assumptions, dividends and financing plans; distinguish average-rate earnings translation from valuation-date spot conversion."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.08,
+            "ebit_margin_shift": -0.06,
+            "rationale": "Weaker chip demand and utilization; apply annual shifts to the base path."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.05,
+            "ebit_margin_shift": 0.03,
+            "rationale": "Stronger demand and capacity absorption; apply annual shifts to the base path."
+          }
+        },
+        "stop_reason": "Provisional assumptions are sufficient for scenario modeling, but further research is needed before relying on the forecast."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.15,
+              0.13,
+              0.11,
+              0.09,
+              0.08
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_b03724a6"
+            ],
+            "rationale": "Growth moderates from the strong 2025 increase as the revenue base expands; foundry leadership supports continued growth, subject to customer demand and capacity.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.25,
+              "basis": "Plausible annual outcomes across the forecast horizon under different chip cycles."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.49,
+              0.48,
+              0.47,
+              0.47,
+              0.47
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_OPERATING_INCOME",
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ],
+            "rationale": "Start near 2025 profitability and allow some normalization from capacity-related depreciation and utilization risk.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.38,
+              "high": 0.53,
+              "basis": "Annual margin range reflecting utilization, mix and FX uncertainty."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.16,
+              0.16,
+              0.16,
+              0.16,
+              0.16
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CASH_TAXES_PAID",
+              "VAL_FACT_TSMC_PRETAX_INCOME"
+            ],
+            "rationale": "Use a provisional cash-tax rate near historical tax experience; the supplied 2025 rate is based on income tax expense, not cash taxes paid.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.12,
+              "high": 0.22,
+              "basis": "Cash payment timing and geographic tax mix."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.18,
+              0.18,
+              0.18,
+              0.18,
+              0.18
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ],
+            "rationale": "Keep D&A near the 2025 revenue share as capacity investments enter service; reconcile the schedule with EBIT to avoid double counting.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.15,
+              "high": 0.22,
+              "basis": "Revenue growth and timing of asset commissioning."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.34,
+              0.33,
+              0.32,
+              0.3,
+              0.29
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CAPEX",
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ],
+            "rationale": "Start near the 2025 investment intensity and ease gradually while retaining substantial advanced-capacity spending.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.24,
+              "high": 0.4,
+              "basis": "Capacity requirements, equipment costs and project timing."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.1,
+              0.1,
+              0.1,
+              0.1,
+              0.1
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_5_cef25415"
+            ],
+            "rationale": "Use a modest incremental investment pending detailed cash-flow data. The supplied 2025 NWC proxy also includes other cash-flow adjustments and is not pure working capital.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.25,
+              "basis": "Inventory, receivables, payables and timing volatility."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast wafer demand, pricing and advanced-node capacity over 2026–2030.",
+            "evidence_gap": "Customer demand, node mix and available capacity forecasts.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_b03724a6"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Model utilization, pricing, depreciation and currency exposure.",
+            "evidence_gap": "Forward utilization, node economics and FX sensitivity units.",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_OPERATING_INCOME",
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert operating forecasts into cash flows.",
+            "evidence_gap": "2025 cash taxes paid and future jurisdictional tax mix.",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CASH_TAXES_PAID"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Link capital investment to future noncash charges and margins.",
+            "evidence_gap": "Asset lives, commissioning dates and depreciation schedules.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_6_e72283d7"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Fund capacity expansion and calculate free cash flow.",
+            "evidence_gap": "Current management capex plans and project timing.",
+            "evidence_ids": [
+              "VAL_FACT_TSMC_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate incremental cash tied up in operations.",
+            "evidence_gap": "Detailed working-capital movements and other operating cash adjustments.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_5_cef25415"
+            ]
+          }
+        ],
+        "missing_information": [
+          "Current management guidance, node-specific demand, customer concentration and capacity plans.",
+          "2025 cash taxes paid, detailed working-capital movements and asset commissioning schedules.",
+          "Debt and lease reconciliation: the 2025 debt input is contractual-obligation principal, not necessarily balance-sheet debt.",
+          "Underlying FX sensitivity excerpts, units and scenario direction; the dependency report alone is insufficient to apply its numerical shifts reliably.",
+          "Updated FX assumptions, dividends and financing plans; distinguish average-rate earnings translation from valuation-date spot conversion."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.08,
+            "ebit_margin_shift": -0.06,
+            "rationale": "Weaker chip demand and utilization; apply annual shifts to the base path."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.05,
+            "ebit_margin_shift": 0.03,
+            "rationale": "Stronger demand and capacity absorption; apply annual shifts to the base path."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 6
+        }
+      }
+    },
+    "salesforce": {
+      "call": {
+        "role": "forecast_planner:salesforce",
+        "ok": true,
+        "input_tokens": 5231,
+        "output_tokens": 2562,
+        "estimated_cost_usd": 0.018041,
+        "estimated_cost_eur": 0.01684999999999999
+      },
+      "payload": {
+        "company_id": "salesforce",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Model subscription renewals, new business, consumption and acquired revenue separately where possible.",
+            "evidence_gap": "Retention, organic growth and Informatica's full-year contribution are unavailable.",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_2_66604219",
+              "RES_SEC_CRM_10K_2026-03-02_3_13204cdf"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture operating leverage and AI-related investment.",
+            "evidence_gap": "Future infrastructure costs and competitive pricing are uncertain.",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_1_d6d08c1a"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert forecast income to cash flows.",
+            "evidence_gap": "Tax payment timing and the sustainability of the historical cash rate are unclear.",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CASH_TAXES_PAID",
+              "VAL_FACT_SALESFORCE_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Forecast noncash charges and reconcile operating cash flow.",
+            "evidence_gap": "Future acquired-intangible amortization is unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_DEPRECIATION_AMORTIZATION"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Forecast reinvestment required to support growth.",
+            "evidence_gap": "Future AI infrastructure and cloud capacity commitments are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Reflect working-capital and deferred-revenue cash effects.",
+            "evidence_gap": "The supplied NWC proxy includes noncash items and is not a clean working-capital measure.",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_6_0dcf1138"
+            ]
+          },
+          {
+            "metric": "sbc_pct_revenue",
+            "why_needed": "Capture noncash compensation and its economic dilution.",
+            "evidence_gap": "Future grant levels and vesting are unavailable.",
+            "evidence_ids": []
+          },
+          {
+            "metric": "share_dilution_pct",
+            "why_needed": "Model per-share outcomes after issuance and repurchases.",
+            "evidence_gap": "Future repurchase authorization, execution and issuance are unavailable.",
+            "evidence_ids": []
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.09,
+              0.08,
+              0.075,
+              0.07,
+              0.065
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_2_66604219",
+              "RES_SEC_CRM_10K_2026-03-02_3_13204cdf",
+              "RES_SEC_CRM_10K_2026-03-02_0_d55c97ab"
+            ],
+            "rationale": "Growth moderates from fiscal 2026's reported 10%, which benefited from currency and an acquisition. Subscription scale supports recurring demand, but does not guarantee AI monetization.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.03,
+              "high": 0.12,
+              "basis": "Annual growth range; renewals, consumption, competition and currency are uncertain."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.2,
+              0.205,
+              0.21,
+              0.215,
+              0.22
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_1_d6d08c1a"
+            ],
+            "rationale": "Starts near the reported fiscal 2026 margin and assumes gradual operating leverage, partly offset by AI investment.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.17,
+              "high": 0.24,
+              "basis": "Annual margin range; infrastructure spending and sales efficiency are uncertain."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.15,
+              0.16,
+              0.17,
+              0.18,
+              0.18
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CASH_TAXES_PAID",
+              "VAL_FACT_SALESFORCE_PRETAX_INCOME"
+            ],
+            "rationale": "Begins near the supplied historical cash tax rate and gradually normalizes; apply to pretax income.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.1,
+              "high": 0.25,
+              "basis": "Annual rate range; payment timing, tax mix and deductions may vary."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.029,
+              0.029,
+              0.028,
+              0.028,
+              0.027
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_SALESFORCE_REVENUE"
+            ],
+            "rationale": "Starts near the fiscal 2026 relationship and eases modestly as revenue grows.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.02,
+              "high": 0.04,
+              "basis": "Annual range; acquisitions and amortization schedules could change the ratio."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.015,
+              0.016,
+              0.016,
+              0.016,
+              0.016
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CAPEX",
+              "VAL_FACT_SALESFORCE_REVENUE"
+            ],
+            "rationale": "Near historical spending, with a modest allowance for growth-related investment; cloud operating costs also affect margins.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.01,
+              "high": 0.025,
+              "basis": "Annual range; the mix of owned infrastructure and purchased cloud capacity is uncertain."
+            }
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              -0.05,
+              -0.05,
+              -0.05,
+              -0.05,
+              -0.05
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_6_0dcf1138"
+            ],
+            "rationale": "Assumes a modest cash benefit from customer prepayments; negative denotes a working-capital cash release. Do not treat the supplied broad NWC proxy as historical working capital.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.25,
+              "high": 0.15,
+              "basis": "Annual range; billing, collections and deferred revenue timing are uncertain."
+            }
+          },
+          {
+            "assumption_id": "sbc",
+            "metric": "sbc_pct_revenue",
+            "values": [
+              0.084,
+              0.08,
+              0.078,
+              0.075,
+              0.073
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_REVENUE"
+            ],
+            "rationale": "Starts near supplied fiscal 2026 stock compensation relative to revenue and assumes modest dilution of expense through growth.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.06,
+              "high": 0.1,
+              "basis": "Annual range; compensation practices and share prices affect expense."
+            }
+          },
+          {
+            "assumption_id": "share_dilution",
+            "metric": "share_dilution_pct",
+            "values": [
+              -0.01,
+              -0.01,
+              -0.01,
+              -0.01,
+              -0.01
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [],
+            "rationale": "Assumes repurchases modestly exceed share issuance; negative denotes a lower share count. Fiscal 2026 buybacks were substantial but may not recur.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.03,
+              "high": 0.02,
+              "basis": "Annual net share-count change; repurchase funding, price and issuance are uncertain."
+            }
+          }
+        ],
+        "missing_information": [
+          "Current guidance, retention and organic growth by product, and Informatica's full-year contribution.",
+          "Working-capital components, tax payment timing, acquisition amortization and future infrastructure commitments.",
+          "Repurchase plans and a reconciliation of supplied diluted shares to reported diluted EPS."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.03,
+            "ebit_margin_shift": -0.02,
+            "rationale": "Apply each year for weaker enterprise demand and less operating leverage; currency effects are not separately quantified.",
+            "confidence": "low",
+            "uncertainty": "Illustrative stress, not a probability or an empirically estimated sensitivity."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.015,
+            "rationale": "Apply each year for stronger demand and operating leverage.",
+            "confidence": "low",
+            "uncertainty": "Illustrative upside, not a probability or an empirically estimated sensitivity."
+          }
+        },
+        "stop_reason": "Provisional five-year inputs are provided; further research is needed to reduce uncertainty before investment use."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.09,
+              0.08,
+              0.075,
+              0.07,
+              0.065
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_2_66604219",
+              "RES_SEC_CRM_10K_2026-03-02_3_13204cdf",
+              "RES_SEC_CRM_10K_2026-03-02_0_d55c97ab"
+            ],
+            "rationale": "Growth moderates from fiscal 2026's reported 10%, which benefited from currency and an acquisition. Subscription scale supports recurring demand, but does not guarantee AI monetization.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.03,
+              "high": 0.12,
+              "basis": "Annual growth range; renewals, consumption, competition and currency are uncertain."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.2,
+              0.205,
+              0.21,
+              0.215,
+              0.22
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_1_d6d08c1a"
+            ],
+            "rationale": "Starts near the reported fiscal 2026 margin and assumes gradual operating leverage, partly offset by AI investment.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.17,
+              "high": 0.24,
+              "basis": "Annual margin range; infrastructure spending and sales efficiency are uncertain."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.15,
+              0.16,
+              0.17,
+              0.18,
+              0.18
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CASH_TAXES_PAID",
+              "VAL_FACT_SALESFORCE_PRETAX_INCOME"
+            ],
+            "rationale": "Begins near the supplied historical cash tax rate and gradually normalizes; apply to pretax income.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.1,
+              "high": 0.25,
+              "basis": "Annual rate range; payment timing, tax mix and deductions may vary."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.029,
+              0.029,
+              0.028,
+              0.028,
+              0.027
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_SALESFORCE_REVENUE"
+            ],
+            "rationale": "Starts near the fiscal 2026 relationship and eases modestly as revenue grows.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.02,
+              "high": 0.04,
+              "basis": "Annual range; acquisitions and amortization schedules could change the ratio."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.015,
+              0.016,
+              0.016,
+              0.016,
+              0.016
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CAPEX",
+              "VAL_FACT_SALESFORCE_REVENUE"
+            ],
+            "rationale": "Near historical spending, with a modest allowance for growth-related investment; cloud operating costs also affect margins.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.01,
+              "high": 0.025,
+              "basis": "Annual range; the mix of owned infrastructure and purchased cloud capacity is uncertain."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              -0.05,
+              -0.05,
+              -0.05,
+              -0.05,
+              -0.05
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_6_0dcf1138"
+            ],
+            "rationale": "Assumes a modest cash benefit from customer prepayments; negative denotes a working-capital cash release. Do not treat the supplied broad NWC proxy as historical working capital.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.25,
+              "high": 0.15,
+              "basis": "Annual range; billing, collections and deferred revenue timing are uncertain."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "sbc",
+            "metric": "sbc_pct_revenue",
+            "values": [
+              0.084,
+              0.08,
+              0.078,
+              0.075,
+              0.073
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_REVENUE"
+            ],
+            "rationale": "Starts near supplied fiscal 2026 stock compensation relative to revenue and assumes modest dilution of expense through growth.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.06,
+              "high": 0.1,
+              "basis": "Annual range; compensation practices and share prices affect expense."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "share_dilution",
+            "metric": "share_dilution_pct",
+            "values": [
+              -0.01,
+              -0.01,
+              -0.01,
+              -0.01,
+              -0.01
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [],
+            "rationale": "Assumes repurchases modestly exceed share issuance; negative denotes a lower share count. Fiscal 2026 buybacks were substantial but may not recur.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.03,
+              "high": 0.02,
+              "basis": "Annual net share-count change; repurchase funding, price and issuance are uncertain."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Model subscription renewals, new business, consumption and acquired revenue separately where possible.",
+            "evidence_gap": "Retention, organic growth and Informatica's full-year contribution are unavailable.",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_2_66604219",
+              "RES_SEC_CRM_10K_2026-03-02_3_13204cdf"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Capture operating leverage and AI-related investment.",
+            "evidence_gap": "Future infrastructure costs and competitive pricing are uncertain.",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_1_d6d08c1a"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Convert forecast income to cash flows.",
+            "evidence_gap": "Tax payment timing and the sustainability of the historical cash rate are unclear.",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CASH_TAXES_PAID",
+              "VAL_FACT_SALESFORCE_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Forecast noncash charges and reconcile operating cash flow.",
+            "evidence_gap": "Future acquired-intangible amortization is unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_DEPRECIATION_AMORTIZATION"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Forecast reinvestment required to support growth.",
+            "evidence_gap": "Future AI infrastructure and cloud capacity commitments are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_SALESFORCE_CAPEX"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Reflect working-capital and deferred-revenue cash effects.",
+            "evidence_gap": "The supplied NWC proxy includes noncash items and is not a clean working-capital measure.",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_6_0dcf1138"
+            ]
+          },
+          {
+            "metric": "sbc_pct_revenue",
+            "why_needed": "Capture noncash compensation and its economic dilution.",
+            "evidence_gap": "Future grant levels and vesting are unavailable.",
+            "evidence_ids": []
+          },
+          {
+            "metric": "share_dilution_pct",
+            "why_needed": "Model per-share outcomes after issuance and repurchases.",
+            "evidence_gap": "Future repurchase authorization, execution and issuance are unavailable.",
+            "evidence_ids": []
+          }
+        ],
+        "missing_information": [
+          "Current guidance, retention and organic growth by product, and Informatica's full-year contribution.",
+          "Working-capital components, tax payment timing, acquisition amortization and future infrastructure commitments.",
+          "Repurchase plans and a reconciliation of supplied diluted shares to reported diluted EPS."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.03,
+            "ebit_margin_shift": -0.02,
+            "rationale": "Apply each year for weaker enterprise demand and less operating leverage; currency effects are not separately quantified.",
+            "confidence": "low",
+            "uncertainty": "Illustrative stress, not a probability or an empirically estimated sensitivity."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.015,
+            "rationale": "Apply each year for stronger demand and operating leverage.",
+            "confidence": "low",
+            "uncertainty": "Illustrative upside, not a probability or an empirically estimated sensitivity."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 8
+        }
+      }
+    },
+    "jpmorgan": {
+      "call": {
+        "role": "forecast_planner:jpmorgan",
+        "ok": true,
+        "input_tokens": 2524,
+        "output_tokens": 3033,
+        "estimated_cost_usd": 0.01768900000000001,
+        "estimated_cost_eur": 0.016521000000000008
+      },
+      "payload": {
+        "company_id": "jpmorgan",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast net interest and fee income over five years.",
+            "evidence_gap": "Loan and deposit volumes, yields, deposit betas, fee mix and rate sensitivities are missing.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Required by the generic template, but EBIT is not a meaningful primary bank earnings measure.",
+            "evidence_gap": "Use net interest income, noninterest income, expenses and credit provisions to forecast pretax income instead.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes without treating one year of payments as a sustainable tax rate.",
+            "evidence_gap": "Cash-tax timing, carryforwards and payments by jurisdiction are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_CASH_TAXES_PAID",
+              "VAL_FACT_JPMORGAN_INCOME_TAX_EXPENSE"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Forecast noncash expense and investment needs.",
+            "evidence_gap": "The asset mix and future depreciation schedule are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate technology and branch investment.",
+            "evidence_gap": "Comparable capital expenditure history and investment plans are not supplied.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Required by the generic template, but conventional working capital is unsuitable for bank cash flows.",
+            "evidence_gap": "Forecast loans, deposits, securities, funding and regulatory liquidity separately.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_OPERATING_CASH_FLOW"
+            ]
+          },
+          {
+            "metric": "roe_path",
+            "why_needed": "Anchor a bank-specific equity valuation to sustainable profitability and capital needs.",
+            "evidence_gap": "Average common equity, credit provisions, risk-weighted assets and capital requirements are missing.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME",
+              "VAL_FACT_JPMORGAN_STOCKHOLDERS_EQUITY"
+            ]
+          },
+          {
+            "metric": "terminal_roe_and_growth",
+            "why_needed": "Define normalized profitability and long-run equity growth.",
+            "evidence_gap": "Long-run capital requirements and reinvestment needs are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME",
+              "VAL_FACT_JPMORGAN_STOCKHOLDERS_EQUITY"
+            ]
+          },
+          {
+            "metric": "dividend_payout_ratio",
+            "why_needed": "Estimate distributions subject to capital and stress-test constraints.",
+            "evidence_gap": "Common dividends, preferred dividends, buyback authorization and capital targets require verification.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "revenue_growth_base",
+            "metric": "revenue_growth",
+            "values": [
+              0.04,
+              0.04,
+              0.04,
+              0.035,
+              0.035
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ],
+            "rationale": "Modest growth from the 2025 revenue base; actual performance depends on rates, lending and capital-markets activity.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.04,
+              "high": 0.08,
+              "basis": "Annual outcome range reflecting rate, credit and market-cycle uncertainty."
+            }
+          },
+          {
+            "assumption_id": "ebit_not_applicable",
+            "metric": "ebit_margin",
+            "values": [],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_PRETAX_INCOME"
+            ],
+            "rationale": "No generic EBIT margin is assigned: interest expense is an operating cost for a bank. Model pretax income from bank-specific components.",
+            "confidence": "high",
+            "uncertainty": {
+              "low": null,
+              "high": null,
+              "basis": "Not applicable."
+            }
+          },
+          {
+            "assumption_id": "cash_tax_normalization",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.1,
+              0.14,
+              0.17,
+              0.19,
+              0.2
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_CASH_TAXES_PAID",
+              "VAL_FACT_JPMORGAN_INCOME_TAX_EXPENSE",
+              "VAL_FACT_JPMORGAN_PRETAX_INCOME"
+            ],
+            "rationale": "Normalize gradually from the supplied 2025 cash-tax rate of approximately 0.073; cash payments can differ materially from tax expense.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.25,
+              "basis": "Payment timing and tax attributes are unverified."
+            }
+          },
+          {
+            "assumption_id": "depreciation_base",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.048,
+              0.048,
+              0.048,
+              0.048,
+              0.048
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ],
+            "rationale": "Hold near the 2025 depreciation-to-revenue relationship pending an asset schedule.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.035,
+              "high": 0.06,
+              "basis": "Depends on asset additions and depreciation lives."
+            }
+          },
+          {
+            "assumption_id": "capex_placeholder",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.03,
+              0.03,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "provenance": "scenario_assumption",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ],
+            "rationale": "Illustrative technology and facilities investment placeholder, not a historical estimate or management plan.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.01,
+              "high": 0.06,
+              "basis": "No comparable capital expenditure history supplied."
+            }
+          },
+          {
+            "assumption_id": "nwc_not_applicable",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Do not apply a conventional incremental working-capital ratio to bank balance-sheet movements.",
+            "confidence": "high",
+            "uncertainty": {
+              "low": null,
+              "high": null,
+              "basis": "Not applicable."
+            }
+          },
+          {
+            "assumption_id": "roe_base",
+            "metric": "roe_path",
+            "values": [
+              0.15,
+              0.15,
+              0.145,
+              0.145,
+              0.14
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME",
+              "VAL_FACT_JPMORGAN_STOCKHOLDERS_EQUITY"
+            ],
+            "rationale": "Normalize profitability toward a terminal ROE of 0.14 and terminal growth of 0.025. The supplied net income and ending equity are only a rough reference, not measured average common-equity ROE.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.09,
+              "high": 0.18,
+              "basis": "Credit losses, funding costs and required capital can materially change ROE."
+            }
+          },
+          {
+            "assumption_id": "dividend_payout_base",
+            "metric": "dividend_payout_ratio",
+            "values": [
+              0.3,
+              0.3,
+              0.3,
+              0.3,
+              0.3
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME"
+            ],
+            "rationale": "Illustrative dividend payout; buybacks are separate and both depend on regulatory capital capacity. Terminal growth and distributions must be reconciled with required equity reinvestment.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.15,
+              "high": 0.45,
+              "basis": "Capital targets, stress tests and dividend policy are unverified."
+            }
+          }
+        ],
+        "missing_information": [
+          "Current loan, deposit and securities balances; rate sensitivities; credit-loss outlook; and competitive trends.",
+          "Average common equity, risk-weighted assets, CET1 ratio, stress-test requirements and capital targets.",
+          "Comparable capex history, investment plans, common dividends and buyback authorization.",
+          "The supplied cash balance is from 2018, total debt from 2013 and interest expense from 2023; do not use them as 2025 balances.",
+          "Terminal growth, ROE and total distributions require a capital-reinvestment consistency check."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.04,
+            "roe_shift": -0.04
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.03,
+            "roe_shift": 0.02
+          }
+        },
+        "stop_reason": "Illustrative assumptions only; further research is needed before an investment-grade forecast."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "revenue_growth_base",
+            "metric": "revenue_growth",
+            "values": [
+              0.04,
+              0.04,
+              0.04,
+              0.035,
+              0.035
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ],
+            "rationale": "Modest growth from the 2025 revenue base; actual performance depends on rates, lending and capital-markets activity.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.04,
+              "high": 0.08,
+              "basis": "Annual outcome range reflecting rate, credit and market-cycle uncertainty."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax_normalization",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.1,
+              0.14,
+              0.17,
+              0.19,
+              0.2
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_CASH_TAXES_PAID",
+              "VAL_FACT_JPMORGAN_INCOME_TAX_EXPENSE",
+              "VAL_FACT_JPMORGAN_PRETAX_INCOME"
+            ],
+            "rationale": "Normalize gradually from the supplied 2025 cash-tax rate of approximately 0.073; cash payments can differ materially from tax expense.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.05,
+              "high": 0.25,
+              "basis": "Payment timing and tax attributes are unverified."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "depreciation_base",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.048,
+              0.048,
+              0.048,
+              0.048,
+              0.048
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ],
+            "rationale": "Hold near the 2025 depreciation-to-revenue relationship pending an asset schedule.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.035,
+              "high": 0.06,
+              "basis": "Depends on asset additions and depreciation lives."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex_placeholder",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.03,
+              0.03,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "unit": "fraction",
+            "provenance": "scenario_assumption",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ],
+            "rationale": "Illustrative technology and facilities investment placeholder, not a historical estimate or management plan.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.01,
+              "high": 0.06,
+              "basis": "No comparable capital expenditure history supplied."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "dividend_payout_base",
+            "metric": "dividend_payout_ratio",
+            "values": [
+              0.3,
+              0.3,
+              0.3,
+              0.3,
+              0.3
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME"
+            ],
+            "rationale": "Illustrative dividend payout; buybacks are separate and both depend on regulatory capital capacity. Terminal growth and distributions must be reconciled with required equity reinvestment.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.15,
+              "high": 0.45,
+              "basis": "Capital targets, stress tests and dividend policy are unverified."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [
+          {
+            "assumption_id": "ebit_not_applicable",
+            "reason": "ebit_not_applicable path cannot be empty"
+          },
+          {
+            "assumption_id": "nwc_not_applicable",
+            "reason": "nwc_not_applicable path cannot be empty"
+          },
+          {
+            "assumption_id": "roe_base",
+            "metric": "roe_path",
+            "reason": "unsupported_assumption_metric"
+          }
+        ],
+        "warnings": [
+          "capex_placeholder:scenario_assumption_missing_scenario_label"
+        ],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast net interest and fee income over five years.",
+            "evidence_gap": "Loan and deposit volumes, yields, deposit betas, fee mix and rate sensitivities are missing.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Required by the generic template, but EBIT is not a meaningful primary bank earnings measure.",
+            "evidence_gap": "Use net interest income, noninterest income, expenses and credit provisions to forecast pretax income instead.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes without treating one year of payments as a sustainable tax rate.",
+            "evidence_gap": "Cash-tax timing, carryforwards and payments by jurisdiction are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_CASH_TAXES_PAID",
+              "VAL_FACT_JPMORGAN_INCOME_TAX_EXPENSE"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Forecast noncash expense and investment needs.",
+            "evidence_gap": "The asset mix and future depreciation schedule are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate technology and branch investment.",
+            "evidence_gap": "Comparable capital expenditure history and investment plans are not supplied.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Required by the generic template, but conventional working capital is unsuitable for bank cash flows.",
+            "evidence_gap": "Forecast loans, deposits, securities, funding and regulatory liquidity separately.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_OPERATING_CASH_FLOW"
+            ]
+          },
+          {
+            "metric": "roe_path",
+            "why_needed": "Anchor a bank-specific equity valuation to sustainable profitability and capital needs.",
+            "evidence_gap": "Average common equity, credit provisions, risk-weighted assets and capital requirements are missing.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME",
+              "VAL_FACT_JPMORGAN_STOCKHOLDERS_EQUITY"
+            ]
+          },
+          {
+            "metric": "terminal_roe_and_growth",
+            "why_needed": "Define normalized profitability and long-run equity growth.",
+            "evidence_gap": "Long-run capital requirements and reinvestment needs are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME",
+              "VAL_FACT_JPMORGAN_STOCKHOLDERS_EQUITY"
+            ]
+          },
+          {
+            "metric": "dividend_payout_ratio",
+            "why_needed": "Estimate distributions subject to capital and stress-test constraints.",
+            "evidence_gap": "Common dividends, preferred dividends, buyback authorization and capital targets require verification.",
+            "evidence_ids": [
+              "VAL_FACT_JPMORGAN_NET_INCOME"
+            ]
+          }
+        ],
+        "missing_information": [
+          "Current loan, deposit and securities balances; rate sensitivities; credit-loss outlook; and competitive trends.",
+          "Average common equity, risk-weighted assets, CET1 ratio, stress-test requirements and capital targets.",
+          "Comparable capex history, investment plans, common dividends and buyback authorization.",
+          "The supplied cash balance is from 2018, total debt from 2013 and interest expense from 2023; do not use them as 2025 balances.",
+          "Terminal growth, ROE and total distributions require a capital-reinvestment consistency check."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.04,
+            "roe_shift": -0.04
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.03,
+            "roe_shift": 0.02
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 4,
+          "scenario_assumption": 1
+        }
+      }
+    },
+    "vici": {
+      "call": {
+        "role": "forecast_planner:vici",
+        "ok": true,
+        "input_tokens": 5093,
+        "output_tokens": 2973,
+        "estimated_cost_usd": 0.01995799999999999,
+        "estimated_cost_eur": 0.01863999999999999
+      },
+      "payload": {
+        "company_id": "vici",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast rent and loan income, including escalators, investments and repayments.",
+            "evidence_gap": "Lease terms, tenant exposure and investment pipeline are not supplied.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_REVENUE",
+              "RES_SEC_VICI_10K_2026-02-25_0_7a88f5cb"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Forecast operating earnings separately from financing.",
+            "evidence_gap": "The supplied operating-income fact is from 2020; a 2025 reconciliation is needed.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_OPERATING_INCOME",
+              "VAL_FACT_VICI_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes subject to REIT qualification.",
+            "evidence_gap": "Future taxable income and subsidiary taxes are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_CASH_TAXES_PAID",
+              "RES_SEC_VICI_10K_2026-02-25_0_7a88f5cb"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Reconcile earnings and operating cash flow.",
+            "evidence_gap": "Future asset mix is unknown.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_DEPRECIATION_AMORTIZATION"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate recurring cash needs separately from acquisitions and loan funding.",
+            "evidence_gap": "Future investment commitments and property spending are incomplete.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_6_3cda8b0d",
+              "RES_SEC_VICI_10K_2026-02-25_7_4c721fe3"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate working-capital cash movements.",
+            "evidence_gap": "A usable historical working-capital series is not supplied.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_8_7b2a08b2"
+            ]
+          },
+          {
+            "metric": "affo_multiple",
+            "why_needed": "Value recurring cash earnings while reconciling AFFO to cash flow and financing needs.",
+            "evidence_gap": "Comparable multiples and a dated market-price observation are missing.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_4_694f5597",
+              "RES_SEC_VICI_10K_2026-02-25_5_48353840"
+            ]
+          },
+          {
+            "metric": "noi_cap_rate",
+            "why_needed": "Provide an alternative asset-value sensitivity.",
+            "evidence_gap": "Property NOI and transaction cap rates are not supplied; adjusted EBITDA is an imperfect proxy.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_5_48353840"
+            ]
+          },
+          {
+            "metric": "noi_growth",
+            "why_needed": "Project the asset-value proxy; the provisional independent forecast follows the revenue-growth path.",
+            "evidence_gap": "Property-level NOI and lease-level escalators are missing.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_REVENUE"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "revenue_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.03,
+              0.03,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_REVENUE",
+              "RES_SEC_VICI_10K_2026-02-25_0_7a88f5cb"
+            ],
+            "rationale": "Modest growth allows for rent increases and selective investment, constrained by financing and reinvestment risk. Provisional NOI-proxy growth follows this same path.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.02,
+              "high": 0.06,
+              "basis": "Tenant performance, escalators and investment timing are unverified."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.91
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_PRETAX_INCOME",
+              "VAL_FACT_VICI_REVENUE",
+              "VAL_FACT_VICI_OPERATING_INCOME"
+            ],
+            "rationale": "Provisional EBIT proxy based on pretax income and supplied gross interest expense; it ignores other non-operating items and requires reconciliation. Do not use the stale 2020 operating-income fact.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.8,
+              "high": 0.95,
+              "basis": "Interest income and other non-operating items are not reconciled."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.0026
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_CASH_TAXES_PAID",
+              "VAL_FACT_VICI_PRETAX_INCOME"
+            ],
+            "rationale": "Broadcast the recent cash-tax rate, conditional on continued REIT qualification.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.001,
+              "high": 0.01,
+              "basis": "Taxable income and subsidiary taxes can vary."
+            }
+          },
+          {
+            "assumption_id": "depreciation",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.0009
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_VICI_REVENUE"
+            ],
+            "rationale": "Keep depreciation near the recent disclosed level relative to revenue.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.0005,
+              "high": 0.002,
+              "basis": "Asset mix and accounting treatment may change."
+            }
+          },
+          {
+            "assumption_id": "recurring_capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.0003
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_6_3cda8b0d",
+              "VAL_FACT_VICI_REVENUE"
+            ],
+            "rationale": "Anchor recurring capex to the AFFO reconciliation; model acquisitions and loan funding separately.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.0002,
+              "high": 0.001,
+              "basis": "Recurring property spending may fluctuate."
+            }
+          },
+          {
+            "assumption_id": "working_capital",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.0
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_8_7b2a08b2"
+            ],
+            "rationale": "Neutral placeholder until a comparable working-capital history is assembled.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.1,
+              "high": 0.1,
+              "basis": "Cash timing is not explained by incremental revenue alone."
+            }
+          },
+          {
+            "assumption_id": "affo_valuation",
+            "metric": "affo_multiple",
+            "values": [
+              10.0
+            ],
+            "provenance": "scenario_assumption",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_4_694f5597"
+            ],
+            "rationale": "Illustrative AFFO multiple, not management guidance or a comparable-company estimate.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 8.0,
+              "high": 13.0,
+              "basis": "Sensitive to rates, tenant credit and comparable valuations."
+            }
+          },
+          {
+            "assumption_id": "noi_cap_rate",
+            "metric": "noi_cap_rate",
+            "values": [
+              0.08
+            ],
+            "provenance": "scenario_assumption",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_5_48353840"
+            ],
+            "rationale": "Illustrative cap rate applied to adjusted EBITDA only as a rough NOI proxy, not a disclosed property cap rate.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.07,
+              "high": 0.095,
+              "basis": "Property NOI, asset-level cap rates and proxy adjustments are unavailable."
+            }
+          }
+        ],
+        "missing_information": [
+          "2025 EBIT reconciliation, lease escalators, tenant concentration and property-level NOI.",
+          "Debt rates and refinancing terms, investment pipeline, loan repayments, and equity issuance plans; 2026 debt principal and loan-funding commitments require explicit financing.",
+          "Comparable AFFO multiples, property cap rates, market-price date and management guidance.",
+          "Board-approved dividend policy assumptions and taxable income; distributions are discretionary, subject to REIT requirements."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.02,
+            "ebit_margin_shift": -0.03,
+            "basis": "Weaker tenant performance and less favorable financing."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.01,
+            "basis": "Stronger investment execution and tenant performance."
+          }
+        },
+        "stop_reason": "Further research is needed before relying on the provisional EBIT and valuation assumptions."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "revenue_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.03,
+              0.03,
+              0.03,
+              0.03,
+              0.03
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_REVENUE",
+              "RES_SEC_VICI_10K_2026-02-25_0_7a88f5cb"
+            ],
+            "rationale": "Modest growth allows for rent increases and selective investment, constrained by financing and reinvestment risk. Provisional NOI-proxy growth follows this same path.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.02,
+              "high": 0.06,
+              "basis": "Tenant performance, escalators and investment timing are unverified."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.91,
+              0.91,
+              0.91,
+              0.91,
+              0.91
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_PRETAX_INCOME",
+              "VAL_FACT_VICI_REVENUE",
+              "VAL_FACT_VICI_OPERATING_INCOME"
+            ],
+            "rationale": "Provisional EBIT proxy based on pretax income and supplied gross interest expense; it ignores other non-operating items and requires reconciliation. Do not use the stale 2020 operating-income fact.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.8,
+              "high": 0.95,
+              "basis": "Interest income and other non-operating items are not reconciled."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.0026,
+              0.0026,
+              0.0026,
+              0.0026,
+              0.0026
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_CASH_TAXES_PAID",
+              "VAL_FACT_VICI_PRETAX_INCOME"
+            ],
+            "rationale": "Broadcast the recent cash-tax rate, conditional on continued REIT qualification.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.001,
+              "high": 0.01,
+              "basis": "Taxable income and subsidiary taxes can vary."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "depreciation",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.0009,
+              0.0009,
+              0.0009,
+              0.0009,
+              0.0009
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_VICI_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_VICI_REVENUE"
+            ],
+            "rationale": "Keep depreciation near the recent disclosed level relative to revenue.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.0005,
+              "high": 0.002,
+              "basis": "Asset mix and accounting treatment may change."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "recurring_capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.0003,
+              0.0003,
+              0.0003,
+              0.0003,
+              0.0003
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_6_3cda8b0d",
+              "VAL_FACT_VICI_REVENUE"
+            ],
+            "rationale": "Anchor recurring capex to the AFFO reconciliation; model acquisitions and loan funding separately.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.0002,
+              "high": 0.001,
+              "basis": "Recurring property spending may fluctuate."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "working_capital",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_8_7b2a08b2"
+            ],
+            "rationale": "Neutral placeholder until a comparable working-capital history is assembled.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.1,
+              "high": 0.1,
+              "basis": "Cash timing is not explained by incremental revenue alone."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [
+          {
+            "assumption_id": "affo_valuation",
+            "metric": "affo_multiple",
+            "reason": "unsupported_assumption_metric"
+          },
+          {
+            "assumption_id": "noi_cap_rate",
+            "metric": "noi_cap_rate",
+            "reason": "unsupported_assumption_metric"
+          }
+        ],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast rent and loan income, including escalators, investments and repayments.",
+            "evidence_gap": "Lease terms, tenant exposure and investment pipeline are not supplied.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_REVENUE",
+              "RES_SEC_VICI_10K_2026-02-25_0_7a88f5cb"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Forecast operating earnings separately from financing.",
+            "evidence_gap": "The supplied operating-income fact is from 2020; a 2025 reconciliation is needed.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_OPERATING_INCOME",
+              "VAL_FACT_VICI_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes subject to REIT qualification.",
+            "evidence_gap": "Future taxable income and subsidiary taxes are unknown.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_CASH_TAXES_PAID",
+              "RES_SEC_VICI_10K_2026-02-25_0_7a88f5cb"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Reconcile earnings and operating cash flow.",
+            "evidence_gap": "Future asset mix is unknown.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_DEPRECIATION_AMORTIZATION"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate recurring cash needs separately from acquisitions and loan funding.",
+            "evidence_gap": "Future investment commitments and property spending are incomplete.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_6_3cda8b0d",
+              "RES_SEC_VICI_10K_2026-02-25_7_4c721fe3"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate working-capital cash movements.",
+            "evidence_gap": "A usable historical working-capital series is not supplied.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_8_7b2a08b2"
+            ]
+          },
+          {
+            "metric": "affo_multiple",
+            "why_needed": "Value recurring cash earnings while reconciling AFFO to cash flow and financing needs.",
+            "evidence_gap": "Comparable multiples and a dated market-price observation are missing.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_4_694f5597",
+              "RES_SEC_VICI_10K_2026-02-25_5_48353840"
+            ]
+          },
+          {
+            "metric": "noi_cap_rate",
+            "why_needed": "Provide an alternative asset-value sensitivity.",
+            "evidence_gap": "Property NOI and transaction cap rates are not supplied; adjusted EBITDA is an imperfect proxy.",
+            "evidence_ids": [
+              "RES_SEC_VICI_10K_2026-02-25_5_48353840"
+            ]
+          },
+          {
+            "metric": "noi_growth",
+            "why_needed": "Project the asset-value proxy; the provisional independent forecast follows the revenue-growth path.",
+            "evidence_gap": "Property-level NOI and lease-level escalators are missing.",
+            "evidence_ids": [
+              "VAL_FACT_VICI_REVENUE"
+            ]
+          }
+        ],
+        "missing_information": [
+          "2025 EBIT reconciliation, lease escalators, tenant concentration and property-level NOI.",
+          "Debt rates and refinancing terms, investment pipeline, loan repayments, and equity issuance plans; 2026 debt principal and loan-funding commitments require explicit financing.",
+          "Comparable AFFO multiples, property cap rates, market-price date and management guidance.",
+          "Board-approved dividend policy assumptions and taxable income; distributions are discretionary, subject to REIT requirements."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.02,
+            "ebit_margin_shift": -0.03,
+            "basis": "Weaker tenant performance and less favorable financing."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.02,
+            "ebit_margin_shift": 0.01,
+            "basis": "Stronger investment execution and tenant performance."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 6
+        }
+      }
+    },
+    "caterpillar": {
+      "call": {
+        "role": "forecast_planner:caterpillar",
+        "ok": true,
+        "input_tokens": 2632,
+        "output_tokens": 2061,
+        "estimated_cost_usd": 0.012937000000000004,
+        "estimated_cost_eur": 0.012082999999999997
+      },
+      "payload": {
+        "company_id": "caterpillar",
+        "forecasting_requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast demand across equipment, services and financing.",
+            "evidence_gap": "Segment growth, backlog, pricing and dealer inventory are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Translate sales and mix into operating profit.",
+            "evidence_gap": "Segment margins and incremental profitability are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_REVENUE",
+              "VAL_FACT_CATERPILLAR_OPERATING_INCOME"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes.",
+            "evidence_gap": "Jurisdictional mix and tax timing are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CASH_TAXES_PAID",
+              "VAL_FACT_CATERPILLAR_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Estimate noncash expense and cash generation.",
+            "evidence_gap": "Asset lives and segment depreciation are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate reinvestment requirements.",
+            "evidence_gap": "Maintenance and expansion spending plans are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CAPEX",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate cash tied up in incremental activity.",
+            "evidence_gap": "Comparable operating working-capital history and finance-receivable movements are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "assumptions": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.03,
+              0.04,
+              0.04,
+              0.03,
+              0.03
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Modest growth from the 2025 base; equipment cyclicality and services mix could alter the path.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.08,
+              "basis": "Illustrative annual range; no backlog or segment forecast supplied."
+            }
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.165,
+              0.167,
+              0.168,
+              0.168,
+              0.168
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_OPERATING_INCOME",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Starts near the 2025 consolidated margin; assumes limited mix and operating-leverage improvement.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.13,
+              "high": 0.19,
+              "basis": "Illustrative cyclical range; segment mix and pricing are unknown."
+            }
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.2,
+              0.2,
+              0.2,
+              0.2,
+              0.2
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CASH_TAXES_PAID",
+              "VAL_FACT_CATERPILLAR_PRETAX_INCOME",
+              "VAL_FACT_CATERPILLAR_INCOME_TAX_EXPENSE"
+            ],
+            "rationale": "Near the 2025 cash taxes-to-pretax-income ratio; cash payments may reflect timing differences.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.17,
+              "high": 0.25,
+              "basis": "Illustrative range for tax mix and payment timing."
+            }
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.034,
+              0.034,
+              0.034,
+              0.034,
+              0.034
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Approximately preserves the 2025 ratio.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.03,
+              "high": 0.04,
+              "basis": "Illustrative range around the historical ratio."
+            }
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.042,
+              0.042,
+              0.041,
+              0.04,
+              0.04
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CAPEX",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Starts near the 2025 ratio, then moderates slightly; capacity plans could change this.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.035,
+              "high": 0.05,
+              "basis": "Illustrative range; maintenance and expansion needs are unknown."
+            }
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.1,
+              0.1,
+              0.1,
+              0.1,
+              0.1
+            ],
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Placeholder for cash investment in growth, not an extrapolation of the supplied cash-flow proxy.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.0,
+              "high": 0.25,
+              "basis": "Illustrative range; inventory and receivables can move independently of sales."
+            }
+          }
+        ],
+        "missing_information": [
+          "Current guidance, segment outlook, backlog, dealer inventories, competitive position and capacity plans.",
+          "Separate manufacturing and financing cash flows, debt, receivables and funding needs.",
+          "Historical segment margins, working-capital changes, tax timing and planned shareholder distributions."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.03,
+            "ebit_margin_shift": -0.02,
+            "rationale": "Annual shifts for weaker end-market demand and operating leverage.",
+            "confidence": "low",
+            "uncertainty": "Illustrative stress, not a probability claim."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.03,
+            "ebit_margin_shift": 0.02,
+            "rationale": "Annual shifts for stronger demand and favorable operating leverage.",
+            "confidence": "low",
+            "uncertainty": "Illustrative upside, not a probability claim."
+          }
+        },
+        "stop_reason": "Provisional five-year assumptions are available; further research is needed before relying on them."
+      },
+      "validation": {
+        "accepted": [
+          {
+            "assumption_id": "rev_growth",
+            "metric": "revenue_growth",
+            "values": [
+              0.03,
+              0.04,
+              0.04,
+              0.03,
+              0.03
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Modest growth from the 2025 base; equipment cyclicality and services mix could alter the path.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": -0.05,
+              "high": 0.08,
+              "basis": "Illustrative annual range; no backlog or segment forecast supplied."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "ebit_margin",
+            "metric": "ebit_margin",
+            "values": [
+              0.165,
+              0.167,
+              0.168,
+              0.168,
+              0.168
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_OPERATING_INCOME",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Starts near the 2025 consolidated margin; assumes limited mix and operating-leverage improvement.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.13,
+              "high": 0.19,
+              "basis": "Illustrative cyclical range; segment mix and pricing are unknown."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "cash_tax",
+            "metric": "cash_tax_rate",
+            "values": [
+              0.2,
+              0.2,
+              0.2,
+              0.2,
+              0.2
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CASH_TAXES_PAID",
+              "VAL_FACT_CATERPILLAR_PRETAX_INCOME",
+              "VAL_FACT_CATERPILLAR_INCOME_TAX_EXPENSE"
+            ],
+            "rationale": "Near the 2025 cash taxes-to-pretax-income ratio; cash payments may reflect timing differences.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.17,
+              "high": 0.25,
+              "basis": "Illustrative range for tax mix and payment timing."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "da",
+            "metric": "dep_amort_pct_revenue",
+            "values": [
+              0.034,
+              0.034,
+              0.034,
+              0.034,
+              0.034
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Approximately preserves the 2025 ratio.",
+            "confidence": "medium",
+            "uncertainty": {
+              "low": 0.03,
+              "high": 0.04,
+              "basis": "Illustrative range around the historical ratio."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "capex",
+            "metric": "capex_pct_revenue",
+            "values": [
+              0.042,
+              0.042,
+              0.041,
+              0.04,
+              0.04
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CAPEX",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ],
+            "rationale": "Starts near the 2025 ratio, then moderates slightly; capacity plans could change this.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.035,
+              "high": 0.05,
+              "basis": "Illustrative range; maintenance and expansion needs are unknown."
+            },
+            "valid_range": null,
+            "source_note": ""
+          },
+          {
+            "assumption_id": "incremental_nwc",
+            "metric": "nwc_pct_incremental_revenue",
+            "values": [
+              0.1,
+              0.1,
+              0.1,
+              0.1,
+              0.1
+            ],
+            "unit": "fraction",
+            "provenance": "independent_forecast",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_OPERATING_CASH_FLOW"
+            ],
+            "rationale": "Placeholder for cash investment in growth, not an extrapolation of the supplied cash-flow proxy.",
+            "confidence": "low",
+            "uncertainty": {
+              "low": 0.0,
+              "high": 0.25,
+              "basis": "Illustrative range; inventory and receivables can move independently of sales."
+            },
+            "valid_range": null,
+            "source_note": ""
+          }
+        ],
+        "rejected": [],
+        "warnings": [],
+        "requirements": [
+          {
+            "metric": "revenue_growth",
+            "why_needed": "Forecast demand across equipment, services and financing.",
+            "evidence_gap": "Segment growth, backlog, pricing and dealer inventory are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ]
+          },
+          {
+            "metric": "ebit_margin",
+            "why_needed": "Translate sales and mix into operating profit.",
+            "evidence_gap": "Segment margins and incremental profitability are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_REVENUE",
+              "VAL_FACT_CATERPILLAR_OPERATING_INCOME"
+            ]
+          },
+          {
+            "metric": "cash_tax_rate",
+            "why_needed": "Estimate cash taxes.",
+            "evidence_gap": "Jurisdictional mix and tax timing are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CASH_TAXES_PAID",
+              "VAL_FACT_CATERPILLAR_PRETAX_INCOME"
+            ]
+          },
+          {
+            "metric": "dep_amort_pct_revenue",
+            "why_needed": "Estimate noncash expense and cash generation.",
+            "evidence_gap": "Asset lives and segment depreciation are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_DEPRECIATION_AMORTIZATION",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ]
+          },
+          {
+            "metric": "capex_pct_revenue",
+            "why_needed": "Estimate reinvestment requirements.",
+            "evidence_gap": "Maintenance and expansion spending plans are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_CAPEX",
+              "VAL_FACT_CATERPILLAR_REVENUE"
+            ]
+          },
+          {
+            "metric": "nwc_pct_incremental_revenue",
+            "why_needed": "Estimate cash tied up in incremental activity.",
+            "evidence_gap": "Comparable operating working-capital history and finance-receivable movements are unavailable.",
+            "evidence_ids": [
+              "VAL_FACT_CATERPILLAR_OPERATING_CASH_FLOW"
+            ]
+          }
+        ],
+        "missing_information": [
+          "Current guidance, segment outlook, backlog, dealer inventories, competitive position and capacity plans.",
+          "Separate manufacturing and financing cash flows, debt, receivables and funding needs.",
+          "Historical segment margins, working-capital changes, tax timing and planned shareholder distributions."
+        ],
+        "scenario_differences": {
+          "bear": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": -0.03,
+            "ebit_margin_shift": -0.02,
+            "rationale": "Annual shifts for weaker end-market demand and operating leverage.",
+            "confidence": "low",
+            "uncertainty": "Illustrative stress, not a probability claim."
+          },
+          "bull": {
+            "provenance": "scenario_assumption",
+            "revenue_growth_shift": 0.03,
+            "ebit_margin_shift": 0.02,
+            "rationale": "Annual shifts for stronger demand and favorable operating leverage.",
+            "confidence": "low",
+            "uncertainty": "Illustrative upside, not a probability claim."
+          }
+        },
+        "provenance_counts": {
+          "independent_forecast": 6
+        }
+      }
+    }
+  }
+}
