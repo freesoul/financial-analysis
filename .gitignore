@@ -1,1 +1,7 @@
-.kilo
+.kilo/
+__pycache__/
+*.py[cod]
+.cache/
+.venv/
+*.egg-info/
+.pytest_cache/

@@ -1,0 +1,44 @@
+from dataclasses import dataclass
+
+from .errors import UnitMismatchError
+
+_UNIT_SCALE = {
+    "fraction": ("ratio", 1.0),
+    "percent": ("ratio", 0.01),
+    "EUR_m": ("EUR_m", 1.0),
+    "EUR": ("EUR", 1.0),
+    "shares_m": ("shares_m", 1.0),
+    "shares": ("shares", 1.0),
+    "USD_per_EUR": ("EURUSD", 1.0),
+    "years": ("time", 1.0),
+    "year": ("time", 1.0),
+}
+
+
+def _normalize_unit(unit: str) -> tuple[str, float]:
+    try:
+        return _UNIT_SCALE[unit]
+    except KeyError as exc:
+        raise UnitMismatchError(f"unknown unit: {unit!r}") from exc
+
+
+@dataclass(frozen=True)
+class Quantity:
+    value: float
+    unit: str
+
+    def to(self, expected_unit: str) -> float:
+        source_dim, source_scale = _normalize_unit(self.unit)
+        target_dim, target_scale = _normalize_unit(expected_unit)
+        if source_dim != target_dim:
+            raise UnitMismatchError(
+                f"inconsistent units: expected {expected_unit!r}, got {self.unit!r}"
+            )
+        return self.value * source_scale / target_scale
+
+    def converted(self, expected_unit: str) -> "Quantity":
+        return Quantity(self.to(expected_unit), expected_unit)
+
+
+def require_unit(value: float, actual_unit: str, expected_unit: str) -> float:
+    return Quantity(value, actual_unit).to(expected_unit)
