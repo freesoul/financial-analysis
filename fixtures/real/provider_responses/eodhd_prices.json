@@ -1,0 +1,564 @@
+{
+  "snapshot_version": 1,
+  "date_from": "2026-12-18",
+  "date_to": "2026-12-22",
+  "results": {
+    "MSFT.US": {
+      "provider": "EODHD",
+      "symbol": "MSFT.US",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 445.22,
+          "high": 453.76,
+          "low": 441.78,
+          "close": 452.15,
+          "adjusted_close": 452.15,
+          "volume": 62871073
+        },
+        {
+          "date": "2026-12-21",
+          "open": 460.55,
+          "high": 465.7395,
+          "low": 458.32,
+          "close": 458.76,
+          "adjusted_close": 458.76,
+          "volume": 28512725
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 460.55,
+        "high": 465.7395,
+        "low": 458.32,
+        "close": 458.76,
+        "adjusted_close": 458.76,
+        "volume": 28512725
+      },
+      "source_url": "https://eodhd.com/api/eod/MSFT.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:51:57.547735Z",
+      "sha256": "8ab490b3ab460acbeb8a0a46d4bcda30878b714409ff07e148310e0d1556e207",
+      "http_status": 200
+    },
+    "RACE.US": {
+      "provider": "EODHD",
+      "symbol": "RACE.US",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 390.66,
+          "high": 397.91,
+          "low": 390.25,
+          "close": 395.89,
+          "adjusted_close": 395.89,
+          "volume": 431087
+        },
+        {
+          "date": "2026-12-21",
+          "open": 400.98,
+          "high": 405.39,
+          "low": 400.9,
+          "close": 404.47,
+          "adjusted_close": 404.47,
+          "volume": 269775
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 400.98,
+        "high": 405.39,
+        "low": 400.9,
+        "close": 404.47,
+        "adjusted_close": 404.47,
+        "volume": 269775
+      },
+      "source_url": "https://eodhd.com/api/eod/RACE.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:51:58.016197Z",
+      "sha256": "fa40597e1d9c2ebb7bd9f3569485eb5d6a23ef5a56ce949f974ef9b0847fccec",
+      "http_status": 200
+    },
+    "RMS.PA": {
+      "provider": "EODHD",
+      "symbol": "RMS.PA",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 1166,
+          "high": 1179.5,
+          "low": 1154.5,
+          "close": 1172,
+          "adjusted_close": 1172,
+          "volume": 186953
+        },
+        {
+          "date": "2026-12-21",
+          "open": 1180,
+          "high": 1199.5,
+          "low": 1180,
+          "close": 1185.5,
+          "adjusted_close": 1185.5,
+          "volume": 66826
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 1180,
+        "high": 1199.5,
+        "low": 1180,
+        "close": 1185.5,
+        "adjusted_close": 1185.5,
+        "volume": 66826
+      },
+      "source_url": "https://eodhd.com/api/eod/RMS.PA?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:51:58.476365Z",
+      "sha256": "6a1b39095f208b9e986ce837107559c27d66f702a0bfb1c4e770c66e439a24d9",
+      "http_status": 200
+    },
+    "ASML.AS": {
+      "provider": "EODHD",
+      "symbol": "ASML.AS",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 1284,
+          "high": 1322.6,
+          "low": 1278.4,
+          "close": 1322.6,
+          "adjusted_close": 1322.6,
+          "volume": 2787851
+        },
+        {
+          "date": "2026-12-21",
+          "open": 1325,
+          "high": 1332.4,
+          "low": 1292.4,
+          "close": 1295.4,
+          "adjusted_close": 1295.4,
+          "volume": 695149
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 1325,
+        "high": 1332.4,
+        "low": 1292.4,
+        "close": 1295.4,
+        "adjusted_close": 1295.4,
+        "volume": 695149
+      },
+      "source_url": "https://eodhd.com/api/eod/ASML.AS?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:51:58.933971Z",
+      "sha256": "5e0758178d9d834457be1d12dd0ae0fff55df962548710487a183949ccc635c9",
+      "http_status": 200
+    },
+    "005930.KO": {
+      "provider": "EODHD",
+      "symbol": "005930.KO",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 179000,
+          "high": 180900,
+          "low": 175900,
+          "close": 178100,
+          "adjusted_close": 178100,
+          "volume": 19108020
+        },
+        {
+          "date": "2026-12-21",
+          "open": 180500,
+          "high": 187200,
+          "low": 177300,
+          "close": 185600,
+          "adjusted_close": 185600,
+          "volume": 19890148
+        },
+        {
+          "date": "2026-12-22",
+          "open": 183900,
+          "high": 185600,
+          "low": 178000,
+          "close": 178900,
+          "adjusted_close": 178900,
+          "volume": 13618378
+        }
+      ],
+      "latest": {
+        "date": "2026-12-22",
+        "open": 183900,
+        "high": 185600,
+        "low": 178000,
+        "close": 178900,
+        "adjusted_close": 178900,
+        "volume": 13618378
+      },
+      "source_url": "https://eodhd.com/api/eod/005930.KO?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:51:59.415025Z",
+      "sha256": "abd6dd6188e529e84b06a374e2f792d59f0219e9136b2d9fa21443563c0c6f5a",
+      "http_status": 200
+    },
+    "2330.TW": {
+      "provider": "EODHD",
+      "symbol": "2330.TW",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 2155,
+          "high": 2165,
+          "low": 2105,
+          "close": 2125,
+          "adjusted_close": 2125,
+          "volume": 54350348
+        },
+        {
+          "date": "2026-12-21",
+          "open": 2160,
+          "high": 2200,
+          "low": 2145,
+          "close": 2195,
+          "adjusted_close": 2195,
+          "volume": 28841692
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 2160,
+        "high": 2200,
+        "low": 2145,
+        "close": 2195,
+        "adjusted_close": 2195,
+        "volume": 28841692
+      },
+      "source_url": "https://eodhd.com/api/eod/2330.TW?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:51:59.867832Z",
+      "sha256": "b262f908da3631dc34e061ade690da8a060b26ee20781100bdbb9b3689cdeee0",
+      "http_status": 200
+    },
+    "TSM.US": {
+      "provider": "EODHD",
+      "symbol": "TSM.US",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 352.74,
+          "high": 357.81,
+          "low": 348.32,
+          "close": 355.06,
+          "adjusted_close": 355.06,
+          "volume": 13138500
+        },
+        {
+          "date": "2026-12-21",
+          "open": 361.11,
+          "high": 363.14,
+          "low": 353.84,
+          "close": 358.04,
+          "adjusted_close": 358.04,
+          "volume": 10672476
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 361.11,
+        "high": 363.14,
+        "low": 353.84,
+        "close": 358.04,
+        "adjusted_close": 358.04,
+        "volume": 10672476
+      },
+      "source_url": "https://eodhd.com/api/eod/TSM.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:00.343196Z",
+      "sha256": "56df5c365efeb73570b6141178516c09018907269be4a9a8fdc3b9e6f990be08",
+      "http_status": 200
+    },
+    "0700.HK": {
+      "provider": "EODHD",
+      "symbol": "0700.HK",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 343.4,
+          "high": 347.6,
+          "low": 339,
+          "close": 341,
+          "adjusted_close": 341,
+          "volume": 19393266
+        },
+        {
+          "date": "2026-12-21",
+          "open": 341,
+          "high": 351,
+          "low": 341,
+          "close": 349.4,
+          "adjusted_close": 349.4,
+          "volume": 23621470
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 341,
+        "high": 351,
+        "low": 341,
+        "close": 349.4,
+        "adjusted_close": 349.4,
+        "volume": 23621470
+      },
+      "source_url": "https://eodhd.com/api/eod/0700.HK?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:00.798190Z",
+      "sha256": "f5c76182b54579d902d7ba1be9a6a653d8cbe6fe4a440b849ff8cc159f1ac919",
+      "http_status": 200
+    },
+    "HDFCBANK.NS": {
+      "error": "EODHD HTTP 404 for HDFCBANK.NS"
+    },
+    "PETR4.SA": {
+      "provider": "EODHD",
+      "symbol": "PETR4.SA",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 39.99,
+          "high": 40.8,
+          "low": 39.91,
+          "close": 40.69,
+          "adjusted_close": 40.69,
+          "volume": 88563700
+        },
+        {
+          "date": "2026-12-21",
+          "open": 40.98,
+          "high": 41.7,
+          "low": 40.79,
+          "close": 41.57,
+          "adjusted_close": 41.57,
+          "volume": 36222500
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 40.98,
+        "high": 41.7,
+        "low": 40.79,
+        "close": 41.57,
+        "adjusted_close": 41.57,
+        "volume": 36222500
+      },
+      "source_url": "https://eodhd.com/api/eod/PETR4.SA?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:01.712318Z",
+      "sha256": "3a0b96c0f3aa99575bd65d547878ec5a4ee90c8305ada7fa69a4338a500d846f",
+      "http_status": 200
+    },
+    "BHP.AU": {
+      "provider": "EODHD",
+      "symbol": "BHP.AU",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 56.92,
+          "high": 57.37,
+          "low": 56.85,
+          "close": 57.37,
+          "adjusted_close": 57.37,
+          "volume": 23051404
+        },
+        {
+          "date": "2026-12-21",
+          "open": 57.45,
+          "high": 57.9,
+          "low": 57.38,
+          "close": 57.73,
+          "adjusted_close": 57.73,
+          "volume": 6733320
+        },
+        {
+          "date": "2026-12-22",
+          "open": 58.16,
+          "high": 58.21,
+          "low": 57.17,
+          "close": 57.55,
+          "adjusted_close": 57.55,
+          "volume": 5253724
+        }
+      ],
+      "latest": {
+        "date": "2026-12-22",
+        "open": 58.16,
+        "high": 58.21,
+        "low": 57.17,
+        "close": 57.55,
+        "adjusted_close": 57.55,
+        "volume": 5253724
+      },
+      "source_url": "https://eodhd.com/api/eod/BHP.AU?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:03.222001Z",
+      "sha256": "9fdc9fc7660ad5a6e2d257655af08a6a43445e42b320abee3d410e7226bb757c",
+      "http_status": 200
+    },
+    "VICI.US": {
+      "provider": "EODHD",
+      "symbol": "VICI.US",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 23.65,
+          "high": 23.83,
+          "low": 23.48,
+          "close": 23.48,
+          "adjusted_close": 23.48,
+          "volume": 22089400
+        },
+        {
+          "date": "2026-12-21",
+          "open": 23.47,
+          "high": 23.635,
+          "low": 23.39,
+          "close": 23.52,
+          "adjusted_close": 23.52,
+          "volume": 11211078
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 23.47,
+        "high": 23.635,
+        "low": 23.39,
+        "close": 23.52,
+        "adjusted_close": 23.52,
+        "volume": 11211078
+      },
+      "source_url": "https://eodhd.com/api/eod/VICI.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:03.693179Z",
+      "sha256": "9579b71deb2e0b73f69ed424f4d671ef58021baf6b28783c01c74758431b53fa",
+      "http_status": 200
+    },
+    "META.US": {
+      "provider": "EODHD",
+      "symbol": "META.US",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 710.755,
+          "high": 716.38,
+          "low": 706.7015,
+          "close": 712.46,
+          "adjusted_close": 712.46,
+          "volume": 19704090
+        },
+        {
+          "date": "2026-12-21",
+          "open": 725.08,
+          "high": 735.88,
+          "low": 721.45,
+          "close": 722.49,
+          "adjusted_close": 722.49,
+          "volume": 14089190
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 725.08,
+        "high": 735.88,
+        "low": 721.45,
+        "close": 722.49,
+        "adjusted_close": 722.49,
+        "volume": 14089190
+      },
+      "source_url": "https://eodhd.com/api/eod/META.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:04.200662Z",
+      "sha256": "3c659463525117978496ed73a4c7e0e4a05de740609aaf40e6b98cfcb10e8e73",
+      "http_status": 200
+    },
+    "AAPL.US": {
+      "provider": "EODHD",
+      "symbol": "AAPL.US",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 331.72,
+          "high": 338.8,
+          "low": 326.33,
+          "close": 337.76,
+          "adjusted_close": 337.76,
+          "volume": 146212118
+        },
+        {
+          "date": "2026-12-21",
+          "open": 336.195,
+          "high": 342.59,
+          "low": 336,
+          "close": 342.01,
+          "adjusted_close": 342.01,
+          "volume": 39085316
+        }
+      ],
+      "latest": {
+        "date": "2026-12-21",
+        "open": 336.195,
+        "high": 342.59,
+        "low": 336,
+        "close": 342.01,
+        "adjusted_close": 342.01,
+        "volume": 39085316
+      },
+      "source_url": "https://eodhd.com/api/eod/AAPL.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:04.681314Z",
+      "sha256": "ffb90977234120873caf87986825b0a2e91b86c15896e396d37624431200ae01",
+      "http_status": 200
+    },
+    "EURTWD.FOREX": {
+      "provider": "EODHD",
+      "symbol": "EURTWD.FOREX",
+      "rows": [
+        {
+          "date": "2026-12-18",
+          "open": 35.502998352051,
+          "high": 35.630001068115,
+          "low": 35.291999816895,
+          "close": 35.325000762939,
+          "adjusted_close": 35.325000762939,
+          "volume": 0
+        },
+        {
+          "date": "2026-12-20",
+          "open": 35.321998596191,
+          "high": 35.352001190186,
+          "low": 35.321998596191,
+          "close": 35.352001190186,
+          "adjusted_close": 35.352001190186,
+          "volume": 0
+        },
+        {
+          "date": "2026-12-21",
+          "open": 35.325000762939,
+          "high": 35.431999206543,
+          "low": 35.25,
+          "close": 35.338001251221,
+          "adjusted_close": 35.338001251221,
+          "volume": 0
+        },
+        {
+          "date": "2026-12-22",
+          "open": 35.321701049805,
+          "high": 35.493999481201,
+          "low": 35.319000244141,
+          "close": 35.49100112915,
+          "adjusted_close": 35.49100112915,
+          "volume": 0
+        }
+      ],
+      "latest": {
+        "date": "2026-12-22",
+        "open": 35.321701049805,
+        "high": 35.493999481201,
+        "low": 35.319000244141,
+        "close": 35.49100112915,
+        "adjusted_close": 35.49100112915,
+        "volume": 0
+      },
+      "source_url": "https://eodhd.com/api/eod/EURTWD.FOREX?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "retrieved_at": "2026-12-22T10:52:05.145202Z",
+      "sha256": "90606b23c3a895239c7b4af95cce4088d18a03616b2f32d42c4cfa84a1c9538d",
+      "http_status": 200
+    }
+  }
+}

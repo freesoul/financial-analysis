@@ -1,0 +1,55 @@
+{
+  "twitter": {
+    "filings": [
+      {
+        "form": "15-12G",
+        "accession": "0001193125-22-279042",
+        "filing_date": "2022-11-07",
+        "acceptance_datetime": "2022-11-07T21:01:52.000Z",
+        "primary_document": "d412732d1512g.htm",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1418091/000119312522279042/d412732d1512g.htm"
+      },
+      {
+        "form": "25-NSE",
+        "accession": "0000876661-22-000890",
+        "filing_date": "2022-10-28",
+        "acceptance_datetime": "2022-10-28T12:31:19.000Z",
+        "primary_document": "xslF25X02/primary_doc.xml",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1418091/000087666122000890/xslF25X02/primary_doc.xml"
+      }
+    ],
+    "submissions_source": "https://data.sec.gov/submissions/CIK0001418091.json",
+    "submissions_sha256": "f6e9ad9b9e8c9bd99e6971d9444bfcc57bce72b201348b3d9a88ed44f841f167"
+  },
+  "apple": {
+    "filings": [
+      {
+        "form": "8-K",
+        "accession": "0000320193-20-000060",
+        "filing_date": "2020-07-30",
+        "acceptance_datetime": "2020-07-30T22:55:04.000Z",
+        "primary_document": "aapl-20200730.htm",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019320000060/aapl-20200730.htm"
+      }
+    ],
+    "exhibit_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019320000060/a8-kexhibit991q3202062.htm",
+    "exhibit_sha256": "b9feabf5ab943e97bc5625ca69b211aea3eae8e12355a7588fb1a58f5b189e45",
+    "excerpt_file": "apple_split_excerpt.htm",
+    "extracted_claim": "four-for-one stock split; trading begins split-adjusted August 31, 2020",
+    "submissions_source": "https://data.sec.gov/submissions/CIK0000320193.json",
+    "submissions_sha256": "b7cc005b52e4d6955b75f8141117e103fd8dc0bb608ea396e86cf605f0daa5ea"
+  },
+  "meta": {
+    "filing": {
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680122000070/fb-20220531.htm",
+      "accession": "0001326801-22-000070",
+      "form": "8-K",
+      "accepted_at": "2022-05-31T20:18:52Z",
+      "full_document_sha256": "922b039cf154f3af7e7c171bda1515ed3ec26273fe9db2350f02445a04b65efc",
+      "retrieved_at": "2026-12-22T10:53:03.424689Z",
+      "excerpt_file": "meta_8k_ticker_excerpt.htm",
+      "extracted_claim": "od for complying with any new or revised financial accounting standards provided pursuant to Section 13(a) of the Exchange Act. &#9744; Item 8.01 &#160;&#160;&#160;&#160;Other Events. On May 31, 2022, Meta Platforms, Inc. issued a press release announcing that its Class A common stock will begin trading on The Nasdaq Global Select Market under the new ticker symbol 'META' prior to market open on June 9, 2022. A copy of the press release is attached hereto as Exhibit 99.1 and is incorporated herein by reference. Item&#160;9.01 &#160;&#160;&#160;&#160;Financial Statements and Exhibits. (d) Exhibits Exhibit&#160;Number Exhibit Title or Descripti"
+    },
+    "submissions_source": "https://data.sec.gov/submissions/CIK0001326801.json"
+  }
+}

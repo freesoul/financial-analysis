@@ -1,0 +1,64 @@
+{
+  "snapshot_version": 2,
+  "note": "Deterministic test holdings; EOD prices and FX are recorded real provider responses. Not a real portfolio.",
+  "prices_verification": "verified_eodhd_eod_2026-12-21",
+  "prices_note": "Real EOD closes for TSMC ordinary (2330.TW) and TSMC ADR (TSM.US); TSMC ADR ratio 5 ordinary shares per ADS verified from FY2025 20-F excerpt.",
+  "as_of": "2026-12-22T10:35:13Z",
+  "prices_local": {
+    "LST_TSMC_XTAI": 2195,
+    "LST_TSMC_XNYS": 358.04
+  },
+  "price_sources": {
+    "LST_TSMC_XTAI": {
+      "provider": "EODHD",
+      "symbol": "2330.TW",
+      "date": "2026-12-21",
+      "close": 2195,
+      "source_url": "https://eodhd.com/api/eod/2330.TW?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "sha256": "b262f908da3631dc34e061ade690da8a060b26ee20781100bdbb9b3689cdeee0",
+      "retrieved_at": "2026-12-22T10:51:59.867832Z",
+      "http_status": 200
+    },
+    "LST_TSMC_XNYS": {
+      "provider": "EODHD",
+      "symbol": "TSM.US",
+      "date": "2026-12-21",
+      "close": 358.04,
+      "source_url": "https://eodhd.com/api/eod/TSM.US?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "sha256": "56df5c365efeb73570b6141178516c09018907269be4a9a8fdc3b9e6f990be08",
+      "retrieved_at": "2026-12-22T10:52:00.343196Z",
+      "http_status": 200
+    }
+  },
+  "fx_sources": {
+    "USD_per_EUR": {
+      "provider": "ECB Data Portal",
+      "rate": 1.0707,
+      "date": "2026-12-21"
+    },
+    "TWD_per_EUR": {
+      "provider": "EODHD",
+      "symbol": "EURTWD.FOREX",
+      "rate": 35.338001251221,
+      "date": "2026-12-21"
+    }
+  },
+  "lots": [
+    {
+      "lot_id": "LOT_TSMC_TWD",
+      "account_id": "EQ-TW",
+      "listing_id": "LST_TSMC_XTAI",
+      "units": 100.0,
+      "cost_basis_local": null,
+      "acquired_date": null
+    },
+    {
+      "lot_id": "LOT_TSM_ADR_USD",
+      "account_id": "EQ-US",
+      "listing_id": "LST_TSMC_XNYS",
+      "units": 20.0,
+      "cost_basis_local": null,
+      "acquired_date": null
+    }
+  ]
+}

@@ -1,0 +1,892 @@
+{
+  "snapshot_version": 1,
+  "results": {
+    "AU000000BHP4": {
+      "isin": "AU000000BHP4",
+      "result_count": 174,
+      "candidates": [
+        {
+          "ticker": "BHP",
+          "exch_code": "AU",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000D0D358",
+          "composite_figi": "BBG000D0D358",
+          "share_class_figi": "BBG001S5YBT2"
+        },
+        {
+          "ticker": "BHP",
+          "exch_code": "AT",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000D0D3H5",
+          "composite_figi": "BBG000D0D358",
+          "share_class_figi": "BBG001S5YBT2"
+        },
+        {
+          "ticker": "BHP1",
+          "exch_code": "GR",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000F2HXZ9",
+          "composite_figi": "BBG000F2HXZ9",
+          "share_class_figi": "BBG001S5YBT2"
+        },
+        {
+          "ticker": "BHP1",
+          "exch_code": "GF",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000F2HY96",
+          "composite_figi": "BBG000F2HXZ9",
+          "share_class_figi": "BBG001S5YBT2"
+        },
+        {
+          "ticker": "BHP1",
+          "exch_code": "GD",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000F2HYW0",
+          "composite_figi": "BBG000F2HXZ9",
+          "share_class_figi": "BBG001S5YBT2"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:50.365821Z",
+      "sha256": "a7fa85d7a8aeac43db215dbb76211d00143acd6a1618b044d0b2c8c581c37b16",
+      "http_status": 200
+    },
+    "BRPETRACNPR6": {
+      "isin": "BRPETRACNPR6",
+      "result_count": 69,
+      "candidates": [
+        {
+          "ticker": "PETR4",
+          "exch_code": "BZ",
+          "security_type": "Preference",
+          "market_sector": "Equity",
+          "figi": "BBG000BF4R45",
+          "composite_figi": "BBG000BF4R45",
+          "share_class_figi": "BBG001S7GRB2"
+        },
+        {
+          "ticker": "PETR4",
+          "exch_code": "BS",
+          "security_type": "Preference",
+          "market_sector": "Equity",
+          "figi": "BBG000BF4RP2",
+          "composite_figi": "BBG000BF4R45",
+          "share_class_figi": "BBG001S7GRB2"
+        },
+        {
+          "ticker": "PETR4",
+          "exch_code": "BN",
+          "security_type": "Preference",
+          "market_sector": "Equity",
+          "figi": "BBG000BF4T78",
+          "composite_figi": "BBG000BF4R45",
+          "share_class_figi": "BBG001S7GRB2"
+        },
+        {
+          "ticker": "XPBRA",
+          "exch_code": "SM",
+          "security_type": "Preference",
+          "market_sector": "Equity",
+          "figi": "BBG000C1F7L8",
+          "composite_figi": "BBG000C1F7L8",
+          "share_class_figi": "BBG001S7GRB2"
+        },
+        {
+          "ticker": "XPBRA",
+          "exch_code": "SQ",
+          "security_type": "Preference",
+          "market_sector": "Equity",
+          "figi": "BBG000C1F9X1",
+          "composite_figi": "BBG000C1F7L8",
+          "share_class_figi": "BBG001S7GRB2"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:50.646902Z",
+      "sha256": "6e9586f7db656e184d02719ae95582bb631dd15d07aa6a9bb3bb653636ec7527",
+      "http_status": 200
+    },
+    "FR0000052292": {
+      "isin": "FR0000052292",
+      "result_count": 126,
+      "candidates": [
+        {
+          "ticker": "RMS",
+          "exch_code": "FP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BDYY97",
+          "composite_figi": "BBG000BDYXR9",
+          "share_class_figi": "BBG001S7CH28"
+        },
+        {
+          "ticker": "HESAF",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BTJD31",
+          "composite_figi": "BBG000BTJD31",
+          "share_class_figi": "BBG001S7CH28"
+        },
+        {
+          "ticker": "HESAF",
+          "exch_code": "PQ",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BTJKZ0",
+          "composite_figi": "BBG000BTJD31",
+          "share_class_figi": "BBG001S7CH28"
+        },
+        {
+          "ticker": "HESAF",
+          "exch_code": "UV",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BTJM59",
+          "composite_figi": "BBG000BTJD31",
+          "share_class_figi": "BBG001S7CH28"
+        },
+        {
+          "ticker": "HMI",
+          "exch_code": "GR",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BTZWZ6",
+          "composite_figi": "BBG000BTZWZ6",
+          "share_class_figi": "BBG001S7CH28"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:51.015421Z",
+      "sha256": "0978ac99f48a5c686b052503d4b01bc61edd56f6f5e8ee003e17eb700b804ce1",
+      "http_status": 200
+    },
+    "INE040A01034": {
+      "isin": "INE040A01034",
+      "result_count": 4,
+      "candidates": [
+        {
+          "ticker": "HDFCB",
+          "exch_code": "IN",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000F8W9K8",
+          "composite_figi": "BBG000F8W9K8",
+          "share_class_figi": "BBG001S8J4N5"
+        },
+        {
+          "ticker": "HDFCB",
+          "exch_code": "IB",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000F8W9X4",
+          "composite_figi": "BBG000F8W9K8",
+          "share_class_figi": "BBG001S8J4N5"
+        },
+        {
+          "ticker": "HDFCB",
+          "exch_code": "IS",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000F8XD00",
+          "composite_figi": "BBG000F8W9K8",
+          "share_class_figi": "BBG001S8J4N5"
+        },
+        {
+          "ticker": "HDFCB",
+          "exch_code": "IG",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG003NW0JJ5",
+          "composite_figi": "BBG000F8W9K8",
+          "share_class_figi": "BBG001S8J4N5"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:51.304512Z",
+      "sha256": "b9352b2a3f8dffcae960dd201ab539f7e1ae6e1f630b313fd6d389db495c4f8d",
+      "http_status": 200
+    },
+    "JP3633400001": {
+      "isin": "JP3633400001",
+      "result_count": 144,
+      "candidates": [
+        {
+          "ticker": "7203",
+          "exch_code": "JP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCM915",
+          "composite_figi": "BBG000BCM915",
+          "share_class_figi": "BBG001S6BGT4"
+        },
+        {
+          "ticker": "7203",
+          "exch_code": "JT",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCM9N1",
+          "composite_figi": "BBG000BCM915",
+          "share_class_figi": "BBG001S6BGT4"
+        },
+        {
+          "ticker": "7203",
+          "exch_code": "JN",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCMBH3",
+          "composite_figi": "BBG000BCM915",
+          "share_class_figi": "BBG001S6BGT4"
+        },
+        {
+          "ticker": "7203",
+          "exch_code": "JJ",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCMFY5",
+          "composite_figi": "BBG000BCM915",
+          "share_class_figi": "BBG001S6BGT4"
+        },
+        {
+          "ticker": "7203",
+          "exch_code": "JE",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCMHR9",
+          "composite_figi": "BBG000BCM915",
+          "share_class_figi": "BBG001S6BGT4"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:51.733476Z",
+      "sha256": "ce7514a771dc3c306604974a512c05b66e15a0b0c1f664f2410bfb84fb8a5cff",
+      "http_status": 200
+    },
+    "KR7005930003": {
+      "isin": "KR7005930003",
+      "result_count": 68,
+      "candidates": [
+        {
+          "ticker": "005930",
+          "exch_code": "KS",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCY2S8",
+          "composite_figi": "BBG000BCY2S8",
+          "share_class_figi": "BBG001S6K037"
+        },
+        {
+          "ticker": "005930",
+          "exch_code": "KP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BCY388",
+          "composite_figi": "BBG000BCY2S8",
+          "share_class_figi": "BBG001S6K037"
+        },
+        {
+          "ticker": "SSNLF",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BT2DH4",
+          "composite_figi": "BBG000BT2DH4",
+          "share_class_figi": "BBG001S6K037"
+        },
+        {
+          "ticker": "SSNLF",
+          "exch_code": "PQ",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BT2KP9",
+          "composite_figi": "BBG000BT2DH4",
+          "share_class_figi": "BBG001S6K037"
+        },
+        {
+          "ticker": "SSNLF",
+          "exch_code": "UV",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BT2LD0",
+          "composite_figi": "BBG000BT2DH4",
+          "share_class_figi": "BBG001S6K037"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:52.117536Z",
+      "sha256": "f1f4ba724fdb430f20fea04d8a922a5d77d39e21f2e778e969a3d87e32a98af8",
+      "http_status": 200
+    },
+    "KYG875721634": {
+      "isin": "KYG875721634",
+      "result_count": 168,
+      "candidates": [
+        {
+          "ticker": "700",
+          "exch_code": "HK",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BJ35N5",
+          "composite_figi": "BBG000BJ35F4",
+          "share_class_figi": "BBG001S8C4T6"
+        },
+        {
+          "ticker": "NNND",
+          "exch_code": "GR",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000PXBXK2",
+          "composite_figi": "BBG000PXBXK2",
+          "share_class_figi": "BBG001S8C4T6"
+        },
+        {
+          "ticker": "NNND",
+          "exch_code": "GF",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000PXBXW9",
+          "composite_figi": "BBG000PXBXK2",
+          "share_class_figi": "BBG001S8C4T6"
+        },
+        {
+          "ticker": "NNND",
+          "exch_code": "GD",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000PXBY48",
+          "composite_figi": "BBG000PXBXK2",
+          "share_class_figi": "BBG001S8C4T6"
+        },
+        {
+          "ticker": "NNND",
+          "exch_code": "GS",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000PXBZV5",
+          "composite_figi": "BBG000PXBXK2",
+          "share_class_figi": "BBG001S8C4T6"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:52.574058Z",
+      "sha256": "6632f959d584c569296c3a34848123e10f99c81cd786f3530f74c79e7951562f",
+      "http_status": 200
+    },
+    "NL0010273215": {
+      "isin": "NL0010273215",
+      "result_count": 174,
+      "candidates": [
+        {
+          "ticker": "ASML",
+          "exch_code": "NA",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000C1HT47",
+          "composite_figi": "BBG000C1HSN8",
+          "share_class_figi": "BBG001S7Q066"
+        },
+        {
+          "ticker": "ASME",
+          "exch_code": "GR",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000H4D9Z0",
+          "composite_figi": "BBG000H4D9Z0",
+          "share_class_figi": "BBG001S7Q066"
+        },
+        {
+          "ticker": "ASME",
+          "exch_code": "GF",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000H4DC56",
+          "composite_figi": "BBG000H4D9Z0",
+          "share_class_figi": "BBG001S7Q066"
+        },
+        {
+          "ticker": "ASME",
+          "exch_code": "GD",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000H4DCV7",
+          "composite_figi": "BBG000H4D9Z0",
+          "share_class_figi": "BBG001S7Q066"
+        },
+        {
+          "ticker": "ASME",
+          "exch_code": "GY",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000H4DDM5",
+          "composite_figi": "BBG000H4D9Z0",
+          "share_class_figi": "BBG001S7Q066"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:53.025129Z",
+      "sha256": "dd0f57747d989149b98d9f97f45f1f6b71ffc53dce0240c6c11a8cb1641ed492",
+      "http_status": 200
+    },
+    "NL0011585146": {
+      "isin": "NL0011585146",
+      "result_count": 161,
+      "candidates": [
+        {
+          "ticker": "RACE",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG009PH3Q86",
+          "composite_figi": "BBG009PH3Q86",
+          "share_class_figi": "BBG009PH3Q95"
+        },
+        {
+          "ticker": "RACE",
+          "exch_code": "UA",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG009PH3QK2",
+          "composite_figi": "BBG009PH3Q86",
+          "share_class_figi": "BBG009PH3Q95"
+        },
+        {
+          "ticker": "RACE",
+          "exch_code": "UC",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG009PH3QL1",
+          "composite_figi": "BBG009PH3Q86",
+          "share_class_figi": "BBG009PH3Q95"
+        },
+        {
+          "ticker": "RACE",
+          "exch_code": "UN",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG009PH3QN9",
+          "composite_figi": "BBG009PH3Q86",
+          "share_class_figi": "BBG009PH3Q95"
+        },
+        {
+          "ticker": "RACE",
+          "exch_code": "UP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG009PH3QP7",
+          "composite_figi": "BBG009PH3Q86",
+          "share_class_figi": "BBG009PH3Q95"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:53.481225Z",
+      "sha256": "ef71631798fb6c75ca9c4b5c3058ce2398467bcd90ccf8abef788d7bbaf68326",
+      "http_status": 200
+    },
+    "TW0002330008": {
+      "isin": "TW0002330008",
+      "result_count": 24,
+      "candidates": [
+        {
+          "ticker": "2330",
+          "exch_code": "TT (Taiwan Stock Exchange)",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BN2JD8",
+          "composite_figi": "BBG000BN2HR7",
+          "share_class_figi": "BBG001S6Q004"
+        },
+        {
+          "ticker": "TSMWF",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000M4F3B1",
+          "composite_figi": "BBG000M4F3B1",
+          "share_class_figi": "BBG001S6Q004"
+        },
+        {
+          "ticker": "TSMWF",
+          "exch_code": "PQ",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000M4FCS3",
+          "composite_figi": "BBG000M4F3B1",
+          "share_class_figi": "BBG001S6Q004"
+        },
+        {
+          "ticker": "TSMWF",
+          "exch_code": "UV",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000M4FF24",
+          "composite_figi": "BBG000M4F3B1",
+          "share_class_figi": "BBG001S6Q004"
+        },
+        {
+          "ticker": "2330TWD",
+          "exch_code": "EO",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG00JSDZC04",
+          "composite_figi": "BBG00JSDZC04",
+          "share_class_figi": "BBG001S6Q004"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:53.769584Z",
+      "sha256": "c0ad2156ae8ea2c0068479887a2d37ea955831d4cacc4ede978a96e792dd0a07",
+      "http_status": 200
+    },
+    "US0378331005": {
+      "isin": "US0378331005",
+      "result_count": 304,
+      "candidates": [
+        {
+          "ticker": "AAPL",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000B9XRY4",
+          "composite_figi": "BBG000B9XRY4",
+          "share_class_figi": "BBG001S5N8V8"
+        },
+        {
+          "ticker": "AAPL",
+          "exch_code": "UA",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000B9XSK7",
+          "composite_figi": "BBG000B9XRY4",
+          "share_class_figi": "BBG001S5N8V8"
+        },
+        {
+          "ticker": "AAPL",
+          "exch_code": "UC",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000B9XT70",
+          "composite_figi": "BBG000B9XRY4",
+          "share_class_figi": "BBG001S5N8V8"
+        },
+        {
+          "ticker": "AAPL",
+          "exch_code": "UN",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000B9XVV8",
+          "composite_figi": "BBG000B9XRY4",
+          "share_class_figi": "BBG001S5N8V8"
+        },
+        {
+          "ticker": "AAPL",
+          "exch_code": "UP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000B9XWM6",
+          "composite_figi": "BBG000B9XRY4",
+          "share_class_figi": "BBG001S5N8V8"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:54.305683Z",
+      "sha256": "3ee33442610d4872eb4de96dc98bd34bc90398e0d2c5c95858498e5f366fa3c8",
+      "http_status": 200
+    },
+    "US30303M1027": {
+      "isin": "US30303M1027",
+      "result_count": 270,
+      "candidates": [
+        {
+          "ticker": "META",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000MM2P62",
+          "composite_figi": "BBG000MM2P62",
+          "share_class_figi": "BBG001SQCQC5"
+        },
+        {
+          "ticker": "META",
+          "exch_code": "UA",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG002GPKKF9",
+          "composite_figi": "BBG000MM2P62",
+          "share_class_figi": "BBG001SQCQC5"
+        },
+        {
+          "ticker": "META",
+          "exch_code": "UC",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG002GPKKG8",
+          "composite_figi": "BBG000MM2P62",
+          "share_class_figi": "BBG001SQCQC5"
+        },
+        {
+          "ticker": "META",
+          "exch_code": "UN",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG002GPKKJ5",
+          "composite_figi": "BBG000MM2P62",
+          "share_class_figi": "BBG001SQCQC5"
+        },
+        {
+          "ticker": "META",
+          "exch_code": "UP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG002GPKKK3",
+          "composite_figi": "BBG000MM2P62",
+          "share_class_figi": "BBG001SQCQC5"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:54.814759Z",
+      "sha256": "4af19a0388cc3430078b5af5af3b9ff05b1d558e8ca585a537f199dea49f7726",
+      "http_status": 200
+    },
+    "US5949181045": {
+      "isin": "US5949181045",
+      "result_count": 298,
+      "candidates": [
+        {
+          "ticker": "MSFT",
+          "exch_code": "US",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BPH459",
+          "composite_figi": "BBG000BPH459",
+          "share_class_figi": "BBG001S5TD05"
+        },
+        {
+          "ticker": "MSFT",
+          "exch_code": "UA",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BPH4R5",
+          "composite_figi": "BBG000BPH459",
+          "share_class_figi": "BBG001S5TD05"
+        },
+        {
+          "ticker": "MSFT",
+          "exch_code": "UC",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BPH583",
+          "composite_figi": "BBG000BPH459",
+          "share_class_figi": "BBG001S5TD05"
+        },
+        {
+          "ticker": "MSFT",
+          "exch_code": "UN",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BPH654",
+          "composite_figi": "BBG000BPH459",
+          "share_class_figi": "BBG001S5TD05"
+        },
+        {
+          "ticker": "MSFT",
+          "exch_code": "UP",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG000BPH6D5",
+          "composite_figi": "BBG000BPH459",
+          "share_class_figi": "BBG001S5TD05"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:55.356951Z",
+      "sha256": "89e0386cad29881a90e52652625e8c1a6e9ce436ef6ee6aef182b40ea8b1ecc8",
+      "http_status": 200
+    },
+    "US8740391003": {
+      "isin": "US8740391003",
+      "result_count": 137,
+      "candidates": [
+        {
+          "ticker": "TSM",
+          "exch_code": "US",
+          "security_type": "ADR",
+          "market_sector": "Equity",
+          "figi": "BBG000BD8ZK0",
+          "composite_figi": "BBG000BD8ZK0",
+          "share_class_figi": "BBG001S5WWW4"
+        },
+        {
+          "ticker": "TSM",
+          "exch_code": "UA",
+          "security_type": "ADR",
+          "market_sector": "Equity",
+          "figi": "BBG000BD9008",
+          "composite_figi": "BBG000BD8ZK0",
+          "share_class_figi": "BBG001S5WWW4"
+        },
+        {
+          "ticker": "TSM",
+          "exch_code": "UC",
+          "security_type": "ADR",
+          "market_sector": "Equity",
+          "figi": "BBG000BD9080",
+          "composite_figi": "BBG000BD8ZK0",
+          "share_class_figi": "BBG001S5WWW4"
+        },
+        {
+          "ticker": "TSM",
+          "exch_code": "UN",
+          "security_type": "ADR",
+          "market_sector": "Equity",
+          "figi": "BBG000BD90Z0",
+          "composite_figi": "BBG000BD8ZK0",
+          "share_class_figi": "BBG001S5WWW4"
+        },
+        {
+          "ticker": "TSM",
+          "exch_code": "UP",
+          "security_type": "ADR",
+          "market_sector": "Equity",
+          "figi": "BBG000BD91D2",
+          "composite_figi": "BBG000BD8ZK0",
+          "share_class_figi": "BBG001S5WWW4"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:55.729182Z",
+      "sha256": "0c9efd4c062f6dabb288e9da1b916b0078d5072ccaaeabecb2477f8ade53fc75",
+      "http_status": 200
+    },
+    "US9256521090": {
+      "isin": "US9256521090",
+      "result_count": 72,
+      "candidates": [
+        {
+          "ticker": "VICI",
+          "exch_code": "US",
+          "security_type": "REIT",
+          "market_sector": "Equity",
+          "figi": "BBG00HVVB499",
+          "composite_figi": "BBG00HVVB499",
+          "share_class_figi": "BBG00HVVB4B6"
+        },
+        {
+          "ticker": "VICI",
+          "exch_code": "UA",
+          "security_type": "REIT",
+          "market_sector": "Equity",
+          "figi": "BBG00HZQTQD3",
+          "composite_figi": "BBG00HVVB499",
+          "share_class_figi": "BBG00HVVB4B6"
+        },
+        {
+          "ticker": "VICI",
+          "exch_code": "UN",
+          "security_type": "REIT",
+          "market_sector": "Equity",
+          "figi": "BBG00HZQTQG0",
+          "composite_figi": "BBG00HVVB499",
+          "share_class_figi": "BBG00HVVB4B6"
+        },
+        {
+          "ticker": "VICI",
+          "exch_code": "UP",
+          "security_type": "REIT",
+          "market_sector": "Equity",
+          "figi": "BBG00HZQTQH9",
+          "composite_figi": "BBG00HVVB499",
+          "share_class_figi": "BBG00HVVB4B6"
+        },
+        {
+          "ticker": "VICI",
+          "exch_code": "UB",
+          "security_type": "REIT",
+          "market_sector": "Equity",
+          "figi": "BBG00HZQTQK5",
+          "composite_figi": "BBG00HVVB499",
+          "share_class_figi": "BBG00HVVB4B6"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:52:56.094075Z",
+      "sha256": "4ab58dbea7d27b0d64efae597e75ce01498ad4275b523c23829f2e1cebd41c3c",
+      "http_status": 200
+    },
+    "US90184L1026": {
+      "isin": "US90184L1026",
+      "result_count": 24,
+      "candidates": [
+        {
+          "ticker": "TWTRUSD",
+          "exch_code": "XS",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG005KDKR41",
+          "composite_figi": "BBG005KDKQN2",
+          "share_class_figi": "BBG001T35PT7"
+        },
+        {
+          "ticker": "TWTR",
+          "exch_code": "SW",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG006TLWYS8",
+          "composite_figi": "BBG006TLWYS8",
+          "share_class_figi": "BBG001T35PT7"
+        },
+        {
+          "ticker": "TWTR",
+          "exch_code": "SE",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG006TLWYV4",
+          "composite_figi": "BBG006TLWYS8",
+          "share_class_figi": "BBG001T35PT7"
+        },
+        {
+          "ticker": "TWTR",
+          "exch_code": "BW",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG006TLWYZ0",
+          "composite_figi": "BBG006TLWYS8",
+          "share_class_figi": "BBG001T35PT7"
+        },
+        {
+          "ticker": "TWTRCHF",
+          "exch_code": "XS",
+          "security_type": "Common Stock",
+          "market_sector": "Equity",
+          "figi": "BBG007F5YYK2",
+          "composite_figi": "BBG007F5YY22",
+          "share_class_figi": "BBG001T35PT7"
+        }
+      ],
+      "error": null,
+      "source_url": "https://api.openfigi.com/v3/mapping",
+      "retrieved_at": "2026-12-22T10:53:25.519974Z",
+      "sha256": "1231dcadb0c59b5084ab95fc15732c10143e6d46fee2176ed870355951788e73",
+      "http_status": 200
+    }
+  }
+}

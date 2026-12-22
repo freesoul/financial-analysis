@@ -2,49 +2,45 @@
 
 Offline-first Python research engine following `docs/02_development_plan/Global_Investment_Research_Plan.md` and `Investment_System_Master_Prompt.md`.
 
-Milestone 0 (first offline slice) is implemented. It uses synthetic fixtures only, makes no network or AI calls, and costs €0.
+Milestone 0 (fictional offline valuation slice) and Milestone 1 (data and identity) are implemented. Milestone 1 fixtures are recorded from real public and configured API responses; no market prices or identity fields are invented. No new subscription was purchased and no paid AI call was made.
 
 ## Requirements
 
 - Python 3.11+
 - No runtime dependencies; tests use the standard library `unittest`
+- Copy `.env.example` to `.env` for live provider probes; `.env` is gitignored
 
 ## Commands
 
-Run the offline case (default cutoff: before the dated revision):
+Milestone 0 (fictional valuation fixture):
 
 ```bash
 PYTHONPATH=src python3 -m invest offline-case --format text
-```
-
-Write JSON and replay it from the frozen manifest:
-
-```bash
 PYTHONPATH=src python3 -m invest offline-case --format json --output runs/m0.json
 PYTHONPATH=src python3 -m invest replay runs/m0.json --format text
 ```
 
-Apply the dated revision by moving the point-in-time cutoff forward:
+Milestone 1 coverage and identity:
 
 ```bash
-PYTHONPATH=src python3 -m invest offline-case --as-of 2026-07-01T12:00:00Z --format text
+PYTHONPATH=src python3 -m invest coverage --format text
+PYTHONPATH=src python3 -m invest coverage --format json
+PYTHONPATH=src python3 -m invest coverage --live --format text --save-snapshot fixtures/real/pilot_coverage.json
+
+PYTHONPATH=src python3 -m invest identity --ticker RACE --mic XNYS --format json
+PYTHONPATH=src python3 -m invest identity --isin TW0002330008 --format json
+PYTHONPATH=src python3 -m invest identity --ticker META --mic XNAS --format json
 ```
 
-Change one company's recovery assumption and compare the shared tariff effect:
+Milestone 1 combined report and replay:
 
 ```bash
-PYTHONPATH=src python3 -m invest offline-case --recovery-aurora 0.8 --format json
-PYTHONPATH=src python3 -m invest offline-case --recovery-borealis 0.9 --format json
+PYTHONPATH=src python3 -m invest data-case --format text
+PYTHONPATH=src python3 -m invest data-case --format json --output runs/m1.json
+PYTHONPATH=src python3 -m invest replay runs/m1.json --format text
 ```
 
-Repeat an unchanged run with the same cache directory; the cost summary reports zero external calls:
-
-```bash
-PYTHONPATH=src python3 -m invest offline-case --cache-dir .cache/invest --format json
-PYTHONPATH=src python3 -m invest offline-case --cache-dir .cache/invest --format json
-```
-
-Run the tests:
+Run tests:
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -54,31 +50,31 @@ Optional editable install:
 
 ```bash
 python3 -m pip install -e . --no-build-isolation
-invest offline-case --format text
+invest data-case --format text
 ```
 
-## Milestone 0 status
+## Milestone 1 status
 
-Verified by 29 automated tests:
+Verified by 65 automated tests:
 
-- FCFF valuation reproduces the hand-checked case: terminal value 1,648, enterprise value 1,552.293578, €6.761468 per share.
-- A 5-percentage-point duty on 1,000 customs value with 60% recovery and 25% tax relief costs 15 after tax per year: €0.068807 per share for one year and €0.189847 for three years, with the terminal value unchanged.
-- Two listings of one issuer (EUR ordinary shares and USD ADR with a 2:1 ratio) reconcile to one issuer; holdings aggregate by ordinary-share equivalents.
-- Dated duty evidence has versions v1 (5%) and v2 (7%); an earlier cutoff cannot see v2; both companies consume the same selected version from one shared lookup.
-- Changing Aurora's recovery assumption changes Aurora only; Borealis's valuation is unchanged.
-- An unchanged rerun makes zero external calls and keeps the same calculation fingerprint.
-- Replay reproduces the report offline from frozen manifest evidence with zero external calls.
-- The engine rejects same-period calculation cycles, inconsistent units, WACC less than or equal to terminal growth, and invalid exposure ranges.
+- Pilot scorecard: 12 global issuers × 8 fields = 96 rows with provider, status, cost, delay, legal use, fallback and limitation; 36 gaps remain visible.
+- Real providers recorded in `fixtures/real/provider_responses/`: SEC EDGAR submissions/companyfacts, GLEIF LEI records, OpenFIGI keyed mappings, Marketstack keyed V1/V2 ticker responses (MIC/ISIN/LEI/CIK), Finnhub profiles/quotes, FMP stable profiles, EODHD EOD prices/FX/search, and ECB reference rates.
+- Identity registry in `fixtures/real/identity_registry.json` is generated from those real responses: LEI, CIK, ISIN, FIGI, share class FIGI, MIC, venue, currency, listing validity and ticker history. Unverified voting rights are marked `not_verified_in_milestone_1`; unknown listing dates are null.
+- TSMC ordinary/Taiwan and TSM ADR/New York share one issuer; 5:1 ADR ratio verified from the real FY2025 20-F cover text excerpt. Multi-currency lots (TWD and USD) aggregate once by issuer while both lots survive, using real EODHD prices and real ECB/EODHD FX.
+- Historical ticker and delisting: Meta FB→META verified from SEC 8-K `0001326801-22-000070`; Twitter delisting verified from SEC Form 25-NSE/15-12G; Apple 4-for-1 split verified from SEC 8-K Exhibit 99.1.
+- Point-in-time: SEC filing acceptance time and fact publication are enforced; FY2026 10-K/facts are hidden before acceptance and visible after; earlier cutoff selects the FY2025 10-K.
+- Real filing: Microsoft FY2026 10-K `0001193125-26-323660`; normalized facts show revenue 331,839, net income 133,749, assets 758,376, liabilities 315,989, equity 442,387 and operating cash flow 182,935 USD_m; Assets = Liabilities + Equity with difference 0.0; real filing excerpt and full-document digest recorded.
+- Caching/replay: repeated HTTP cache hits make zero external calls; replay verifies fixture digests and reproduces reports with zero external calls.
 
-Not verified in this milestone (planned for later gates): live filings, macro/sector/news sources, AI extraction, real issuers, peer discovery, portfolio imports and allocation. All companies and numbers in milestone 0 are synthetic fixtures.
+Still not integrated (visible in scorecard): local non-US filing routes, analyst/consensus feeds, translated evidence, intraday/bid-ask pricing and AI research. Some local price/FX lines are limited on current plans and fall back to US/ADR cross-checks where noted.
 
-Next acceptance gate: milestone 1 — symbol-by-field pilot scorecard, point-in-time selection and one permitted real filing in the same report.
+Next gate: milestone 2 — global statements, interim/annual documents, an Asian and a European local filing, translated evidence, units, corrected releases and the initial real-issuer cash-flow model.
 
 ## Key decisions
 
-- Standard-library-only runtime and tests keep the first slice reproducible and free.
-- Each fact is stored append-only with publication/retrieval times and selected strictly by `as_of`.
-- The shared duty rate is a canonical factor separate from company-specific recovery, customs, tax and volume assumptions.
-- Temporary tariff costs are discounted overlays; they never reduce terminal value.
-- The manifest fingerprint covers inputs, evidence versions, identity, formulas and model versions; costs and cache statistics are reported separately.
-- Replay uses frozen manifest evidence instead of refetching, and verifies the fingerprint before returning a report.
+- Use official/free routes first where possible (SEC, GLEIF, ECB) and existing configured keys for mapping/price cross-checks (OpenFIGI, Marketstack, Finnhub, FMP, EODHD). No new subscription purchased.
+- Never store or print API keys: provider URLs are redacted in recorded responses and cache metadata; `.env` stays gitignored.
+- Distinguish verification levels in manifests: recorded real provider responses per field, verified SEC/ECB/text evidence, and explicit `not_verified` or `null` where no source proves a claim.
+- Keep append-only fact versions keyed by accession/tag/period and select strictly by acceptance/publication time.
+- Resolve identity by ISIN or ticker+MIC; refuse ambiguous tickers instead of guessing.
+- Prices and FX for lots are real dated provider closes; holdings quantities are deterministic test inputs, explicitly labelled not a real portfolio.

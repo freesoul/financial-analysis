@@ -1,13 +1,35 @@
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
-from .case import parse_iso, replay_report, run_offline_case
+from .case import parse_iso as parse_case_iso
+from .case import replay_report, run_offline_case
+from .config import env, fixtures_dir, load_dotenv, sec_user_agent
+from .coverage import build_coverage_snapshot, load_coverage_snapshot
+from .data_case import (
+    DEFAULT_M1_AS_OF,
+    build_data_case_report,
+    parse_iso as parse_data_case_iso,
+    replay_data_case_report,
+)
 from .errors import InvestError
 from .evidence import EvidenceCache
 from .fixture import DEFAULT_AS_OF
-from .report import render_text, report_to_json
+from .identity import IdentityRegistry
+from .net import CachedHttpClient
+from .report import (
+    render_coverage_text,
+    render_data_case_text,
+    render_identity_text,
+    render_text,
+    report_to_json,
+)
+
+
+def _json_text(payload: object) -> str:
+    return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
 
 
 def _write_output(payload: str, output: str | None) -> None:
@@ -20,7 +42,7 @@ def _write_output(payload: str, output: str | None) -> None:
     sys.stderr.write(f"wrote {path}\n")
 
 
-def _render(report: dict, output_format: str) -> str:
+def _render_m0(report: dict, output_format: str) -> str:
     if output_format == "json":
         return report_to_json(report)
     return render_text(report)
@@ -67,11 +89,71 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override Borealis's customer recovery assumption (0 to 1)",
     )
 
+    coverage = subparsers.add_parser(
+        "coverage",
+        help="Show the pilot market-by-field coverage scorecard",
+    )
+    coverage.add_argument("--live", action="store_true", help="Probe providers live")
+    coverage.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        dest="output_format",
+    )
+    coverage.add_argument("--output", default=None, help="Write output to a file")
+    coverage.add_argument(
+        "--save-snapshot",
+        default=None,
+        help="Write the coverage snapshot JSON to a file",
+    )
+    coverage.add_argument(
+        "--cache-dir",
+        default=".cache/invest",
+        help="Directory for cached live HTTP snapshots",
+    )
+
+    identity = subparsers.add_parser(
+        "identity",
+        help="Resolve an issuer, security and listing from the verified registry",
+    )
+    identity.add_argument("--isin", default=None, help="Security ISIN")
+    identity.add_argument("--ticker", default=None, help="Ticker symbol")
+    identity.add_argument("--mic", default=None, help="Market identifier code for ticker resolution")
+    identity.add_argument(
+        "--as-of",
+        default="2026-12-22",
+        help="Resolution date in YYYY-MM-DD",
+    )
+    identity.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        dest="output_format",
+    )
+    identity.add_argument("--output", default=None, help="Write output to a file")
+
+    data_case = subparsers.add_parser(
+        "data-case",
+        help="Run the milestone 1 data and identity report",
+    )
+    data_case.add_argument(
+        "--as-of",
+        default=DEFAULT_M1_AS_OF.isoformat().replace("+00:00", "Z"),
+        help="Point-in-time cutoff in ISO-8601 UTC",
+    )
+    data_case.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        dest="output_format",
+    )
+    data_case.add_argument("--output", default=None, help="Write the report to a file")
+
     replay = subparsers.add_parser(
         "replay",
-        help="Replay a saved JSON report from its frozen evidence manifest",
+        help="Replay a saved JSON report from its frozen manifest",
     )
-    replay.add_argument("report_file", help="Path to a JSON report from offline-case")
+    replay.add_argument("report_file", help="Path to a saved JSON report")
     replay.add_argument(
         "--format",
         choices=("text", "json"),
@@ -83,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
@@ -94,16 +177,89 @@ def main(argv: list[str] | None = None) -> int:
                 overrides["borealis.recovery_rate"] = args.recovery_borealis
             cache = EvidenceCache(Path(args.cache_dir) / "evidence-cache.json")
             report = run_offline_case(
-                as_of=parse_iso(args.as_of),
+                as_of=parse_case_iso(args.as_of),
                 cache=cache,
                 overrides=overrides,
             )
+            _write_output(_render_m0(report, args.output_format), args.output)
+        elif args.command == "coverage":
+            if args.live:
+                registry = json.loads(
+                    (fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8")
+                )
+                http = CachedHttpClient(
+                    cache_dir=Path(args.cache_dir) / "http",
+                    user_agent=sec_user_agent(),
+                    min_interval_seconds=0.25,
+                )
+                snapshot = build_coverage_snapshot(
+                    registry,
+                    http,
+                    openfigi_api_key=env("OPENFIGI_API_KEY"),
+                    marketstack_api_key=env("MARKETSTACK_API_KEY"),
+                    finnhub_api_key=env("FINNHUB_API_KEY"),
+                    fmp_api_key=env("FMP_API_KEY"),
+                    eodhd_api_key=env("EODHD_API_KEY"),
+                )
+            else:
+                snapshot = load_coverage_snapshot(fixtures_dir() / "pilot_coverage.json")
+            if args.save_snapshot:
+                snapshot_path = Path(args.save_snapshot)
+                snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+                snapshot_path.write_text(_json_text(snapshot), encoding="utf-8")
+            payload = (
+                _json_text(snapshot)
+                if args.output_format == "json"
+                else render_coverage_text(snapshot)
+            )
+            _write_output(payload, args.output)
+        elif args.command == "identity":
+            if not args.isin and not args.ticker:
+                parser.error("identity requires --isin or --ticker")
+            if args.isin and args.ticker:
+                parser.error("identity accepts either --isin or --ticker, not both")
+            registry_payload = json.loads(
+                (fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8")
+            )
+            registry = IdentityRegistry.from_dict(registry_payload)
+            on_date = date.fromisoformat(args.as_of)
+            if args.isin:
+                resolution = registry.resolve_by_isin(args.isin, on_date)
+            else:
+                resolution = registry.resolve_by_ticker(
+                    args.ticker, args.mic, on_date
+                )
+            payload = (
+                _json_text(resolution.to_dict())
+                if args.output_format == "json"
+                else render_identity_text(resolution.to_dict())
+            )
+            _write_output(payload, args.output)
+        elif args.command == "data-case":
+            report = build_data_case_report(
+                as_of=parse_data_case_iso(args.as_of)
+            )
+            payload = (
+                report_to_json(report)
+                if args.output_format == "json"
+                else render_data_case_text(report)
+            )
+            _write_output(payload, args.output)
         else:
             report_path = Path(args.report_file)
-            report = replay_report(
-                json.loads(report_path.read_text(encoding="utf-8"))
-            )
-        _write_output(_render(report, args.output_format), args.output)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            milestone = report.get("manifest", {}).get("milestone")
+            if milestone == "1":
+                replayed = replay_data_case_report(report)
+                payload = (
+                    report_to_json(replayed)
+                    if args.output_format == "json"
+                    else render_data_case_text(replayed)
+                )
+            else:
+                replayed = replay_report(report)
+                payload = _render_m0(replayed, args.output_format)
+            _write_output(payload, args.output)
         return 0
     except (InvestError, ValueError, OSError) as exc:
         sys.stderr.write(f"error: {exc}\n")

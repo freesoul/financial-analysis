@@ -1,0 +1,173 @@
+{
+  "snapshot_version": 1,
+  "results": {
+    "254900N4SLUMW4XUYY11": {
+      "lei": "254900N4SLUMW4XUYY11",
+      "legal_name": "騰訊控股有限公司",
+      "jurisdiction": "KY",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "KY",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/254900N4SLUMW4XUYY11",
+      "retrieved_at": "2026-12-22T10:52:15.856634Z",
+      "sha256": "9eecf79bd00a38d8cd50a58c1812fe0692362d5fcfd7206fc30c0e352fd00972",
+      "http_status": 200
+    },
+    "254900RKH6RY9KCJQH63": {
+      "lei": "254900RKH6RY9KCJQH63",
+      "legal_name": "VICI PROPERTIES INC.",
+      "jurisdiction": "US-MD",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "US",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/254900RKH6RY9KCJQH63",
+      "retrieved_at": "2026-12-22T10:52:15.956511Z",
+      "sha256": "05f6cc3c9d14cce1b3726a7fe8b37ab01fc46f53111110abe81b3b5bcb25401b",
+      "http_status": 200
+    },
+    "335800ZQ6I4E2JXENC50": {
+      "lei": "335800ZQ6I4E2JXENC50",
+      "legal_name": "HDFC BANK LIMITED",
+      "jurisdiction": "IN",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "IN",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/335800ZQ6I4E2JXENC50",
+      "retrieved_at": "2026-12-22T10:52:16.215705Z",
+      "sha256": "7e2d89be88879529f1d7e39a10b46d059340eb489cfbda0a90b975058ffce493",
+      "http_status": 200
+    },
+    "5493000J801JZRCMFE49": {
+      "lei": "5493000J801JZRCMFE49",
+      "legal_name": "PETROLEO BRASILEIRO S A PETROBRAS",
+      "jurisdiction": "BR",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "BR",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/5493000J801JZRCMFE49",
+      "retrieved_at": "2026-12-22T10:52:16.506320Z",
+      "sha256": "3d485cfd1987b3a546500ecb66c2e6b68a0fe1afee2a99de258e353759b4be19",
+      "http_status": 200
+    },
+    "5493006W3QUS5LMH6R84": {
+      "lei": "5493006W3QUS5LMH6R84",
+      "legal_name": "トヨタ自動車株式会社",
+      "jurisdiction": "JP",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "JP",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/5493006W3QUS5LMH6R84",
+      "retrieved_at": "2026-12-22T10:52:16.649268Z",
+      "sha256": "a43625d6f6391d4e73fa5e3d79714aa1e0f9be4d37585f313275c93531d01d30",
+      "http_status": 200
+    },
+    "549300KB6NK5SBD14S87": {
+      "lei": "549300KB6NK5SBD14S87",
+      "legal_name": "台灣積體電路製造股份有限公司",
+      "jurisdiction": "TW",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "TW",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/549300KB6NK5SBD14S87",
+      "retrieved_at": "2026-12-22T10:52:16.842025Z",
+      "sha256": "c99057e116cf90ce5fcb16b7eb5fc16be3238a37ddec6569cab83e317ba09dd2",
+      "http_status": 200
+    },
+    "549300RIVY5EX8RCON76": {
+      "lei": "549300RIVY5EX8RCON76",
+      "legal_name": "FERRARI N.V.",
+      "jurisdiction": "NL",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "IT",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/549300RIVY5EX8RCON76",
+      "retrieved_at": "2026-12-22T10:52:17.117223Z",
+      "sha256": "0b1bf4d4b03a04447859fcff99816ddce81da4a7f6664f54c556e68a0e2827af",
+      "http_status": 200
+    },
+    "724500Y6DUVHQD6OXN27": {
+      "lei": "724500Y6DUVHQD6OXN27",
+      "legal_name": "ASML Holding N.V.",
+      "jurisdiction": "NL",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "NL",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/724500Y6DUVHQD6OXN27",
+      "retrieved_at": "2026-12-22T10:52:17.280767Z",
+      "sha256": "5f739d640a48a8898081ab2b34837246106f6c8d64bec916de599bba950ad030",
+      "http_status": 200
+    },
+    "9884007ER46L6N7EI764": {
+      "lei": "9884007ER46L6N7EI764",
+      "legal_name": "삼성전자(주)",
+      "jurisdiction": "KR",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "KR",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/9884007ER46L6N7EI764",
+      "retrieved_at": "2026-12-22T10:52:17.494303Z",
+      "sha256": "8001516ad907d139f5e94e46a9fdba57b9770fe970dd200cbdae63a4ddc68473",
+      "http_status": 200
+    },
+    "BQ4BKCS1HXDV9HN80Z93": {
+      "lei": "BQ4BKCS1HXDV9HN80Z93",
+      "legal_name": "META PLATFORMS, INC.",
+      "jurisdiction": "US-DE",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "US",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/BQ4BKCS1HXDV9HN80Z93",
+      "retrieved_at": "2026-12-22T10:52:17.734485Z",
+      "sha256": "5fa4e3e26e3939aaf6d83c564889d13db74e2fb99daba6de5ef14b21f86b46b3",
+      "http_status": 200
+    },
+    "HWUPKR0MPOU8FGXBT394": {
+      "lei": "HWUPKR0MPOU8FGXBT394",
+      "legal_name": "Apple Inc.",
+      "jurisdiction": "US-CA",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "US",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394",
+      "retrieved_at": "2026-12-22T10:52:17.937022Z",
+      "sha256": "dc755a0de83fedbb96eff0b71eca644f468de027fdfc6136edba1b6d5dcf5e5e",
+      "http_status": 200
+    },
+    "INR2EJN1ERAN0W5ZP974": {
+      "lei": "INR2EJN1ERAN0W5ZP974",
+      "legal_name": "MICROSOFT CORPORATION",
+      "jurisdiction": "US-WA",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "US",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/INR2EJN1ERAN0W5ZP974",
+      "retrieved_at": "2026-12-22T10:52:18.174195Z",
+      "sha256": "183dc9eb65d85c778ec1b28265dc3e6c8123d9993661a00c669ec1808756dfd1",
+      "http_status": 200
+    },
+    "WZE1WSENV6JSZFK0JC28": {
+      "lei": "WZE1WSENV6JSZFK0JC28",
+      "legal_name": "BHP GROUP LIMITED",
+      "jurisdiction": "AU",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "AU",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/WZE1WSENV6JSZFK0JC28",
+      "retrieved_at": "2026-12-22T10:52:18.375014Z",
+      "sha256": "52d518f8f5b7572c3ba1fdbbb87d338d20d0ee2b2d3e1c1f4399212a4e401e53",
+      "http_status": 200
+    },
+    "969500Y4IJGHJE2MTJ13": {
+      "lei": "969500Y4IJGHJE2MTJ13",
+      "legal_name": "HERMES INTERNATIONAL",
+      "jurisdiction": "FR",
+      "registration_status": "ISSUED",
+      "entity_status": "ACTIVE",
+      "legal_country": "FR",
+      "source_url": "https://api.gleif.org/api/v1/lei-records/969500Y4IJGHJE2MTJ13",
+      "retrieved_at": "2026-12-22T10:53:28.087061Z",
+      "sha256": "6dea37a823e5ad8b637196a3067e59454e39a23256d2302d902727ed1dd32dc3",
+      "http_status": 200
+    }
+  }
+}

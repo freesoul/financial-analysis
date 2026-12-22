@@ -23,3 +23,22 @@ class ModelValidationError(ValidationError):
 
 class EvidenceError(InvestError):
     pass
+
+
+class IdentityError(InvestError):
+    pass
+
+
+class AmbiguousIdentityError(IdentityError):
+    def __init__(self, message: str, candidates: tuple[str, ...]):
+        self.candidates = candidates
+        joined = ", ".join(candidates)
+        super().__init__(f"{message}: {joined}")
+
+
+class ProviderError(InvestError):
+    pass
+
+
+class FxError(InvestError):
+    pass

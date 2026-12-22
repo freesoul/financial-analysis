@@ -1,0 +1,1214 @@
+{
+  "snapshot_version": 2,
+  "verified_at": "2026-12-22T10:55:00Z",
+  "provenance": {
+    "generated_from_recorded_provider_responses": {
+      "eodhd_prices.json": "06b0002287cea485116529fbc55beff15e5904d468b2b6a12d1a74fb1564b0d1",
+      "eodhd_search.json": "368511eb624c907ca79feda9c96cdd907afc3d35ac66cb75becdb778191dbc81",
+      "finnhub_profiles.json": "0153e9733d89a4d25be16f93985e04fd46639cb9608f41b1db3879752296d99a",
+      "fmp_profiles.json": "9c468e8ce70924383df99658767100dd2d1faff745c0c02544833a51bad84a00",
+      "gleif_entities.json": "45653dbae26a7f72d43bdb7a09008c61740d33737a232e12b76450a591b70031",
+      "gleif_search.json": "99bfba22163257daeb4a80503563a1b0686e5b9e90d631426e1c3f15b63a742f",
+      "marketstack_tickers.json": "a92a8f81455c7b74f1ead389e175902a4f5097ea7fa60db85d37bffe617124b8",
+      "meta_ticker_filing.json": "7910cfec4a56175146ab4069f97611e543a23740ffb873f2b47fc679e275382c",
+      "openfigi_mappings.json": "527a9235a8099e07ae9b10ea3390c0b75889858b199e80b001455103f3015a18",
+      "sec_profiles.json": "a73dd5788199d02205fc1a241cf00ff4601631c4896a03a1ce4921279a248637"
+    },
+    "field_sources": {
+      "issuer_legal_name_lei_jurisdiction_registration": "GLEIF API response (gleif_entities.json); Hermes LEI located via GLEIF fuzzy search (gleif_search.json)",
+      "issuer_cik_name_tickers_exchanges_filings": "SEC EDGAR submissions API response (sec_profiles.json) and Marketstack V2 CIK",
+      "security_isin_figi_share_class": "Marketstack V2 ticker response and OpenFIGI mapping response (keyed)",
+      "listing_mic_venue": "Marketstack V1/V2 ticker response (keyed)",
+      "listing_currency": "Finnhub/FMP profile or EODHD search response per listing (see currency_source per listing)",
+      "listing_valid_from": "Finnhub profile IPO date only where listing exchange/ticker matches; otherwise null",
+      "voting_rights": "not_verified_in_milestone_1",
+      "adr_ratio": "TSMC FY2025 Form 20-F real cover text excerpt",
+      "corporate_actions": "SEC 8-K / 25-NSE / 15-12G filing metadata and excerpts",
+      "fx_rates": "ECB Data Portal EUR/USD and EODHD keyed EUR/TWD EOD",
+      "lots_prices": "EODHD keyed EOD closes for 2330.TW and TSM.US on 2026-12-21"
+    },
+    "notes": "No MIC, ISIN, currency, ticker action date or price in this registry is manual invention; each derives from recorded live provider responses. Missing/unverified fields are null or marked not_verified_in_milestone_1."
+  },
+  "issuers": [
+    {
+      "company_id": "microsoft",
+      "issuer_id": "lei:INR2EJN1ERAN0W5ZP974",
+      "name": "Microsoft Corporation",
+      "legal_name": "MICROSOFT CORPORATION",
+      "reporting_currency": "USD",
+      "jurisdiction": "US-WA",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "INR2EJN1ERAN0W5ZP974",
+      "cik": "0000789019",
+      "former_names": [],
+      "market": "US",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "MSFT",
+        "finnhub": "MSFT",
+        "fmp": "MSFT",
+        "eodhd": "MSFT.US"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/INR2EJN1ERAN0W5ZP974",
+        "https://data.sec.gov/submissions/CIK0000789019.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=MSFT&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=MSFT&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/MSFT?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "ferrari",
+      "issuer_id": "lei:549300RIVY5EX8RCON76",
+      "name": "Ferrari N.V.",
+      "legal_name": "FERRARI N.V.",
+      "reporting_currency": "EUR",
+      "jurisdiction": "NL",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "549300RIVY5EX8RCON76",
+      "cik": "0001648416",
+      "former_names": [
+        "NEW BUSINESS NETHERLANDS N.V."
+      ],
+      "market": "EU (NL/IT) / US",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "RACE",
+        "marketstack_version": "v2",
+        "marketstack_v1": "RACE.XMIL",
+        "finnhub": "RACE",
+        "fmp": "RACE",
+        "eodhd": "RACE.US"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/549300RIVY5EX8RCON76",
+        "https://data.sec.gov/submissions/CIK0001648416.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=RACE&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=RACE&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/RACE?access_key=REDACTED"
+      ],
+      "reporting_currency_source": "Finnhub profile RACE currency=EUR; listing XMIL currency=EUR"
+    },
+    {
+      "company_id": "hermes",
+      "issuer_id": "lei:969500Y4IJGHJE2MTJ13",
+      "name": "Hermès International Société en commandite par actions",
+      "legal_name": "HERMES INTERNATIONAL",
+      "reporting_currency": "EUR",
+      "jurisdiction": "FR",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "969500Y4IJGHJE2MTJ13",
+      "cik": "0001436949",
+      "former_names": [],
+      "market": "EU (France)",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "RMS.PA",
+        "fmp": "HESAF",
+        "eodhd": "RMS.PA"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/969500Y4IJGHJE2MTJ13",
+        "https://data.sec.gov/submissions/CIK0001436949.json",
+        "https://financialmodelingprep.com/stable/profile?symbol=HESAF&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/RMS.PA?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "asml",
+      "issuer_id": "lei:724500Y6DUVHQD6OXN27",
+      "name": "ASML Holding N.V.",
+      "legal_name": "ASML Holding N.V.",
+      "reporting_currency": "EUR",
+      "jurisdiction": "NL",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "724500Y6DUVHQD6OXN27",
+      "cik": "0000937966",
+      "former_names": [
+        "ASM LITHOGRAPHY HOLDING NV"
+      ],
+      "market": "EU (Netherlands) / US",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "ASML.AS",
+        "finnhub": "ASML",
+        "fmp": "ASML",
+        "eodhd": "ASML.AS"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/724500Y6DUVHQD6OXN27",
+        "https://data.sec.gov/submissions/CIK0000937966.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=ASML&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=ASML&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/ASML.AS?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "toyota",
+      "issuer_id": "lei:5493006W3QUS5LMH6R84",
+      "name": "TOYOTA MOTOR CORPORATION",
+      "legal_name": "トヨタ自動車株式会社",
+      "reporting_currency": "JPY",
+      "jurisdiction": "JP",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "5493006W3QUS5LMH6R84",
+      "cik": "0001094517",
+      "former_names": [],
+      "market": "Japan / US ADR",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "7203.T",
+        "finnhub": "TM",
+        "fmp": "TM"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/5493006W3QUS5LMH6R84",
+        "https://data.sec.gov/submissions/CIK0001094517.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=TM&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=TM&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/7203.T?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "samsung",
+      "issuer_id": "lei:9884007ER46L6N7EI764",
+      "name": "Samsung Electronics Co., Ltd.",
+      "legal_name": "삼성전자(주)",
+      "reporting_currency": "KRW",
+      "jurisdiction": "KR",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "9884007ER46L6N7EI764",
+      "cik": null,
+      "former_names": [],
+      "market": "Korea",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "005930.KS",
+        "eodhd": "005930.KO"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/9884007ER46L6N7EI764",
+        "https://api.marketstack.com/v2/tickers/005930.KS?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "tsmc",
+      "issuer_id": "lei:549300KB6NK5SBD14S87",
+      "name": "Taiwan Semiconductor Manufacturing Company Limited",
+      "legal_name": "台灣積體電路製造股份有限公司",
+      "reporting_currency": "TWD",
+      "jurisdiction": "TW",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "549300KB6NK5SBD14S87",
+      "cik": "0001046179",
+      "former_names": [],
+      "market": "Taiwan / US ADR",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "2330.TW",
+        "finnhub": "TSM",
+        "fmp": "TSM",
+        "eodhd": "2330.TW"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/549300KB6NK5SBD14S87",
+        "https://data.sec.gov/submissions/CIK0001046179.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=TSM&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=TSM&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/2330.TW?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "tencent",
+      "issuer_id": "lei:254900N4SLUMW4XUYY11",
+      "name": "Tencent Holdings Limited",
+      "legal_name": "騰訊控股有限公司",
+      "reporting_currency": "HKD",
+      "jurisdiction": "KY",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "254900N4SLUMW4XUYY11",
+      "cik": "0001293451",
+      "former_names": [],
+      "market": "Hong Kong / Cayman",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "0700.HK",
+        "finnhub": "TCEHY",
+        "fmp": "TCEHY",
+        "eodhd": "0700.HK"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/254900N4SLUMW4XUYY11",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=TCEHY&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=TCEHY&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/0700.HK?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "hdfc_bank",
+      "issuer_id": "lei:335800ZQ6I4E2JXENC50",
+      "name": "HDFC Bank Limited",
+      "legal_name": "HDFC BANK LIMITED",
+      "reporting_currency": "INR",
+      "jurisdiction": "IN",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "335800ZQ6I4E2JXENC50",
+      "cik": "0001144967",
+      "former_names": [],
+      "market": "India / US ADR",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "HDFCBANK.NS",
+        "finnhub": "HDB",
+        "fmp": "HDB",
+        "eodhd": "HDFCBANK.NS"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/335800ZQ6I4E2JXENC50",
+        "https://data.sec.gov/submissions/CIK0001144967.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=HDB&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=HDB&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/HDFCBANK.NS?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "petrobras",
+      "issuer_id": "lei:5493000J801JZRCMFE49",
+      "name": "Petroleo Brasileiro SA Petrobras",
+      "legal_name": "PETROLEO BRASILEIRO S A PETROBRAS",
+      "reporting_currency": "BRL",
+      "jurisdiction": "BR",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "5493000J801JZRCMFE49",
+      "cik": "0001119639",
+      "former_names": [
+        "BRAZILIAN PETROLEUM CORP"
+      ],
+      "market": "Brazil / US ADR",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "PETR4.SA",
+        "finnhub": "PBR",
+        "fmp": "PBR",
+        "eodhd": "PETR4.SA"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/5493000J801JZRCMFE49",
+        "https://data.sec.gov/submissions/CIK0001119639.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=PBR&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=PBR&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/PETR4.SA?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "bhp",
+      "issuer_id": "lei:WZE1WSENV6JSZFK0JC28",
+      "name": "BHP Group Ltd",
+      "legal_name": "BHP GROUP LIMITED",
+      "reporting_currency": "AUD",
+      "jurisdiction": "AU",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "WZE1WSENV6JSZFK0JC28",
+      "cik": "0000811809",
+      "former_names": [
+        "BHP BILLITON LTD",
+        "BHP LTD",
+        "BROKEN HILL PROPRIETARY CO LTD"
+      ],
+      "market": "Australia / US ADR",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "BHP.AX",
+        "finnhub": "BHP",
+        "fmp": "BHP",
+        "eodhd": "BHP.AU"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/WZE1WSENV6JSZFK0JC28",
+        "https://data.sec.gov/submissions/CIK0000811809.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=BHP&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=BHP&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/BHP.AX?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "vici",
+      "issuer_id": "lei:254900RKH6RY9KCJQH63",
+      "name": "VICI Properties Inc",
+      "legal_name": "VICI PROPERTIES INC.",
+      "reporting_currency": "USD",
+      "jurisdiction": "US-MD",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "254900RKH6RY9KCJQH63",
+      "cik": "0001705696",
+      "former_names": [],
+      "market": "US",
+      "coverage_role": "pilot",
+      "provider_symbols": {
+        "marketstack": "VICI",
+        "finnhub": "VICI",
+        "fmp": "VICI",
+        "eodhd": "VICI.US"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/254900RKH6RY9KCJQH63",
+        "https://data.sec.gov/submissions/CIK0001705696.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=VICI&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=VICI&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/VICI?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "meta",
+      "issuer_id": "lei:BQ4BKCS1HXDV9HN80Z93",
+      "name": "Meta Platforms, Inc.",
+      "legal_name": "META PLATFORMS, INC.",
+      "reporting_currency": "USD",
+      "jurisdiction": "US-DE",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "BQ4BKCS1HXDV9HN80Z93",
+      "cik": "0001326801",
+      "former_names": [
+        "Facebook Inc"
+      ],
+      "market": "US",
+      "coverage_role": "renamed",
+      "provider_symbols": {
+        "marketstack": "META",
+        "finnhub": "META",
+        "fmp": "META",
+        "eodhd": "META.US"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/BQ4BKCS1HXDV9HN80Z93",
+        "https://data.sec.gov/submissions/CIK0001326801.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=META&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=META&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/META?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "twitter",
+      "issuer_id": "cik:0001418091",
+      "name": "Twitter, Inc. (delisted)",
+      "legal_name": "TWITTER, INC.",
+      "reporting_currency": "USD",
+      "jurisdiction": null,
+      "registration_status": null,
+      "status": "delisted",
+      "lei": null,
+      "cik": "0001418091",
+      "former_names": [
+        "Twitter Inc"
+      ],
+      "market": "US",
+      "coverage_role": "delisted",
+      "provider_symbols": {
+        "marketstack": "TWTR",
+        "marketstack_version": "v1",
+        "fmp": "TWTR"
+      },
+      "source_urls": [
+        "https://data.sec.gov/submissions/CIK0001418091.json",
+        "https://financialmodelingprep.com/stable/profile?symbol=TWTR&apikey=REDACTED",
+        "https://api.marketstack.com/v1/tickers/TWTR?access_key=REDACTED"
+      ]
+    },
+    {
+      "company_id": "apple",
+      "issuer_id": "lei:HWUPKR0MPOU8FGXBT394",
+      "name": "Apple Inc.",
+      "legal_name": "Apple Inc.",
+      "reporting_currency": "USD",
+      "jurisdiction": "US-CA",
+      "registration_status": "ISSUED",
+      "status": "active",
+      "lei": "HWUPKR0MPOU8FGXBT394",
+      "cik": "0000320193",
+      "former_names": [
+        "APPLE INC",
+        "APPLE COMPUTER INC",
+        "APPLE COMPUTER INC/ FA"
+      ],
+      "market": "US",
+      "coverage_role": "supplemental",
+      "provider_symbols": {
+        "marketstack": "AAPL",
+        "finnhub": "AAPL",
+        "fmp": "AAPL",
+        "eodhd": "AAPL.US"
+      },
+      "source_urls": [
+        "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394",
+        "https://data.sec.gov/submissions/CIK0000320193.json",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=AAPL&token=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=AAPL&apikey=REDACTED",
+        "https://api.marketstack.com/v2/tickers/AAPL?access_key=REDACTED"
+      ]
+    }
+  ],
+  "securities": [
+    {
+      "security_id": "SEC_MSFT_ORD",
+      "issuer_id": "lei:INR2EJN1ERAN0W5ZP974",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "USD",
+      "isin": "US5949181045",
+      "figi": "BBG000BPH459",
+      "share_class_figi": "BBG001S5TD05",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_RACE_ORD",
+      "issuer_id": "lei:549300RIVY5EX8RCON76",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "USD",
+      "isin": "NL0011585146",
+      "figi": "BBG009PH3Q86",
+      "share_class_figi": "BBG009PH3Q95",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_HERMES_ORD",
+      "issuer_id": "lei:969500Y4IJGHJE2MTJ13",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "EUR",
+      "isin": "FR0000052292",
+      "figi": "BBG000BDYXR9",
+      "share_class_figi": "BBG001S7CH28",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_ASML_ORD",
+      "issuer_id": "lei:724500Y6DUVHQD6OXN27",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "EUR",
+      "isin": "NL0010273215",
+      "figi": "BBG000C1HSN8",
+      "share_class_figi": "BBG001S7Q066",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_TOYOTA_ORD",
+      "issuer_id": "lei:5493006W3QUS5LMH6R84",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "JPY",
+      "isin": "JP3633400001",
+      "figi": "BBG000BCM915",
+      "share_class_figi": "BBG001S6BGT4",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_SAMSUNG_ORD",
+      "issuer_id": "lei:9884007ER46L6N7EI764",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "KRW",
+      "isin": "KR7005930003",
+      "figi": "BBG000BCY2S8",
+      "share_class_figi": "BBG001S6K037",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_TSMC_ORD",
+      "issuer_id": "lei:549300KB6NK5SBD14S87",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "TWD",
+      "isin": "TW0002330008",
+      "figi": "BBG000BN2HR7",
+      "share_class_figi": "BBG001S6Q004",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_TSMC_ADR",
+      "issuer_id": "lei:549300KB6NK5SBD14S87",
+      "share_class": "ADR",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 5.0,
+      "currency": "USD",
+      "isin": "US8740391003",
+      "figi": "BBG000BD8ZK0",
+      "share_class_figi": "BBG001S5WWW4",
+      "is_depositary_receipt": true,
+      "underlying_security_id": "SEC_TSMC_ORD",
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping",
+        "https://www.sec.gov/Archives/edgar/data/1046179/000162828026025362/tsm-20251231.htm"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response",
+      "ratio_evidence_note": "TSMC FY2025 Form 20-F cover page: each ADS represents five (5) common shares",
+      "verification": "verified_sec_20f_text"
+    },
+    {
+      "security_id": "SEC_TENCENT_ORD",
+      "issuer_id": "lei:254900N4SLUMW4XUYY11",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "HKD",
+      "isin": "KYG875721634",
+      "figi": "BBG000BJ35F4",
+      "share_class_figi": "BBG001S8C4T6",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_HDFC_ORD",
+      "issuer_id": "lei:335800ZQ6I4E2JXENC50",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "INR",
+      "isin": "INE040A01034",
+      "figi": "BBG000F8W9K8",
+      "share_class_figi": "BBG001S8J4N5",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_PETROBRAS_PN",
+      "issuer_id": "lei:5493000J801JZRCMFE49",
+      "share_class": "Preference",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "BRL",
+      "isin": "BRPETRACNPR6",
+      "figi": "BBG000BF4R45",
+      "share_class_figi": "BBG001S7GRB2",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_BHP_ORD",
+      "issuer_id": "lei:WZE1WSENV6JSZFK0JC28",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "AUD",
+      "isin": "AU000000BHP4",
+      "figi": "BBG000D0D358",
+      "share_class_figi": "BBG001S5YBT2",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_VICI_ORD",
+      "issuer_id": "lei:254900RKH6RY9KCJQH63",
+      "share_class": "REIT",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "USD",
+      "isin": "US9256521090",
+      "figi": "BBG00HVVB499",
+      "share_class_figi": "BBG00HVVB4B6",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_META_ORD",
+      "issuer_id": "lei:BQ4BKCS1HXDV9HN80Z93",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "USD",
+      "isin": "US30303M1027",
+      "figi": "BBG000MM2P62",
+      "share_class_figi": "BBG001SQCQC5",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_TWTR_ORD",
+      "issuer_id": "cik:0001418091",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "USD",
+      "isin": "US90184L1026",
+      "figi": "BBG005KDKQN2",
+      "share_class_figi": "BBG001T35PT7",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    },
+    {
+      "security_id": "SEC_AAPL_ORD",
+      "issuer_id": "lei:HWUPKR0MPOU8FGXBT394",
+      "share_class": "Common Stock",
+      "voting_rights": "not_verified_in_milestone_1",
+      "ordinary_shares_per_unit": 1.0,
+      "currency": "USD",
+      "isin": "US0378331005",
+      "figi": "BBG000B9XRY4",
+      "share_class_figi": "BBG001S5N8V8",
+      "is_depositary_receipt": false,
+      "underlying_security_id": null,
+      "source_urls": [
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "identity_source": "Marketstack V2/FMP + OpenFIGI keyed response"
+    }
+  ],
+  "listings": [
+    {
+      "listing_id": "LST_MSFT_XNAS",
+      "security_id": "SEC_MSFT_ORD",
+      "ticker": "MSFT",
+      "mic": "XNAS",
+      "currency": "USD",
+      "venue": "NASDAQ - ALL MARKETS",
+      "calendar": "XNAS",
+      "valid_from": "1986-03-13",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/MSFT?access_key=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=MSFT&apikey=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=MSFT&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "fmp:MSFT response currency=USD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=MSFT&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_RACE_XNYS",
+      "security_id": "SEC_RACE_ORD",
+      "ticker": "RACE",
+      "mic": "XNYS",
+      "currency": "USD",
+      "venue": "NEW YORK STOCK EXCHANGE, INC.",
+      "calendar": "XNYS",
+      "valid_from": null,
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/RACE?access_key=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=RACE&apikey=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "fmp:RACE response currency=USD",
+      "valid_from_source": null
+    },
+    {
+      "listing_id": "LST_RACE_XMIL",
+      "security_id": "SEC_RACE_ORD",
+      "ticker": "RACE",
+      "mic": "XMIL",
+      "currency": "EUR",
+      "venue": "BORSA ITALIANA S.P.A.",
+      "calendar": "XMIL",
+      "valid_from": null,
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v1/tickers/RACE.XMIL?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=RACE&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:RACE response currency=EUR",
+      "valid_from_source": null
+    },
+    {
+      "listing_id": "LST_HERMES_XPAR",
+      "security_id": "SEC_HERMES_ORD",
+      "ticker": "RMS",
+      "mic": "XPAR",
+      "currency": "EUR",
+      "venue": "EURONEXT - EURONEXT PARIS",
+      "calendar": "XPAR",
+      "valid_from": null,
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/RMS.PA?access_key=REDACTED",
+        "https://eodhd.com/api/search/Hermes%20International?api_token=REDACTED&fmt=json&limit=10",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "search:Hermes International response currency=EUR",
+      "valid_from_source": null
+    },
+    {
+      "listing_id": "LST_ASML_XAMS",
+      "security_id": "SEC_ASML_ORD",
+      "ticker": "ASML",
+      "mic": "XAMS",
+      "currency": "EUR",
+      "venue": "EURONEXT - EURONEXT AMSTERDAM",
+      "calendar": "XAMS",
+      "valid_from": "1995-02-01",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/ASML.AS?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=ASML&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:ASML response currency=EUR",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=ASML&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_TOYOTA_XJPX",
+      "security_id": "SEC_TOYOTA_ORD",
+      "ticker": "7203",
+      "mic": "XJPX",
+      "currency": "JPY",
+      "venue": "JAPAN EXCHANGE GROUP",
+      "calendar": "XJPX",
+      "valid_from": "1949-05-16",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/7203.T?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=TM&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:TM response currency=JPY",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=TM&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_SAMSUNG_XKRX",
+      "security_id": "SEC_SAMSUNG_ORD",
+      "ticker": "005930",
+      "mic": "XKRX",
+      "currency": "KRW",
+      "venue": "KOREA EXCHANGE (STOCK MARKET)",
+      "calendar": "XKRX",
+      "valid_from": null,
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/005930.KS?access_key=REDACTED",
+        "https://eodhd.com/api/search/005930?api_token=REDACTED&fmt=json&limit=10",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "search:005930 response currency=KRW",
+      "valid_from_source": null
+    },
+    {
+      "listing_id": "LST_TSMC_XTAI",
+      "security_id": "SEC_TSMC_ORD",
+      "ticker": "2330",
+      "mic": "XTAI",
+      "currency": "TWD",
+      "venue": "TAIWAN STOCK EXCHANGE",
+      "calendar": "XTAI",
+      "valid_from": "1994-09-05",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/2330.TW?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=TSM&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:TSM response currency=TWD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=TSM&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_TSMC_XNYS",
+      "security_id": "SEC_TSMC_ADR",
+      "ticker": "TSM",
+      "mic": "XNYS",
+      "currency": "USD",
+      "venue": "NEW YORK STOCK EXCHANGE, INC.",
+      "calendar": "XNYS",
+      "valid_from": null,
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/TSM?access_key=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=TSM&apikey=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "fmp:TSM response currency=USD",
+      "valid_from_source": null
+    },
+    {
+      "listing_id": "LST_TENCENT_XHKG",
+      "security_id": "SEC_TENCENT_ORD",
+      "ticker": "0700",
+      "mic": "XHKG",
+      "currency": "HKD",
+      "venue": "HONG KONG EXCHANGES AND CLEARING LTD",
+      "calendar": "XHKG",
+      "valid_from": "2004-06-16",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/0700.HK?access_key=REDACTED",
+        "https://eodhd.com/api/search/Tencent%20Holdings?api_token=REDACTED&fmt=json&limit=10",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=TCEHY&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "search:Tencent Holdings response currency=HKD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=TCEHY&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_HDFC_XNSE",
+      "security_id": "SEC_HDFC_ORD",
+      "ticker": "HDFCBANK",
+      "mic": "XNSE",
+      "currency": "INR",
+      "venue": "NATIONAL STOCK EXCHANGE OF INDIA",
+      "calendar": "XNSE",
+      "valid_from": "2001-07-23",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/HDFCBANK.NS?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=HDB&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:HDB response currency=INR",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=HDB&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_PETROBRAS_BVMF",
+      "security_id": "SEC_PETROBRAS_PN",
+      "ticker": "PETR4",
+      "mic": "BVMF",
+      "currency": "BRL",
+      "venue": "B3 S.A. - BRASIL BOLSA BALCAO",
+      "calendar": "BVMF",
+      "valid_from": "1977-07-20",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/PETR4.SA?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=PBR&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:PBR response currency=BRL",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=PBR&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_BHP_XASX",
+      "security_id": "SEC_BHP_ORD",
+      "ticker": "BHP",
+      "mic": "XASX",
+      "currency": "AUD",
+      "venue": "ASX - ALL MARKETS",
+      "calendar": "XASX",
+      "valid_from": "1987-05-28",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/BHP.AX?access_key=REDACTED",
+        "https://eodhd.com/api/search/BHP%20Group?api_token=REDACTED&fmt=json&limit=10",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=BHP&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "search:BHP Group response currency=AUD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=BHP&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_VICI_XNYS",
+      "security_id": "SEC_VICI_ORD",
+      "ticker": "VICI",
+      "mic": "XNYS",
+      "currency": "USD",
+      "venue": "NEW YORK STOCK EXCHANGE, INC.",
+      "calendar": "XNYS",
+      "valid_from": "2017-10-17",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/VICI?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=VICI&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:VICI response currency=USD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=VICI&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_META_XNAS",
+      "security_id": "SEC_META_ORD",
+      "ticker": "META",
+      "mic": "XNAS",
+      "currency": "USD",
+      "venue": "NASDAQ - ALL MARKETS",
+      "calendar": "XNAS",
+      "valid_from": "2012-05-18",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [
+        {
+          "ticker": "FB",
+          "valid_from": "2012-05-18",
+          "valid_to": "2022-06-08",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680122000070/fb-20220531.htm"
+        },
+        {
+          "ticker": "META",
+          "valid_from": "2022-06-09",
+          "valid_to": null,
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680122000070/fb-20220531.htm"
+        }
+      ],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/META?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=META&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping",
+        "https://www.sec.gov/Archives/edgar/data/1326801/000132680122000070/fb-20220531.htm"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:META response currency=USD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=META&token=REDACTED"
+    },
+    {
+      "listing_id": "LST_TWTR_XNYS",
+      "security_id": "SEC_TWTR_ORD",
+      "ticker": "TWTR",
+      "mic": "XNYS",
+      "currency": "USD",
+      "venue": "NEW YORK STOCK EXCHANGE, INC.",
+      "calendar": "XNYS",
+      "valid_from": null,
+      "valid_to": "2022-10-28",
+      "figi": null,
+      "status": "delisted",
+      "ticker_history": [
+        {
+          "ticker": "TWTR",
+          "valid_from": null,
+          "valid_to": "2022-10-28",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1418091/000087666122000890/xslF25X02/primary_doc.xml"
+        }
+      ],
+      "source_urls": [
+        "https://api.marketstack.com/v1/tickers/TWTR?access_key=REDACTED",
+        "https://financialmodelingprep.com/stable/profile?symbol=TWTR&apikey=REDACTED",
+        "https://api.openfigi.com/v3/mapping",
+        "https://www.sec.gov/Archives/edgar/data/1418091/000087666122000890/xslF25X02/primary_doc.xml"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "fmp:TWTR response currency=USD",
+      "valid_from_source": null
+    },
+    {
+      "listing_id": "LST_AAPL_XNAS",
+      "security_id": "SEC_AAPL_ORD",
+      "ticker": "AAPL",
+      "mic": "XNAS",
+      "currency": "USD",
+      "venue": "NASDAQ - ALL MARKETS",
+      "calendar": "XNAS",
+      "valid_from": "1980-12-12",
+      "valid_to": null,
+      "figi": null,
+      "status": "active",
+      "ticker_history": [],
+      "source_urls": [
+        "https://api.marketstack.com/v2/tickers/AAPL?access_key=REDACTED",
+        "https://finnhub.io/api/v1/stock/profile2?symbol=AAPL&token=REDACTED",
+        "https://api.openfigi.com/v3/mapping"
+      ],
+      "mic_source": "Marketstack V1/V2 ticker metadata (keyed response)",
+      "currency_source": "finnhub:AAPL response currency=USD",
+      "valid_from_source": "https://finnhub.io/api/v1/stock/profile2?symbol=AAPL&token=REDACTED"
+    }
+  ],
+  "corporate_actions": [
+    {
+      "action_id": "CA_META_TICKER_2022",
+      "issuer_id": "lei:BQ4BKCS1HXDV9HN80Z93",
+      "security_id": "SEC_META_ORD",
+      "action_type": "ticker_change",
+      "effective_date": "2022-06-09",
+      "announced_at": "2022-05-31T20:18:52Z",
+      "old_ticker": "FB",
+      "new_ticker": "META",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680122000070/fb-20220531.htm",
+      "locator": "SEC 8-K: trading under new ticker symbol 'META' prior to market open on June 9, 2022",
+      "verification": "verified_sec_filing",
+      "notes": "8-K accepted 2022-05-31T20:18:52Z; excerpt in fixtures/real/meta_8k_ticker_excerpt.htm"
+    },
+    {
+      "action_id": "CA_TWITTER_DELIST_2022",
+      "issuer_id": "cik:0001418091",
+      "security_id": "SEC_TWTR_ORD",
+      "action_type": "delisting",
+      "effective_date": "2022-10-28",
+      "announced_at": "2022-10-28T12:31:19.000Z",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1418091/000087666122000890/xslF25X02/primary_doc.xml",
+      "locator": "Form 25-NSE accepted 2022-10-28T12:31:19.000Z; Form 15-12G accepted 2022-11-07T21:01:52.000Z",
+      "verification": "verified_sec_filing",
+      "notes": "15-12G 0001193125-22-279042 source https://www.sec.gov/Archives/edgar/data/1418091/000119312522279042/d412732d1512g.htm"
+    },
+    {
+      "action_id": "CA_APPLE_SPLIT_2020",
+      "issuer_id": "lei:HWUPKR0MPOU8FGXBT394",
+      "security_id": "SEC_AAPL_ORD",
+      "action_type": "split",
+      "effective_date": "2020-08-31",
+      "announced_at": "2020-07-30T22:55:04.000Z",
+      "ratio": 4.0,
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019320000060/a8-kexhibit991q3202062.htm",
+      "locator": "Exhibit 99.1: four-for-one stock split; trading will begin on a split-adjusted basis on August 31, 2020",
+      "verification": "verified_sec_filing",
+      "notes": "8-K 0000320193-20-000060 accepted 2020-07-30T22:55:04.000Z; excerpt fixtures/real/apple_split_excerpt.htm"
+    }
+  ],
+  "fx_rates": [
+    {
+      "base": "EUR",
+      "quote": "USD",
+      "rate": 1.0704,
+      "rate_date": "2026-12-18",
+      "available_at": "2026-12-18T15:00:00Z",
+      "source_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=2&format=csvdata",
+      "digest": "333093690fde2598e58a7b52cf7f537de2c4e416aef45aa0dc4471d65e6a6205",
+      "verification": "verified_ecb_reference_rate_date_with_deferred_publication_time"
+    },
+    {
+      "base": "EUR",
+      "quote": "USD",
+      "rate": 1.0707,
+      "rate_date": "2026-12-21",
+      "available_at": "2026-12-21T15:00:00Z",
+      "source_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=2&format=csvdata",
+      "digest": "333093690fde2598e58a7b52cf7f537de2c4e416aef45aa0dc4471d65e6a6205",
+      "verification": "verified_ecb_reference_rate_date_with_deferred_publication_time"
+    },
+    {
+      "base": "EUR",
+      "quote": "TWD",
+      "rate": 35.338001251221,
+      "rate_date": "2026-12-21",
+      "available_at": "2026-12-22T00:00:00Z",
+      "source_url": "https://eodhd.com/api/eod/EURTWD.FOREX?api_token=REDACTED&fmt=json&period=d&from=2026-12-18&to=2026-12-22",
+      "digest": "90606b23c3a895239c7b4af95cce4088d18a03616b2f32d42c4cfa84a1c9538d",
+      "verification": "verified_eodhd_eod_configured_key"
+    }
+  ]
+}

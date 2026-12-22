@@ -1,0 +1,655 @@
+{
+  "snapshot_version": 1,
+  "results": {
+    "microsoft": {
+      "cik": "0000789019",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0000789019.json",
+      "submissions_status": 200,
+      "submissions_bytes": 186996,
+      "submissions_sha256": "79ffac766dceefdf0106ec4152e1b7d401cb804c791cf99c05abe3f59dbf1ff4",
+      "submissions_name": "MICROSOFT CORP",
+      "submissions_tickers": [
+        "MSFT"
+      ],
+      "submissions_exchanges": [
+        "Nasdaq"
+      ],
+      "forms": [
+        "10-K",
+        "10-Q",
+        "25-NSE",
+        "8-K"
+      ],
+      "latest_filing_date": "2026-12-15",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 4938072,
+      "tag_counts": {
+        "dei": 3,
+        "us-gaap": 562,
+        "ecd": 7,
+        "ffd": 6
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [],
+      "name": "MICROSOFT CORP",
+      "tickers": [
+        "MSFT"
+      ],
+      "exchanges": [
+        "Nasdaq"
+      ],
+      "fiscal_year_end": "0630",
+      "source_url": "https://data.sec.gov/submissions/CIK0000789019.json",
+      "sha256": "79ffac766dceefdf0106ec4152e1b7d401cb804c791cf99c05abe3f59dbf1ff4"
+    },
+    "ferrari": {
+      "cik": "0001648416",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001648416.json",
+      "submissions_status": 200,
+      "submissions_bytes": 109022,
+      "submissions_sha256": "c1fb4bb24df5cf72a573a92e86be45877edff8a56cb3c62440eef208f9cf3f75",
+      "submissions_name": "Ferrari N.V.",
+      "submissions_tickers": [
+        "RACE"
+      ],
+      "submissions_exchanges": [
+        "NYSE"
+      ],
+      "forms": [
+        "20-F",
+        "25-NSE",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-12-17",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001648416.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 646564,
+      "tag_counts": {
+        "dei": 1,
+        "ifrs-full": 242,
+        "ffd": 4
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "NEW BUSINESS NETHERLANDS N.V.",
+          "from": "2015-07-23T04:00:00.000Z",
+          "to": "2015-10-19T04:00:00.000Z"
+        }
+      ],
+      "name": "Ferrari N.V.",
+      "tickers": [
+        "RACE"
+      ],
+      "exchanges": [
+        "NYSE"
+      ],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0001648416.json",
+      "sha256": "c1fb4bb24df5cf72a573a92e86be45877edff8a56cb3c62440eef208f9cf3f75"
+    },
+    "hermes": {
+      "cik": "0001436949",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001436949.json",
+      "submissions_status": 200,
+      "submissions_bytes": 3188,
+      "submissions_sha256": "5a07d371ce9f928d4826bcb0db2b7b31541d517d191584e1c4459e28dfa6768a",
+      "submissions_name": "HERMES INTERNATIONAL S.C.A.",
+      "submissions_tickers": [
+        "HESAF"
+      ],
+      "submissions_exchanges": [
+        "OTC"
+      ],
+      "forms": [],
+      "latest_filing_date": "2026-12-14",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001436949.json",
+      "companyfacts_status": 404,
+      "companyfacts_bytes": 311,
+      "former_names": [],
+      "name": "HERMES INTERNATIONAL S.C.A.",
+      "tickers": [
+        "HESAF"
+      ],
+      "exchanges": [
+        "OTC"
+      ],
+      "fiscal_year_end": null,
+      "source_url": "https://data.sec.gov/submissions/CIK0001436949.json",
+      "sha256": "5a07d371ce9f928d4826bcb0db2b7b31541d517d191584e1c4459e28dfa6768a"
+    },
+    "asml": {
+      "cik": "0000937966",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0000937966.json",
+      "submissions_status": 200,
+      "submissions_bytes": 97279,
+      "submissions_sha256": "2048ecc83b9e53d318b8f2ba07036d19ded2d304d6471b82fd8317b951d9ba0a",
+      "submissions_name": "ASML HOLDING NV",
+      "submissions_tickers": [
+        "ASML",
+        "ASMLF"
+      ],
+      "submissions_exchanges": [
+        "Nasdaq",
+        "OTC"
+      ],
+      "forms": [
+        "20-F",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-10-15",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000937966.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 1837771,
+      "tag_counts": {
+        "dei": 3,
+        "us-gaap": 623
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "ASM LITHOGRAPHY HOLDING NV",
+          "from": "1995-05-19T00:00:00.000Z",
+          "to": "2001-02-16T00:00:00.000Z"
+        }
+      ],
+      "name": "ASML HOLDING NV",
+      "tickers": [
+        "ASML",
+        "ASMLF"
+      ],
+      "exchanges": [
+        "Nasdaq",
+        "OTC"
+      ],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0000937966.json",
+      "sha256": "2048ecc83b9e53d318b8f2ba07036d19ded2d304d6471b82fd8317b951d9ba0a"
+    },
+    "toyota": {
+      "cik": "0001094517",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001094517.json",
+      "submissions_status": 200,
+      "submissions_bytes": 176350,
+      "submissions_sha256": "43e7b5dfa9b551bef228f85df9b6305a765367a3e3794ffa5ece6a6809f8487e",
+      "submissions_name": "TOYOTA MOTOR CORP/",
+      "submissions_tickers": [
+        "TM",
+        "TOYOF"
+      ],
+      "submissions_exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "forms": [
+        "20-F",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-12-16",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001094517.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 1838983,
+      "tag_counts": {
+        "dei": 1,
+        "ifrs-full": 221,
+        "us-gaap": 483
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [],
+      "name": "TOYOTA MOTOR CORP/",
+      "tickers": [
+        "TM",
+        "TOYOF"
+      ],
+      "exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "fiscal_year_end": "0331",
+      "source_url": "https://data.sec.gov/submissions/CIK0001094517.json",
+      "sha256": "43e7b5dfa9b551bef228f85df9b6305a765367a3e3794ffa5ece6a6809f8487e"
+    },
+    "tsmc": {
+      "cik": "0001046179",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001046179.json",
+      "submissions_status": 200,
+      "submissions_bytes": 161797,
+      "submissions_sha256": "8f23c7f5cf3e1d60bcec98b219264cb81483d572110ebff653f9021de4f084ed",
+      "submissions_name": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
+      "submissions_tickers": [
+        "TSM",
+        "TSMWF"
+      ],
+      "submissions_exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "forms": [
+        "20-F",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-12-17",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001046179.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 911248,
+      "tag_counts": {
+        "dei": 1,
+        "ifrs-full": 334,
+        "srt": 1
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [],
+      "name": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
+      "tickers": [
+        "TSM",
+        "TSMWF"
+      ],
+      "exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0001046179.json",
+      "sha256": "8f23c7f5cf3e1d60bcec98b219264cb81483d572110ebff653f9021de4f084ed"
+    },
+    "hdfc_bank": {
+      "cik": "0001144967",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001144967.json",
+      "submissions_status": 200,
+      "submissions_bytes": 131792,
+      "submissions_sha256": "1b517dd1ca4a8ad396f1ee1cc3ed3fc28278101a308d4daf24bbcf5f1c4e6fb5",
+      "submissions_name": "HDFC BANK LTD",
+      "submissions_tickers": [
+        "HDB"
+      ],
+      "submissions_exchanges": [
+        "NYSE"
+      ],
+      "forms": [
+        "20-F",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-12-17",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001144967.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 2324105,
+      "tag_counts": {
+        "dei": 1,
+        "invest": 1,
+        "us-gaap": 620,
+        "srt": 1
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [],
+      "name": "HDFC BANK LTD",
+      "tickers": [
+        "HDB"
+      ],
+      "exchanges": [
+        "NYSE"
+      ],
+      "fiscal_year_end": "0331",
+      "source_url": "https://data.sec.gov/submissions/CIK0001144967.json",
+      "sha256": "1b517dd1ca4a8ad396f1ee1cc3ed3fc28278101a308d4daf24bbcf5f1c4e6fb5"
+    },
+    "petrobras": {
+      "cik": "0001119639",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001119639.json",
+      "submissions_status": 200,
+      "submissions_bytes": 163498,
+      "submissions_sha256": "a31c5fef3c591b54f3e7777cd982eb4d9fcaee7bc872d26b9e83736eacccd6ec",
+      "submissions_name": "PETROBRAS - PETROLEO BRASILEIRO SA",
+      "submissions_tickers": [
+        "PBR",
+        "PBR-A"
+      ],
+      "submissions_exchanges": [
+        "NYSE",
+        "NYSE"
+      ],
+      "forms": [
+        "20-F",
+        "25-NSE",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-12-18",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001119639.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 1739380,
+      "tag_counts": {
+        "dei": 1,
+        "ifrs-full": 397,
+        "us-gaap": 266
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "BRAZILIAN PETROLEUM CORP",
+          "from": "2001-03-27T05:00:00.000Z",
+          "to": "2008-06-02T04:00:00.000Z"
+        }
+      ],
+      "name": "PETROBRAS - PETROLEO BRASILEIRO SA",
+      "tickers": [
+        "PBR",
+        "PBR-A"
+      ],
+      "exchanges": [
+        "NYSE",
+        "NYSE"
+      ],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0001119639.json",
+      "sha256": "a31c5fef3c591b54f3e7777cd982eb4d9fcaee7bc872d26b9e83736eacccd6ec"
+    },
+    "bhp": {
+      "cik": "0000811809",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0000811809.json",
+      "submissions_status": 200,
+      "submissions_bytes": 163497,
+      "submissions_sha256": "12634a6164f8e33de5368f218d4a0d1571583eef8348ea1fe74631e31cf6c4e2",
+      "submissions_name": "BHP Group Ltd",
+      "submissions_tickers": [
+        "BHP",
+        "BHPLF"
+      ],
+      "submissions_exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "forms": [
+        "20-F",
+        "6-K"
+      ],
+      "latest_filing_date": "2026-12-03",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000811809.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 951924,
+      "tag_counts": {
+        "dei": 1,
+        "ifrs-full": 326,
+        "srt": 30,
+        "us-gaap": 56
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "BHP BILLITON LTD",
+          "from": "2001-08-07T04:00:00.000Z",
+          "to": "2018-11-27T05:00:00.000Z"
+        },
+        {
+          "name": "BHP LTD",
+          "from": "2001-02-08T05:00:00.000Z",
+          "to": "2001-06-12T04:00:00.000Z"
+        },
+        {
+          "name": "BROKEN HILL PROPRIETARY CO LTD",
+          "from": "1996-01-17T05:00:00.000Z",
+          "to": "2001-01-29T05:00:00.000Z"
+        }
+      ],
+      "name": "BHP Group Ltd",
+      "tickers": [
+        "BHP",
+        "BHPLF"
+      ],
+      "exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "fiscal_year_end": "0630",
+      "source_url": "https://data.sec.gov/submissions/CIK0000811809.json",
+      "sha256": "12634a6164f8e33de5368f218d4a0d1571583eef8348ea1fe74631e31cf6c4e2"
+    },
+    "vici": {
+      "cik": "0001705696",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001705696.json",
+      "submissions_status": 200,
+      "submissions_bytes": 130907,
+      "submissions_sha256": "f201ee062e7ee3f311d8e95fa829021ddbb5309558947d7f8485ddc582da82db",
+      "submissions_name": "VICI PROPERTIES INC.",
+      "submissions_tickers": [
+        "VICI"
+      ],
+      "submissions_exchanges": [
+        "NYSE"
+      ],
+      "forms": [
+        "10-K",
+        "10-Q",
+        "8-K"
+      ],
+      "latest_filing_date": "2026-11-12",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001705696.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 1804005,
+      "tag_counts": {
+        "dei": 2,
+        "us-gaap": 371
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [],
+      "name": "VICI PROPERTIES INC.",
+      "tickers": [
+        "VICI"
+      ],
+      "exchanges": [
+        "NYSE"
+      ],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0001705696.json",
+      "sha256": "f201ee062e7ee3f311d8e95fa829021ddbb5309558947d7f8485ddc582da82db"
+    },
+    "meta": {
+      "cik": "0001326801",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001326801.json",
+      "submissions_status": 200,
+      "submissions_bytes": 157047,
+      "submissions_sha256": "ed3777ad2f45d30fba69fc22ed61330d091f73ebabe6dc674d0e086b4e70691a",
+      "submissions_name": "Meta Platforms, Inc.",
+      "submissions_tickers": [
+        "META",
+        "METAM"
+      ],
+      "submissions_exchanges": [
+        "Nasdaq",
+        "Nasdaq"
+      ],
+      "forms": [
+        "10-K",
+        "10-Q",
+        "8-K"
+      ],
+      "latest_filing_date": "2026-12-21",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 2810958,
+      "tag_counts": {
+        "dei": 1,
+        "us-gaap": 462,
+        "srt": 1,
+        "ecd": 7,
+        "ffd": 6
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "Facebook Inc",
+          "from": "2005-05-06T04:00:00.000Z",
+          "to": "2021-10-27T04:00:00.000Z"
+        }
+      ],
+      "name": "Meta Platforms, Inc.",
+      "tickers": [
+        "META",
+        "METAM"
+      ],
+      "exchanges": [
+        "Nasdaq",
+        "Nasdaq"
+      ],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0001326801.json",
+      "sha256": "ed3777ad2f45d30fba69fc22ed61330d091f73ebabe6dc674d0e086b4e70691a"
+    },
+    "twitter": {
+      "cik": "0001418091",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0001418091.json",
+      "submissions_status": 200,
+      "submissions_bytes": 156398,
+      "submissions_sha256": "f6e9ad9b9e8c9bd99e6971d9444bfcc57bce72b201348b3d9a88ed44f841f167",
+      "submissions_name": "TWITTER, INC.",
+      "submissions_tickers": [],
+      "submissions_exchanges": [],
+      "forms": [
+        "10-K",
+        "10-Q",
+        "15-12G",
+        "25-NSE",
+        "8-K"
+      ],
+      "latest_filing_date": "2022-12-02",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001418091.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 1884427,
+      "tag_counts": {
+        "dei": 2,
+        "invest": 2,
+        "us-gaap": 457
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "Twitter Inc",
+          "from": "2007-11-30T00:00:00.000Z",
+          "to": "2010-01-08T00:00:00.000Z"
+        }
+      ],
+      "name": "TWITTER, INC.",
+      "tickers": [],
+      "exchanges": [],
+      "fiscal_year_end": "1231",
+      "source_url": "https://data.sec.gov/submissions/CIK0001418091.json",
+      "sha256": "f6e9ad9b9e8c9bd99e6971d9444bfcc57bce72b201348b3d9a88ed44f841f167"
+    },
+    "apple": {
+      "cik": "0000320193",
+      "submissions_url": "https://data.sec.gov/submissions/CIK0000320193.json",
+      "submissions_status": 200,
+      "submissions_bytes": 163517,
+      "submissions_sha256": "b7cc005b52e4d6955b75f8141117e103fd8dc0bb608ea396e86cf605f0daa5ea",
+      "submissions_name": "Apple Inc.",
+      "submissions_tickers": [
+        "AAPL"
+      ],
+      "submissions_exchanges": [
+        "Nasdaq"
+      ],
+      "forms": [
+        "10-K",
+        "10-Q",
+        "25-NSE",
+        "8-K"
+      ],
+      "latest_filing_date": "2026-12-17",
+      "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+      "companyfacts_status": 200,
+      "companyfacts_bytes": 3859564,
+      "tag_counts": {
+        "dei": 2,
+        "us-gaap": 512,
+        "ffd": 6
+      },
+      "core_fields": {
+        "revenue": true,
+        "net_income": true,
+        "assets": true,
+        "operating_cash_flow": true
+      },
+      "former_names": [
+        {
+          "name": "APPLE INC",
+          "from": "2007-01-10T05:00:00.000Z",
+          "to": "2019-08-05T04:00:00.000Z"
+        },
+        {
+          "name": "APPLE COMPUTER INC",
+          "from": "1994-01-26T05:00:00.000Z",
+          "to": "2007-01-04T05:00:00.000Z"
+        },
+        {
+          "name": "APPLE COMPUTER INC/ FA",
+          "from": "1997-07-28T04:00:00.000Z",
+          "to": "1997-07-28T04:00:00.000Z"
+        }
+      ],
+      "name": "Apple Inc.",
+      "tickers": [
+        "AAPL"
+      ],
+      "exchanges": [
+        "Nasdaq"
+      ],
+      "fiscal_year_end": "0925",
+      "source_url": "https://data.sec.gov/submissions/CIK0000320193.json",
+      "sha256": "b7cc005b52e4d6955b75f8141117e103fd8dc0bb608ea396e86cf605f0daa5ea"
+    }
+  }
+}
