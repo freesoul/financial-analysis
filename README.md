@@ -50,6 +50,10 @@ PYTHONPATH=src python3 -m invest statements-case --format json --output runs/sta
 PYTHONPATH=src python3 -m invest conditions-case --format text
 PYTHONPATH=src python3 -m invest conditions-case --format json --output runs/conditions-case.json
 
+# Diagnostic provider health, credentials and daily usage
+PYTHONPATH=src python3 -m invest providers status --format text
+PYTHONPATH=src python3 -m invest providers status --format json
+
 # Replay any saved report from its manifest
 PYTHONPATH=src python3 -m invest replay runs/conditions-case.json --format text
 

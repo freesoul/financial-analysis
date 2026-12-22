@@ -8,12 +8,11 @@ import random
 import threading
 import time
 import urllib.parse
-from collections import deque
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from ..errors import (
     AuthenticationError,
@@ -25,6 +24,7 @@ from ..errors import (
     TransientProviderError,
 )
 from .policies import ProviderPolicy, get_policy, resolve_provider
+from .resilience import CircuitBreaker, HttpMetrics, QuotaStore, RateLimiter
 
 
 def _utc_now() -> datetime:
@@ -278,204 +278,6 @@ class ResponseStore:
         )
 
 
-class QuotaStore:
-    """Persistent per-provider daily and monthly API quota counters."""
-
-    def __init__(self, path: Path | None = None) -> None:
-        """Initialize counters from an optional JSON file."""
-        self.path = path
-        self._lock = threading.Lock()
-        self._data: dict[str, dict[str, Any]] = {}
-        if path is not None and path.exists():
-            try:
-                loaded = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    self._data = loaded
-            except (OSError, json.JSONDecodeError):
-                self._data = {}
-
-    def consume(
-        self,
-        provider: str,
-        policy: ProviderPolicy,
-        now: datetime,
-        amount: int = 1,
-    ) -> None:
-        """Reserve quota before an external call or raise QuotaExhaustedError."""
-        with self._lock:
-            day_key = now.astimezone(UTC).date().isoformat()
-            month_key = now.astimezone(UTC).strftime("%Y-%m")
-            state = self._data.setdefault(
-                provider,
-                {"day": day_key, "day_count": 0, "month": month_key, "month_count": 0},
-            )
-            if state.get("day") != day_key:
-                state["day"] = day_key
-                state["day_count"] = 0
-            if state.get("month") != month_key:
-                state["month"] = month_key
-                state["month_count"] = 0
-            if policy.daily_quota is not None and state["day_count"] + amount > policy.daily_quota:
-                raise QuotaExhaustedError(
-                    f"daily quota exhausted for {provider}: {state['day_count']}/{policy.daily_quota}"
-                )
-            if policy.monthly_quota is not None and state["month_count"] + amount > policy.monthly_quota:
-                raise QuotaExhaustedError(
-                    f"monthly quota exhausted for {provider}: {state['month_count']}/{policy.monthly_quota}"
-                )
-            state["day_count"] += amount
-            state["month_count"] += amount
-            self._persist()
-
-    def _persist(self) -> None:
-        if self.path is None:
-            return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self._data, sort_keys=True, indent=2), encoding="utf-8")
-
-    def snapshot(self) -> dict:
-        """Return a copy of quota counters."""
-        with self._lock:
-            return json.loads(json.dumps(self._data))
-
-
-class HttpMetrics:
-    """Thread-safe request, latency, error, cache and cost metrics collector."""
-
-    def __init__(self) -> None:
-        """Initialize empty metrics."""
-        self._lock = threading.Lock()
-        self._data: dict[str, dict[str, Any]] = {}
-
-    @staticmethod
-    def _blank() -> dict[str, Any]:
-        return {
-            "requests": 0,
-            "external_calls": 0,
-            "retries": 0,
-            "cache_hits": 0,
-            "fresh_cache_hits": 0,
-            "stale_cache_hits": 0,
-            "negative_cache_hits": 0,
-            "deduplicated_requests": 0,
-            "stale_served": 0,
-            "errors": 0,
-            "errors_by_type": {},
-            "latency_ms_total": 0.0,
-            "quota_rejections": 0,
-            "circuit_rejections": 0,
-            "estimated_cost_eur": 0.0,
-        }
-
-    def increment(self, provider: str, field: str, amount: int | float = 1) -> None:
-        """Increment one metric field for a provider."""
-        with self._lock:
-            entry = self._data.setdefault(provider, self._blank())
-            entry[field] += amount
-
-    def record_error(self, provider: str, error_name: str) -> None:
-        """Record a classified error for a provider."""
-        with self._lock:
-            entry = self._data.setdefault(provider, self._blank())
-            entry["errors"] += 1
-            errors_by_type = entry["errors_by_type"]
-            errors_by_type[error_name] = errors_by_type.get(error_name, 0) + 1
-
-    def add_latency(self, provider: str, latency_ms: float) -> None:
-        """Record external-call latency in milliseconds."""
-        with self._lock:
-            entry = self._data.setdefault(provider, self._blank())
-            entry["latency_ms_total"] += latency_ms
-
-    def snapshot(self) -> dict:
-        """Return serializable metrics with per-provider and total rows."""
-        with self._lock:
-            rows = json.loads(json.dumps(self._data))
-        totals = self._blank()
-        for row in rows.values():
-            for field, value in row.items():
-                if field == "errors_by_type":
-                    for name, count in value.items():
-                        totals["errors_by_type"][name] = totals["errors_by_type"].get(name, 0) + count
-                else:
-                    totals[field] += value
-        return {"providers": rows, "totals": totals}
-
-
-class _RateLimiter:
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._timestamps: dict[str, deque[float]] = {}
-        self._last: dict[str, float] = {}
-
-    def wait_time(self, provider: str, policy: ProviderPolicy, now: float) -> float:
-        """Return required wait before sending a request to a provider."""
-        with self._lock:
-            wait = 0.0
-            last = self._last.get(provider)
-            if last is not None and policy.min_interval_seconds > 0:
-                wait = max(wait, policy.min_interval_seconds - (now - last))
-            timestamps = self._timestamps.setdefault(provider, deque())
-            while timestamps and now - timestamps[0] >= 60.0:
-                timestamps.popleft()
-            if policy.requests_per_minute is not None and len(timestamps) >= policy.requests_per_minute:
-                wait = max(wait, 60.0 - (now - timestamps[0]))
-            return max(0.0, wait)
-
-    def record(self, provider: str, now: float) -> None:
-        """Record a request timestamp for a provider."""
-        with self._lock:
-            timestamps = self._timestamps.setdefault(provider, deque())
-            timestamps.append(now)
-            self._last[provider] = now
-
-
-class _CircuitBreaker:
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._state = "closed"
-        self._failures = 0
-        self._opened_at = 0.0
-        self._half_open_in_flight = False
-
-    def before_request(self, policy: ProviderPolicy, now: float) -> None:
-        """Allow a request or raise CircuitOpenError when the circuit is open."""
-        with self._lock:
-            if self._state == "open":
-                if now - self._opened_at >= policy.circuit_cooldown_seconds:
-                    self._state = "half_open"
-                    self._half_open_in_flight = True
-                    return
-                raise CircuitOpenError(
-                    f"circuit open for {policy.provider}; cooldown remaining "
-                    f"{policy.circuit_cooldown_seconds - (now - self._opened_at):.1f}s"
-                )
-            if self._state == "half_open":
-                if self._half_open_in_flight:
-                    raise CircuitOpenError(f"circuit half-open probe already active for {policy.provider}")
-                self._half_open_in_flight = True
-
-    def record_success(self) -> None:
-        """Close the circuit after a successful provider response."""
-        with self._lock:
-            self._state = "closed"
-            self._failures = 0
-            self._half_open_in_flight = False
-
-    def record_failure(self, policy: ProviderPolicy, now: float) -> None:
-        """Count a failed attempt and open the circuit at threshold."""
-        with self._lock:
-            if self._state == "half_open":
-                self._state = "open"
-                self._opened_at = now
-                self._half_open_in_flight = False
-                return
-            self._failures += 1
-            if self._failures >= policy.circuit_failure_threshold:
-                self._state = "open"
-                self._opened_at = now
-
-
 class CachedHttpClient:
     """HTTP client with policies, quotas, retries, cache, circuit breakers and metrics."""
 
@@ -491,6 +293,7 @@ class CachedHttpClient:
         monotonic=time.monotonic,
         policies: dict[str, ProviderPolicy] | None = None,
         quota_path: Path | None = None,
+        metrics_path: Path | None = None,
         random_source: random.Random | None = None,
     ) -> None:
         """Initialize the client with optional cache and policy overrides."""
@@ -505,10 +308,13 @@ class CachedHttpClient:
         self.policies = policies or {}
         self.quota_path = quota_path or (cache_dir / "quotas.json" if cache_dir is not None else None)
         self.quotas = QuotaStore(self.quota_path)
-        self.metrics_collector = HttpMetrics()
+        if metrics_path is None and cache_dir is not None:
+            metrics_path = cache_dir / "metrics.json"
+        self.metrics_path = metrics_path
+        self.metrics_collector = HttpMetrics(metrics_path, clock)
         self.random = random_source or random.Random()
-        self._rate_limiter = _RateLimiter()
-        self._breakers: dict[str, _CircuitBreaker] = {}
+        self._rate_limiter = RateLimiter()
+        self._breakers: dict[str, CircuitBreaker] = {}
         self._breakers_lock = threading.Lock()
         self._semaphores: dict[str, threading.BoundedSemaphore] = {}
         self._semaphores_lock = threading.Lock()
@@ -541,10 +347,10 @@ class CachedHttpClient:
             )
         return policy
 
-    def _breaker(self, provider: str) -> _CircuitBreaker:
+    def _breaker(self, provider: str) -> CircuitBreaker:
         with self._breakers_lock:
             if provider not in self._breakers:
-                self._breakers[provider] = _CircuitBreaker()
+                self._breakers[provider] = CircuitBreaker()
             return self._breakers[provider]
 
     def _semaphore(self, provider: str, policy: ProviderPolicy) -> threading.BoundedSemaphore:
@@ -743,7 +549,7 @@ class CachedHttpClient:
         self,
         provider: str,
         policy: ProviderPolicy,
-        breaker: _CircuitBreaker,
+        breaker: CircuitBreaker,
         stale_candidate: HttpResponse | None,
     ) -> HttpResponse | None:
         try:
@@ -792,7 +598,7 @@ class CachedHttpClient:
         attempts: int,
         policy: ProviderPolicy,
         provider: str,
-        breaker: _CircuitBreaker,
+        breaker: CircuitBreaker,
         stale_candidate: HttpResponse | None,
     ) -> tuple[HttpResponse | None, bool]:
         breaker.record_failure(policy, self._monotonic())
@@ -811,7 +617,7 @@ class CachedHttpClient:
         attempts: int,
         policy: ProviderPolicy,
         provider: str,
-        breaker: _CircuitBreaker,
+        breaker: CircuitBreaker,
         stale_candidate: HttpResponse | None,
         retry_after: float | None,
     ) -> tuple[HttpResponse | None, bool]:
@@ -841,7 +647,7 @@ class CachedHttpClient:
         self,
         response: HttpResponse,
         provider: str,
-        breaker: _CircuitBreaker,
+        breaker: CircuitBreaker,
     ) -> HttpResponse:
         breaker.record_success()
         status = response.status

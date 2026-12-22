@@ -33,6 +33,7 @@ from .config import env, fixtures_dir, load_dotenv, sec_user_agent
 from .data.coverage import build_coverage_snapshot, load_coverage_snapshot
 from .data.evidence import EvidenceCache
 from .data.http import CachedHttpClient
+from .data.provider_status import build_provider_status_report
 from .errors import InvestError
 from .market.identity import IdentityRegistry
 from .reporting.render import (
@@ -40,6 +41,7 @@ from .reporting.render import (
     render_coverage_text,
     render_data_case_text,
     render_identity_text,
+    render_provider_status_text,
     render_statements_text,
     render_text,
     report_to_json,
@@ -202,6 +204,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     conditions_case.add_argument("--output", default=None, help="Write the report to a file")
 
+    providers_parser = subparsers.add_parser(
+        "providers",
+        help="Provider diagnostics and configuration status",
+    )
+    providers_sub = providers_parser.add_subparsers(dest="providers_command", required=True)
+    status_parser = providers_sub.add_parser("status", help="Show provider health and daily usage")
+    status_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        dest="output_format",
+    )
+    status_parser.add_argument("--output", default=None, help="Write output to a file")
+    status_parser.add_argument(
+        "--cache-dir",
+        default=".cache/invest",
+        help="Cache directory containing http/metrics.json and http/quotas.json",
+    )
+
     replay = subparsers.add_parser(
         "replay",
         help="Replay a saved JSON report from its frozen manifest",
@@ -301,6 +322,13 @@ def _handle_conditions_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_providers(args) -> None:
+    """Build and write provider status diagnostics."""
+    report = build_provider_status_report(cache_dir=args.cache_dir)
+    payload = report_to_json(report) if args.output_format == "json" else render_provider_status_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
@@ -333,6 +361,7 @@ def main(argv: list[str] | None = None) -> int:
         "data-case": lambda: _handle_data_case(args),
         "statements-case": lambda: _handle_statements_case(args),
         "conditions-case": lambda: _handle_conditions_case(args),
+        "providers": lambda: _handle_providers(args),
         "replay": lambda: _handle_replay(args),
     }
     try:

@@ -375,3 +375,34 @@ class ConditionsCliTests(unittest.TestCase):
             self.assertEqual(text_run.returncode, 0, text_run.stderr)
             self.assertIn("Shared conditions report", text_run.stdout)
             self.assertIn("Event duration:", text_run.stdout)
+
+
+class ProviderStatusCliTests(unittest.TestCase):
+    """Tests for the providers status CLI command."""
+
+    def test_providers_status_cli_text_and_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            http_dir = Path(tmp) / "http"
+            http_dir.mkdir()
+            today = datetime.now(UTC).date().isoformat()
+            (http_dir / "metrics.json").write_text(
+                json.dumps(
+                    {
+                        "date": today,
+                        "providers": {
+                            "sec": {"requests": 10, "cache_hits": 9, "errors": 0},
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            text_run = _run_cli(["providers", "status", "--format", "text", "--cache-dir", tmp])
+            self.assertEqual(text_run.returncode, 0, text_run.stderr)
+            self.assertIn("| Provider | Status | Requests today | Cache hit | Errors | Notes |", text_run.stdout)
+            self.assertIn("| SEC EDGAR | Healthy | 10 | 90% | 0 |", text_run.stdout)
+            self.assertIn("| FRED |", text_run.stdout)
+            json_run = _run_cli(["providers", "status", "--format", "json", "--cache-dir", tmp])
+            self.assertEqual(json_run.returncode, 0, json_run.stderr)
+            payload = json.loads(json_run.stdout)
+            self.assertEqual(len(payload["providers"]), 18)
+            self.assertIn("summary", payload)

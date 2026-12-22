@@ -670,3 +670,35 @@ def render_conditions_text(report: dict) -> str:
             f"source_run={replay['source_run_id']} external_calls={replay['external_calls']}"
         )
     return "\n".join(lines) + "\n"
+
+
+def render_provider_status_text(report: dict) -> str:
+    """Render provider diagnostic status as a Markdown-style table."""
+    lines = [
+        report["title"],
+        f"generated_at={report['generated_at']} date={report['date']} cache_dir={report['cache_dir']}",
+        "",
+        "| Provider | Status | Requests today | Cache hit | Errors | Notes |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+    for row in report["providers"]:
+        cache = f"{row['cache_hit_pct']:.0%}" if row.get("cache_hit_pct") is not None else "-"
+        errors = str(row["errors"]) if row.get("errors") is not None else "-"
+        notes = str(row.get("notes", "")).replace("|", "\\|")
+        lines.append(
+            f"| {row['provider']} | {row['status']} | {row['requests_today']} | {cache} | {errors} | {notes} |"
+        )
+    summary = report.get("summary", {})
+    if summary:
+        lines.extend(
+            [
+                "",
+                (
+                    f"Summary: {summary.get('healthy', 0)} healthy, "
+                    f"{summary.get('degraded', 0)} degraded, "
+                    f"{summary.get('missing_key', 0)} missing key, "
+                    f"{summary.get('unconfigured', 0)} unconfigured."
+                ),
+            ]
+        )
+    return "\n".join(lines) + "\n"

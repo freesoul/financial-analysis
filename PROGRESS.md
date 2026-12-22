@@ -8,7 +8,7 @@ Last updated: 2026-12-22
 - Milestone 1: complete.
 - Milestone 2: complete.
 - Milestone 3: complete.
-- Test suite: 105 tests pass.
+- Test suite: 109 tests pass.
 - Static checks: `ruff check .`, `ruff format --check .` and `pylint src tests` pass cleanly; tooling is configured in `pyproject.toml`.
 - Milestone 3 fixtures use recorded real public macro, Cboe volatility, Federal Register event and EODHD sector snapshots; uncertainty and missingness are explicit.
 - Cost incurred: €0.00 new subscriptions and €0.00 paid AI calls; existing configured keys were reused.
@@ -72,7 +72,9 @@ Centralized in `src/invest/data/http.py`, `policies.py` and `errors.py`; verifie
 - Circuit breaker closed/open/half-open with cooldown, failure threshold and stale fallback when open.
 - Monitoring snapshot with requests, external calls, retries, cache hits (fresh/stale/negative), deduplicated requests, stale served, latency, errors by type, quota/circuit rejections and estimated cost per provider.
 - Classified exceptions: `TransientProviderError`, `ResponseTimeoutError`, `MissingDataError`, `AuthenticationError`, `QuotaExhaustedError`, `CircuitOpenError`.
-- Provider host resolution maps SEC, GLEIF, OpenFIGI, Marketstack, Finnhub, FMP, EODHD, ECB, MOPS and ESEF hosts to policies.
+- Provider host resolution maps SEC, GLEIF, OpenFIGI, Marketstack, Finnhub, FMP, EODHD, ECB, MOPS, ESEF and public macro/event hosts to policies.
+- Daily metrics persist under `<cache>/http/metrics.json`; quota counters persist under `<cache>/http/quotas.json`.
+- Diagnostic CLI `invest providers status` renders per-provider status (Healthy/Degraded/Missing key/Unconfigured), requests today, cache-hit ratio, errors, quota-exhaustion state and notes; supports text Markdown table and JSON.
 
 ## ESEF timeout investigation
 
@@ -127,6 +129,9 @@ PYTHONPATH=src python3 -m invest replay runs/m2.json --format text
 PYTHONPATH=src python3 -m invest conditions-case --format text
 PYTHONPATH=src python3 -m invest conditions-case --format json --output runs/m3.json
 PYTHONPATH=src python3 -m invest replay runs/m3.json --format text
+
+PYTHONPATH=src python3 -m invest providers status --format text
+PYTHONPATH=src python3 -m invest providers status --format json
 ```
 
 ## Implementation decisions
@@ -140,6 +145,7 @@ PYTHONPATH=src python3 -m invest replay runs/m3.json --format text
 - Forecast assumptions are explicit illustrative drivers anchored to real FY2026 actuals; they are not company guidance or a price target.
 - Acquisition layer centralizes provider behavior in policies; cache/stale/negative behavior and retries are bounded and observable rather than ad hoc.
 - Conditions outputs are separate from valuation; missing/stale inputs remain visible and uncertainty carries an explicit basis label.
+- Acquisition metrics and quota state persist per UTC day so `providers status` reports real usage across CLI processes without triggering network calls.
 
 ## Verified versus unverified
 
