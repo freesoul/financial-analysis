@@ -1,0 +1,959 @@
+{
+  "snapshot_version": 1,
+  "basis": "Explicit shared assumptions aligned to Milestone 3 scenario path IDs; numerical values are assumptions, not company guidance or forecasts.",
+  "scenarios": [
+    {
+      "scenario_id": "baseline",
+      "description": "Baseline factor levels at the analysis date.",
+      "basis": "observed_baseline",
+      "factor_paths": []
+    },
+    {
+      "scenario_id": "GLOBAL_INFLATION_SHOCK",
+      "description": "Shared inflation/rate shock with higher energy prices, stronger USD, higher tariffs, softer real demand and tighter capex.",
+      "basis": "explicit_assumption_shared_path",
+      "factor_paths": [
+        {
+          "factor_key": {
+            "subject": "Brent crude",
+            "metric": "price",
+            "geography": "global",
+            "grade": "dated",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Commodity inflation; shared numeric shock assumption aligned to M3 GLOBAL_INFLATION_SHOCK path."
+        },
+        {
+          "factor_key": {
+            "subject": "jet fuel crack spread",
+            "metric": "price",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+          "mode": "delta",
+          "values": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Refining margin/crack spread widens with inflation and tight products."
+        },
+        {
+          "factor_key": {
+            "subject": "EUR USD FX",
+            "metric": "spot rate",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_EUR",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -4,
+            -4,
+            -4,
+            -4
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "USD strength versus EUR."
+        },
+        {
+          "factor_key": {
+            "subject": "USD broad trade-weighted index",
+            "metric": "level",
+            "geography": "global",
+            "grade": "broad",
+            "unit": "index",
+            "currency": "none",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "usd_broad_trade_weighted_index.level.global.broad.index.none.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Broad USD appreciation."
+        },
+        {
+          "factor_key": {
+            "subject": "TWD USD FX",
+            "metric": "spot rate",
+            "geography": "taiwan",
+            "grade": "standard",
+            "unit": "TWD_per_USD",
+            "currency": "TWD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "twd_usd_fx.spot_rate.taiwan.standard.twd_per_usd.twd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "USD appreciation versus TWD."
+        },
+        {
+          "factor_key": {
+            "subject": "us ten year real yield",
+            "metric": "level",
+            "geography": "united states",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "real",
+            "time_bucket": "daily"
+          },
+          "factor_id": "us_ten_year_real_yield.level.united_states.standard.percent.none.real.daily",
+          "mode": "delta",
+          "values": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "US 10Y real yield +100bp financing/discount rate stress."
+        },
+        {
+          "factor_key": {
+            "subject": "US import tariff on EU luxury goods",
+            "metric": "tariff rate",
+            "geography": "united states",
+            "grade": "eu luxury goods",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "ad valorem",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+          "mode": "delta",
+          "values": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "US luxury import tariff +5pp."
+        },
+        {
+          "factor_key": {
+            "subject": "enterprise software demand",
+            "metric": "demand growth change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "enterprise_software_demand.demand_growth_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -2,
+            -2,
+            -2,
+            -2
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Software demand growth 2pp lower."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capacity utilization",
+            "metric": "wafer output volume change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -5,
+            -5,
+            -5,
+            -5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Foundry wafer output demand 5pp lower."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capex cycle",
+            "metric": "capex change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capex_cycle.capex_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -8,
+            -8,
+            -8,
+            -8
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Semiconductor capex cycle 8pp lower."
+        },
+        {
+          "factor_key": {
+            "subject": "company Ferrari shipment volume",
+            "metric": "shipments",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "count",
+            "currency": "none",
+            "basis": "annual",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -3,
+            -3,
+            -3,
+            -3
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Ferrari shipments 3% lower on softer luxury demand."
+        }
+      ]
+    },
+    {
+      "scenario_id": "GLOBAL_CONTRACTION",
+      "description": "Shared contraction: lower energy prices, weaker demand, softer utilization and capex, modest tariff pressure.",
+      "basis": "explicit_assumption_shared_path",
+      "factor_paths": [
+        {
+          "factor_key": {
+            "subject": "Brent crude",
+            "metric": "price",
+            "geography": "global",
+            "grade": "dated",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -25,
+            -25,
+            -25,
+            -25
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Demand-led oil price contraction."
+        },
+        {
+          "factor_key": {
+            "subject": "jet fuel crack spread",
+            "metric": "price",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+          "mode": "delta",
+          "values": [
+            -5,
+            -5,
+            -5,
+            -5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Crack spread narrows."
+        },
+        {
+          "factor_key": {
+            "subject": "EUR USD FX",
+            "metric": "spot rate",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_EUR",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -3,
+            -3,
+            -3,
+            -3
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "USD safe-haven strength."
+        },
+        {
+          "factor_key": {
+            "subject": "USD broad trade-weighted index",
+            "metric": "level",
+            "geography": "global",
+            "grade": "broad",
+            "unit": "index",
+            "currency": "none",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "usd_broad_trade_weighted_index.level.global.broad.index.none.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Broad USD strength."
+        },
+        {
+          "factor_key": {
+            "subject": "TWD USD FX",
+            "metric": "spot rate",
+            "geography": "taiwan",
+            "grade": "standard",
+            "unit": "TWD_per_USD",
+            "currency": "TWD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "twd_usd_fx.spot_rate.taiwan.standard.twd_per_usd.twd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "TWD weakens modestly versus USD."
+        },
+        {
+          "factor_key": {
+            "subject": "us ten year real yield",
+            "metric": "level",
+            "geography": "united states",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "real",
+            "time_bucket": "daily"
+          },
+          "factor_id": "us_ten_year_real_yield.level.united_states.standard.percent.none.real.daily",
+          "mode": "delta",
+          "values": [
+            -1.0,
+            -1.0,
+            -1.0,
+            -1.0
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "US 10Y real yield -100bp policy easing."
+        },
+        {
+          "factor_key": {
+            "subject": "US import tariff on EU luxury goods",
+            "metric": "tariff rate",
+            "geography": "united states",
+            "grade": "eu luxury goods",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "ad valorem",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+          "mode": "delta",
+          "values": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Tariff pressure persists/rises despite contraction."
+        },
+        {
+          "factor_key": {
+            "subject": "enterprise software demand",
+            "metric": "demand growth change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "enterprise_software_demand.demand_growth_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -4,
+            -4,
+            -4,
+            -4
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Enterprise software demand growth 4pp lower."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capacity utilization",
+            "metric": "wafer output volume change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -8,
+            -8,
+            -8,
+            -8
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Foundry wafer output demand 8pp lower."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capex cycle",
+            "metric": "capex change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capex_cycle.capex_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -15,
+            -15,
+            -15,
+            -15
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Semiconductor capex cycle 15pp lower."
+        },
+        {
+          "factor_key": {
+            "subject": "company Ferrari shipment volume",
+            "metric": "shipments",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "count",
+            "currency": "none",
+            "basis": "annual",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -8,
+            -8,
+            -8,
+            -8
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Ferrari shipments 8% lower."
+        }
+      ]
+    },
+    {
+      "scenario_id": "GLOBAL_STRONGER_GROWTH",
+      "description": "Shared stronger growth: firmer demand, modestly higher energy, weaker USD, higher utilization and capex.",
+      "basis": "explicit_assumption_shared_path",
+      "factor_paths": [
+        {
+          "factor_key": {
+            "subject": "Brent crude",
+            "metric": "price",
+            "geography": "global",
+            "grade": "dated",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Modest demand-led oil firmness."
+        },
+        {
+          "factor_key": {
+            "subject": "jet fuel crack spread",
+            "metric": "price",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+          "mode": "delta",
+          "values": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Crack spread modestly wider."
+        },
+        {
+          "factor_key": {
+            "subject": "EUR USD FX",
+            "metric": "spot rate",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_EUR",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "EUR firmness / softer USD."
+        },
+        {
+          "factor_key": {
+            "subject": "USD broad trade-weighted index",
+            "metric": "level",
+            "geography": "global",
+            "grade": "broad",
+            "unit": "index",
+            "currency": "none",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "usd_broad_trade_weighted_index.level.global.broad.index.none.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -2,
+            -2,
+            -2,
+            -2
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Broad USD depreciation."
+        },
+        {
+          "factor_key": {
+            "subject": "TWD USD FX",
+            "metric": "spot rate",
+            "geography": "taiwan",
+            "grade": "standard",
+            "unit": "TWD_per_USD",
+            "currency": "TWD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "twd_usd_fx.spot_rate.taiwan.standard.twd_per_usd.twd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            -2,
+            -2,
+            -2,
+            -2
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "TWD appreciation versus USD."
+        },
+        {
+          "factor_key": {
+            "subject": "us ten year real yield",
+            "metric": "level",
+            "geography": "united states",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "real",
+            "time_bucket": "daily"
+          },
+          "factor_id": "us_ten_year_real_yield.level.united_states.standard.percent.none.real.daily",
+          "mode": "delta",
+          "values": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "US 10Y real yield +50bp."
+        },
+        {
+          "factor_key": {
+            "subject": "US import tariff on EU luxury goods",
+            "metric": "tariff rate",
+            "geography": "united states",
+            "grade": "eu luxury goods",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "ad valorem",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+          "mode": "delta",
+          "values": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "No incremental tariff assumption."
+        },
+        {
+          "factor_key": {
+            "subject": "enterprise software demand",
+            "metric": "demand growth change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "enterprise_software_demand.demand_growth_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Enterprise software demand growth 3pp higher."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capacity utilization",
+            "metric": "wafer output volume change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Foundry wafer output demand 5pp higher."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capex cycle",
+            "metric": "capex change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capex_cycle.capex_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Semiconductor capex cycle 10pp higher."
+        },
+        {
+          "factor_key": {
+            "subject": "company Ferrari shipment volume",
+            "metric": "shipments",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "count",
+            "currency": "none",
+            "basis": "annual",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Ferrari shipments 3% higher."
+        }
+      ]
+    },
+    {
+      "scenario_id": "SUPPLY_DISRUPTION",
+      "description": "Commodity supply disruption lasting two quarters, fading in Q3, normalizing by Q4; no physical shortage assumption beyond price.",
+      "basis": "explicit_assumption_shared_path",
+      "factor_paths": [
+        {
+          "factor_key": {
+            "subject": "Brent crude",
+            "metric": "price",
+            "geography": "global",
+            "grade": "dated",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+          "mode": "relative_pct",
+          "values": [
+            30,
+            30,
+            10,
+            0
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Supply disruption Q1-Q2, partial Q3, normalized Q4."
+        },
+        {
+          "factor_key": {
+            "subject": "jet fuel crack spread",
+            "metric": "price",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "USD_per_bbl",
+            "currency": "USD",
+            "basis": "spot",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+          "mode": "delta",
+          "values": [
+            10,
+            10,
+            4,
+            0
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Product crack widens with disruption Q1-Q2, fades."
+        }
+      ],
+      "edge_overrides": {
+        "fuel_expense_to_operating_profit": {
+          "pass_through": 0.15,
+          "reason": "Explicit scenario assumption: 15% of incremental fuel cost recovered via fares/capacity actions after Q1; not a disclosed company sensitivity."
+        }
+      }
+    },
+    {
+      "scenario_id": "TARIFF_ESCALATION_PARTIAL_YEAR",
+      "description": "US luxury tariff increases 10pp starting Q2, reflecting partial-year effective-date timing risk.",
+      "basis": "explicit_assumption_shared_path",
+      "factor_paths": [
+        {
+          "factor_key": {
+            "subject": "US import tariff on EU luxury goods",
+            "metric": "tariff rate",
+            "geography": "united states",
+            "grade": "eu luxury goods",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "ad valorem",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+          "mode": "delta",
+          "values": [
+            0,
+            10,
+            10,
+            10
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [
+            "RES_SEC_RACE_20F_2026-02-19_0_23c1451c"
+          ],
+          "assumption_note": "Tariff change takes effect after Q1; timing assumption informed by 2025 effective-date changes."
+        }
+      ]
+    },
+    {
+      "scenario_id": "CHIP_CYCLE_DOWN",
+      "description": "Foundry demand contraction with lower utilization and delayed capex cuts; capacity/investment response lags demand.",
+      "basis": "explicit_assumption_shared_path",
+      "factor_paths": [
+        {
+          "factor_key": {
+            "subject": "semiconductor capacity utilization",
+            "metric": "wafer output volume change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -10,
+            -10,
+            -10,
+            -10
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Wafer demand volume -10pp."
+        },
+        {
+          "factor_key": {
+            "subject": "top foundry customer demand",
+            "metric": "demand change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "top_foundry_customer_demand.demand_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            -5,
+            -5,
+            -5,
+            -5
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Top-customer demand -5pp."
+        },
+        {
+          "factor_key": {
+            "subject": "semiconductor capex cycle",
+            "metric": "capex change",
+            "geography": "global",
+            "grade": "standard",
+            "unit": "percent",
+            "currency": "none",
+            "basis": "change",
+            "time_bucket": "quarterly"
+          },
+          "factor_id": "semiconductor_capex_cycle.capex_change.global.standard.percent.none.change.quarterly",
+          "mode": "delta",
+          "values": [
+            0,
+            0,
+            -20,
+            -20
+          ],
+          "basis": "explicit_assumption",
+          "evidence_ids": [],
+          "assumption_note": "Capex plan cut only after two quarters, illustrating timing lag assumption."
+        }
+      ]
+    }
+  ]
+}

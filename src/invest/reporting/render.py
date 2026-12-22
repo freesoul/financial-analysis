@@ -1,5 +1,8 @@
 """Text and JSON renderers for offline, coverage, identity and data reports."""
 
+# ruff: noqa: E501
+# pylint: disable=line-too-long,duplicate-code
+
 import json
 
 
@@ -805,3 +808,174 @@ def render_dependencies_mermaid(report: dict, company_id: str | None = None) -> 
     if company_id not in companies:
         raise ValueError(f"unknown company for mermaid export: {company_id}")
     return companies[company_id]["mermaid"] + "\n"
+
+
+def _fmt_num(value, digits: int = 3) -> str:
+    if value is None:
+        return "n/a"
+    try:
+        return f"{float(value):+.{digits}f}"
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def render_dependencies_research_text(report: dict) -> str:  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
+    """Render company-level Milestone 5.1 research reports for CLI inspection."""
+    lines = [
+        report["title"],
+        f"run={report['run_id']} as_of={report['as_of']} ai_mode={report['separation']['ai_mode']} model={report['separation'].get('model')}",
+    ]
+    cost = report.get("cost_and_cache", {})
+    lines.append(
+        f"AI snapshot: calls={cost.get('recorded_snapshot_ai_calls', 0)} input_tokens={cost.get('recorded_snapshot_input_tokens', 0)} "
+        f"output_tokens={cost.get('recorded_snapshot_output_tokens', 0)} cost_usd={cost.get('recorded_snapshot_cost_usd', 0.0)} "
+        f"cost_eur={cost.get('recorded_snapshot_cost_eur', 0.0)}"
+    )
+    lines.append(
+        f"Milestone development usage: calls={cost.get('global_development_ai_calls', 0)} input_tokens={cost.get('global_development_input_tokens', 0)} "
+        f"output_tokens={cost.get('global_development_output_tokens', 0)} cost_usd={cost.get('global_development_cost_usd', 0.0)} "
+        f"cost_eur={cost.get('global_development_cost_eur', 0.0)} budget_eur={cost.get('milestone_budget_eur', 3.0)} "
+        f"remaining_eur={cost.get('budget_remaining_eur')}"
+    )
+    lines.append(
+        f"Sources/cache: unique_sources={cost.get('external_sources_retrieved', 0)} cached_http_hits={cost.get('http_cache_hits', 0)} "
+        f"external_http_calls_during_recorded_run={cost.get('http_external_calls', 0)} AI_new_evidence={cost.get('ai_new_evidence_count', 0)} "
+        f"pre_acquired_seed_evidence={cost.get('pre_acquired_seed_evidence_count', 0)}"
+    )
+    materiality = report.get("materiality_summary", {})
+    lines.append(
+        f"Dependency totals: accepted={materiality.get('total_accepted_dependencies')} methods={materiality.get('dependency_counts_by_method')} "
+        f"bands={materiality.get('materiality_bands')} (counts and estimated materiality are distinct; impacts not additive across overlapping routes)"
+    )
+    lines.append("Validation checks:")
+    for check in report.get("validation_checks", []):
+        lines.append(f"  - {check['status']}: {check['name']} — {check['detail']}")
+    empirical = report.get("empirical_models", [])
+    if empirical:
+        lines.append("")
+        lines.append("Empirical model safeguards:")
+        for model in empirical:
+            audit = model.get("audit", {})
+            lines.append(
+                f"  - {model['edge_id']}: method={model['method']} sample={audit.get('sample_size')} coverage={audit.get('coverage_start')}..{audit.get('coverage_end')} "
+                f"frequency={audit.get('frequency')} transform={audit.get('transform')} selected_lag={audit.get('selected_lag')} r2={audit.get('r2')} "
+                f"selected_beta={audit.get('selected_beta')} slope_range=({audit.get('slope_low')},{audit.get('slope_high')}) "
+                f"causal_status={model.get('causal_status')}"
+            )
+            lines.append(f"    lags_tested={[(r.get('lag'), round(r.get('beta', 0), 4), round(r.get('t_stat', 0), 2)) for r in audit.get('lags_tested', [])]}")
+            lines.append(f"    spurious_checks={audit.get('spurious_correlation_checks')}")
+            lines.append(f"    stability={audit.get('stability')} structural_break={audit.get('structural_break')}")
+            lines.append(f"    out_of_sample={audit.get('out_of_sample')}")
+            lines.append(f"    regime={audit.get('regime')}")
+            lines.append(f"    limitations={model.get('limitations')}")
+    benchmark = report.get("comparable_benchmarks", [])
+    if benchmark:
+        lines.append("")
+        lines.append("Comparable benchmark:")
+        for row in benchmark:
+            lines.append(f"  - {row.get('subject')}: {row.get('results')}")
+            lines.append(f"    inputs={row.get('inputs')} limitations={row.get('limitations')}")
+    for company_id, company in report.get("companies", {}).items():
+        lines.extend(["", f"=== {company['company']} [{company_id}] {company['reporting_currency']} {company['unit']} ==="])
+        lines.append(f"  notes: {company.get('notes')}")
+        counts = company.get("dependency_counts", {})
+        mat = company.get("materiality_summary", {})
+        lines.append(
+            f"  dependencies: total={counts.get('total_accepted_dependencies')} by_method={counts.get('by_method')} bands={counts.get('materiality_bands')} unresolved_rejected={counts.get('unresolved_or_rejected')}"
+        )
+        lines.append(
+            f"  materiality: max_scenario_impact_pct_by_line={mat.get('max_scenario_impact_pct_by_line')} material>=1%={mat.get('material_dependency_count_ge_1pct')} sum_abs_indicator={mat.get('sum_abs_edge_max_impact_pct_indicator'):.2f}%"
+        )
+        if company.get("segments"):
+            lines.append("  segments: " + ", ".join(f"{seg.get('segment_id')}={seg.get('share')}" for seg in company["segments"]))
+        lines.append("  quantified / estimated dependencies:")
+        for exposure in company.get("quantified_dependencies", []) + company.get("proxy_or_assumption_dependencies", []):
+            sens = exposure.get("sensitivity") or {}
+            lines.append(
+                f"    - [{exposure['estimation_method']}] {exposure['cause_id']} -> {exposure['effect_id']} ({exposure['financial_line']}) "
+                f"sign={exposure['direction']:+d} sensitivity low/base/high={sens.get('low')}/{sens.get('base')}/{sens.get('high')} {sens.get('unit')} "
+                f"class={exposure['evidence_class']} band={exposure['materiality_band']} max_scenario_impact_pct={exposure.get('max_scenario_impact_pct')} "
+                f"confidence={exposure['confidence']} causal={exposure['causal_status']}"
+            )
+            lines.append(f"      mechanism: {exposure['mechanism']}")
+            audit = exposure.get("calculation_audit", {})
+            lines.append(f"      calculation: formula={audit.get('formula')} substituted={audit.get('substituted_formula')} constants={audit.get('constants_used')}")
+            if audit.get("inputs"):
+                lines.append(
+                    "      inputs: "
+                    + "; ".join(
+                        f"{inp['name']}={inp.get('base')} (low={inp.get('low')}, high={inp.get('high')}, unit={inp.get('unit')}, assumption={inp.get('assumption')}, evidence={inp.get('evidence_ids')})"
+                        for inp in audit.get("inputs", [])
+                    )
+                )
+            if audit.get("empirical"):
+                emp = audit["empirical"]
+                lines.append(f"      empirical: sample={emp.get('sample_size')} lag={emp.get('selected_lag')} r2={emp.get('r2')} beta={emp.get('selected_beta')} regime={emp.get('regime')}")
+            for scenario_id, impact in exposure.get("scenario_impacts", {}).items():
+                if abs(impact.get("total_delta", 0.0)) > 1e-12 or (impact.get("change_pct") or 0) != 0:
+                    lines.append(
+                        f"      scenario {scenario_id}: total_delta={impact.get('total_delta'):.3f} low/high={impact.get('total_low'):.3f}/{impact.get('total_high'):.3f} "
+                        f"baseline={impact.get('baseline')} change_pct={impact.get('change_pct')}"
+                    )
+            lines.append(f"      limitations: {exposure.get('estimation_limitations')}")
+            lines.append(f"      uncertainty: {exposure.get('uncertainty')}")
+            lines.append(f"      evidence: {exposure.get('supporting_evidence_ids')}")
+        if company.get("unquantified_dependencies"):
+            lines.append("  unquantified / refused dependencies:")
+            for exposure in company["unquantified_dependencies"]:
+                lines.append(
+                    f"    - [{exposure['estimation_method']}] {exposure['cause_id']} -> {exposure['effect_id']} ({exposure['financial_line']}) "
+                    f"mechanism={exposure['mechanism']} missing_information={exposure.get('missing_information')} "
+                    f"reason={exposure.get('calculation_audit', {}).get('reason')} evidence={exposure.get('supporting_evidence_ids')}"
+                )
+        lines.append("  scenario-specific financial impacts:")
+        for scenario_id, data in company.get("scenario_impacts", {}).items():
+            lines.append(f"    {scenario_id}: {data.get('description')}")
+            if data.get("applicable_factor_paths"):
+                lines.append("      factor_paths=" + "; ".join(f"{p.get('factor_name')}:{p.get('mode')}:{p.get('input_values')}->{p.get('path_levels')}" for p in data["applicable_factor_paths"]))
+            for line, impact in data.get("financial_estimates", {}).items():
+                if abs(impact.get("total_delta", 0.0)) > 1e-12:
+                    lines.append(
+                        f"      {line}: total_delta={impact['total_delta']:.3f} low/high={impact['total_low']:.3f}/{impact['total_high']:.3f} "
+                        f"baseline={impact.get('baseline')} pct={impact.get('total_change_pct')} periods={impact.get('periods')}"
+                    )
+            for node_id, driver in data.get("operating_drivers", {}).items():
+                if abs(driver.get("total_delta", 0.0)) > 1e-12:
+                    lines.append(f"      driver {node_id}: total_delta={driver['total_delta']:.3f} {driver.get('unit')}")
+            if data.get("qualitative_impacts"):
+                lines.append(f"      qualitative={[item.get('cause_id') for item in data['qualitative_impacts']]}")
+            if data.get("break_even"):
+                lines.append(f"      break_even={data['break_even']}")
+        lines.append(f"  missing information: {company.get('missing_information')}")
+        coverage = company.get("research_coverage", {})
+        lines.append(
+            f"  research coverage: initial_documents={coverage.get('initial_evidence_count', 0)} "
+            f"AI_requests={len(coverage.get('planner_requests', []))} new_evidence={len(coverage.get('new_evidence_ids', []))} "
+            f"plan_status={[row.get('source_route') + ':' + str(row.get('status')) for row in coverage.get('execution_ledger', [])]}"
+        )
+        if coverage.get("planner_assessment"):
+            lines.append(f"    planner assessment: {coverage['planner_assessment']}")
+        if coverage.get("research_stop_conditions"):
+            lines.append(f"    stopping conditions: {coverage['research_stop_conditions']}")
+        if coverage.get("additional_information_worth_acquiring"):
+            lines.append(f"    additional information worth acquiring: {coverage['additional_information_worth_acquiring']}")
+        if coverage.get("rejected_proposals"):
+            lines.append(f"    rejected proposals: {coverage['rejected_proposals']}")
+        sources = company.get("sources", [])
+        lines.append(f"  sources ({len(sources)}):")
+        for source in sources[:12]:
+            lines.append(
+                f"    - {source.get('evidence_id')} [{source.get('origin')}] {source.get('provider')} {source.get('source_url')} "
+                f"locator={source.get('locator')} available_at={source.get('available_at')} rights={source.get('rights')}"
+            )
+        lines.append(f"  mermaid: invest drivers-research --company {company_id} --format mermaid")
+    lines.append("")
+    lines.append(f"Manifest: fingerprint={report['manifest']['fingerprint']}")
+    return "\n".join(lines) + "\n"
+
+
+def render_dependencies_research_mermaid(report: dict, company_id: str) -> str:
+    """Render one Milestone 5.1 company dependency graph as Mermaid."""
+    if company_id not in report.get("companies", {}):
+        raise ValueError(f"unknown company for mermaid export: {company_id}")
+    return report["companies"][company_id]["mermaid"] + "\n"

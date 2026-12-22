@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 
 from ..errors import CycleError, UnitMismatchError, ValidationError
@@ -107,6 +108,7 @@ class CompiledGraph:
     feedback_loops: list[dict] = field(default_factory=list)
     rejected_edges: list[dict] = field(default_factory=list)
     node_metadata: dict[str, dict] = field(default_factory=dict)
+    scenario_overrides_applied: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         """Return a serializable compiled graph summary and DAG."""
@@ -310,6 +312,54 @@ class GraphCompiler:
         kept.sort(key=lambda item: item.edge_id)
         return kept, pruned
 
+    @staticmethod
+    def _apply_scenario_overrides(edge: DependencyEdge, scenario: str) -> tuple[DependencyEdge | None, dict | None]:
+        """Return a scenario-specific copy of an edge when justified overrides exist."""
+        overrides = (edge.scenario_overrides or {}).get(scenario)
+        if not overrides:
+            return edge, None
+        if overrides.get("active") is False:
+            return None, {
+                "edge_id": edge.edge_id,
+                "scenario": scenario,
+                "active": False,
+                "reason": overrides.get("reason", "inactive_in_scenario"),
+            }
+        working = copy.deepcopy(edge)
+        applied_keys = []
+        for key in (
+            "affected_share",
+            "pass_through",
+            "hedge_coverage",
+            "hedge_basis",
+            "substitution",
+            "lag_periods",
+            "duration_periods",
+            "locked_until_period",
+            "thresholds",
+            "relationship",
+            "financial_line",
+            "route_note",
+        ):
+            if key in overrides:
+                setattr(working, key, overrides[key])
+                applied_keys.append(key)
+        if "sensitivity" in overrides and isinstance(overrides["sensitivity"], dict):
+            merged = dict(working.sensitivity)
+            merged.update(overrides["sensitivity"])
+            merged.setdefault("unit", working.sensitivity.get("unit") or working.effect_unit)
+            working.sensitivity = merged
+            applied_keys.append("sensitivity")
+        if applied_keys or overrides.get("reason"):
+            working.route_note = (working.route_note + " | " if working.route_note else "") + f"scenario_override:{scenario}"
+        return working, {
+            "edge_id": edge.edge_id,
+            "scenario": scenario,
+            "active": True,
+            "applied_fields": applied_keys,
+            "reason": overrides.get("reason", ""),
+        }
+
     def compile(  # pylint: disable=too-many-branches
         self, graph: ResearchGraph, *, scenario: str = "baseline", horizon: int = 4, raise_on_cycle: bool = True
     ) -> CompiledGraph:
@@ -322,15 +372,27 @@ class GraphCompiler:
         for node in graph.nodes.values():
             if node.get("unit"):
                 units[node["node_id"]] = node["unit"]
-        candidate_edges = [
-            edge
-            for edge in graph.edges
-            if edge.scenario in (scenario, "all")
-            and (edge.status in ("validated", "validated_ai", "validated_assumption") or (self.config.include_hypothesis_edges_in_calculation and edge.status == "hypothesis"))
-        ]
+        calculation_statuses = {
+            "validated",
+            "validated_ai",
+            "validated_assumption",
+            "validated_empirical",
+            "validated_qualitative",
+            "validated_proxy",
+        }
+        overrides_applied: list[dict] = []
         accepted: list[DependencyEdge] = []
         unit_errors: list[dict] = []
-        for edge in candidate_edges:
+        for source_edge in graph.edges:
+            if source_edge.scenario not in (scenario, "all"):
+                continue
+            if source_edge.status not in calculation_statuses and not (self.config.include_hypothesis_edges_in_calculation and source_edge.status == "hypothesis"):
+                continue
+            edge, override_record = self._apply_scenario_overrides(source_edge, scenario)
+            if override_record is not None:
+                overrides_applied.append(override_record)
+            if edge is None:
+                continue
             error = self._validate_units(edge, units)
             if error:
                 unit_errors.append({"edge_id": edge.edge_id, "reason": error})
@@ -437,4 +499,5 @@ class GraphCompiler:
             feedback_loops=feedback_loops,
             rejected_edges=list(graph.rejected_edges),
             node_metadata=node_metadata,
+            scenario_overrides_applied=overrides_applied,
         )

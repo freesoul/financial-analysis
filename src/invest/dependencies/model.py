@@ -45,6 +45,15 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
     materiality: dict = field(default_factory=dict)
     scenario: str = "baseline"
     route_note: str = ""
+    estimation_method: str = "unspecified"
+    evidence_class: str = "observed_fact"
+    causal_status: str = "not_applicable"
+    calculation_audit: dict = field(default_factory=dict)
+    uncertainty: dict = field(default_factory=dict)
+    estimation_limitations: list[str] = field(default_factory=list)
+    missing_information: list[str] = field(default_factory=list)
+    scenario_overrides: dict = field(default_factory=dict)
+    research_origin: str = "fixture"
 
     def to_dict(self) -> dict:
         """Return a serializable edge."""
@@ -83,6 +92,15 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             "materiality": dict(self.materiality),
             "scenario": self.scenario,
             "route_note": self.route_note,
+            "estimation_method": self.estimation_method,
+            "evidence_class": self.evidence_class,
+            "causal_status": self.causal_status,
+            "calculation_audit": dict(self.calculation_audit),
+            "uncertainty": dict(self.uncertainty),
+            "estimation_limitations": list(self.estimation_limitations),
+            "missing_information": list(self.missing_information),
+            "scenario_overrides": dict(self.scenario_overrides),
+            "research_origin": self.research_origin,
         }
 
     @classmethod
@@ -141,6 +159,15 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             materiality=dict(payload.get("materiality") or {}),
             scenario=str(payload.get("scenario", "baseline")),
             route_note=str(payload.get("route_note", "")),
+            estimation_method=str(payload.get("estimation_method", "unspecified")),
+            evidence_class=str(payload.get("evidence_class", "observed_fact")),
+            causal_status=str(payload.get("causal_status", "not_applicable")),
+            calculation_audit=dict(payload.get("calculation_audit") or {}),
+            uncertainty=dict(payload.get("uncertainty") or {}),
+            estimation_limitations=list(payload.get("estimation_limitations") or []),
+            missing_information=list(payload.get("missing_information") or []),
+            scenario_overrides=dict(payload.get("scenario_overrides") or {}),
+            research_origin=str(payload.get("research_origin", "fixture")),
         )
 
 

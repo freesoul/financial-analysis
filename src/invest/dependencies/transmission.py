@@ -21,6 +21,7 @@ class FactorShock:
     label: str
     start_period: int = 0
     duration_periods: int | None = None
+    path_deltas: dict[int, float] | None = None
 
 
 def parse_shock(
@@ -128,6 +129,14 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
     for shock in shocks:
         if shock.factor_id not in {factor.factor_id for factor in registry.factors()}:
             raise ValidationError(f"unknown shock factor: {shock.factor_id}")
+        if shock.path_deltas is not None:
+            for period in compiled.periods:
+                delta_value = shock.path_deltas.get(period, 0.0)
+                if abs(delta_value) > 1e-15:
+                    key = (shock.factor_id, period)
+                    delta_map[key] = delta_map.get(key, 0.0) + delta_value
+                    factor_deltas.setdefault(shock.factor_id, {})[period] = delta_map[key]
+            continue
         duration = shock.duration_periods if shock.duration_periods is not None else compiled.horizon
         for period in compiled.periods:
             if shock.start_period <= period < shock.start_period + duration:
@@ -226,6 +235,9 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
                     "time_lag": edge.lag_periods,
                     "duration_periods": edge.duration_periods,
                     "contradictory_evidence_ids": edge.contradictory_evidence_ids,
+                    "estimation_method": edge.estimation_method,
+                    "evidence_class": edge.evidence_class,
+                    "causal_status": edge.causal_status,
                 },
             )
             record["delta_base"] += base_contrib

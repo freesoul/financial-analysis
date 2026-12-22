@@ -187,6 +187,18 @@ DEFAULT_PROVIDER_POLICIES = {
         cost_note="paid_token_usage_budget_guarded",
         usage_policy="OpenAI API paid usage; budget guard and token/cost logging required; do not log secrets.",
     ),
+    "news_rss": ProviderPolicy(
+        provider="news_rss",
+        display_name="Public news RSS",
+        min_interval_seconds=1.0,
+        requests_per_minute=20,
+        daily_quota=500,
+        monthly_quota=5000,
+        max_concurrency=1,
+        freshness_seconds=3600,
+        stale_retention_seconds=604800,
+        usage_policy="Public RSS headline/snippet metadata only; link to publisher; not used as sole quantitative evidence.",
+    ),
     "fred": ProviderPolicy(
         provider="fred",
         display_name="FRED / ALFRED",
@@ -269,6 +281,7 @@ PROVIDER_HOSTS = {
     "www.federalregister.gov": "federalregister",
     "api.stlouisfed.org": "fred",
     "api.openai.com": "openai",
+    "news.google.com": "news_rss",
 }
 
 

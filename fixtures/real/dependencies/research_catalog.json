@@ -1,0 +1,224 @@
+{
+  "snapshot_version": 1,
+  "as_of_note": "Company identity and peer routing metadata for bounded evidence acquisition. CIKs verified against SEC EDGAR submissions; peer links are economic research leads, not accounting consolidation.",
+  "companies": {
+    "xom": {
+      "name": "Exxon Mobil Corporation",
+      "tickers": [
+        "XOM"
+      ],
+      "cik": "34088",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "energy",
+      "peer_ids": [
+        "cvx"
+      ],
+      "aliases": [
+        "Exxon",
+        "ExxonMobil"
+      ]
+    },
+    "dal": {
+      "name": "Delta Air Lines, Inc.",
+      "tickers": [
+        "DAL"
+      ],
+      "cik": "27904",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "industrials",
+      "peer_ids": [
+        "ual"
+      ],
+      "aliases": [
+        "Delta"
+      ]
+    },
+    "tsmc": {
+      "name": "Taiwan Semiconductor Manufacturing Company Limited",
+      "tickers": [
+        "TSM",
+        "2330.TW"
+      ],
+      "cik": "1046179",
+      "reporting_currency": "TWD",
+      "region": "asia",
+      "sector_id": "information_technology",
+      "peer_ids": [
+        "asml"
+      ],
+      "aliases": [
+        "TSMC",
+        "Taiwan Semiconductor"
+      ]
+    },
+    "ferrari": {
+      "name": "Ferrari N.V.",
+      "tickers": [
+        "RACE",
+        "RACE.MI"
+      ],
+      "cik": "1648416",
+      "reporting_currency": "EUR",
+      "region": "europe",
+      "sector_id": "consumer_discretionary",
+      "peer_ids": [],
+      "aliases": [
+        "Ferrari"
+      ]
+    },
+    "salesforce": {
+      "name": "Salesforce, Inc.",
+      "tickers": [
+        "CRM"
+      ],
+      "cik": "1108524",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "information_technology",
+      "peer_ids": [
+        "msft"
+      ],
+      "aliases": [
+        "Salesforce"
+      ]
+    },
+    "ual": {
+      "name": "United Airlines Holdings, Inc.",
+      "tickers": [
+        "UAL"
+      ],
+      "cik": "100517",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "industrials",
+      "peer_ids": [
+        "dal"
+      ],
+      "aliases": [
+        "United Airlines"
+      ]
+    },
+    "msft": {
+      "name": "Microsoft Corporation",
+      "tickers": [
+        "MSFT"
+      ],
+      "cik": "789019",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "information_technology",
+      "peer_ids": [
+        "salesforce"
+      ],
+      "aliases": [
+        "Microsoft"
+      ]
+    },
+    "cvx": {
+      "name": "Chevron Corporation",
+      "tickers": [
+        "CVX"
+      ],
+      "cik": "93410",
+      "reporting_currency": "USD",
+      "region": "us",
+      "sector_id": "energy",
+      "peer_ids": [
+        "xom"
+      ],
+      "aliases": [
+        "Chevron"
+      ]
+    },
+    "asml": {
+      "name": "ASML Holding N.V.",
+      "tickers": [
+        "ASML"
+      ],
+      "cik": "937966",
+      "reporting_currency": "EUR",
+      "region": "europe",
+      "sector_id": "information_technology",
+      "peer_ids": [
+        "tsmc"
+      ],
+      "aliases": [
+        "ASML"
+      ]
+    }
+  },
+  "routes": {
+    "sec_filing_search": {
+      "description": "Search a company's latest annual/quarterly/current SEC filings (10-K, 20-F, 10-Q, 8-K, 6-K) for bounded keyword passages, including financial statement notes and risk/management disclosure.",
+      "license": "SEC public filing; declared User-Agent; cached; excerpts only.",
+      "cost": "free_public",
+      "parameters": [
+        "company_id",
+        "forms",
+        "query_terms",
+        "max_items"
+      ]
+    },
+    "sec_company_facts": {
+      "description": "Fetch normalized SEC XBRL company facts for a company or comparable peer (revenue, operating income, net income, capex and other mapped concepts).",
+      "license": "SEC public data; cached; point-in-time available_at by filing acceptance.",
+      "cost": "free_public",
+      "parameters": [
+        "company_id",
+        "peer_company_id",
+        "metrics",
+        "forms"
+      ]
+    },
+    "sec_earnings_release": {
+      "description": "Fetch a recent SEC 8-K Item 2.02 earnings press release exhibit and extract bounded management commentary snippets.",
+      "license": "SEC public filing; cached; excerpts only.",
+      "cost": "free_public",
+      "parameters": [
+        "company_id",
+        "query_terms",
+        "max_items"
+      ]
+    },
+    "fred_series": {
+      "description": "Fetch FRED/ALFRED historical commodity, FX, rate and government/industry statistical series with vintage constraints.",
+      "license": "FRED/ALFRED public API terms; free API key; observations cached; not redistributed.",
+      "cost": "free_public_key",
+      "parameters": [
+        "series_ids",
+        "observation_start",
+        "observation_end",
+        "max_items"
+      ]
+    },
+    "public_news_rss": {
+      "description": "Fetch bounded public business-news RSS headlines/snippets for event context; never used as sole quantitative evidence.",
+      "license": "Public RSS metadata/headline/snippet only with publisher link; no article scraping.",
+      "cost": "free_public",
+      "parameters": [
+        "company_id",
+        "query_terms",
+        "max_items"
+      ]
+    },
+    "shared_conditions": {
+      "description": "Reuse Milestone 3 government/regulatory/macro conditions already acquired (Federal Register event duration, central-bank rates, macro series) rather than re-fetching.",
+      "license": "Milestone 3 public source terms; reused from cache/fixture.",
+      "cost": "cache_reuse",
+      "parameters": [
+        "query_terms",
+        "max_items"
+      ]
+    }
+  },
+  "fred_series_allowed": {
+    "DCOILBRENTEU": "Crude Oil Prices: Brent - Europe, USD per barrel, daily",
+    "DJFUELUSGULF": "Kerosene-Type Jet Fuel Prices: U.S. Gulf Coast, USD per gallon, daily",
+    "DEXUSEU": "U.S. Dollars to Euro Spot Exchange Rate, daily",
+    "DEXTAUS": "Taiwan Dollars to U.S. Dollar Spot Exchange Rate, daily",
+    "DTWEXBGS": "Nominal Broad U.S. Dollar Index, daily",
+    "DHHNGSP": "Henry Hub Natural Gas Spot Price, USD per MMBtu, daily"
+  }
+}

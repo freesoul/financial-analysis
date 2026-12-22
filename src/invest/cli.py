@@ -23,6 +23,11 @@ from .cases.dependencies_case import (
     build_dependencies_case_report,
     replay_dependencies_case_report,
 )
+from .cases.dependencies_research_case import (
+    DEFAULT_M5_1_AS_OF,
+    build_dependencies_research_report,
+    replay_dependencies_research_report,
+)
 from .cases.offline_case import parse_iso as parse_case_iso
 from .cases.offline_case import (
     replay_report,
@@ -50,6 +55,8 @@ from .reporting.render import (
     render_coverage_text,
     render_data_case_text,
     render_dependencies_mermaid,
+    render_dependencies_research_mermaid,
+    render_dependencies_research_text,
     render_dependencies_text,
     render_identity_text,
     render_provider_status_text,
@@ -241,6 +248,19 @@ def build_parser() -> argparse.ArgumentParser:
     drivers_case.add_argument("--max-calls", type=int, default=2)
     drivers_case.add_argument("--as-of", default=None)
     drivers_case.add_argument("--output", default=None)
+    drivers_research = subparsers.add_parser(
+        "drivers-research",
+        help="Milestone 5.1 real-evidence quantitative dependency research reports, scenarios and safeguards",
+    )
+    drivers_research.add_argument("--company", default="xom,dal,tsmc,ferrari,salesforce", help="Comma-separated company ids to report")
+    drivers_research.add_argument("--format", dest="research_format", choices=("text", "json", "mermaid"), default="text")
+    drivers_research.add_argument("--live-ai", action="store_true")
+    drivers_research.add_argument("--save-ai-snapshot", default=None)
+    drivers_research.add_argument("--save-evidence", default=None)
+    drivers_research.add_argument("--model", default="gpt-6.1-terra")
+    drivers_research.add_argument("--budget-eur", type=float, default=3.0)
+    drivers_research.add_argument("--as-of", default=None)
+    drivers_research.add_argument("--output", default=None)
     company_case.add_argument("--model", default="gpt-6.1-terra")
     company_case.add_argument("--ai-budget-eur", type=float, default=3.0)
 
@@ -417,12 +437,39 @@ def _handle_drivers_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_drivers_research(args) -> None:
+    """Inspect real-world quantitative dependency research reports and scenarios."""
+    ai_client = None
+    if args.live_ai:
+        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), model=args.model, budget_eur=args.budget_eur)
+    company_filter = [item.strip() for item in args.company.split(",") if item.strip()]
+    report = build_dependencies_research_report(
+        as_of=DEFAULT_M5_1_AS_OF if args.as_of is None else parse_statements_iso(args.as_of),
+        ai_client=ai_client,
+        company_filter=company_filter,
+        save_snapshot_path=Path(args.save_ai_snapshot) if args.save_ai_snapshot else None,
+        save_evidence_path=Path(args.save_evidence) if args.save_evidence else None,
+    )
+    if args.research_format == "json":
+        payload = report_to_json(report)
+    elif args.research_format == "mermaid":
+        if len(company_filter) != 1:
+            raise ValueError("mermaid output requires exactly one --company")
+        payload = render_dependencies_research_mermaid(report, company_filter[0])
+    else:
+        payload = render_dependencies_research_text(report)
+    _write_output(payload, args.output)
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     milestone = report.get("manifest", {}).get("milestone")
-    if milestone == "5":
+    if milestone == "5.1":
+        replayed = replay_dependencies_research_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_dependencies_research_text(replayed)
+    elif milestone == "5":
         replayed = replay_dependencies_case_report(report)
         payload = report_to_json(replayed) if args.output_format == "json" else render_dependencies_text(replayed)
     elif milestone == "4":
@@ -457,6 +504,7 @@ def main(argv: list[str] | None = None) -> int:
         "conditions-case": lambda: _handle_conditions_case(args),
         "company-case": lambda: _handle_company_case(args),
         "drivers-case": lambda: _handle_drivers_case(args),
+        "drivers-research": lambda: _handle_drivers_research(args),
         "providers": lambda: _handle_providers(args),
         "replay": lambda: _handle_replay(args),
     }

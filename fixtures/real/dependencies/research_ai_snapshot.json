@@ -1,0 +1,3160 @@
+{
+  "snapshot_version": 1,
+  "as_of": "2026-12-22T12:00:00Z",
+  "metadata": {
+    "generated_at": "2026-12-22T12:00:00Z",
+    "model": "gpt-6.1-terra",
+    "snapshot_recorded_usage": {
+      "calls": 10,
+      "input_tokens": 67251,
+      "output_tokens": 18002,
+      "estimated_cost_usd": 0.157261,
+      "estimated_cost_eur": 0.146876
+    },
+    "global_development_usage": {
+      "calls": 21,
+      "attempted_calls_including_failed": 22,
+      "failed_or_timed_out_calls": 1,
+      "input_tokens": 162392,
+      "output_tokens": 40348,
+      "estimated_cost_usd": 0.364132,
+      "estimated_cost_eur": 0.340088,
+      "call_records": [
+        {
+          "role": "research_planner:xom",
+          "ok": true,
+          "input_tokens": 1372,
+          "output_tokens": 1581,
+          "estimated_cost_usd": 0.009277,
+          "estimated_cost_eur": 0.008664,
+          "error": ""
+        },
+        {
+          "role": "research_planner:dal",
+          "ok": true,
+          "input_tokens": 1369,
+          "output_tokens": 1055,
+          "estimated_cost_usd": 0.006644000000000001,
+          "estimated_cost_eur": 0.006206,
+          "error": ""
+        },
+        {
+          "role": "research_planner:tsmc",
+          "ok": true,
+          "input_tokens": 1394,
+          "output_tokens": 1452,
+          "estimated_cost_usd": 0.008653999999999998,
+          "estimated_cost_eur": 0.008082,
+          "error": ""
+        },
+        {
+          "role": "research_planner:ferrari",
+          "ok": true,
+          "input_tokens": 2951,
+          "output_tokens": 1370,
+          "estimated_cost_usd": 0.009800999999999997,
+          "estimated_cost_eur": 0.009154000000000002,
+          "error": ""
+        },
+        {
+          "role": "research_planner:salesforce",
+          "ok": true,
+          "input_tokens": 2980,
+          "output_tokens": 1407,
+          "estimated_cost_usd": 0.010015000000000003,
+          "estimated_cost_eur": 0.009353999999999994,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:xom",
+          "ok": true,
+          "input_tokens": 8365,
+          "output_tokens": 3263,
+          "estimated_cost_usd": 0.02468,
+          "estimated_cost_eur": 0.02305,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:dal",
+          "ok": false,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "estimated_cost_usd": 0.0,
+          "estimated_cost_eur": 0.0,
+          "error": "ResponseTimeoutError: request timed out for https://api.openai.com/v1/chat/completions: The read operation timed out"
+        },
+        {
+          "role": "estimation_planner:tsmc",
+          "ok": true,
+          "input_tokens": 8031,
+          "output_tokens": 3521,
+          "estimated_cost_usd": 0.025636,
+          "estimated_cost_eur": 0.023944,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:ferrari",
+          "ok": true,
+          "input_tokens": 7895,
+          "output_tokens": 2978,
+          "estimated_cost_usd": 0.022785,
+          "estimated_cost_eur": 0.02128,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:salesforce",
+          "ok": true,
+          "input_tokens": 7365,
+          "output_tokens": 2559,
+          "estimated_cost_usd": 0.020159999999999997,
+          "estimated_cost_eur": 0.018829,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:xom",
+          "ok": true,
+          "input_tokens": 8306,
+          "output_tokens": 530,
+          "estimated_cost_usd": 0.010956,
+          "estimated_cost_eur": 0.010233,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:dal",
+          "ok": true,
+          "input_tokens": 8173,
+          "output_tokens": 440,
+          "estimated_cost_usd": 0.010373,
+          "estimated_cost_eur": 0.009688,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:tsmc",
+          "ok": true,
+          "input_tokens": 8134,
+          "output_tokens": 3246,
+          "estimated_cost_usd": 0.024363999999999997,
+          "estimated_cost_eur": 0.022754999999999997,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:ferrari",
+          "ok": true,
+          "input_tokens": 8146,
+          "output_tokens": 489,
+          "estimated_cost_usd": 0.010591000000000003,
+          "estimated_cost_eur": 0.009891000000000004,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:salesforce",
+          "ok": true,
+          "input_tokens": 7735,
+          "output_tokens": 270,
+          "estimated_cost_usd": 0.009084999999999996,
+          "estimated_cost_eur": 0.008486,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:xom",
+          "ok": true,
+          "input_tokens": 11527,
+          "output_tokens": 2567,
+          "estimated_cost_usd": 0.024362,
+          "estimated_cost_eur": 0.022753,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:dal",
+          "ok": true,
+          "input_tokens": 11643,
+          "output_tokens": 3003,
+          "estimated_cost_usd": 0.026658,
+          "estimated_cost_eur": 0.024898,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:tsmc",
+          "ok": true,
+          "input_tokens": 11348,
+          "output_tokens": 2047,
+          "estimated_cost_usd": 0.021582999999999998,
+          "estimated_cost_eur": 0.020157999999999995,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:ferrari",
+          "ok": true,
+          "input_tokens": 11637,
+          "output_tokens": 1447,
+          "estimated_cost_usd": 0.018872,
+          "estimated_cost_eur": 0.017626000000000003,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:salesforce",
+          "ok": true,
+          "input_tokens": 11212,
+          "output_tokens": 1294,
+          "estimated_cost_usd": 0.017682000000000003,
+          "estimated_cost_eur": 0.016514,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:dal",
+          "ok": true,
+          "input_tokens": 11479,
+          "output_tokens": 3438,
+          "estimated_cost_usd": 0.028669,
+          "estimated_cost_eur": 0.026776,
+          "error": ""
+        },
+        {
+          "role": "estimation_planner:tsmc",
+          "ok": true,
+          "input_tokens": 11330,
+          "output_tokens": 2391,
+          "estimated_cost_usd": 0.023285,
+          "estimated_cost_eur": 0.021746999999999996,
+          "error": ""
+        }
+      ],
+      "note": "Accumulated across M5.1 development calls: 5 research-planner calls + 4 estimator-definition runs (21 successful calls, 1 request timeout with zero captured tokens); final snapshot uses the planner run and the final selected estimator responses."
+    },
+    "budget_eur": 3.0,
+    "research_config": {
+      "max_requests": 8,
+      "max_items_per_request": 4,
+      "max_snippet_chars": 1400,
+      "max_document_bytes": 14000000,
+      "max_news_items": 4,
+      "max_series_points": 4000,
+      "max_http_requests": 20,
+      "min_meaningful_priority": "low"
+    },
+    "prompt_versions": {
+      "research_planner": "research-planner-v1",
+      "estimation_planner": "quantitative-estimator-v1"
+    },
+    "note": "Estimator proposals for XOM/Ferrari/Salesforce captured in live run attempt 3; DAL/TSMC captured in final live retry. Earlier development attempts and totals are reported separately in PROGRESS/final notes. All arithmetic is re-performed deterministically offline."
+  },
+  "planner": {
+    "xom": {
+      "raw_assessment": {
+        "initial_evidence_sufficient": false,
+        "missing_information": [
+          "Publicly disclosed sensitivity of Upstream earnings to oil and natural gas prices, including units, assumptions and period.",
+          "Upstream oil and gas production volumes, ownership basis, realized prices and applicable tax information for a deterministic cross-check.",
+          "Latest annual filing and earnings release, including segment results and changes affecting exposure.",
+          "Consolidated financial scale and relevant historical commodity-price conditions."
+        ],
+        "economic_justification": "There is no initial evidence from which to quantify or cross-check dependencies. Company disclosures can anchor sensitivities and operating volumes; consolidated results provide scale. Commodity series supply context, but cannot establish company-specific sensitivity on their own."
+      },
+      "plan": {
+        "assessment": {
+          "initial_evidence_sufficient": false,
+          "missing_information": [
+            "Publicly disclosed sensitivity of Upstream earnings to oil and natural gas prices, including units, assumptions and period.",
+            "Upstream oil and gas production volumes, ownership basis, realized prices and applicable tax information for a deterministic cross-check.",
+            "Latest annual filing and earnings release, including segment results and changes affecting exposure.",
+            "Consolidated financial scale and relevant historical commodity-price conditions."
+          ],
+          "economic_justification": "There is no initial evidence from which to quantify or cross-check dependencies. Company disclosures can anchor sensitivities and operating volumes; consolidated results provide scale. Commodity series supply context, but cannot establish company-specific sensitivity on their own."
+        },
+        "research_requests": [
+          {
+            "request_id": "annual_operating",
+            "source_route": "sec_filing_search",
+            "company_id": "xom",
+            "peer_company_id": null,
+            "forms": [
+              "10-K"
+            ],
+            "query_terms": [
+              "Upstream earnings sensitivity Brent crude oil natural gas prices",
+              "net production liquids natural gas volumes realized prices",
+              "Upstream income taxes effective tax rate",
+              "segment earnings energy products chemical products"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "The latest annual filing is the primary source for disclosed sensitivities and operating inputs needed to assess their materiality and cross-check them.",
+            "expected_evidence": "Bounded passages on price sensitivities and assumptions, net production by product, realized prices, relevant tax information and segment earnings; record if a sensitivity is not disclosed.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "latest_release",
+            "source_route": "sec_earnings_release",
+            "company_id": "xom",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [
+              "Upstream earnings production volumes crude natural gas price impacts",
+              "segment earnings refining chemical margins"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 3,
+            "reason": "The latest earnings release may identify material changes since the annual filing and provide a current operating cross-check.",
+            "expected_evidence": "Recent production and segment results, management-attributed price effects and reporting periods, where disclosed.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "financial_scale",
+            "source_route": "sec_company_facts",
+            "company_id": "xom",
+            "peer_company_id": null,
+            "forms": [
+              "10-K",
+              "10-Q"
+            ],
+            "query_terms": [],
+            "series_ids": [],
+            "metrics": [
+              "revenue",
+              "operating_income",
+              "net_income",
+              "capex"
+            ],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Consistent consolidated financial measures provide denominators for judging the economic significance of estimated dependencies.",
+            "expected_evidence": "Latest available annual and interim values with periods and filing acceptance dates, where mapped.",
+            "priority": "medium",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "reuse_conditions",
+            "source_route": "shared_conditions",
+            "company_id": "xom",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [
+              "Brent crude oil prices",
+              "Henry Hub natural gas prices",
+              "energy market conditions"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Existing shared conditions may provide the commodity-price context without another retrieval.",
+            "expected_evidence": "Available commodity series or summarized conditions, with dates, units and source identification.",
+            "priority": "medium",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "commodity_series",
+            "source_route": "fred_series",
+            "company_id": "xom",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [],
+            "series_ids": [
+              "DCOILBRENTE",
+              "DHHNGSP"
+            ],
+            "metrics": [],
+            "observation_start": "2021-01-01",
+            "observation_end": "2026-12-22",
+            "max_items": 2,
+            "reason": "Request only series not already available from shared conditions. Historical prices contextualize plausible price movements, not company-specific causal sensitivities.",
+            "expected_evidence": "Available Brent and Henry Hub observations, units and vintage information for the specified period.",
+            "priority": "medium",
+            "estimated_cost_eur": 0.0
+          }
+        ],
+        "stop_conditions": [
+          "Stop when the latest available annual filing and earnings release have been checked for disclosed sensitivities, production, taxes and segment results, and financial scale is established.",
+          "Do not fetch commodity series already available with adequate coverage in shared conditions.",
+          "If a company-specific sensitivity or relevant tax rate is not disclosed, record the gap rather than substituting a peer estimate or assuming all production receives the benchmark price.",
+          "Keep any production-based cross-check separate from disclosed earnings sensitivity and state limitations from product mix, realized prices, taxes and contractual terms.",
+          "Stay within five requests, four items per request and the stated HTTP, document and series-point limits."
+        ],
+        "no_research_reason": null
+      },
+      "rejected_requests": [],
+      "call": {
+        "role": "research_planner:xom",
+        "ok": true,
+        "input_tokens": 1372,
+        "output_tokens": 1581,
+        "estimated_cost_usd": 0.009277,
+        "estimated_cost_eur": 0.008664,
+        "error": ""
+      }
+    },
+    "dal": {
+      "raw_assessment": {
+        "initial_evidence_sufficient": false,
+        "missing_information": [
+          "Delta’s annual fuel consumption, fuel expense and disclosed fuel-price sensitivity.",
+          "Delta’s revenue and operating income baselines for the same periods.",
+          "Fuel hedging, purchasing contracts and refinery effects that could alter a simple fuel-price sensitivity.",
+          "A comparable United Airlines fuel metric for a like-for-like reasonableness check."
+        ],
+        "economic_justification": "Fuel consumption and exposure terms determine how fuel prices may affect costs; revenue and operating income provide scale. A peer comparison can identify whether an estimate is unusual, but cannot substitute for Delta-specific exposure."
+      },
+      "plan": {
+        "assessment": {
+          "initial_evidence_sufficient": false,
+          "missing_information": [
+            "Delta’s annual fuel consumption, fuel expense and disclosed fuel-price sensitivity.",
+            "Delta’s revenue and operating income baselines for the same periods.",
+            "Fuel hedging, purchasing contracts and refinery effects that could alter a simple fuel-price sensitivity.",
+            "A comparable United Airlines fuel metric for a like-for-like reasonableness check."
+          ],
+          "economic_justification": "Fuel consumption and exposure terms determine how fuel prices may affect costs; revenue and operating income provide scale. A peer comparison can identify whether an estimate is unusual, but cannot substitute for Delta-specific exposure."
+        },
+        "research_requests": [
+          {
+            "request_id": "dal_fuel",
+            "source_route": "sec_filing_search",
+            "company_id": "dal",
+            "peer_company_id": null,
+            "forms": [
+              "10-K"
+            ],
+            "query_terms": [
+              "aircraft fuel consumption gallons fuel expense average price per gallon",
+              "fuel price sensitivity increase per gallon annual",
+              "fuel hedging contracts purchase commitments",
+              "refinery fuel expense intersegment eliminations"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "A direct sensitivity or annual consumption baseline, adjusted for disclosed exposure terms, is central to estimating Delta’s fuel dependency.",
+            "expected_evidence": "Latest available annual fuel gallons and expense, any disclosed price sensitivity, relevant hedge or contract terms, and how refinery operations affect consolidated exposure.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "dal_baselines",
+            "source_route": "sec_company_facts",
+            "company_id": "dal",
+            "peer_company_id": null,
+            "forms": [
+              "10-K"
+            ],
+            "query_terms": [],
+            "series_ids": [],
+            "metrics": [
+              "revenue",
+              "operating_income"
+            ],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Matching annual financial baselines allow fuel exposure to be expressed relative to company scale and operating income.",
+            "expected_evidence": "Annual revenue and operating income for the periods corresponding to the fuel disclosures, with filing acceptance dates.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "ual_fuel",
+            "source_route": "sec_filing_search",
+            "company_id": "ual",
+            "peer_company_id": null,
+            "forms": [
+              "10-K"
+            ],
+            "query_terms": [
+              "aircraft fuel consumption gallons fuel expense average price per gallon",
+              "fuel price sensitivity increase per gallon annual",
+              "fuel hedging contracts"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 3,
+            "reason": "A comparable airline’s disclosed fuel metrics provide a bounded reasonableness check and highlight differences in exposure.",
+            "expected_evidence": "United’s annual fuel consumption, expense or price sensitivity for a comparable period, together with material hedging qualifications.",
+            "priority": "medium",
+            "estimated_cost_eur": 0.0
+          }
+        ],
+        "stop_conditions": [
+          "Stop when matching-period Delta fuel and financial baselines, material exposure qualifications, and a usable peer comparison have been obtained.",
+          "If a requested sensitivity or contract detail is not disclosed in the bounded filings, record it as unavailable rather than inferring it.",
+          "Use information available by the relevant analysis date and avoid mixing annual and quarterly periods or double-counting refinery effects.",
+          "Do not request news or a market-price series unless an additional price scenario is needed; check shared conditions first."
+        ],
+        "no_research_reason": null
+      },
+      "rejected_requests": [],
+      "call": {
+        "role": "research_planner:dal",
+        "ok": true,
+        "input_tokens": 1369,
+        "output_tokens": 1055,
+        "estimated_cost_usd": 0.006644000000000001,
+        "estimated_cost_eur": 0.006206,
+        "error": ""
+      }
+    },
+    "tsmc": {
+      "raw_assessment": {
+        "initial_evidence_sufficient": false,
+        "missing_information": [
+          "Disclosed USD/TWD sensitivity, including the affected margin measure, direction and assumptions.",
+          "Revenue, operating income and operating margin; wafer shipments; and customer concentration.",
+          "TSMC's 2026 capital expenditure plan and its announcement date.",
+          "A historical USD/TWD baseline, preferably reused from shared conditions."
+        ],
+        "economic_justification": "With no initial evidence, official operating and FX disclosures could materially change dependency estimates. A shared FX series should be checked before fetching a new one. Brent and jet-fuel histories are not needed for this plan."
+      },
+      "plan": {
+        "assessment": {
+          "initial_evidence_sufficient": false,
+          "missing_information": [
+            "Disclosed USD/TWD sensitivity, including the affected margin measure, direction and assumptions.",
+            "Revenue, operating income and operating margin; wafer shipments; and customer concentration.",
+            "TSMC's 2026 capital expenditure plan and its announcement date.",
+            "A historical USD/TWD baseline, preferably reused from shared conditions."
+          ],
+          "economic_justification": "With no initial evidence, official operating and FX disclosures could materially change dependency estimates. A shared FX series should be checked before fetching a new one. Brent and jet-fuel histories are not needed for this plan."
+        },
+        "research_requests": [
+          {
+            "request_id": "shared_usdtwd",
+            "source_route": "shared_conditions",
+            "company_id": "tsmc",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [
+              "USD/TWD historical exchange rate",
+              "Taiwan dollar per US dollar"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 2,
+            "reason": "Reuse an existing macro baseline if available rather than fetching it again.",
+            "expected_evidence": "Series identity, units, frequency, coverage and available vintage information.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "fx_filing",
+            "source_route": "sec_filing_search",
+            "company_id": "tsmc",
+            "peer_company_id": null,
+            "forms": [
+              "20-F"
+            ],
+            "query_terms": [
+              "foreign exchange rate sensitivity operating margin USD NT dollar",
+              "customer concentration major customers"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Company-specific exchange-rate sensitivity and concentration can materially alter dependency estimates.",
+            "expected_evidence": "Sensitivity magnitude, currency direction, affected financial measure and assumptions; major-customer revenue shares and period, if disclosed.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "operating_facts",
+            "source_route": "sec_company_facts",
+            "company_id": "tsmc",
+            "peer_company_id": null,
+            "forms": [
+              "20-F"
+            ],
+            "query_terms": [],
+            "series_ids": [],
+            "metrics": [
+              "revenue",
+              "operating_income",
+              "capex"
+            ],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Official financial facts establish the operating scale and margin denominator, and help contextualize the capex plan.",
+            "expected_evidence": "Period-aligned revenue, operating income and available capex facts with units and filing dates; calculate operating margin from matched observations.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "shipments_capex",
+            "source_route": "sec_filing_search",
+            "company_id": "tsmc",
+            "peer_company_id": null,
+            "forms": [
+              "6-K",
+              "20-F"
+            ],
+            "query_terms": [
+              "2026 capital expenditure budget plan",
+              "wafer shipments 12-inch equivalent"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Shipment volume and planned investment constrain estimates of operating scale and capital intensity.",
+            "expected_evidence": "Wafer shipments with period and unit definition, and the disclosed 2026 capex plan or range with its announcement date and currency.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "fred_usdtwd",
+            "source_route": "fred_series",
+            "company_id": "tsmc",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [],
+            "series_ids": [
+              "DEXTAUS"
+            ],
+            "metrics": [],
+            "observation_start": "2015-01-01",
+            "observation_end": "2026-12-22",
+            "max_items": 1,
+            "reason": "Fetch only if shared conditions lack a suitable USD/TWD series or adequate coverage.",
+            "expected_evidence": "Historical Taiwan dollars per US dollar, with frequency, observation dates and vintage constraints verified.",
+            "priority": "medium",
+            "estimated_cost_eur": 0.0
+          }
+        ],
+        "stop_conditions": [
+          "Skip the FRED request if shared conditions provide a suitable USD/TWD baseline.",
+          "Stop after the bounded filing excerpts and facts have been checked; record undisclosed sensitivities or unavailable facts as gaps rather than inferring them.",
+          "Use only evidence available by the relevant analysis date, and distinguish capex plans from actual spending.",
+          "Stay within five requests, four items per request, 12 HTTP requests and the supplied document, snippet and series-point limits."
+        ],
+        "no_research_reason": null
+      },
+      "rejected_requests": [],
+      "call": {
+        "role": "research_planner:tsmc",
+        "ok": true,
+        "input_tokens": 1394,
+        "output_tokens": 1452,
+        "estimated_cost_usd": 0.008653999999999998,
+        "estimated_cost_eur": 0.008082,
+        "error": ""
+      }
+    },
+    "ferrari": {
+      "raw_assessment": {
+        "initial_evidence_sufficient": false,
+        "missing_information": [
+          "U.S.-specific car revenue or shipments and applicable tariff rates and effective dates; Americas-wide figures would not establish U.S. exposure.",
+          "Currency exposures, hedging coverage and disclosed net sensitivities.",
+          "Precise revenue, operating income and shipment baselines, including geographic breakdowns and comparable periods.",
+          "Evidence of tariff pass-through or other mitigation, where disclosed."
+        ],
+        "economic_justification": "The existing excerpts establish 2025 revenue, an approximate EBIT margin and qualitative tariff and currency risks, but do not support reliable estimates of U.S. tariff or net FX exposure. A small set of public filings and cached regulatory conditions could materially improve those estimates."
+      },
+      "plan": {
+        "assessment": {
+          "initial_evidence_sufficient": false,
+          "missing_information": [
+            "U.S.-specific car revenue or shipments and applicable tariff rates and effective dates; Americas-wide figures would not establish U.S. exposure.",
+            "Currency exposures, hedging coverage and disclosed net sensitivities.",
+            "Precise revenue, operating income and shipment baselines, including geographic breakdowns and comparable periods.",
+            "Evidence of tariff pass-through or other mitigation, where disclosed."
+          ],
+          "economic_justification": "The existing excerpts establish 2025 revenue, an approximate EBIT margin and qualitative tariff and currency risks, but do not support reliable estimates of U.S. tariff or net FX exposure. A small set of public filings and cached regulatory conditions could materially improve those estimates."
+        },
+        "research_requests": [
+          {
+            "request_id": "tariff_conditions",
+            "source_route": "shared_conditions",
+            "company_id": "ferrari",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [
+              "U.S. tariffs on EU passenger cars",
+              "effective dates",
+              "additional and baseline tariff rates",
+              "changes or exemptions"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Reuse existing regulatory evidence to establish the applicable tariff scenario before seeking additional context.",
+            "expected_evidence": "Cached official conditions identifying rates, effective dates, duration and whether rates are incremental or combined.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "us_exposure_tariffs",
+            "source_route": "sec_filing_search",
+            "company_id": "ferrari",
+            "peer_company_id": null,
+            "forms": [
+              "20-F",
+              "6-K"
+            ],
+            "query_terms": [
+              "United States shipments cars spare parts revenue",
+              "U.S. import tariffs pricing mitigation",
+              "geographic revenue by country"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "U.S.-specific exposure and disclosed mitigation determine how tariff changes may affect Ferrari.",
+            "expected_evidence": "U.S. revenue or shipment share, applicable period, and any quantified pricing or tariff impact; distinguish U.S. from Americas.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "fx_hedging",
+            "source_route": "sec_filing_search",
+            "company_id": "ferrari",
+            "peer_company_id": null,
+            "forms": [
+              "20-F"
+            ],
+            "query_terms": [
+              "foreign currency risk sensitivity analysis",
+              "currency hedging derivatives notional maturity",
+              "currency exposure revenues costs"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Gross foreign-currency sales are not equivalent to net earnings exposure after costs and hedges.",
+            "expected_evidence": "Disclosed currency-specific sensitivities, hedge amounts and maturities, and relevant net exposure or accounting qualifications.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "shipment_baseline",
+            "source_route": "sec_filing_search",
+            "company_id": "ferrari",
+            "peer_company_id": null,
+            "forms": [
+              "20-F",
+              "6-K"
+            ],
+            "query_terms": [
+              "2025 2024 shipments by geographic region",
+              "cars and spare parts revenue by geography",
+              "shipment mix and operating profit"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Comparable shipment and geographic revenue baselines help distinguish allocation and product-mix effects from market exposure.",
+            "expected_evidence": "2025 and 2024 shipment totals and regional breakdowns, with corresponding geographic revenue where disclosed.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "financial_baseline",
+            "source_route": "sec_company_facts",
+            "company_id": "ferrari",
+            "peer_company_id": null,
+            "forms": [
+              "20-F"
+            ],
+            "query_terms": [],
+            "series_ids": [],
+            "metrics": [
+              "revenue",
+              "operating_income"
+            ],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Precise comparable financial baselines are needed to scale potential dependencies and check the rounded figures already available.",
+            "expected_evidence": "Filed annual revenue and operating income for 2025 and 2024, with units, period and filing acceptance dates.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          }
+        ],
+        "stop_conditions": [
+          "Stop after the five bounded requests or earlier if the necessary facts are already present in the initial evidence or shared conditions.",
+          "If U.S.-specific exposure, official tariff conditions or net FX sensitivity is unavailable, report the gap rather than substituting Americas exposure or an unsupported estimate.",
+          "Do not infer causal sensitivity from revenue or shipment changes alone; identify product mix, allocation and hedging as relevant limitations.",
+          "Do not request FX time series unless a disclosed exposure makes them necessary for a defined estimate and budget remains."
+        ],
+        "no_research_reason": null
+      },
+      "rejected_requests": [],
+      "call": {
+        "role": "research_planner:ferrari",
+        "ok": true,
+        "input_tokens": 2951,
+        "output_tokens": 1370,
+        "estimated_cost_usd": 0.009800999999999997,
+        "estimated_cost_eur": 0.009154000000000002,
+        "error": ""
+      }
+    },
+    "salesforce": {
+      "raw_assessment": {
+        "initial_evidence_sufficient": false,
+        "missing_information": [
+          "Quantified foreign-currency effects on revenue and RPO; geographic revenue based on contracting entity is not equivalent to currency exposure.",
+          "Contract duration and the timing of revenue recognition from RPO.",
+          "Historical operating income and expense trends, and the drivers of subscription delivery costs and operating expense leverage.",
+          "Management commentary distinguishing organic demand and currency effects from acquisition contributions."
+        ],
+        "economic_justification": "Existing evidence establishes the FY2026 revenue mix, geographic mix, two years of revenue and cost of revenue, and total RPO. Bounded filing evidence could materially change estimates of currency sensitivity, revenue visibility and operating leverage. Free public sources justify targeted retrieval; peer and macro data are not yet necessary."
+      },
+      "plan": {
+        "assessment": {
+          "initial_evidence_sufficient": false,
+          "missing_information": [
+            "Quantified foreign-currency effects on revenue and RPO; geographic revenue based on contracting entity is not equivalent to currency exposure.",
+            "Contract duration and the timing of revenue recognition from RPO.",
+            "Historical operating income and expense trends, and the drivers of subscription delivery costs and operating expense leverage.",
+            "Management commentary distinguishing organic demand and currency effects from acquisition contributions."
+          ],
+          "economic_justification": "Existing evidence establishes the FY2026 revenue mix, geographic mix, two years of revenue and cost of revenue, and total RPO. Bounded filing evidence could materially change estimates of currency sensitivity, revenue visibility and operating leverage. Free public sources justify targeted retrieval; peer and macro data are not yet necessary."
+        },
+        "research_requests": [
+          {
+            "request_id": "fx_exposure",
+            "source_route": "sec_filing_search",
+            "company_id": "salesforce",
+            "peer_company_id": null,
+            "forms": [
+              "10-K",
+              "10-Q"
+            ],
+            "query_terms": [
+              "foreign currency impact revenue constant currency",
+              "foreign currency remaining performance obligation",
+              "foreign exchange sensitivity"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Currency translation can change reported growth and RPO independently of underlying demand.",
+            "expected_evidence": "Disclosed revenue and RPO currency effects or sensitivity, with periods and calculation basis; note any limits on mapping geographic revenue to currencies.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "contract_timing",
+            "source_route": "sec_filing_search",
+            "company_id": "salesforce",
+            "peer_company_id": null,
+            "forms": [
+              "10-K",
+              "10-Q"
+            ],
+            "query_terms": [
+              "remaining performance obligation expected to be recognized",
+              "current remaining performance obligation",
+              "contract term subscription revenue recognition"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "RPO timing and contract duration affect how quickly changes in bookings or renewals flow into revenue.",
+            "expected_evidence": "RPO recognition schedule, current RPO and disclosed contract duration or renewal terms, including relevant limitations.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "financial_trends",
+            "source_route": "sec_company_facts",
+            "company_id": "salesforce",
+            "peer_company_id": null,
+            "forms": [
+              "10-K"
+            ],
+            "query_terms": [],
+            "series_ids": [],
+            "metrics": [
+              "revenue",
+              "operating_income"
+            ],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "A longer annual history can show whether revenue growth has translated into operating income, supplementing the two years already available.",
+            "expected_evidence": "Available annual reported values and filing acceptance dates for consistent calculation of margins and expense ratios.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "cost_drivers",
+            "source_route": "sec_filing_search",
+            "company_id": "salesforce",
+            "peer_company_id": null,
+            "forms": [
+              "10-K",
+              "10-Q"
+            ],
+            "query_terms": [
+              "subscription and support cost of revenues hosting",
+              "sales and marketing research and development expense drivers",
+              "restructuring charges operating expenses"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 4,
+            "reason": "Hosting, personnel and restructuring costs affect the extent to which subscription growth produces incremental operating income.",
+            "expected_evidence": "Quantified expense changes and disclosed drivers, including material restructuring effects and any stated cost structure limitations.",
+            "priority": "high",
+            "estimated_cost_eur": 0.0
+          },
+          {
+            "request_id": "management_context",
+            "source_route": "sec_earnings_release",
+            "company_id": "salesforce",
+            "peer_company_id": null,
+            "forms": [],
+            "query_terms": [
+              "current remaining performance obligation constant currency",
+              "organic revenue growth Informatica contribution",
+              "subscription support demand"
+            ],
+            "series_ids": [],
+            "metrics": [],
+            "observation_start": null,
+            "observation_end": null,
+            "max_items": 3,
+            "reason": "Management commentary may clarify whether growth and RPO changes reflect underlying demand, acquisitions or currency.",
+            "expected_evidence": "Bounded commentary and associated reported figures, clearly separating historical results from guidance and identifying the relevant period.",
+            "priority": "medium",
+            "estimated_cost_eur": 0.0
+          }
+        ],
+        "stop_conditions": [
+          "Stop after the five requests or earlier if available filings resolve the material gaps.",
+          "Use only evidence available by the analysis cutoff and retain its filing or release date.",
+          "Do not infer currency exposure directly from contracting-entity geography or treat RPO as guaranteed future revenue.",
+          "Reuse shared macro conditions if needed; request no new macro series unless a disclosed exposure makes one relevant.",
+          "If disclosures do not quantify a sensitivity, report the limitation rather than inventing an estimate."
+        ],
+        "no_research_reason": null
+      },
+      "rejected_requests": [],
+      "call": {
+        "role": "research_planner:salesforce",
+        "ok": true,
+        "input_tokens": 2980,
+        "output_tokens": 1407,
+        "estimated_cost_usd": 0.010015000000000003,
+        "estimated_cost_eur": 0.009353999999999994,
+        "error": ""
+      }
+    }
+  },
+  "estimator": {
+    "xom": {
+      "payload": {
+        "role": "quantitative_dependency_estimator",
+        "company_id": "xom",
+        "dependencies": [
+          {
+            "dependency_id": "brent_upstream_earnings",
+            "existing_factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "brent crude",
+              "metric": "price",
+              "geography": "global",
+              "grade": "dated",
+              "unit": "USD_per_bbl",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "factor_name": "Brent crude spot price",
+            "effect_node": "xom.upstream_earnings_after_tax",
+            "effect_unit": "USD_m",
+            "financial_line": "upstream_earnings_after_tax",
+            "mechanism": "Brent price movements affect Upstream realizations and after-tax earnings, including oil-linked LNG sales.",
+            "direction": "positive",
+            "estimation_method": "A_direct_disclosed_sensitivity",
+            "formula": "annual_effect / price_step / quarters_per_year",
+            "inputs": [
+              {
+                "name": "annual_effect",
+                "base": 700,
+                "low": 700,
+                "high": 700,
+                "unit": "USD_m_per_year",
+                "evidence_ids": [
+                  "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+                ],
+                "assumption": false,
+                "evidence_quote": "For the year 2026, a $1 per barrel change in the Brent price would have an approximately $700 million annual after-tax effect on Upstream consolidated plus equity company earnings, excluding the impact of derivatives.",
+                "source": "evidence"
+              },
+              {
+                "name": "price_step",
+                "base": 1,
+                "low": 1,
+                "high": 1,
+                "unit": "USD_per_bbl",
+                "evidence_ids": [
+                  "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+                ],
+                "assumption": false,
+                "evidence_quote": "For the year 2026, a $1 per barrel change in the Brent price would have an approximately $700 million annual after-tax effect on Upstream consolidated plus equity company earnings, excluding the impact of derivatives.",
+                "source": "evidence"
+              }
+            ],
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656"
+            ],
+            "confidence": "high",
+            "causal_status": "Company-disclosed sensitivity; direction reflects the effect of benchmark prices on realizations.",
+            "limitations": [
+              "Quarterly allocation is a normalization of an annual sensitivity, not a disclosed timing profile.",
+              "Excludes derivative impacts; actual results depend on production, taxes, trading, price differentials and contract lags.",
+              "Oil-linked LNG is already included; do not add a separate Brent-linked LNG exposure."
+            ],
+            "falsifier": "Subsequent company disclosures or controlled results show a materially different Brent sensitivity."
+          },
+          {
+            "dependency_id": "henry_hub_upstream_earnings",
+            "cause_factor_key": {
+              "subject": "henry hub natural gas",
+              "metric": "price",
+              "geography": "united states",
+              "grade": "henry hub",
+              "unit": "USD_per_million_metric_Btu",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "factor_name": "Henry Hub natural gas price",
+            "effect_node": "xom.upstream_earnings_after_tax",
+            "effect_unit": "USD_m",
+            "financial_line": "upstream_earnings_after_tax",
+            "mechanism": "Henry Hub price movements affect natural gas realizations and Upstream after-tax earnings.",
+            "direction": "positive",
+            "estimation_method": "A_direct_disclosed_sensitivity",
+            "formula": "annual_effect / price_step / quarters_per_year",
+            "inputs": [
+              {
+                "name": "annual_effect",
+                "base": 90,
+                "low": 90,
+                "high": 90,
+                "unit": "USD_m_per_year",
+                "evidence_ids": [
+                  "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+                ],
+                "assumption": false,
+                "evidence_quote": "A $0.10 per million metric British thermal unit change in the Henry Hub price would have an approximately $90 million annual after-tax effect on Upstream",
+                "source": "evidence"
+              },
+              {
+                "name": "price_step",
+                "base": 0.1,
+                "low": 0.1,
+                "high": 0.1,
+                "unit": "USD_per_million_metric_Btu",
+                "evidence_ids": [
+                  "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad"
+                ],
+                "assumption": false,
+                "evidence_quote": "A $0.10 per million metric British thermal unit change in the Henry Hub price would have an approximately $90 million annual after-tax effect on Upstream",
+                "source": "evidence"
+              }
+            ],
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656"
+            ],
+            "confidence": "medium",
+            "causal_status": "Company-disclosed sensitivity; direction reflects the effect of benchmark prices on realizations.",
+            "limitations": [
+              "The supplied excerpt truncates the remainder of the Henry Hub disclosure.",
+              "Quarterly allocation is a normalization, not a disclosed timing profile.",
+              "Actual results depend on realized prices, production, taxes, trading and contract lags."
+            ],
+            "falsifier": "A complete subsequent disclosure or controlled results show a materially different Henry Hub sensitivity."
+          },
+          {
+            "dependency_id": "brent_upstream_revenue",
+            "existing_factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "cause_factor_key": null,
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "xom.upstream_revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "upstream_revenue",
+            "mechanism": "Brent can affect realized crude and oil-linked gas prices and thus Upstream revenue.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_4_82f9d5ea",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656"
+            ],
+            "refusal_reason": "The disclosed earnings sensitivity is after tax, not a revenue sensitivity, and total liquids production is not a disclosed Brent-indexed sales volume.",
+            "missing_information": [
+              "Brent-linked consolidated sales volumes and realization sensitivities by product and contract",
+              "Treatment of equity-company volumes in reported Upstream revenue"
+            ],
+            "limitations": [
+              "Do not add a production-based earnings proxy to the disclosed Brent earnings sensitivity."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          },
+          {
+            "dependency_id": "ttf_upstream_earnings",
+            "existing_factor_id": null,
+            "cause_factor_key": {
+              "subject": "ttf natural gas",
+              "metric": "price",
+              "geography": "europe",
+              "grade": "ttf",
+              "unit": "USD_per_million_metric_Btu",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "xom.upstream_earnings_after_tax",
+            "effect_unit": "USD_m",
+            "financial_line": "upstream_earnings_after_tax",
+            "mechanism": "European gas prices may affect gas realizations and Upstream earnings.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656"
+            ],
+            "refusal_reason": "The supplied excerpt identifies TTF prices but does not contain a complete TTF earnings sensitivity.",
+            "missing_information": [
+              "Complete disclosed TTF sensitivity and its units",
+              "Contract indexation, lags and overlap with oil-linked LNG exposure"
+            ],
+            "limitations": [
+              "Avoid double counting any TTF exposure already captured by other indexed contract sensitivities."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          }
+        ],
+        "refusals": [
+          {
+            "dependency_id": "brent_upstream_revenue",
+            "existing_factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "effect_node": "xom.upstream_revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "upstream_revenue",
+            "estimation_method": "F_qualitative_only",
+            "mechanism": "Brent can affect realized crude and oil-linked gas prices and thus Upstream revenue.",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_4_82f9d5ea",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656"
+            ],
+            "refusal_reason": "The disclosed earnings sensitivity is after tax, not a revenue sensitivity, and total liquids production is not a disclosed Brent-indexed sales volume.",
+            "missing_information": [
+              "Brent-linked consolidated sales volumes and realization sensitivities by product and contract",
+              "Treatment of equity-company volumes in reported Upstream revenue"
+            ],
+            "limitations": [
+              "Do not add a production-based earnings proxy to the disclosed Brent earnings sensitivity."
+            ]
+          },
+          {
+            "dependency_id": "ttf_upstream_earnings",
+            "cause_factor_key": {
+              "subject": "ttf natural gas",
+              "metric": "price",
+              "geography": "europe",
+              "grade": "ttf",
+              "unit": "USD_per_million_metric_Btu",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "xom.upstream_earnings_after_tax",
+            "effect_unit": "USD_m",
+            "financial_line": "upstream_earnings_after_tax",
+            "estimation_method": "F_qualitative_only",
+            "mechanism": "European gas prices may affect gas realizations and Upstream earnings.",
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_6_9b0988ad",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656"
+            ],
+            "refusal_reason": "The supplied excerpt identifies TTF prices but does not contain a complete TTF earnings sensitivity.",
+            "missing_information": [
+              "Complete disclosed TTF sensitivity and its units",
+              "Contract indexation, lags and overlap with oil-linked LNG exposure"
+            ],
+            "limitations": [
+              "Avoid double counting any TTF exposure already captured by other indexed contract sensitivities."
+            ]
+          }
+        ],
+        "additional_research_needed": [
+          "Obtain the complete market-risk sensitivity disclosure, including Henry Hub qualifications and TTF sensitivity.",
+          "Obtain product- and contract-level sales volumes and indexation for an Upstream revenue model."
+        ]
+      },
+      "call": {
+        "role": "estimation_planner:xom",
+        "ok": true,
+        "input_tokens": 11527,
+        "output_tokens": 2567,
+        "estimated_cost_usd": 0.024362,
+        "estimated_cost_eur": 0.022753,
+        "error": ""
+      },
+      "mode": "live"
+    },
+    "dal": {
+      "payload": {
+        "role": "quantitative_dependency_estimator",
+        "company_id": "dal",
+        "dependencies": [
+          {
+            "dependency_id": "jet_price_to_fuel_expense",
+            "existing_factor_id": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+            "cause_factor_key": {
+              "subject": "jet fuel",
+              "metric": "price",
+              "geography": "global",
+              "grade": "jet a1",
+              "unit": "USD_per_bbl",
+              "currency": "USD",
+              "basis": "all_in",
+              "time_bucket": "quarterly"
+            },
+            "factor_name": "Jet fuel all-in price",
+            "effect_node": "dal.fuel_expense",
+            "effect_unit": "USD_m",
+            "financial_line": "fuel_expense",
+            "mechanism": "A higher effective jet fuel purchase price increases fuel expense at a given consumption volume.",
+            "direction": "positive",
+            "estimation_method": "A_direct_disclosed_sensitivity",
+            "formula": "annual_expense_per_cent * cents_per_dollar / gallons_per_barrel / quarters_per_year",
+            "inputs": [
+              {
+                "name": "annual_expense_per_cent",
+                "base": 40,
+                "low": 40,
+                "high": 40,
+                "unit": "USD_m_per_cent_per_gallon",
+                "evidence_ids": [
+                  "RES_SEC_DAL_10K_2026-02-11_5_64e58655"
+                ],
+                "assumption": false,
+                "evidence_quote": "A one cent increase in the cost of jet fuel per gallon would result in approximately $40 million of additional annual fuel expense based on annual consumption of approximately four billion gallons of jet fuel.",
+                "source": "evidence"
+              }
+            ],
+            "benchmark": {
+              "metric": "fuel_gallons_m",
+              "values": [
+                {
+                  "company_id": "ual",
+                  "value": 4663,
+                  "unit": "million_gallons",
+                  "evidence_ids": [
+                    "RES_SEC_UAL_10K_2026-02-12_0_43d11602"
+                  ]
+                }
+              ],
+              "use": "Scale check only; not used as a Delta coefficient or uncertainty range."
+            },
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_5_64e58655",
+              "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c",
+              "RES_SEC_UAL_10K_2026-02-12_0_43d11602"
+            ],
+            "confidence": "medium",
+            "causal_status": "Disclosed hypothetical sensitivity; the global jet-price factor is a proxy for Delta's effective purchase price.",
+            "limitations": [
+              "The formula gives the quarterly expense change per USD/bbl shock; four persistent quarters reproduce the disclosed annual sensitivity.",
+              "Airport basis, taxes, timing, consumption changes and refinery results can alter the realized effect. Delta's sensitivity excludes demand changes and mitigation actions.",
+              "United's consumption is a peer scale check, not evidence of Delta's marginal exposure."
+            ],
+            "falsifier": "A sustained change in Delta's effective fuel cost produces a materially different expense response after controlling for consumption and refinery effects."
+          },
+          {
+            "dependency_id": "fuel_expense_to_operating_profit",
+            "cause_node_id": "dal.fuel_expense",
+            "factor_unit": "USD_m",
+            "factor_name": "Delta aircraft fuel expense",
+            "effect_node": "dal.operating_profit",
+            "effect_unit": "USD_m",
+            "financial_line": "operating_profit",
+            "mechanism": "An increase in aircraft fuel expense reduces operating profit dollar for dollar, holding other operating lines fixed.",
+            "direction": "negative",
+            "estimation_method": "B_derived_from_disclosed_operating_data",
+            "formula": "one",
+            "inputs": [],
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_6_096f4d13",
+              "RES_SEC_DAL_10K_2026-02-11_1_9abaaf67"
+            ],
+            "confidence": "high",
+            "causal_status": "Accounting relationship conditional on unchanged revenue and other expenses.",
+            "limitations": [
+              "Do not divide this quarterly cost-to-profit edge by four.",
+              "Fare, demand and other operating responses are outside this edge."
+            ],
+            "falsifier": "The modeled fuel expense change is not recognized in operating expense for the modeled period."
+          },
+          {
+            "dependency_id": "brent_to_jet_price",
+            "existing_factor_id": "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "brent crude",
+              "metric": "price",
+              "geography": "global",
+              "grade": "dated",
+              "unit": "USD_per_bbl",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "factor_name": "Brent crude spot price",
+            "effect_node": "jet_fuel.price.global.jet_a1.usd_per_bbl.usd.all_in.quarterly",
+            "effect_unit": "USD_per_bbl",
+            "financial_line": null,
+            "mechanism": "Brent and jet fuel prices may move together as crude is an input to refined petroleum products.",
+            "direction": "positive",
+            "estimation_method": "C_empirical_historical_relationship",
+            "formula": "slope * gallons_per_barrel",
+            "inputs": [],
+            "empirical": {
+              "dependent_series_id": "DJFUELUSGULF",
+              "independent_series_id": "DCOILBRENTEU",
+              "slope_variable": "slope",
+              "transform": "differences",
+              "frequency": "quarterly",
+              "aggregation": "Mean of available daily observations within each quarter, aligned by quarter before differencing.",
+              "lag_candidates": [
+                0,
+                1,
+                2
+              ],
+              "sample_start": "2015-01-01",
+              "sample_end": "2025-12-31",
+              "min_observations": 32,
+              "structural_break_date": "2020-01-01",
+              "safeguards": [
+                "Test lag selection, residual autocorrelation, coefficient significance and structural stability; reject the edge if tests fail or the estimated slope is non-positive.",
+                "Check out-of-sample performance and report sample size and uncertainty.",
+                "Use the selected lag rather than adding candidate lag coefficients indiscriminately."
+              ]
+            },
+            "evidence_ids": [
+              "RES_FRED_DCOILBRENTEU_c41271d7",
+              "RES_FRED_DJFUELUSGULF_c9b5d232",
+              "RES_SEC_DAL_10K_2026-02-11_0_c3081f3c"
+            ],
+            "confidence": "low",
+            "causal_status": "Proposed empirical relationship only; statistics do not establish causality and no regression result is supplied.",
+            "limitations": [
+              "U.S. Gulf Coast kerosene-type jet fuel is a proxy for the global jet A1 factor, not Delta's delivered all-in fuel cost.",
+              "The price-to-price slope is not divided by four. Run the tests before using this edge.",
+              "When chaining Brent through jet fuel to Delta, do not also add a separate direct Brent-to-fuel expense effect or count the same jet-price shock twice."
+            ],
+            "falsifier": "The estimated relationship fails the stated tests or is unstable out of sample."
+          },
+          {
+            "dependency_id": "crack_spread_direct_refusal",
+            "existing_factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "jet fuel crack spread",
+              "metric": "price",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_bbl",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "dal.fuel_expense",
+            "effect_unit": "USD_m",
+            "financial_line": "fuel_expense",
+            "mechanism": "Refinery and purchased-fuel effects can respond differently to changes in refining spreads.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_3_0db0dfe8",
+              "RES_SEC_DAL_10K_2026-02-11_7_ac6e3a2d"
+            ],
+            "refusal_reason": "The evidence does not identify a standalone net crack-spread sensitivity, separate from the all-in jet-price route.",
+            "missing_information": [
+              "Refinery product exposures and a net spread sensitivity isolated from purchased jet fuel prices."
+            ],
+            "limitations": [
+              "Adding a direct crack-spread expense effect to the all-in jet-price route risks double counting."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          },
+          {
+            "dependency_id": "eur_usd_revenue_refusal",
+            "existing_factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "eur usd fx",
+              "metric": "spot rate",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_EUR",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "dal.revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "revenue",
+            "mechanism": "Euro-denominated sales, if material, could translate into different dollar revenue as EUR/USD changes.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_2_0c3a4d71",
+              "RES_FRED_DEXUSEU_f261d24c"
+            ],
+            "refusal_reason": "The supplied revenue disclosure does not quantify euro-denominated sales or their exchange-rate sensitivity.",
+            "missing_information": [
+              "Revenue by billing currency, pricing response, hedges and timing."
+            ],
+            "limitations": [
+              "The FX series alone does not establish Delta's exposure or its sign."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          }
+        ],
+        "refusals": [
+          {
+            "dependency_id": "crack_spread_direct_refusal",
+            "existing_factor_id": "jet_fuel_crack_spread.price.global.standard.usd_per_bbl.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "jet fuel crack spread",
+              "metric": "price",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_bbl",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "dal.fuel_expense",
+            "effect_unit": "USD_m",
+            "financial_line": "fuel_expense",
+            "mechanism": "Refinery and purchased-fuel effects can respond differently to changes in refining spreads.",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_3_0db0dfe8",
+              "RES_SEC_DAL_10K_2026-02-11_7_ac6e3a2d"
+            ],
+            "refusal_reason": "The evidence does not identify a standalone net crack-spread sensitivity, separate from the all-in jet-price route.",
+            "missing_information": [
+              "Refinery product exposures and a net spread sensitivity isolated from purchased jet fuel prices."
+            ],
+            "limitations": [
+              "Adding a direct crack-spread expense effect to the all-in jet-price route risks double counting."
+            ]
+          },
+          {
+            "dependency_id": "eur_usd_revenue_refusal",
+            "existing_factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "eur usd fx",
+              "metric": "spot rate",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_EUR",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "dal.revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "revenue",
+            "mechanism": "Euro-denominated sales, if material, could translate into different dollar revenue as EUR/USD changes.",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_2_0c3a4d71",
+              "RES_FRED_DEXUSEU_f261d24c"
+            ],
+            "refusal_reason": "The supplied revenue disclosure does not quantify euro-denominated sales or their exchange-rate sensitivity.",
+            "missing_information": [
+              "Revenue by billing currency, pricing response, hedges and timing."
+            ],
+            "limitations": [
+              "The FX series alone does not establish Delta's exposure or its sign."
+            ]
+          }
+        ],
+        "additional_research_needed": [
+          "Obtain Delta's delivered fuel-price basis and refinery sensitivities to distinguish market-price, crack-spread and refinery effects.",
+          "Run and validate the specified Brent–jet regression before deploying the empirical edge.",
+          "Obtain currency-level revenue and cost exposures before estimating FX effects."
+        ]
+      },
+      "call": {
+        "role": "estimation_planner:dal",
+        "ok": true,
+        "input_tokens": 11479,
+        "output_tokens": 3438,
+        "estimated_cost_usd": 0.028669,
+        "estimated_cost_eur": 0.026776,
+        "error": ""
+      },
+      "mode": "live"
+    },
+    "tsmc": {
+      "payload": {
+        "role": "quantitative_dependency_estimator",
+        "company_id": "tsmc",
+        "dependencies": [
+          {
+            "dependency_id": "usd_twd_to_operating_margin",
+            "existing_factor_id": "twd_usd_fx.spot_rate.taiwan.standard.twd_per_usd.twd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "twd usd fx",
+              "metric": "spot rate",
+              "geography": "taiwan",
+              "grade": "standard",
+              "unit": "TWD_per_USD",
+              "currency": "TWD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "factor_name": "USD/TWD spot rate",
+            "effect_node": "tsmc.operating_margin",
+            "effect_unit": "percent",
+            "financial_line": "operating_margin",
+            "mechanism": "A weaker U.S. dollar against the NT dollar reduces operating margin under TSMC's disclosed sensitivity.",
+            "direction": "positive",
+            "estimation_method": "A_direct_disclosed_sensitivity",
+            "formula": "margin_change_pp * hundred / fx_2025",
+            "inputs": [
+              {
+                "name": "margin_change_pp",
+                "base": 0.3,
+                "low": 0.3,
+                "high": 0.3,
+                "unit": "percentage_points_per_1_percent_fx_change",
+                "evidence_ids": [
+                  "RES_SEC_TSM_20F_2026-04-16_0_a09428fb"
+                ],
+                "assumption": false,
+                "evidence_quote": "every 1% depreciation of the U.S. dollar against the NT dollar would result in an approximately 0.3 percentage point decrease in our operating margin based on our 2025 results.",
+                "source": "evidence"
+              },
+              {
+                "name": "fx_2025",
+                "base": 31.11,
+                "low": 31.11,
+                "high": 31.11,
+                "unit": "TWD_per_USD",
+                "evidence_ids": [
+                  "RES_SEC_TSM_20F_2026-04-16_0_845acfb6"
+                ],
+                "assumption": false,
+                "evidence_quote": "weighted average exchange rates of the NT dollar per U.S. dollar appreciating from NT$ 32.13 in 2024 to NT$ 31.11 in 2025",
+                "source": "evidence"
+              }
+            ],
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_a09428fb",
+              "RES_SEC_TSM_20F_2026-04-16_0_845acfb6"
+            ],
+            "confidence": "high",
+            "limitations": [
+              "The formula converts the disclosed relative FX sensitivity into percentage points per TWD/USD using the 2025 average rate; it is a local approximation around that rate, not a separately disclosed spot-rate sensitivity.",
+              "The model's current FX baseline differs from the 2025 average, and the filing describes depreciation rather than a symmetric large-shock response.",
+              "This rate-to-margin relationship is not divided by four."
+            ],
+            "causal_status": "Company-disclosed sensitivity; conditional on 2025 results.",
+            "falsifier": "A revised company sensitivity or controlled evidence showing a materially different margin response."
+          },
+          {
+            "dependency_id": "operating_margin_to_profit",
+            "cause_node_id": "tsmc.operating_margin",
+            "factor_unit": "percent",
+            "factor_name": "TSMC operating margin",
+            "effect_node": "tsmc.operating_profit",
+            "effect_unit": "TWD_m",
+            "financial_line": "operating_profit",
+            "mechanism": "At fixed revenue, a one-percentage-point increase in operating margin increases operating profit by one percent of revenue.",
+            "direction": "positive",
+            "estimation_method": "B_derived_from_disclosed_operating_data",
+            "formula": "annual_revenue / quarters_per_year / hundred",
+            "inputs": [
+              {
+                "name": "annual_revenue",
+                "base": 3809054.3,
+                "low": 3809054.3,
+                "high": 3809054.3,
+                "unit": "TWD_m_per_year",
+                "evidence_ids": [
+                  "RES_SEC_TSM_20F_2026-04-16_6_f8b66267"
+                ],
+                "assumption": false,
+                "evidence_quote": "NET REVENUE 6, 22, 34, 38 $ 2,161,735.8 $ 2,894,307.7 $ 3,809,054.3 $ 121,423.5",
+                "source": "evidence"
+              }
+            ],
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_6_f8b66267"
+            ],
+            "confidence": "high",
+            "limitations": [
+              "Uses one quarter of 2025 annual revenue as the quarterly revenue baseline; actual quarterly revenue may differ.",
+              "This is only the fixed-revenue margin contribution to profit, not the full FX impact: FX also affects revenue.",
+              "Do not add another estimate of the same FX-to-margin profit contribution."
+            ],
+            "missing_information": [
+              "Quarter-specific revenue and a supported FX-to-revenue sensitivity are needed for a fuller profit impact."
+            ],
+            "causal_status": "Accounting identity evaluated at fixed revenue.",
+            "falsifier": "A different quarterly revenue baseline changes the magnitude of this fixed-revenue contribution."
+          },
+          {
+            "dependency_id": "capacity_utilization_to_margin",
+            "existing_factor_id": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
+            "cause_factor_key": null,
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "tsmc.operating_margin",
+            "effect_unit": "percent",
+            "financial_line": "operating_margin",
+            "mechanism": "TSMC reports that capacity utilization affects gross margin, but the mapping from global output changes to its operating margin is not disclosed.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_5_2306fe5a"
+            ],
+            "refusal_reason": "The supplied evidence does not isolate a utilization-to-operating-margin coefficient or establish TSMC's response to the global factor.",
+            "missing_information": [
+              "TSMC utilization and operating-margin history",
+              "A defensible mapping from global output changes to TSMC utilization",
+              "Controls for mix, pricing, costs and exchange rates"
+            ],
+            "limitations": [
+              "The filing discusses gross margin, not a quantified operating-margin sensitivity."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          },
+          {
+            "dependency_id": "top_customer_demand_to_revenue",
+            "existing_factor_id": "top_foundry_customer_demand.demand_change.global.standard.percent.none.change.quarterly",
+            "cause_factor_key": null,
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "tsmc.revenue",
+            "effect_unit": "TWD_m",
+            "financial_line": "revenue",
+            "mechanism": "A significant curtailment of purchases by large customers can adversely affect TSMC revenue.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_1_b7df996e"
+            ],
+            "refusal_reason": "Customer revenue concentration does not establish an elasticity between the shared demand factor and TSMC sales.",
+            "missing_information": [
+              "Definition and historical values of the shared demand factor",
+              "Customer-level order and shipment response, timing and substitution",
+              "Pricing and product-mix effects"
+            ],
+            "limitations": [
+              "Applying the disclosed top-ten revenue share directly as a demand elasticity would be unsupported."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          }
+        ],
+        "refusals": [
+          {
+            "dependency_id": "capacity_utilization_to_margin",
+            "existing_factor_id": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
+            "effect_node": "tsmc.operating_margin",
+            "effect_unit": "percent",
+            "financial_line": "operating_margin",
+            "estimation_method": "F_qualitative_only",
+            "mechanism": "TSMC reports that capacity utilization affects gross margin, but the mapping from global output changes to its operating margin is not disclosed.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_5_2306fe5a"
+            ],
+            "refusal_reason": "The supplied evidence does not isolate a utilization-to-operating-margin coefficient or establish TSMC's response to the global factor.",
+            "missing_information": [
+              "TSMC utilization and operating-margin history",
+              "A defensible mapping from global output changes to TSMC utilization",
+              "Controls for mix, pricing, costs and exchange rates"
+            ],
+            "limitations": [
+              "The filing discusses gross margin, not a quantified operating-margin sensitivity."
+            ]
+          },
+          {
+            "dependency_id": "top_customer_demand_to_revenue",
+            "existing_factor_id": "top_foundry_customer_demand.demand_change.global.standard.percent.none.change.quarterly",
+            "effect_node": "tsmc.revenue",
+            "effect_unit": "TWD_m",
+            "financial_line": "revenue",
+            "estimation_method": "F_qualitative_only",
+            "mechanism": "A significant curtailment of purchases by large customers can adversely affect TSMC revenue.",
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_1_b7df996e"
+            ],
+            "refusal_reason": "Customer revenue concentration does not establish an elasticity between the shared demand factor and TSMC sales.",
+            "missing_information": [
+              "Definition and historical values of the shared demand factor",
+              "Customer-level order and shipment response, timing and substitution",
+              "Pricing and product-mix effects"
+            ],
+            "limitations": [
+              "Applying the disclosed top-ten revenue share directly as a demand elasticity would be unsupported."
+            ]
+          }
+        ],
+        "additional_research_needed": [
+          "Obtain a disclosed or otherwise supported USD/TWD-to-revenue sensitivity to complement the fixed-revenue margin-to-profit chain.",
+          "Obtain quarterly company utilization, customer demand and financial series before estimating historical relationships."
+        ]
+      },
+      "call": {
+        "role": "estimation_planner:tsmc",
+        "ok": true,
+        "input_tokens": 11330,
+        "output_tokens": 2391,
+        "estimated_cost_usd": 0.023285,
+        "estimated_cost_eur": 0.021746999999999996,
+        "error": ""
+      },
+      "mode": "live"
+    },
+    "ferrari": {
+      "payload": {
+        "role": "quantitative_dependency_estimator",
+        "company_id": "ferrari",
+        "dependencies": [
+          {
+            "dependency_id": "eur_usd_to_ebit",
+            "existing_factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "eur usd fx",
+              "metric": "spot rate",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_EUR",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "ferrari.operating_profit",
+            "effect_unit": "EUR_m",
+            "financial_line": "operating_profit",
+            "mechanism": "EUR/USD movements affect foreign-currency sales and costs, with hedging affecting the net result.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_0_325bc9b1",
+              "RES_SEC_RACE_20F_2026-02-19_0_7c932034",
+              "RES_SEC_RACE_20F_2026-02-19_5_2267d562"
+            ],
+            "refusal_reason": "The disclosed derivative fair-value sensitivity covers multiple currencies and excludes offsetting underlying transactions; it is not a net EUR/USD EBIT sensitivity.",
+            "missing_information": [
+              "EUR/USD-specific net operating exposure and hedge coverage",
+              "A disclosed net EBIT sensitivity or sufficient historical exposure and hedge data"
+            ],
+            "limitations": [
+              "The disclosed historical FX EBIT impact does not establish a sensitivity to EUR/USD alone."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          },
+          {
+            "dependency_id": "us_tariff_to_ebit",
+            "existing_factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+            "cause_factor_key": {
+              "subject": "us import tariff on eu luxury goods",
+              "metric": "tariff rate",
+              "geography": "united states",
+              "grade": "eu luxury goods",
+              "unit": "percent",
+              "currency": "none",
+              "basis": "ad valorem",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "ferrari.operating_profit",
+            "effect_unit": "EUR_m",
+            "financial_line": "operating_profit",
+            "mechanism": "US import tariffs can increase costs, subject to pricing, volume and other mitigation effects.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_0_23c1451c"
+            ],
+            "refusal_reason": "US revenue share is not a customs valuation, and the supplied evidence does not establish tariff pass-through or net EBIT impact.",
+            "missing_information": [
+              "Tariffable US import value by vehicle and parts category",
+              "Pricing pass-through, exemptions, mitigation and volume response"
+            ],
+            "limitations": [
+              "The stated 15% rate applies from August 1, 2025, rather than throughout 2025."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          }
+        ],
+        "refusals": [
+          {
+            "dependency_id": "eur_usd_to_ebit",
+            "existing_factor_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "eur usd fx",
+              "metric": "spot rate",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "USD_per_EUR",
+              "currency": "USD",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "ferrari.operating_profit",
+            "effect_unit": "EUR_m",
+            "financial_line": "operating_profit",
+            "estimation_method": "F_qualitative_only",
+            "mechanism": "EUR/USD movements affect foreign-currency sales and costs, with hedging affecting the net result.",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_0_325bc9b1",
+              "RES_SEC_RACE_20F_2026-02-19_0_7c932034",
+              "RES_SEC_RACE_20F_2026-02-19_5_2267d562"
+            ],
+            "refusal_reason": "The disclosed derivative fair-value sensitivity covers multiple currencies and excludes offsetting underlying transactions; it is not a net EUR/USD EBIT sensitivity.",
+            "missing_information": [
+              "EUR/USD-specific net operating exposure and hedge coverage",
+              "A disclosed net EBIT sensitivity or sufficient historical exposure and hedge data"
+            ],
+            "limitations": [
+              "The disclosed historical FX EBIT impact does not establish a sensitivity to EUR/USD alone."
+            ]
+          },
+          {
+            "dependency_id": "us_tariff_to_ebit",
+            "existing_factor_id": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
+            "cause_factor_key": {
+              "subject": "us import tariff on eu luxury goods",
+              "metric": "tariff rate",
+              "geography": "united states",
+              "grade": "eu luxury goods",
+              "unit": "percent",
+              "currency": "none",
+              "basis": "ad valorem",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "ferrari.operating_profit",
+            "effect_unit": "EUR_m",
+            "financial_line": "operating_profit",
+            "estimation_method": "F_qualitative_only",
+            "mechanism": "US import tariffs can increase costs, subject to pricing, volume and other mitigation effects.",
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_0_23c1451c"
+            ],
+            "refusal_reason": "US revenue share is not a customs valuation, and the supplied evidence does not establish tariff pass-through or net EBIT impact.",
+            "missing_information": [
+              "Tariffable US import value by vehicle and parts category",
+              "Pricing pass-through, exemptions, mitigation and volume response"
+            ],
+            "limitations": [
+              "The stated 15% rate applies from August 1, 2025, rather than throughout 2025."
+            ]
+          }
+        ],
+        "additional_research_needed": [
+          "Obtain filing tables that explicitly disclose shipment counts and cars-and-spare-parts revenue, plus evidence separating vehicle revenue from spare parts.",
+          "Obtain US customs values and tariff mitigation disclosures before estimating gross tariff cost or net EBIT effects.",
+          "Obtain currency-specific operating exposures and hedge-adjusted sensitivities."
+        ]
+      },
+      "call": {
+        "role": "estimation_planner:ferrari",
+        "ok": true,
+        "input_tokens": 11637,
+        "output_tokens": 1447,
+        "estimated_cost_usd": 0.018872,
+        "estimated_cost_eur": 0.017626000000000003,
+        "error": ""
+      },
+      "mode": "live"
+    },
+    "salesforce": {
+      "payload": {
+        "role": "quantitative_dependency_estimator",
+        "company_id": "salesforce",
+        "dependencies": [
+          {
+            "dependency_id": "software_demand_to_revenue",
+            "existing_factor_id": "enterprise_software_demand.demand_growth_change.global.standard.percent.none.change.quarterly",
+            "cause_factor_key": {
+              "subject": "enterprise software demand",
+              "metric": "demand growth change",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "percent",
+              "currency": "none",
+              "basis": "change",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "salesforce.revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "revenue",
+            "mechanism": "Changes in enterprise software demand may affect new subscriptions, upgrades, consumption and renewals.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_2_66604219",
+              "RES_SEC_CRM_10K_2026-03-02_5_2dbdaece",
+              "RES_SEC_CRM_10K_2026-03-02_0_5e7b6714"
+            ],
+            "refusal_reason": "Volume-driven growth does not establish a numerical sensitivity to the shared demand factor.",
+            "missing_information": [
+              "A matched historical demand series and Salesforce revenue series, including acquisition adjustments.",
+              "Renewal, consumption and contract-duration data to estimate timing."
+            ],
+            "limitations": [
+              "Generally ratable recognition and noncancellable arrangements can delay revenue effects."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          },
+          {
+            "dependency_id": "broad_usd_to_revenue",
+            "existing_factor_id": "usd_broad_trade_weighted_index.level.global.broad.index.none.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "usd broad trade weighted index",
+              "metric": "level",
+              "geography": "global",
+              "grade": "broad",
+              "unit": "index",
+              "currency": "none",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "cause_node_id": null,
+            "factor_name": null,
+            "effect_node": "salesforce.revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "revenue",
+            "mechanism": "Currency movements affect the translation of Salesforce's international revenue into U.S. dollars.",
+            "direction": "negative",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_0_d55c97ab",
+              "RES_FRED_DTWEXBGS_c907a449"
+            ],
+            "refusal_reason": "The disclosed approximately one-percent FY2026 currency benefit is a historical attribution, not a sensitivity per index point; the broad index also differs from Salesforce's currency mix.",
+            "missing_information": [
+              "Revenue by billing currency and applicable translation rates or a disclosed FX sensitivity.",
+              "Relevant hedging details and a mapping from Salesforce's currency basket to the broad index."
+            ],
+            "limitations": [
+              "The historical FX impact cannot be applied as a coefficient for a new index shock."
+            ],
+            "confidence": "low",
+            "materiality": {},
+            "uncertainty": {}
+          }
+        ],
+        "refusals": [
+          {
+            "dependency_id": "software_demand_to_revenue",
+            "existing_factor_id": "enterprise_software_demand.demand_growth_change.global.standard.percent.none.change.quarterly",
+            "cause_factor_key": {
+              "subject": "enterprise software demand",
+              "metric": "demand growth change",
+              "geography": "global",
+              "grade": "standard",
+              "unit": "percent",
+              "currency": "none",
+              "basis": "change",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "salesforce.revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "revenue",
+            "mechanism": "Changes in enterprise software demand may affect new subscriptions, upgrades, consumption and renewals.",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_2_66604219",
+              "RES_SEC_CRM_10K_2026-03-02_5_2dbdaece",
+              "RES_SEC_CRM_10K_2026-03-02_0_5e7b6714"
+            ],
+            "refusal_reason": "Volume-driven growth does not establish a numerical sensitivity to the shared demand factor.",
+            "missing_information": [
+              "A matched historical demand series and Salesforce revenue series, including acquisition adjustments.",
+              "Renewal, consumption and contract-duration data to estimate timing."
+            ],
+            "limitations": [
+              "Generally ratable recognition and noncancellable arrangements can delay revenue effects."
+            ]
+          },
+          {
+            "dependency_id": "broad_usd_to_revenue",
+            "existing_factor_id": "usd_broad_trade_weighted_index.level.global.broad.index.none.spot.quarterly",
+            "cause_factor_key": {
+              "subject": "usd broad trade weighted index",
+              "metric": "level",
+              "geography": "global",
+              "grade": "broad",
+              "unit": "index",
+              "currency": "none",
+              "basis": "spot",
+              "time_bucket": "quarterly"
+            },
+            "effect_node": "salesforce.revenue",
+            "effect_unit": "USD_m",
+            "financial_line": "revenue",
+            "mechanism": "Currency movements affect the translation of Salesforce's international revenue into U.S. dollars.",
+            "estimation_method": "F_qualitative_only",
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_0_d55c97ab",
+              "RES_FRED_DTWEXBGS_c907a449"
+            ],
+            "refusal_reason": "The disclosed approximately one-percent FY2026 currency benefit is a historical attribution, not a sensitivity per index point; the broad index also differs from Salesforce's currency mix.",
+            "missing_information": [
+              "Revenue by billing currency and applicable translation rates or a disclosed FX sensitivity.",
+              "Relevant hedging details and a mapping from Salesforce's currency basket to the broad index."
+            ],
+            "limitations": [
+              "The historical FX impact cannot be applied as a coefficient for a new index shock."
+            ]
+          }
+        ],
+        "additional_research_needed": [
+          "Obtain quarterly company and market-demand histories sufficient to test a lagged relationship.",
+          "Obtain currency-level revenue exposures and hedging disclosures before quantifying FX effects.",
+          "Update annual baselines consistently with newer FY2027 results or guidance before applying any estimated sensitivities."
+        ]
+      },
+      "call": {
+        "role": "estimation_planner:salesforce",
+        "ok": true,
+        "input_tokens": 11212,
+        "output_tokens": 1294,
+        "estimated_cost_usd": 0.017682000000000003,
+        "estimated_cost_eur": 0.016514,
+        "error": ""
+      },
+      "mode": "live"
+    }
+  },
+  "research_execution": {
+    "initial_evidence_ids": {
+      "xom": [],
+      "dal": [],
+      "tsmc": [],
+      "ferrari": [
+        "FER_BUSINESS",
+        "FER_CAPITAL_ALLOCATION",
+        "FER_GEOGRAPHY",
+        "FER_GUIDANCE_2026",
+        "FER_SEGMENTS",
+        "FER_TARIFF_RISK"
+      ],
+      "salesforce": [
+        "SF_BUSINESS",
+        "SF_CAPITAL_ALLOCATION",
+        "SF_GEOGRAPHY",
+        "SF_GUIDANCE_FY27",
+        "SF_RESTRUCTURING",
+        "SF_SEGMENTS"
+      ]
+    },
+    "initial_evidence_counts": {
+      "xom": 0,
+      "dal": 0,
+      "tsmc": 0,
+      "ferrari": 6,
+      "salesforce": 6
+    },
+    "ai_research_ledger": {
+      "xom": {
+        "ledger": [
+          {
+            "request_index": 0,
+            "request_id": "annual_operating",
+            "source_route": "sec_filing_search",
+            "company_id": "xom",
+            "query_terms": [
+              "Upstream earnings sensitivity Brent crude oil natural gas prices",
+              "net production liquids natural gas volumes realized prices",
+              "Upstream income taxes effective tax rate",
+              "segment earnings energy products chemical products"
+            ],
+            "series_ids": [],
+            "reason": "The latest annual filing is the primary source for disclosed sensitivities and operating inputs needed to assess their materiality and cross-check them.",
+            "expected_evidence": "Bounded passages on price sensitivities and assumptions, net production by product, realized prices, relevant tax information and segment earnings; record if a sensitivity is not disclosed.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "34088",
+            "forms_requested": [
+              "10-K"
+            ],
+            "filings_considered": [
+              "10-K:2026-02-18:0000034088-26-000045"
+            ],
+            "bytes_fetched": 5591187,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_XOM_10K_2026-02-18_0_6febef97",
+              "RES_SEC_XOM_10K_2026-02-18_1_a9bbc19f",
+              "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656",
+              "RES_SEC_XOM_10K_2026-02-18_3_898cd5ec"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0000034088.json",
+              "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm"
+            ],
+            "grounding_snippet_preview": "OVERVIEW The following discussion and analysis of ExxonMobil’s financial results, as well as the accompanying financial statements and related notes to consolidated financial statements to which they refer, are the responsibility of the management of Exxon Mobil Corporation. The "
+          },
+          {
+            "request_index": 1,
+            "request_id": "latest_release",
+            "source_route": "sec_earnings_release",
+            "company_id": "xom",
+            "query_terms": [
+              "Upstream earnings production volumes crude natural gas price impacts",
+              "segment earnings refining chemical margins"
+            ],
+            "series_ids": [],
+            "reason": "The latest earnings release may identify material changes since the annual filing and provide a current operating cross-check.",
+            "expected_evidence": "Recent production and segment results, management-attributed price effects and reporting periods, where disclosed.",
+            "status": "fulfilled",
+            "route": "sec_earnings_release",
+            "filing": "8-K:2026-05-01:0000034088-26-000065",
+            "exhibit": "livef8k1q26991.htm",
+            "snippet_count": 3,
+            "cache_flags": [
+              true,
+              true,
+              true
+            ],
+            "evidence_ids": [
+              "RES_8K_XOM_2026-05-01_0_d1d1f2b0",
+              "RES_8K_XOM_2026-05-01_1_58246661",
+              "RES_8K_XOM_2026-05-01_2_c2d3fe96"
+            ],
+            "external_calls": 0,
+            "cache_hits": 3,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0000034088.json",
+              "https://www.sec.gov/Archives/edgar/data/34088/000003408826000065/index.json",
+              "https://www.sec.gov/Archives/edgar/data/34088/000003408826000065/livef8k1q26991.htm"
+            ],
+            "grounding_snippet_preview": "Earnings excluding identified items and estimated timing effects increased $247 million compared to the fourth quarter. The quarter-over-quarter increase was driven by strong margins from refining and trading, structural cost savings, and lower seasonal expenses. These favorable "
+          },
+          {
+            "request_index": 2,
+            "request_id": "financial_scale",
+            "source_route": "sec_company_facts",
+            "company_id": "xom",
+            "query_terms": [],
+            "series_ids": [],
+            "reason": "Consistent consolidated financial measures provide denominators for judging the economic significance of estimated dependencies.",
+            "expected_evidence": "Latest available annual and interim values with periods and filing acceptance dates, where mapped.",
+            "status": "fulfilled",
+            "route": "sec_company_facts",
+            "target_company_id": "xom",
+            "cik": "34088",
+            "metrics_requested": [
+              "revenue",
+              "operating_income",
+              "net_income",
+              "capex"
+            ],
+            "facts_returned": 3,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_FACT_XOM_revenue_2026-03-31_063db74e",
+              "RES_FACT_XOM_net_income_2026-03-31_8bc90348",
+              "RES_FACT_XOM_capex_2026-03-31_07db6108"
+            ],
+            "external_calls": 0,
+            "cache_hits": 1,
+            "source_urls": [
+              "https://data.sec.gov/api/xbrl/companyfacts/CIK0000034088.json"
+            ],
+            "grounding_snippet_preview": "Exxon Mobil Corporation 10-Q period ending 2026-03-31 reported revenue 85,138.000 USD_m (original tag us-gaap:Revenues; filed 2026-05-04).\nExxon Mobil Corporation 10-Q period ending 2026-03-31 reported net_income 4,183.000 USD_m (original tag us-gaap:NetIncomeLoss; filed 2026-05-"
+          },
+          {
+            "request_index": 3,
+            "request_id": "reuse_conditions",
+            "source_route": "shared_conditions",
+            "company_id": "xom",
+            "query_terms": [
+              "Brent crude oil prices",
+              "Henry Hub natural gas prices",
+              "energy market conditions"
+            ],
+            "series_ids": [],
+            "reason": "Existing shared conditions may provide the commodity-price context without another retrieval.",
+            "expected_evidence": "Available commodity series or summarized conditions, with dates, units and source identification.",
+            "status": "empty",
+            "route": "shared_conditions",
+            "reused_conditions": 0,
+            "cache_flag": true,
+            "evidence_ids": [],
+            "external_calls": 0,
+            "cache_hits": 0,
+            "source_urls": [],
+            "grounding_snippet_preview": ""
+          },
+          {
+            "request_index": 4,
+            "request_id": "commodity_series",
+            "source_route": "fred_series",
+            "company_id": "xom",
+            "query_terms": [],
+            "series_ids": [
+              "DHHNGSP"
+            ],
+            "reason": "Request only series not already available from shared conditions. Historical prices contextualize plausible price movements, not company-specific causal sensitivities.",
+            "expected_evidence": "Available Brent and Henry Hub observations, units and vintage information for the specified period.",
+            "status": "fulfilled",
+            "route": "fred_series",
+            "invalid_series": [],
+            "observations_returned": {
+              "DHHNGSP": 1488
+            },
+            "vintage_rule": "realtime_start=realtime_end=as_of_date; observation_end<=as_of; no future observations",
+            "evidence_ids": [
+              "RES_FRED_DHHNGSP_f80b50bc"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DHHNGSP&limit=4000&sort_order=asc&observation_start=2021-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+              "https://api.stlouisfed.org/fred/series?api_key=REDACTED&file_type=json&series_id=DHHNGSP"
+            ],
+            "grounding_snippet_preview": "FRED series DHHNGSP: Henry Hub Natural Gas Spot Price; units=Dollars per Million BTU; frequency=Daily; observations=1488 from 2021-01-04 to 2026-12-15; latest=3.29; vintage=2026-12-22; notes=More information about this series can be found at http://www.eia.gov/dnav/ng/TblDefs/ng_"
+          }
+        ],
+        "rejected_requests": [],
+        "new_evidence_ids": [
+          "RES_SEC_XOM_10K_2026-02-18_0_6febef97",
+          "RES_SEC_XOM_10K_2026-02-18_1_a9bbc19f",
+          "RES_SEC_XOM_10K_2026-02-18_2_e8c2e656",
+          "RES_SEC_XOM_10K_2026-02-18_3_898cd5ec",
+          "RES_8K_XOM_2026-05-01_0_d1d1f2b0",
+          "RES_8K_XOM_2026-05-01_1_58246661",
+          "RES_8K_XOM_2026-05-01_2_c2d3fe96",
+          "RES_FACT_XOM_revenue_2026-03-31_063db74e",
+          "RES_FACT_XOM_net_income_2026-03-31_8bc90348",
+          "RES_FACT_XOM_capex_2026-03-31_07db6108",
+          "RES_FRED_DHHNGSP_f80b50bc"
+        ],
+        "sources_retrieved": [
+          "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DHHNGSP&limit=4000&sort_order=asc&observation_start=2021-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+          "https://data.sec.gov/api/xbrl/companyfacts/CIK0000034088.json",
+          "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm",
+          "https://www.sec.gov/Archives/edgar/data/34088/000003408826000065/livef8k1q26991.htm"
+        ],
+        "cache_reuse": {
+          "http_requests": 8,
+          "external_calls": 0,
+          "cache_hits": 8,
+          "deduplicated_requests": 0,
+          "errors": 0,
+          "estimated_cost_eur": 0.0
+        }
+      },
+      "dal": {
+        "ledger": [
+          {
+            "request_index": 0,
+            "request_id": "dal_fuel",
+            "source_route": "sec_filing_search",
+            "company_id": "dal",
+            "query_terms": [
+              "aircraft fuel consumption gallons fuel expense average price per gallon",
+              "fuel price sensitivity increase per gallon annual",
+              "fuel hedging contracts purchase commitments",
+              "refinery fuel expense intersegment eliminations"
+            ],
+            "series_ids": [],
+            "reason": "A direct sensitivity or annual consumption baseline, adjusted for disclosed exposure terms, is central to estimating Delta’s fuel dependency.",
+            "expected_evidence": "Latest available annual fuel gallons and expense, any disclosed price sensitivity, relevant hedge or contract terms, and how refinery operations affect consolidated exposure.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "27904",
+            "forms_requested": [
+              "10-K"
+            ],
+            "filings_considered": [
+              "10-K:2026-02-11:0000027904-26-000013"
+            ],
+            "bytes_fetched": 2534165,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_DAL_10K_2026-02-11_0_d3587c8f",
+              "RES_SEC_DAL_10K_2026-02-11_1_bd0202c7",
+              "RES_SEC_DAL_10K_2026-02-11_2_dbbefaa0",
+              "RES_SEC_DAL_10K_2026-02-11_3_a5de0ae5"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0000027904.json",
+              "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
+            ],
+            "grounding_snippet_preview": "We also purchase aircraft fuel on the spot market, from offshore sources and under contracts that permit the refiners to set the price. We are currently able to obtain adequate supplies of aircraft fuel, including fuel produced by the Trainer refinery operated by our subsidiary M"
+          },
+          {
+            "request_index": 1,
+            "request_id": "dal_baselines",
+            "source_route": "sec_company_facts",
+            "company_id": "dal",
+            "query_terms": [],
+            "series_ids": [],
+            "reason": "Matching annual financial baselines allow fuel exposure to be expressed relative to company scale and operating income.",
+            "expected_evidence": "Annual revenue and operating income for the periods corresponding to the fuel disclosures, with filing acceptance dates.",
+            "status": "fulfilled",
+            "route": "sec_company_facts",
+            "target_company_id": "dal",
+            "cik": "27904",
+            "metrics_requested": [
+              "revenue",
+              "operating_income"
+            ],
+            "facts_returned": 2,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_FACT_DAL_revenue_2025-12-31_7bcbba49",
+              "RES_FACT_DAL_operating_income_2025-12-31_3b0c9785"
+            ],
+            "external_calls": 0,
+            "cache_hits": 1,
+            "source_urls": [
+              "https://data.sec.gov/api/xbrl/companyfacts/CIK0000027904.json"
+            ],
+            "grounding_snippet_preview": "Delta Air Lines, Inc. 10-K period ending 2025-12-31 reported revenue 63,364.000 USD_m (original tag us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax; filed 2026-02-11).\nDelta Air Lines, Inc. 10-K period ending 2025-12-31 reported operating_income 5,822.000 USD_m (origi"
+          },
+          {
+            "request_index": 2,
+            "request_id": "ual_fuel",
+            "source_route": "sec_filing_search",
+            "company_id": "ual",
+            "query_terms": [
+              "aircraft fuel consumption gallons fuel expense average price per gallon",
+              "fuel price sensitivity increase per gallon annual",
+              "fuel hedging contracts"
+            ],
+            "series_ids": [],
+            "reason": "A comparable airline’s disclosed fuel metrics provide a bounded reasonableness check and highlight differences in exposure.",
+            "expected_evidence": "United’s annual fuel consumption, expense or price sensitivity for a comparable period, together with material hedging qualifications.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "100517",
+            "forms_requested": [
+              "10-K"
+            ],
+            "filings_considered": [
+              "10-K:2026-02-12:0000100517-26-000023"
+            ],
+            "bytes_fetched": 2932996,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 3,
+            "evidence_ids": [
+              "RES_SEC_UAL_10K_2026-02-12_0_199f8afa",
+              "RES_SEC_UAL_10K_2026-02-12_1_b4f09dc7",
+              "RES_SEC_UAL_10K_2026-02-12_2_2b3339e4"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0000100517.json",
+              "https://www.sec.gov/Archives/edgar/data/100517/000010051726000023/ual-20251231.htm"
+            ],
+            "grounding_snippet_preview": "United generates third-party business revenue that includes maintenance services, frequent flyer award non-travel redemptions, flight academy and ground handling. Aircraft Fuel. The table below summarizes the fuel consumption and expense of UAL's aircraft (including the operation"
+          }
+        ],
+        "rejected_requests": [],
+        "new_evidence_ids": [
+          "RES_SEC_DAL_10K_2026-02-11_0_d3587c8f",
+          "RES_SEC_DAL_10K_2026-02-11_1_bd0202c7",
+          "RES_SEC_DAL_10K_2026-02-11_2_dbbefaa0",
+          "RES_SEC_DAL_10K_2026-02-11_3_a5de0ae5",
+          "RES_FACT_DAL_revenue_2025-12-31_7bcbba49",
+          "RES_FACT_DAL_operating_income_2025-12-31_3b0c9785",
+          "RES_SEC_UAL_10K_2026-02-12_0_199f8afa",
+          "RES_SEC_UAL_10K_2026-02-12_1_b4f09dc7",
+          "RES_SEC_UAL_10K_2026-02-12_2_2b3339e4"
+        ],
+        "sources_retrieved": [
+          "https://data.sec.gov/api/xbrl/companyfacts/CIK0000027904.json",
+          "https://www.sec.gov/Archives/edgar/data/100517/000010051726000023/ual-20251231.htm",
+          "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm"
+        ],
+        "cache_reuse": {
+          "http_requests": 5,
+          "external_calls": 0,
+          "cache_hits": 5,
+          "deduplicated_requests": 0,
+          "errors": 0,
+          "estimated_cost_eur": 0.0
+        }
+      },
+      "tsmc": {
+        "ledger": [
+          {
+            "request_index": 0,
+            "request_id": "shared_usdtwd",
+            "source_route": "shared_conditions",
+            "company_id": "tsmc",
+            "query_terms": [
+              "USD/TWD historical exchange rate",
+              "Taiwan dollar per US dollar"
+            ],
+            "series_ids": [],
+            "reason": "Reuse an existing macro baseline if available rather than fetching it again.",
+            "expected_evidence": "Series identity, units, frequency, coverage and available vintage information.",
+            "status": "fulfilled",
+            "route": "shared_conditions",
+            "reused_conditions": 4,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_COND_EUROPE_POLICY_RATE_78fa111b",
+              "RES_COND_US_EMPLOYMENT_UNEMPLOYMENT_RATE_51c0ee7b",
+              "RES_COND_US_RATES_SLOPE_10Y_2Y_efdb90c2",
+              "RES_COND_US_RATES_TEN_YEAR_REAL_YIELD_93739394"
+            ],
+            "external_calls": 0,
+            "cache_hits": 0,
+            "source_urls": [],
+            "grounding_snippet_preview": "Shared Milestone 3 condition europe.policy_rate = 2.5 as of 2026-12-22T12:00:00Z; source public macro/central bank series.\nShared Milestone 3 condition us.employment.unemployment_rate = 4.0 as of 2026-12-22T12:00:00Z; source public macro/central bank series.\nShared Milestone 3 co"
+          },
+          {
+            "request_index": 1,
+            "request_id": "fx_filing",
+            "source_route": "sec_filing_search",
+            "company_id": "tsmc",
+            "query_terms": [
+              "foreign exchange rate sensitivity operating margin USD NT dollar",
+              "customer concentration major customers"
+            ],
+            "series_ids": [],
+            "reason": "Company-specific exchange-rate sensitivity and concentration can materially alter dependency estimates.",
+            "expected_evidence": "Sensitivity magnitude, currency direction, affected financial measure and assumptions; major-customer revenue shares and period, if disclosed.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1046179",
+            "forms_requested": [
+              "20-F"
+            ],
+            "filings_considered": [
+              "20-F:2026-04-16:0001628280-26-025362"
+            ],
+            "bytes_fetched": 10355935,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_50247633",
+              "RES_SEC_TSM_20F_2026-04-16_1_a130f188",
+              "RES_SEC_TSM_20F_2026-04-16_2_a5cd0948",
+              "RES_SEC_TSM_20F_2026-04-16_3_074d45b0"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001046179.json",
+              "https://www.sec.gov/Archives/edgar/data/1046179/000162828026025362/tsm-20251231.htm"
+            ],
+            "grounding_snippet_preview": "Please see “Our failure to comply with applicable laws and regulations material to our operations, such as export control, environmental and climate related laws and regulations, or the inability to timely obtain requisite approvals necessary for the conduct of our business, such"
+          },
+          {
+            "request_index": 2,
+            "request_id": "operating_facts",
+            "source_route": "sec_company_facts",
+            "company_id": "tsmc",
+            "query_terms": [],
+            "series_ids": [],
+            "reason": "Official financial facts establish the operating scale and margin denominator, and help contextualize the capex plan.",
+            "expected_evidence": "Period-aligned revenue, operating income and available capex facts with units and filing dates; calculate operating margin from matched observations.",
+            "status": "fulfilled",
+            "route": "sec_company_facts",
+            "target_company_id": "tsmc",
+            "cik": "1046179",
+            "metrics_requested": [
+              "revenue",
+              "operating_income",
+              "capex"
+            ],
+            "facts_returned": 1,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_FACT_TSMC_revenue_2024-12-31_4102611e"
+            ],
+            "external_calls": 0,
+            "cache_hits": 1,
+            "source_urls": [
+              "https://data.sec.gov/api/xbrl/companyfacts/CIK0001046179.json"
+            ],
+            "grounding_snippet_preview": "Taiwan Semiconductor Manufacturing Company Limited 20-F period ending 2024-12-31 reported revenue 2,894,307.700 TWD_m (original tag ifrs-full:Revenue; filed 2025-04-17)."
+          },
+          {
+            "request_index": 3,
+            "request_id": "shipments_capex",
+            "source_route": "sec_filing_search",
+            "company_id": "tsmc",
+            "query_terms": [
+              "2026 capital expenditure budget plan",
+              "wafer shipments 12-inch equivalent"
+            ],
+            "series_ids": [],
+            "reason": "Shipment volume and planned investment constrain estimates of operating scale and capital intensity.",
+            "expected_evidence": "Wafer shipments with period and unit definition, and the disclosed 2026 capex plan or range with its announcement date and currency.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1046179",
+            "forms_requested": [
+              "6-K",
+              "20-F"
+            ],
+            "filings_considered": [
+              "20-F:2026-04-16:0001628280-26-025362"
+            ],
+            "bytes_fetched": 10355935,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_TSM_20F_2026-04-16_0_760193ac",
+              "RES_SEC_TSM_20F_2026-04-16_1_d5eac31f",
+              "RES_SEC_TSM_20F_2026-04-16_2_70c02591",
+              "RES_SEC_TSM_20F_2026-04-16_3_2345988a"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001046179.json",
+              "https://www.sec.gov/Archives/edgar/data/1046179/000162828026025362/tsm-20251231.htm"
+            ],
+            "grounding_snippet_preview": "dollar, and our ability to manage such risks. Forward-looking statements include, but are not limited to, statements regarding our strategy and future plans, future business condition and financial results, our capital expenditure plans, our capacity management plans, expectation"
+          },
+          {
+            "request_index": 4,
+            "request_id": "fred_usdtwd",
+            "source_route": "fred_series",
+            "company_id": "tsmc",
+            "query_terms": [],
+            "series_ids": [
+              "DEXTAUS"
+            ],
+            "reason": "Fetch only if shared conditions lack a suitable USD/TWD series or adequate coverage.",
+            "expected_evidence": "Historical Taiwan dollars per US dollar, with frequency, observation dates and vintage constraints verified.",
+            "status": "fulfilled",
+            "route": "fred_series",
+            "invalid_series": [],
+            "observations_returned": {
+              "DEXTAUS": 2990
+            },
+            "vintage_rule": "realtime_start=realtime_end=as_of_date; observation_end<=as_of; no future observations",
+            "evidence_ids": [
+              "RES_FRED_DEXTAUS_52861a19"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXTAUS&limit=4000&sort_order=asc&observation_start=2015-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+              "https://api.stlouisfed.org/fred/series?api_key=REDACTED&file_type=json&series_id=DEXTAUS"
+            ],
+            "grounding_snippet_preview": "FRED series DEXTAUS: Taiwan Dollars to U.S. Dollar Spot Exchange Rate; units=Taiwan Dollars to One U.S. Dollar; frequency=Daily; observations=2990 from 2015-01-02 to 2026-12-18; latest=33.14; vintage=2026-12-22; notes=data source (https://www.federalreserve.gov/apps/ContactUs/fee"
+          }
+        ],
+        "rejected_requests": [],
+        "new_evidence_ids": [
+          "RES_COND_EUROPE_POLICY_RATE_78fa111b",
+          "RES_COND_US_EMPLOYMENT_UNEMPLOYMENT_RATE_51c0ee7b",
+          "RES_COND_US_RATES_SLOPE_10Y_2Y_efdb90c2",
+          "RES_COND_US_RATES_TEN_YEAR_REAL_YIELD_93739394",
+          "RES_SEC_TSM_20F_2026-04-16_0_50247633",
+          "RES_SEC_TSM_20F_2026-04-16_1_a130f188",
+          "RES_SEC_TSM_20F_2026-04-16_2_a5cd0948",
+          "RES_SEC_TSM_20F_2026-04-16_3_074d45b0",
+          "RES_FACT_TSMC_revenue_2024-12-31_4102611e",
+          "RES_SEC_TSM_20F_2026-04-16_0_760193ac",
+          "RES_SEC_TSM_20F_2026-04-16_1_d5eac31f",
+          "RES_SEC_TSM_20F_2026-04-16_2_70c02591",
+          "RES_SEC_TSM_20F_2026-04-16_3_2345988a",
+          "RES_FRED_DEXTAUS_52861a19"
+        ],
+        "sources_retrieved": [
+          "fixtures/real/conditions",
+          "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXTAUS&limit=4000&sort_order=asc&observation_start=2015-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+          "https://data.sec.gov/api/xbrl/companyfacts/CIK0001046179.json",
+          "https://www.sec.gov/Archives/edgar/data/1046179/000162828026025362/tsm-20251231.htm"
+        ],
+        "cache_reuse": {
+          "http_requests": 7,
+          "external_calls": 0,
+          "cache_hits": 7,
+          "deduplicated_requests": 0,
+          "errors": 0,
+          "estimated_cost_eur": 0.0
+        }
+      },
+      "ferrari": {
+        "ledger": [
+          {
+            "request_index": 0,
+            "request_id": "tariff_conditions",
+            "source_route": "shared_conditions",
+            "company_id": "ferrari",
+            "query_terms": [
+              "U.S. tariffs on EU passenger cars",
+              "effective dates",
+              "additional and baseline tariff rates",
+              "changes or exemptions"
+            ],
+            "series_ids": [],
+            "reason": "Reuse existing regulatory evidence to establish the applicable tariff scenario before seeking additional context.",
+            "expected_evidence": "Cached official conditions identifying rates, effective dates, duration and whether rates are incremental or combined.",
+            "status": "fulfilled",
+            "route": "shared_conditions",
+            "reused_conditions": 3,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_COND_US_RATES_SLOPE_10Y_2Y_efdb90c2",
+              "RES_COND_US_RATES_TEN_YEAR_REAL_YIELD_93739394"
+            ],
+            "external_calls": 0,
+            "cache_hits": 0,
+            "source_urls": [],
+            "grounding_snippet_preview": "Shared Milestone 3 condition us.rates.slope_10y_2y = 0.16 as of 2026-12-22T12:00:00Z; source public macro/central bank series.\nShared Milestone 3 condition us.rates.ten_year_real_yield = 2.84 as of 2026-12-22T12:00:00Z; source public macro/central bank series."
+          },
+          {
+            "request_index": 1,
+            "request_id": "us_exposure_tariffs",
+            "source_route": "sec_filing_search",
+            "company_id": "ferrari",
+            "query_terms": [
+              "United States shipments cars spare parts revenue",
+              "U.S. import tariffs pricing mitigation",
+              "geographic revenue by country"
+            ],
+            "series_ids": [],
+            "reason": "U.S.-specific exposure and disclosed mitigation determine how tariff changes may affect Ferrari.",
+            "expected_evidence": "U.S. revenue or shipment share, applicable period, and any quantified pricing or tariff impact; distinguish U.S. from Americas.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1648416",
+            "forms_requested": [
+              "20-F",
+              "6-K"
+            ],
+            "filings_considered": [
+              "20-F:2026-02-19:0001648416-26-000024"
+            ],
+            "bytes_fetched": 5585675,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_0_8b7b4f9f",
+              "RES_SEC_RACE_20F_2026-02-19_1_16a1c04d",
+              "RES_SEC_RACE_20F_2026-02-19_2_beb3bed0",
+              "RES_SEC_RACE_20F_2026-02-19_3_ddc07611"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001648416.json",
+              "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+            ],
+            "grounding_snippet_preview": "The administration has also 20 announced its intention to conduct systematic reviews of existing tariffs and other trade measures. In 2025, the United States represented 25 percent of our shipments and 28 percent of our revenues from cars and spare parts. Trade and tariff discuss"
+          },
+          {
+            "request_index": 2,
+            "request_id": "fx_hedging",
+            "source_route": "sec_filing_search",
+            "company_id": "ferrari",
+            "query_terms": [
+              "foreign currency risk sensitivity analysis",
+              "currency hedging derivatives notional maturity",
+              "currency exposure revenues costs"
+            ],
+            "series_ids": [],
+            "reason": "Gross foreign-currency sales are not equivalent to net earnings exposure after costs and hedges.",
+            "expected_evidence": "Disclosed currency-specific sensitivities, hedge amounts and maturities, and relevant net exposure or accounting qualifications.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1648416",
+            "forms_requested": [
+              "20-F"
+            ],
+            "filings_considered": [
+              "20-F:2026-02-19:0001648416-26-000024"
+            ],
+            "bytes_fetched": 5585675,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_0_a35a0542",
+              "RES_SEC_RACE_20F_2026-02-19_1_e63a991b",
+              "RES_SEC_RACE_20F_2026-02-19_2_cf16034f",
+              "RES_SEC_RACE_20F_2026-02-19_3_a768db05"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001648416.json",
+              "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+            ],
+            "grounding_snippet_preview": "We incur a large portion of our capital and operating expenses in Euro while we receive the majority of our revenues in currencies other than Euro. • Foreign exchange hedging instruments authorized within the Company’s foreign exchange risk management policy • Monitoring interest"
+          },
+          {
+            "request_index": 3,
+            "request_id": "shipment_baseline",
+            "source_route": "sec_filing_search",
+            "company_id": "ferrari",
+            "query_terms": [
+              "2025 2024 shipments by geographic region",
+              "cars and spare parts revenue by geography",
+              "shipment mix and operating profit"
+            ],
+            "series_ids": [],
+            "reason": "Comparable shipment and geographic revenue baselines help distinguish allocation and product-mix effects from market exposure.",
+            "expected_evidence": "2025 and 2024 shipment totals and regional breakdowns, with corresponding geographic revenue where disclosed.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1648416",
+            "forms_requested": [
+              "20-F",
+              "6-K"
+            ],
+            "filings_considered": [
+              "20-F:2026-02-19:0001648416-26-000024"
+            ],
+            "bytes_fetched": 5585675,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b",
+              "RES_SEC_RACE_20F_2026-02-19_2_83d28930",
+              "RES_SEC_RACE_20F_2026-02-19_3_ac11f373"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001648416.json",
+              "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+            ],
+            "grounding_snippet_preview": "In lifestyle, Ferrari designs and creates a selection of personal luxury goods, collectibles and experiences that embody the brand’s elevated style and passion. The following table presents the Group’s car shipments, net revenues, operating profit (EBIT), net profit and net profi"
+          },
+          {
+            "request_index": 4,
+            "request_id": "financial_baseline",
+            "source_route": "sec_company_facts",
+            "company_id": "ferrari",
+            "query_terms": [],
+            "series_ids": [],
+            "reason": "Precise comparable financial baselines are needed to scale potential dependencies and check the rounded figures already available.",
+            "expected_evidence": "Filed annual revenue and operating income for 2025 and 2024, with units, period and filing acceptance dates.",
+            "status": "fulfilled",
+            "route": "sec_company_facts",
+            "target_company_id": "ferrari",
+            "cik": "1648416",
+            "metrics_requested": [
+              "revenue",
+              "operating_income"
+            ],
+            "facts_returned": 1,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_FACT_FERRARI_revenue_2025-12-31_2b223c56"
+            ],
+            "external_calls": 0,
+            "cache_hits": 1,
+            "source_urls": [
+              "https://data.sec.gov/api/xbrl/companyfacts/CIK0001648416.json"
+            ],
+            "grounding_snippet_preview": "Ferrari N.V. 20-F period ending 2025-12-31 reported revenue 7,145.768 EUR_m (original tag ifrs-full:Revenue; filed 2026-02-19)."
+          }
+        ],
+        "rejected_requests": [],
+        "new_evidence_ids": [
+          "RES_COND_US_RATES_SLOPE_10Y_2Y_efdb90c2",
+          "RES_COND_US_RATES_TEN_YEAR_REAL_YIELD_93739394",
+          "RES_SEC_RACE_20F_2026-02-19_0_8b7b4f9f",
+          "RES_SEC_RACE_20F_2026-02-19_1_16a1c04d",
+          "RES_SEC_RACE_20F_2026-02-19_2_beb3bed0",
+          "RES_SEC_RACE_20F_2026-02-19_3_ddc07611",
+          "RES_SEC_RACE_20F_2026-02-19_0_a35a0542",
+          "RES_SEC_RACE_20F_2026-02-19_1_e63a991b",
+          "RES_SEC_RACE_20F_2026-02-19_2_cf16034f",
+          "RES_SEC_RACE_20F_2026-02-19_3_a768db05",
+          "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b",
+          "RES_SEC_RACE_20F_2026-02-19_2_83d28930",
+          "RES_SEC_RACE_20F_2026-02-19_3_ac11f373",
+          "RES_FACT_FERRARI_revenue_2025-12-31_2b223c56"
+        ],
+        "sources_retrieved": [
+          "fixtures/real/conditions",
+          "https://data.sec.gov/api/xbrl/companyfacts/CIK0001648416.json",
+          "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm"
+        ],
+        "cache_reuse": {
+          "http_requests": 7,
+          "external_calls": 0,
+          "cache_hits": 7,
+          "deduplicated_requests": 0,
+          "errors": 0,
+          "estimated_cost_eur": 0.0
+        }
+      },
+      "salesforce": {
+        "ledger": [
+          {
+            "request_index": 0,
+            "request_id": "fx_exposure",
+            "source_route": "sec_filing_search",
+            "company_id": "salesforce",
+            "query_terms": [
+              "foreign currency impact revenue constant currency",
+              "foreign currency remaining performance obligation",
+              "foreign exchange sensitivity"
+            ],
+            "series_ids": [],
+            "reason": "Currency translation can change reported growth and RPO independently of underlying demand.",
+            "expected_evidence": "Disclosed revenue and RPO currency effects or sensitivity, with periods and calculation basis; note any limits on mapping geographic revenue to currencies.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1108524",
+            "forms_requested": [
+              "10-K",
+              "10-Q"
+            ],
+            "filings_considered": [
+              "10-K:2026-03-02:0001108524-26-000060"
+            ],
+            "bytes_fetched": 2570397,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_0_a44724fd",
+              "RES_SEC_CRM_10K_2026-03-02_1_8c0e039b",
+              "RES_SEC_CRM_10K_2026-03-02_2_607d34bd",
+              "RES_SEC_CRM_10K_2026-03-02_3_7559fa45"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001108524.json",
+              "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm"
+            ],
+            "grounding_snippet_preview": "As we have a diversified portfolio of AI-enabled products and a customer base spanning geographies, segments, and industries, demand for our offerings has remained relatively resilient. In addition, the expanding global scope of our business and the heightened volatility of globa"
+          },
+          {
+            "request_index": 1,
+            "request_id": "contract_timing",
+            "source_route": "sec_filing_search",
+            "company_id": "salesforce",
+            "query_terms": [
+              "remaining performance obligation expected to be recognized",
+              "current remaining performance obligation",
+              "contract term subscription revenue recognition"
+            ],
+            "series_ids": [],
+            "reason": "RPO timing and contract duration affect how quickly changes in bookings or renewals flow into revenue.",
+            "expected_evidence": "RPO recognition schedule, current RPO and disclosed contract duration or renewal terms, including relevant limitations.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1108524",
+            "forms_requested": [
+              "10-K",
+              "10-Q"
+            ],
+            "filings_considered": [
+              "10-K:2026-03-02:0001108524-26-000060"
+            ],
+            "bytes_fetched": 2570397,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_0_fb0abf3b",
+              "RES_SEC_CRM_10K_2026-03-02_1_fb22eea5",
+              "RES_SEC_CRM_10K_2026-03-02_2_8c0e039b",
+              "RES_SEC_CRM_10K_2026-03-02_3_ad2ca6f9"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001108524.json",
+              "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm"
+            ],
+            "grounding_snippet_preview": "If we fail to successfully scale our operations and increase productivity, we may be unable to execute our business plan and the value of our common stock could decline. If our customers do not renew their subscriptions or if they reduce subscriptions at renewal, our revenue and "
+          },
+          {
+            "request_index": 2,
+            "request_id": "financial_trends",
+            "source_route": "sec_company_facts",
+            "company_id": "salesforce",
+            "query_terms": [],
+            "series_ids": [],
+            "reason": "A longer annual history can show whether revenue growth has translated into operating income, supplementing the two years already available.",
+            "expected_evidence": "Available annual reported values and filing acceptance dates for consistent calculation of margins and expense ratios.",
+            "status": "fulfilled",
+            "route": "sec_company_facts",
+            "target_company_id": "salesforce",
+            "cik": "1108524",
+            "metrics_requested": [
+              "revenue",
+              "operating_income"
+            ],
+            "facts_returned": 2,
+            "cache_flag": true,
+            "evidence_ids": [
+              "RES_FACT_SALESFORCE_revenue_2026-01-31_8c195d5b",
+              "RES_FACT_SALESFORCE_operating_income_2026-01-31_6fa5546a"
+            ],
+            "external_calls": 0,
+            "cache_hits": 1,
+            "source_urls": [
+              "https://data.sec.gov/api/xbrl/companyfacts/CIK0001108524.json"
+            ],
+            "grounding_snippet_preview": "Salesforce, Inc. 10-K period ending 2026-01-31 reported revenue 41,525.000 USD_m (original tag us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax; filed 2026-03-02).\nSalesforce, Inc. 10-K period ending 2026-01-31 reported operating_income 8,331.000 USD_m (original tag us"
+          },
+          {
+            "request_index": 3,
+            "request_id": "cost_drivers",
+            "source_route": "sec_filing_search",
+            "company_id": "salesforce",
+            "query_terms": [
+              "subscription and support cost of revenues hosting",
+              "sales and marketing research and development expense drivers",
+              "restructuring charges operating expenses"
+            ],
+            "series_ids": [],
+            "reason": "Hosting, personnel and restructuring costs affect the extent to which subscription growth produces incremental operating income.",
+            "expected_evidence": "Quantified expense changes and disclosed drivers, including material restructuring effects and any stated cost structure limitations.",
+            "status": "fulfilled",
+            "route": "sec_filing_search",
+            "cik": "1108524",
+            "forms_requested": [
+              "10-K",
+              "10-Q"
+            ],
+            "filings_considered": [
+              "10-K:2026-03-02:0001108524-26-000060"
+            ],
+            "bytes_fetched": 2570397,
+            "cache_flags": [
+              true,
+              true
+            ],
+            "snippet_count": 4,
+            "evidence_ids": [
+              "RES_SEC_CRM_10K_2026-03-02_0_b18130aa",
+              "RES_SEC_CRM_10K_2026-03-02_1_757f1eb5",
+              "RES_SEC_CRM_10K_2026-03-02_2_02c811c7",
+              "RES_SEC_CRM_10K_2026-03-02_3_a90a89bd"
+            ],
+            "external_calls": 0,
+            "cache_hits": 2,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001108524.json",
+              "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm"
+            ],
+            "grounding_snippet_preview": "We believe that our professional services organization facilitates the adoption of our service offerings, helps us to secure larger subscription revenue contracts and supports our customers’ success. The cost of professional services may exceed revenues from professional services"
+          },
+          {
+            "request_index": 4,
+            "request_id": "management_context",
+            "source_route": "sec_earnings_release",
+            "company_id": "salesforce",
+            "query_terms": [
+              "current remaining performance obligation constant currency",
+              "organic revenue growth Informatica contribution",
+              "subscription support demand"
+            ],
+            "series_ids": [],
+            "reason": "Management commentary may clarify whether growth and RPO changes reflect underlying demand, acquisitions or currency.",
+            "expected_evidence": "Bounded commentary and associated reported figures, clearly separating historical results from guidance and identifying the relevant period.",
+            "status": "fulfilled",
+            "route": "sec_earnings_release",
+            "filing": "8-K:2026-12-02:0001108524-26-000258",
+            "exhibit": "crm-q3fy27xexhibit991.htm",
+            "snippet_count": 3,
+            "cache_flags": [
+              true,
+              true,
+              true
+            ],
+            "evidence_ids": [
+              "RES_8K_CRM_2026-12-02_0_c664e519",
+              "RES_8K_CRM_2026-12-02_1_e95fb701",
+              "RES_8K_CRM_2026-12-02_2_ca41f221"
+            ],
+            "external_calls": 0,
+            "cache_hits": 3,
+            "source_urls": [
+              "https://data.sec.gov/submissions/CIK0001108524.json",
+              "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm",
+              "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/index.json"
+            ],
+            "grounding_snippet_preview": "Third Quarter Financial Highlights • Current remaining performance obligation (\"cRPO\") of $33.6 billion, up 14% year-over-year (\"Y/Y\") and 15% in constant currency (\"CC\") • Remaining performance obligation of $65.3 billion, up 10% Y/Y • Subscription and support revenue of $11.1 b"
+          }
+        ],
+        "rejected_requests": [],
+        "new_evidence_ids": [
+          "RES_SEC_CRM_10K_2026-03-02_0_a44724fd",
+          "RES_SEC_CRM_10K_2026-03-02_1_8c0e039b",
+          "RES_SEC_CRM_10K_2026-03-02_2_607d34bd",
+          "RES_SEC_CRM_10K_2026-03-02_3_7559fa45",
+          "RES_SEC_CRM_10K_2026-03-02_0_fb0abf3b",
+          "RES_SEC_CRM_10K_2026-03-02_1_fb22eea5",
+          "RES_SEC_CRM_10K_2026-03-02_2_8c0e039b",
+          "RES_SEC_CRM_10K_2026-03-02_3_ad2ca6f9",
+          "RES_FACT_SALESFORCE_revenue_2026-01-31_8c195d5b",
+          "RES_FACT_SALESFORCE_operating_income_2026-01-31_6fa5546a",
+          "RES_SEC_CRM_10K_2026-03-02_0_b18130aa",
+          "RES_SEC_CRM_10K_2026-03-02_1_757f1eb5",
+          "RES_SEC_CRM_10K_2026-03-02_2_02c811c7",
+          "RES_SEC_CRM_10K_2026-03-02_3_a90a89bd",
+          "RES_8K_CRM_2026-12-02_0_c664e519",
+          "RES_8K_CRM_2026-12-02_1_e95fb701",
+          "RES_8K_CRM_2026-12-02_2_ca41f221"
+        ],
+        "sources_retrieved": [
+          "https://data.sec.gov/api/xbrl/companyfacts/CIK0001108524.json",
+          "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm",
+          "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm"
+        ],
+        "cache_reuse": {
+          "http_requests": 10,
+          "external_calls": 0,
+          "cache_hits": 10,
+          "deduplicated_requests": 0,
+          "errors": 0,
+          "estimated_cost_eur": 0.0
+        }
+      }
+    },
+    "cache_reuse": {
+      "requests": 37,
+      "external_calls": 0,
+      "cache_hits": 37,
+      "deduplicated_requests": 0,
+      "errors": 0,
+      "estimated_cost_eur": 0.0
+    },
+    "sources_retrieved": [
+      "fixtures/real/conditions",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DCOILBRENTEU&limit=4000&sort_order=asc&observation_start=2015-01-01&observation_end=2025-12-31&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXTAUS&limit=4000&sort_order=asc&observation_start=2015-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXTAUS&limit=4000&sort_order=asc&observation_start=2024-01-01&observation_end=2025-12-31&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DEXUSEU&limit=4000&sort_order=asc&observation_start=2024-01-01&observation_end=2025-12-31&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DHHNGSP&limit=4000&sort_order=asc&observation_start=2021-01-01&observation_end=2026-12-22&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DJFUELUSGULF&limit=4000&sort_order=asc&observation_start=2015-01-01&observation_end=2025-12-31&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://api.stlouisfed.org/fred/series/observations?api_key=REDACTED&file_type=json&series_id=DTWEXBGS&limit=4000&sort_order=asc&observation_start=2024-01-01&observation_end=2025-12-31&realtime_start=2026-12-22&realtime_end=2026-12-22",
+      "https://data.sec.gov/api/xbrl/companyfacts/CIK0000027904.json",
+      "https://data.sec.gov/api/xbrl/companyfacts/CIK0000034088.json",
+      "https://data.sec.gov/api/xbrl/companyfacts/CIK0001046179.json",
+      "https://data.sec.gov/api/xbrl/companyfacts/CIK0001108524.json",
+      "https://data.sec.gov/api/xbrl/companyfacts/CIK0001648416.json",
+      "https://news.google.com/rss/articles/CBMi1gFBVV95cUxPanZkTkY2cFFwOGZBTXNRWXFUNmtwWlhGM0dCb05vWHpCaUZ5QjNXUkZtY2NkWXY3LVJXRTBlNENWaUNCZ0ZLR1ZaUHhoaEtpQnJpZVplbUpUU2pZQ1ZEZWp5WTZKLXdFQVdrMXZSdGVDa3VRN05FY2JSaDlwLWxMa3B5am92T3I5SE5hWWEzdENOM1RhY291Q1NGRkVlWUZaZFAydGhGTFhiazB0cXNfdVVZcTlyMkdZSkNZaW16VV8xQ3F3VHJKOWlkUlEtSXY0Tm9xSUR30gHbAUFVX3lxTFBFbTBlWnVwS3NWUjB1aFU3UUJvSXMyNlZkMGI5WkdsZ0RDV1VWWHRBa0ZkbklLR181UE5mdVQ3TTVzcVh5WXJFeGRkdld0c2lBQXl0bGY4YjdtY0NCRUh4MnhTYzlsVy1qVWgwQWNvb0VScmxaaG13VTV4NzFvMWI3cHBFRzVkcjd2OTR6RnYtbHNFR2xucDZYaUxLQzgxckpDdVVBSzc4OGVUcm5aQnFld1MzbHpDelhldURJYTRIc1FGMWRoZkxycTZlWGJKU2JZbjg3SEoyU3BRYw?oc=5",
+      "https://news.google.com/rss/articles/CBMigwFBVV95cUxOUEF0RkxZM3VCSTM1OHJ0LTNibEdZQ053cXBZUFlEdjBpMjJ6VWZaRl9qT2RaMl9EVnZnczE5RWlQSGhRRXlOeUJVZ21MNTRHTlFEMjNrQ1NoM1ZqMFcwWkJhZGFOYjViNVJzd2RuTU9DdDUyQW04X3B4dzlyR1h0UWwxWQ?oc=5",
+      "https://news.google.com/rss/articles/CBMisgFBVV95cUxPUzY4YjFpcjJkSEd4SjNlOGh5ZjhOR2ZtcVNoS29vQ09pOWFQWWwybEJ5SjZrZ0pNdllIUnd5NlRnUTN6SGxfUmRGMEhKcjhSQjVacWxTSW14OVNQVVhOS2hIQ3hRRTBCQmlFNTI3c1J1UGVOMnRnMnF1QjFJbmRmQWxQVmJfeU1pak9JVzBmdG91ZW02ajFTWEx2SHdaVE1lWThxalZpYlhHZkZMWnpKOWhn?oc=5",
+      "https://news.google.com/rss/articles/CBMivAFBVV95cUxNVHgtRjE1b3ltLWVET2ZJMDVuakk3ZWVaQUVxNmlRc0p3b0JZY0Q0SkNnd3VhaTBHYmc2TDRLVVFIbVBkZzJjQkh1cjRpMEVsY1FBelUwQWllcEh1YVZvbWUyTWxEUm1EeGw3YTF6NnhDWlpzRk5WdXJpTHJDRVpXVHl4VFlUcFI1LTZ5OEozYklSUFNILUxBR0lESFV2UDdvMXZyOXVfVHBrV3FTTnI0cTNtcXBSQXhYck8tONIBwgFBVV95cUxOZ1ZTZXo0ZXlBLXZhQkRhaTlYUXlsdEdDZVItVEZQbG03dHFZNkxWaFNBYkc4cjhydWVVM1dwdFJWRUp6OXhpeFJfcEhJZG5hQUMxakNXZ1h2Zm5DRjJ6UHlyMmRfRElIZWtNbDc3M1BKNjFMLTVRS1psRlJBal9VN2p6YmZOYVN1Vlh2bWZuN2ZkOFd0cTdnRlFMbXJYbXlzTmRqcDktX1VkbjlpNFpmTnlteGZvNGVScl9YeS10YzNMUQ?oc=5",
+      "https://www.federalregister.gov/api/v1/documents/2025-05930.json",
+      "https://www.sec.gov/Archives/edgar/data/100517/000010051726000023/ual-20251231.htm",
+      "https://www.sec.gov/Archives/edgar/data/1046179/000162828026025362/tsm-20251231.htm",
+      "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000060/crm-20260131.htm",
+      "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm",
+      "https://www.sec.gov/Archives/edgar/data/1648416/000164841626000024/race-20251231.htm",
+      "https://www.sec.gov/Archives/edgar/data/27904/000002790426000013/dal-20251231.htm",
+      "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/deltaairlinesannouncessept.htm",
+      "https://www.sec.gov/Archives/edgar/data/34088/000003408826000045/xom-20251231.htm",
+      "https://www.sec.gov/Archives/edgar/data/34088/000003408826000065/livef8k1q26991.htm"
+    ],
+    "existing_evidence_count": 65,
+    "ai_new_evidence_count": 63,
+    "ai_execution_rejected_requests": []
+  }
+}

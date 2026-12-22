@@ -53,9 +53,32 @@ def _ascii_text(text: str) -> str:
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
 
 
+_WORD_NUMBER_MAP = {
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+}
+_WORD_NUMBER_RE = re.compile(
+    r"\b(" + "|".join(_WORD_NUMBER_MAP) + r")[- ](billion|million|thousand|trillion|percent|cent|cents|percentage point|percentage points)\b",
+    re.IGNORECASE,
+)
+
+
+def _expand_word_numbers(text: str) -> str:
+    """Replace small integer words before explicit scale/percent units with digits."""
+    return _WORD_NUMBER_RE.sub(lambda match: f"{_WORD_NUMBER_MAP[match.group(1).lower()]} {match.group(2)}", text)
+
+
 def _extract_numbers(text: str) -> list[tuple[str, float]]:
     """Extract scaled numeric mentions, separating percentages from amounts."""
-    normalized = _ascii_text(text)
+    normalized = _expand_word_numbers(_ascii_text(text))
     results: list[tuple[str, float]] = []
     for match in _NUMBER_RE.finditer(normalized):
         raw = match.group(1).replace(",", "")
@@ -141,6 +164,36 @@ def _claim_supported(statement: str, evidence_texts: list[str]) -> tuple[bool, s
     if len(overlap) < 1 or coverage < 0.12:
         return False, f"weak lexical support ({len(overlap)} shared stems, {coverage:.0%} coverage)"
     return True, f"supported by {len(overlap)} shared stems ({coverage:.0%})"
+
+
+def _matches_any_strict(value: float, pool: set[float]) -> bool:
+    """Strict scale-aware match for extraction inputs: raw tolerance 1.5%, unit-scaled tolerance 0.05%."""
+    if any(_close(value, candidate) for candidate in pool):
+        return True
+    scales = (1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9)
+    for candidate in pool:
+        for scale in scales:
+            scaled = candidate * scale
+            if abs(value - scaled) <= max(1e-6, abs(scaled) * 0.0005):
+                return True
+    return False
+
+
+def evidence_supports_numbers(values: list[tuple[float, str]], evidence_texts: list[str]) -> tuple[bool, list[str], str]:
+    """Validate that numeric inputs are present (or scale-equivalent) in cited evidence text."""
+    combined = "\n".join(evidence_texts)
+    extracted = _extract_numbers(combined)
+    value_pool = {value for kind, value in extracted if kind == "number"}
+    percent_pool = {value for kind, value in extracted if kind == "percent"} | value_pool
+    missing = []
+    for value, unit in values:
+        unit_lower = (unit or "").lower()
+        pool = percent_pool if any(token in unit_lower for token in ("percent", "pp", "percentage", "margin")) else value_pool
+        if not _matches_any_strict(float(value), pool):
+            missing.append(f"{value:g} {unit}".strip())
+    if missing:
+        return False, missing, f"numeric input(s) absent or not scale-equivalent in cited evidence: {', '.join(missing[:6])}"
+    return True, [], f"{len(values)} numeric input(s) verified against cited evidence"
 
 
 def evidence_supports_claim(statement: str, evidence_texts: list[str]) -> tuple[bool, str]:
