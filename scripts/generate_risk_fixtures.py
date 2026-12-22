@@ -287,6 +287,8 @@ def main():
     market_data = {
         "as_of": "2026-12-22",
         "base_currency": "EUR",
+        "data_classification": "synthetic_mathematical_demo",
+        "source_notes": ["Deterministic generated synthetic market prices and FX for mathematical testing; NOT observed historical market data."],
         "benchmark": {"id": "global_equity_eur", "name": "Synthetic Global Equity Index (EUR)", "currency": "EUR", "frequency": "monthly_return", "series": benchmark_series},
         "risk_free": {"id": "eur_3m_bill", "name": "Synthetic EUR 3m risk-free rate", "currency": "EUR", "frequency": "annual_rate", "series": risk_free},
         "prices": prices,
@@ -402,6 +404,8 @@ def main():
         "schema_version": "portfolio-v1",
         "portfolio_id": "diversified-risk-demo",
         "base_currency": "EUR",
+        "history_classification": "synthetic_mathematical_demo",
+        "portfolio_origin": "generated deterministic synthetic portfolio and synthetic market history for mathematical testing; not observed market performance",
         "accounts": {
             "BROKER_EUR": {"account_id": "BROKER_EUR", "name": "EUR Brokerage", "base_currency": "EUR", "account_type": "brokerage"},
             "BROKER_USD": {"account_id": "BROKER_USD", "name": "USD Brokerage", "base_currency": "USD", "account_type": "brokerage"},

@@ -324,6 +324,7 @@ def economic_factor_exposure_analysis(
                     "symbol": position.get("symbol"),
                     "issuer_id": position.get("issuer_id"),
                     "analysis_ticker": analysis.get("ticker"),
+                    "market_value_base": market_value,
                     "issuer_level_research_reused": True,
                     "price_not_transferred": True,
                     "validated_for_valuation_stress": validated,
@@ -420,6 +421,7 @@ def economic_factor_exposure_analysis(
             _record_slice(position, market_value, category=_position_category(position), source="factor_mapping_no_dependency_edges", factor_hint=factor_hint, analysis=analysis, position=position)
         # Fundamental valuation sensitivities from isolated factor valuations if research validated.
         if analysis and not invalid_reasons:
+            dep_by_id = {row.get("edge_id"): row for row in ((analysis.get("dependencies") or {}).get("dependencies") or []) if isinstance(row, dict)}
             for factor_id, impact in (analysis.get("isolated_factor_valuations") or {}).items():
                 if not impact.get("affects_valuation") or not impact.get("dependency_only") or not impact.get("generic_overlay_held_at_zero"):
                     continue
@@ -459,6 +461,33 @@ def economic_factor_exposure_analysis(
                         ) and record.get("taxonomy_factor") == taxonomy:
                             record["fundamental_equity_sensitivity_pct_per_1pct_factor"] = sensitivity_pct_per_1pct
                             record["fundamental_equity_sensitivity_source"] = "isolated_dependency_valuation"
+                            record["fundamental_sensitivity_quality"] = "verified_company_specific" if record.get("sensitivity_status") == "verified_quantitative" else "assumption_company_specific"
+                            record["fundamental_valuation_impact"] = {
+                                "factor_id": factor_id,
+                                "taxonomy_factor": taxonomy,
+                                "description": impact.get("description"),
+                                "value_change_pct": pct_change,
+                                "factor_shock_change_pct": shock_change_pct,
+                                "intrinsic_value_per_share": iv,
+                                "financial_statement_adjustments_year1": impact.get("financial_statement_adjustments_year1"),
+                                "forecast_fcff": impact.get("forecast_fcff"),
+                                "dependency_edges": [
+                                    {
+                                        "edge_id": (dep_by_id.get(edge.get("edge_id")) or edge).get("edge_id"),
+                                        "estimation_method": (dep_by_id.get(edge.get("edge_id")) or edge).get("estimation_method"),
+                                        "financial_line": (dep_by_id.get(edge.get("edge_id")) or edge).get("financial_line"),
+                                        "direction": (dep_by_id.get(edge.get("edge_id")) or edge).get("direction"),
+                                        "direction_status": (dep_by_id.get(edge.get("edge_id")) or edge).get("direction_status"),
+                                        "sensitivity": (dep_by_id.get(edge.get("edge_id")) or edge).get("sensitivity") or (dep_by_id.get(edge.get("edge_id")) or edge).get("uncertainty"),
+                                        "scope": (dep_by_id.get(edge.get("edge_id")) or edge).get("scope"),
+                                        "basis_label": (dep_by_id.get(edge.get("edge_id")) or edge).get("basis_label"),
+                                        "financial_statement_schedule": edge.get("financial_statement_schedule") if isinstance(edge, dict) else None,
+                                    }
+                                    for edge in (impact.get("dependency_edges") or [])
+                                ],
+                                "generic_overlay_held_at_zero": True,
+                                "dependency_only": True,
+                            }
         else:
             if analysis and analysis.get("isolated_factor_valuations"):
                 valuation_inputs_rejected.append(
@@ -470,23 +499,44 @@ def economic_factor_exposure_analysis(
                     }
                 )
 
-    # Cash and deposits: nominal principal exposed to rates/inflation and foreign-currency translation.
-    cash_total = float((computed.get("totals") or {}).get("total_cash") or 0.0)
-    if cash_total > 0:
+    # Cash and deposits by currency: base cash is nominal principal exposed to rates/inflation;
+    # foreign cash additionally retains FX exposure. Overlapping channels share the slice in allocation.
+    base_currency = str(computed.get("base_currency") or "EUR").upper()
+    cash_by_currency = {}
+    for cash_row in computed.get("cash_positions") or []:
+        currency = str(cash_row.get("currency") or base_currency).upper()
+        value = float(cash_row.get("settled_base") or 0.0) + float(cash_row.get("unsettled_base") or 0.0)
+        if value > 0:
+            cash_by_currency[currency] = cash_by_currency.get(currency, 0.0) + value
+    if not cash_by_currency:
+        cash_total = float((computed.get("totals") or {}).get("total_cash") or 0.0)
+        if cash_total > 0:
+            cash_by_currency[base_currency] = cash_total
+    for currency, cash_value in sorted(cash_by_currency.items()):
         cash_position = {
-            "lot_id": "CASH",
-            "listing_id": "CASH",
-            "instrument_id": "CASH",
-            "issuer_id": "cash",
-            "issuer_name": "Cash and deposits",
+            "lot_id": f"CASH_{currency}",
+            "listing_id": f"CASH_{currency}",
+            "instrument_id": f"CASH_{currency}",
+            "issuer_id": f"cash_{currency}",
+            "issuer_name": f"{currency} cash and deposits",
             "asset_class": "cash",
-            "symbol": "CASH",
-            "quantity": cash_total,
+            "symbol": f"CASH_{currency}",
+            "currency": currency,
+            "quantity": cash_value,
         }
-        # Two overlapping factor channels share the same cash slice; allocation below prevents double counting additive exposure.
-        for factor_hint in ("interest_rates", "inflation"):
+        hints = ["fx", "interest_rates", "inflation"] if currency != base_currency else ["interest_rates", "inflation"]
+        for factor_hint in hints:
             _record_slice(
-                cash_position, cash_total, category="direct_balance_sheet", source="cash_mapping", factor_hint=factor_hint, extra={"cash_nominal_preservation": True, "counterparty_exposure": True}
+                cash_position,
+                cash_value,
+                category="direct_balance_sheet",
+                source="cash_mapping",
+                factor_hint=factor_hint,
+                extra={
+                    "cash_nominal_preservation": True,
+                    "counterparty_exposure": True,
+                    "cash_bucket": "base_currency_nominal_cash" if currency == base_currency else "foreign_currency_cash",
+                },
             )
 
     # Aggregate factor exposures (allocated exposure and gross overlapping exposure reported separately).
@@ -579,6 +629,13 @@ def economic_factor_exposure_analysis(
         },
         "analysis_reuse": analysis_reuse,
         "valuation_inputs_rejected": valuation_inputs_rejected,
+        "analysis_coverage": {
+            "positions_with_any_analysis": len(analysis_reuse),
+            "positions_with_validated_analysis": sum(1 for row in analysis_reuse if row.get("validated_for_valuation_stress")),
+            "validated_analysis_market_value_base": sum(float(row.get("market_value_base") or 0.0) for row in analysis_reuse if row.get("validated_for_valuation_stress")),
+            "validated_analysis_nav_share": (sum(float(row.get("market_value_base") or 0.0) for row in analysis_reuse if row.get("validated_for_valuation_stress")) / total_nav) if total_nav else 0.0,
+            "rejected_valuation_inputs_count": len(valuation_inputs_rejected),
+        },
         "double_counting_controls": {
             "lookthrough_fund_value_allocated_to_underlyings": True,
             "fund_residual_kept_as_indirect_fund": True,

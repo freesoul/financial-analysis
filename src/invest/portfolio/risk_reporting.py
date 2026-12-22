@@ -9,9 +9,11 @@ from datetime import date
 from pathlib import Path
 
 from .factors import economic_factor_exposure_analysis
+from .readiness import assess_allocation_readiness
 from .risk_market import (
     DEFAULT_RISK_CONFIG,
     _parse_date,
+    current_holdings_risk_metrics,
     market_risk_correlation_analysis,
     performance_analysis,
 )
@@ -247,6 +249,10 @@ def _write_minimal_xlsx(report: dict, path: Path) -> None:
     ):
         lr.append([key, liq.get(key)])
     sheets.append(("Liquidity", lr))
+    ar = [["Capability", "Status", "Eligible", "Decision use", "Blocking reasons", "Conditions"]]
+    for name, entry in ((report.get("allocation_readiness") or {}).get("statuses") or {}).items():
+        ar.append([name, entry.get("status"), entry.get("eligible"), entry.get("eligible_for_decision_use"), "; ".join(entry.get("blocking_reasons") or []), "; ".join(entry.get("conditions") or [])])
+    sheets.append(("AllocationReadiness", ar))
 
     def _cell_xml(value) -> str:
         if value is None:
@@ -437,6 +443,13 @@ def write_risk_excel(report: dict, path: Path) -> None:  # pylint: disable=too-m
         "can_meet_planned_withdrawal_and_requirement",
     ):
         lsheet.append([key, liq.get(key)])
+    if report.get("allocation_readiness"):
+        ar_sheet = wb.create_sheet("AllocationReadiness")
+        ar_sheet.append(["Capability", "Status", "Eligible", "Decision use", "Blocking reasons", "Conditions"])
+        for name, entry in (report["allocation_readiness"].get("statuses") or {}).items():
+            ar_sheet.append(
+                [name, entry.get("status"), entry.get("eligible"), entry.get("eligible_for_decision_use"), "; ".join(entry.get("blocking_reasons") or []), "; ".join(entry.get("conditions") or [])]
+            )
     wb.save(path)
 
 
@@ -489,22 +502,38 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
             )
     lines.append("\n## 2. Historical portfolio performance")
     perf = report.get("performance") or {}
-    lines.append(f"- Basis: **{perf.get('performance_basis')}**; actual_history={perf.get('actual_history')}; hypothetical_current_holdings={perf.get('hypothetical_current_holdings')}.")
+    lines.append(
+        f"- Basis: **{perf.get('performance_basis')}**; classification: **{perf.get('performance_classification')}**; actual_history={perf.get('actual_history')}; actual_investor_history={perf.get('actual_investor_history')}; hypothetical_current_holdings={perf.get('hypothetical_current_holdings')}; data_classification={perf.get('data_classification')}."
+    )
     lines.append(f"- Limitation: {perf.get('limitation')}")
+    xirr_solution = perf.get("xirr_solution") or {}
     lines.append(
-        f"- Period {perf.get('period_start')} to {perf.get('period_end')}; TWR {_pct((perf.get('time_weighted_return') or 0) * 100 if perf.get('time_weighted_return') is not None else None)}; MWR/XIRR {_pct((perf.get('money_weighted_return_xirr') or 0) * 100 if perf.get('money_weighted_return_xirr') is not None else None)}; benchmark {_pct((perf.get('benchmark_total_return') or 0) * 100 if perf.get('benchmark_total_return') is not None else None)}; excess {_pct((perf.get('excess_return_vs_benchmark') or 0) * 100 if perf.get('excess_return_vs_benchmark') is not None else None)}."
+        f"- Period {perf.get('period_start')} to {perf.get('period_end')}; TWR {_pct((perf.get('time_weighted_return') or 0) * 100 if perf.get('time_weighted_return') is not None else None)} [{perf.get('twr_method')}]; MWR/XIRR {_pct((perf.get('money_weighted_return_xirr') or 0) * 100 if perf.get('money_weighted_return_xirr') is not None else None)} [status={xirr_solution.get('status')}, sign_changes={xirr_solution.get('sign_changes')}]; benchmark {_pct((perf.get('benchmark_total_return') or 0) * 100 if perf.get('benchmark_total_return') is not None else None)}; excess {_pct((perf.get('excess_return_vs_benchmark') or 0) * 100 if perf.get('excess_return_vs_benchmark') is not None else None)}."
+    )
+    lines.append(f"- TWR flow handling: {perf.get('flow_timing_assumption')}")
+    lines.append(
+        f"- Investor cash-flow convention: {perf.get('xirr_cashflow_convention')}; xirr basis {perf.get('xirr_basis')}; capital flows {perf.get('capital_flows')}; internal transfers excluded {perf.get('internal_transfers_excluded')}."
     )
     lines.append(
-        f"- Gains/flows: realized {_fmt(perf.get('realized_gains_base'), 2)}; unrealized {_fmt(perf.get('unrealized_gains_base'), 2)}; dividends/distributions {_fmt(perf.get('dividends_and_distributions_base'), 2)}; fees {_fmt(perf.get('fees_base'), 2)}; financing {_fmt(perf.get('financing_costs_base'), 2)}; contributions {_fmt(perf.get('capital_contributions_base'), 2)}; withdrawals {_fmt(perf.get('capital_withdrawals_base'), 2)}."
+        f"- Gains/flows (period-restricted to cutoff): realized {_fmt(perf.get('realized_gains_base'), 2)}; unrealized {_fmt(perf.get('unrealized_gains_base'), 2)}; dividends/distributions {_fmt(perf.get('dividends_and_distributions_base'), 2)}; interest {_fmt(perf.get('interest_base'), 2)}; fees {_fmt(perf.get('fees_base'), 2)}; financing {_fmt(perf.get('financing_costs_base'), 2)}; taxes {_fmt(perf.get('taxes_base'), 2)}; contributions {_fmt(perf.get('capital_contributions_base'), 2)}; withdrawals {_fmt(perf.get('capital_withdrawals_base'), 2)}."
     )
     lines.append(
-        f"- Local-currency total return {_pct((perf.get('local_currency_total_return') or 0) * 100 if perf.get('local_currency_total_return') is not None else None)}; base-currency total return {_pct((perf.get('base_currency_total_return') or 0) * 100 if perf.get('base_currency_total_return') is not None else None)}; FX contribution {_pct((perf.get('fx_contribution') or 0) * 100 if perf.get('fx_contribution') is not None else None)}."
+        f"- Local-currency price total return {_pct((perf.get('local_currency_total_return') or 0) * 100 if perf.get('local_currency_total_return') is not None else None)}; base-currency TWR {_pct((perf.get('base_currency_total_return') or 0) * 100 if perf.get('base_currency_total_return') is not None else None)}; fx contribution (translation+interaction) {_pct((perf.get('fx_contribution') or 0) * 100 if perf.get('fx_contribution') is not None else None)}; compounded FX difference {_pct((perf.get('fx_contribution_compounded_difference') or 0) * 100 if perf.get('fx_contribution_compounded_difference') is not None else None)}."
     )
+    ca = perf.get("currency_attribution") or {}
+    lines.append(
+        f"- Currency attribution: historical_weights_used={ca.get('historical_weights_used')}; weight basis {ca.get('weight_basis')}; component sums {ca.get('component_sums_arithmetic')}; sum of period returns {_fmt(ca.get('sum_of_period_returns_arithmetic'), 6)}; compounded {_fmt(ca.get('compounded_twr_return'), 6)}; compounding/timing effect {_fmt(ca.get('compounding_timing_effect'), 6)}; reconciliation difference {_fmt(ca.get('reconciliation_check'), 10)}."
+    )
+    lines.append(f"- Distribution double-count control: {ca.get('distribution_double_count_control')}")
     lines.append("\n## 3. Risk metrics")
     risk = perf.get("risk") or {}
     metrics = risk.get("metrics") or {}
+    uncertainty = risk.get("uncertainty") or {}
     lines.append(
-        f"- Status {risk.get('status')}; sample {risk.get('n_obs')} observations (minimum {risk.get('minimum_required')}); volatility standard error approx {risk.get('uncertainty', {}).get('volatility_standard_error_approx')}."
+        f"- Status {risk.get('status')}; publishable={risk.get('publishable')}; coverage_status={risk.get('coverage_status')}; sample {risk.get('n_obs')} observations (minimum {risk.get('minimum_required')}); periods/year {risk.get('periods_per_year')}; volatility standard error approx {uncertainty.get('volatility_standard_error_approx')}."
+    )
+    lines.append(
+        f"- Benchmark alignment: {risk.get('benchmark_alignment_status')}; risk-free alignment: {risk.get('risk_free_alignment_status')}; VaR method {risk.get('var_method')}; effective tail observations {uncertainty.get('var_effective_tail_observation_count')} (minimum for CVaR {uncertainty.get('min_tail_observations_for_cvar')}); CVaR reliable={uncertainty.get('cvar_reliable')}."
     )
     for key, label in (
         ("annualized_volatility", "Annualized volatility"),
@@ -521,13 +550,27 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
     ):
         value = metrics.get(key)
         if "drawdown" in key:
-            lines.append(f"- {label}: {_pct(value * 100 if value is not None else None)} (recovery periods: {risk.get('drawdown_recovery_periods')}; recovery: {risk.get('recovered')})")
+            lines.append(
+                f"- {label}: {_pct(value * 100 if value is not None else None)} (to trough: {risk.get('drawdown_duration_to_trough_periods')} periods; trough-to-recovery: {risk.get('drawdown_recovery_periods')}; total duration: {risk.get('drawdown_total_duration_periods')}; recovered: {risk.get('recovered')})"
+            )
         elif key in {"historical_var", "historical_cvar"}:
-            lines.append(f"- {label}: {_pct(value * 100 if value is not None else None)} at {_pct((risk.get('confidence_level') or 0) * 100, 0)} confidence")
+            lines.append(
+                f"- {label}: {_pct(value * 100 if value is not None else None)} at {_pct((risk.get('confidence_level') or 0) * 100, 0)} confidence"
+                + (" — NOT RELIABLE: tail sample below configured minimum" if key == "historical_cvar" and not uncertainty.get("cvar_reliable", True) else "")
+            )
         elif key == "annualized_volatility":
             lines.append(f"- {label}: {_pct(value * 100 if value is not None else None)}")
         else:
             lines.append(f"- {label}: {_fmt(value, 3)}")
+    rbf = report.get("risk_by_frequency") or {}
+    if rbf:
+        lines.append("- Risk calculations by available frequency:")
+        for freq, bundle in rbf.items():
+            freq_risk = (bundle.get("risk") or {}).get("metrics") or {}
+            freq_corr = bundle.get("correlations") or {}
+            lines.append(
+                f"  - {freq}: basis={bundle.get('basis')}; n_obs={(bundle.get('risk') or {}).get('n_obs')}; periods/year={(bundle.get('risk') or {}).get('periods_per_year')}; annualized vol {_pct((freq_risk.get('annualized_volatility') or 0) * 100 if freq_risk.get('annualized_volatility') is not None else None)}; max drawdown {_pct((freq_risk.get('max_drawdown') or 0) * 100 if freq_risk.get('max_drawdown') is not None else None)}; correlation status {freq_corr.get('status')}; covariance observations {freq_corr.get('n_obs')}; coverage requirement met {freq_corr.get('coverage_requirement_met')}."
+            )
     lines.append("\n## 4. Economic factor look-through")
     for _factor_id, row in sorted((factors.get("factor_exposures") or {}).items(), key=lambda item: float(item[1].get("allocated_exposure_base") or 0), reverse=True):
         lines.append(
@@ -537,11 +580,31 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
     stress = report.get("stress") or {}
     for sid, row in (stress.get("scenarios") or {}).items():
         lines.append(
-            f"- **{row.get('label')}** [`{sid}`]: loss {_fmt(row.get('loss_base'), 2)} {report.get('base_currency')} ({_pct(row.get('loss_pct_nav'))} of NAV); scenario value {_fmt(row.get('scenario_value_base'), 2)}; methodology {row.get('methodology')}; by asset class {row.get('loss_by_asset_class')}; unresolved exposure {_fmt(row.get('unresolved_exposure_base'), 2)}."
+            f"- **{row.get('label')}** [`{sid}`]: headline_status={row.get('headline_status')}; headline loss {_fmt(row.get('loss_base'), 2)} {report.get('base_currency')} ({_pct(row.get('loss_pct_nav'))} of NAV); scenario value {_fmt(row.get('scenario_value_base'), 2)}; methodology {row.get('methodology')}; methodology losses {row.get('loss_by_methodology')}; gross losses {_fmt(row.get('gross_losses_base'), 2)}, gross gains {_fmt(row.get('gross_gains_base'), 2)}."
         )
+        lines.append(
+            f"  - Headline attribution: by asset class {row.get('loss_by_asset_class')}; by factor {row.get('loss_by_factor')}; by currency {row.get('loss_by_currency')}; by account {row.get('loss_by_account')}; reconciliation {row.get('reconciliation')}."
+        )
+        for method_key, section in (row.get("methodology_results") or {}).items():
+            if not section.get("applicable"):
+                continue
+            extra = ""
+            if method_key == "B_fundamental_intrinsic_value":
+                extra = (
+                    f"; intrinsic value change reference {_fmt(section.get('intrinsic_value_change_reference_base'), 2)}; transmission assumption {section.get('fundamental_transmission_assumption')}"
+                )
+            lines.append(
+                f"  - Methodology {method_key}: loss {_fmt(section.get('loss_base'), 2)} ({_pct(section.get('loss_pct_nav'))}); by factor {section.get('loss_by_factor')}; by currency {section.get('loss_by_currency')}; by account {section.get('loss_by_account')}; by asset class {section.get('loss_by_asset_class')}; row reconciliation diff {_fmt(section.get('reconciliation_difference'), 10)}; factor attribution diff {_fmt(section.get('factor_attribution_difference'), 10)}{extra}."
+            )
+            for br in section.get("positions") or []:
+                if method_key == "B_fundamental_intrinsic_value" and br.get("dependency_chain"):
+                    lines.append(
+                        f"    - Chain {br.get('symbol')}: factor intrinsic {br.get('factor_intrinsic_contributions_pct')}; market loss {_fmt(br.get('loss_base'), 2)}; transmission {br.get('fundamental_transmission')}; chain edges {[e.get('factor') for e in br.get('dependency_chain') or []]}"
+                    )
+        lines.append(f"  - Methodology separation: {row.get('methodology_separation')}; shock units {row.get('shock_unit_interpretation')}.")
         if row.get("unresolved_stress_risks"):
             lines.append(
-                f"  - Unresolved stress risks: {len(row['unresolved_stress_risks'])} items, exposure {_fmt(row.get('unresolved_exposure_base'), 2)}; unquantified exposure is NOT assumed to have zero impact."
+                f"  - Unresolved stress risks: {len(row['unresolved_stress_risks'])} items, unique exposure {_fmt(row.get('unresolved_exposure_base'), 2)}; by methodology {row.get('unresolved_by_methodology')}; NOT assumed to have zero impact."
             )
     lines.append("\n## 6. Liquidity and survivability")
     liq = report.get("liquidity") or {}
@@ -561,7 +624,14 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
         f"- Liquidity under stress ({stress_liq.get('scenario_name')}): stress drawdown {_pct((stress_liq.get('stress_drawdown_pct') or 0) if stress_liq.get('stress_drawdown_pct') is not None else None)} vs configured max tolerable {_pct((stress_liq.get('max_tolerable_drawdown') or 0) * 100 if stress_liq.get('max_tolerable_drawdown') is not None else None)}; breached={stress_liq.get('max_tolerable_drawdown_breached')}; stress cash remaining {_fmt(stress_liq.get('stress_cash_remaining_base'), 2)}; stress forced-sale exposure {_fmt(stress_liq.get('stress_forced_sale_exposure_base'), 2)}."
     )
     lines.append("- Max tolerable drawdown is a configurable test preference, not a universal preference or hardcoded rule.")
-    lines.append("\n## 7. Data quality and unresolved risks")
+    readiness = report.get("allocation_readiness") or {}
+    lines.append("\n## 7. Allocation readiness (machine-readable eligibility)")
+    for name, entry in (readiness.get("statuses") or {}).items():
+        lines.append(
+            f"- **{name}**: status={entry.get('status')}; eligible={entry.get('eligible')}; decision_use={entry.get('eligible_for_decision_use')}; blocking={entry.get('blocking_reasons')}; conditions={entry.get('conditions')}; evidence={entry.get('evidence')}."
+        )
+    lines.append("- " + str(readiness.get("note")))
+    lines.append("\n## 8. Data quality and unresolved risks")
     for issue in (report.get("data_quality") or {}).get("issues", [])[:40]:
         lines.append(f"- [{issue.get('severity')}] {issue.get('type')}: {issue.get('message')}")
     if report.get("risk_notes"):
@@ -588,6 +658,29 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
     as_of = as_of or _parse_date(computed.get("as_of")) or date.today()
     performance = performance_analysis(portfolio, computed, market_data, as_of=as_of, config=cfg)
     correlations = market_risk_correlation_analysis(computed, market_data, as_of=as_of, config=cfg)
+    risk_by_frequency = {"monthly": {"basis": "historical_performance_nav_returns", "risk": performance.get("risk"), "correlations": correlations}}
+    benchmark_obj = market_data.get("benchmark") or {}
+    if benchmark_obj.get("daily_series") and len(benchmark_obj.get("daily_series") or []) > 100:
+        daily_corr = market_risk_correlation_analysis(
+            computed,
+            market_data,
+            as_of=as_of,
+            config={
+                **cfg,
+                "data_frequency": "daily",
+                "periods_per_year": 252,
+                "observation_window": int(cfg.get("daily_observation_window") or 252),
+                "rolling_window": int(cfg.get("daily_rolling_window") or 63),
+            },
+        )
+        daily_risk = current_holdings_risk_metrics(computed, market_data, as_of=as_of, config=cfg, frequency="daily")
+        risk_by_frequency["daily"] = {
+            "basis": "current_holdings_daily_asset_returns_constant_weights_rebalanced",
+            "risk": daily_risk.get("risk"),
+            "correlations": daily_corr,
+            "coverage": daily_risk.get("coverage"),
+            "note": daily_risk.get("note"),
+        }
     factors = economic_factor_exposure_analysis(computed, portfolio, analysis_results, market_data, config=cfg)
     if stress_scenarios is None:
         stress_scenarios = list(default_stress_scenarios().keys())
@@ -596,7 +689,7 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
     worst_scenario = max((stress.get("scenarios") or {}).items(), key=lambda item: float(item[1].get("loss_base") or 0.0), default=(None, None))
     liquidity = liquidity_analysis(computed, portfolio, market_data, config=cfg, stress_result=stress, scenario_name=worst_scenario[0] or None)
     dq = computed.get("data_quality") or {}
-    data_issues = list(dq.get("errors") or []) + list(dq.get("warnings") or []) + list(dq.get("info") or []) + list(dq.get("issues") or [])
+    data_issues = list(dq.get("errors") or []) + list(dq.get("warnings") or []) + list(dq.get("info") or []) + list(dq.get("issues") or []) + list(performance.get("data_quality_issues") or [])
     for scenario_name, scenario in (stress.get("scenarios") or {}).items():
         if scenario.get("unresolved_stress_risks"):
             data_issues.append(
@@ -632,6 +725,7 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
         "performance": performance,
         "risk": performance.get("risk"),
         "correlations": correlations,
+        "risk_by_frequency": risk_by_frequency,
         "factors": factors,
         "stress": stress,
         "liquidity": liquidity,
@@ -644,4 +738,5 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
         ],
         "no_trading_or_allocation_recommendation": True,
     }
+    report["allocation_readiness"] = assess_allocation_readiness(computed, report, config=cfg)
     return report

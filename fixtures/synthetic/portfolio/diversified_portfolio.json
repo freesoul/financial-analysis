@@ -26073,5 +26073,7 @@
   "imports": [],
   "import_issues": [],
   "created_at": "2024-01-01T00:00:00Z",
-  "updated_at": "2026-12-22T00:00:00Z"
+  "updated_at": "2026-12-22T00:00:00Z",
+  "history_classification": "synthetic_mathematical_demo",
+  "portfolio_origin": "generated deterministic synthetic portfolio and synthetic market history for mathematical testing; not observed market performance"
 }

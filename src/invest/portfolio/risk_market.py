@@ -301,27 +301,22 @@ def _series_value_on_or_before(rows: list[dict], on_date: date, *, max_stale_day
 
 
 def _benchmark_dates(market_data: dict, start: date, end: date, frequency: str = "monthly") -> list[date]:
-    benchmark_rows = (market_data.get("benchmark") or {}).get("series") or []
+    benchmark_obj = market_data.get("benchmark") or {}
+    benchmark_rows = (benchmark_obj.get("daily_series") if frequency == "daily" and benchmark_obj.get("daily_series") else benchmark_obj.get("series")) or []
     dates = []
     for row in benchmark_rows:
         row_date = _parse_date(row.get("date"))
         if row_date and start <= row_date <= end:
-            if frequency == "monthly":
-                if row_date.day >= 24 or row is benchmark_rows[-1]:
-                    dates.append(row_date)
-            else:
-                dates.append(row_date)
+            dates.append(row_date)
     if not dates:
         dates = [d for d in _all_price_dates(market_data) if start <= d <= end]
-    deduped = []
-    seen_months = set()
+    if frequency == "daily":
+        return sorted(set(dates))
+    # Select the last available observation in each calendar month.
+    by_month = {}
     for row_date in sorted(dates):
-        key = (row_date.year, row_date.month) if frequency == "monthly" else row_date
-        if key in seen_months:
-            continue
-        seen_months.add(key)
-        deduped.append(row_date)
-    return deduped
+        by_month[(row_date.year, row_date.month)] = row_date
+    return [by_month[key] for key in sorted(by_month)]
 
 
 def _all_price_dates(market_data: dict) -> list[date]:
@@ -349,20 +344,84 @@ def _returns_from_prices(prices: list[float | None]) -> list[float | None]:
     return out
 
 
+def _series_values_for_dates(rows: list[dict], dates: list[date], *, max_stale_days: int = 45) -> tuple[list[float | None], int, int]:
+    dated = []
+    for row in rows or []:
+        row_date = _parse_date(row.get("date"))
+        if row_date is not None and row.get("close") is not None:
+            dated.append((row_date, float(row["close"])))
+    dated.sort(key=lambda item: item[0])
+    values = []
+    stale_periods = 0
+    missing_periods = 0
+    cursor = -1
+    for on_date in dates:
+        while cursor + 1 < len(dated) and dated[cursor + 1][0] <= on_date:
+            cursor += 1
+        if cursor < 0:
+            values.append(None)
+            missing_periods += 1
+            continue
+        row_date, price = dated[cursor]
+        age = (on_date - row_date).days
+        if age > max_stale_days:
+            values.append(None)
+            missing_periods += 1
+        else:
+            values.append(price)
+            if age > 15:
+                stale_periods += 1
+    return values, stale_periods, missing_periods
+
+
+def _fx_levels_for_dates(market_data: dict, currency: str, base_currency: str, dates: list[date], max_stale_days: int) -> tuple[list[float | None], int, int]:
+    if currency == base_currency:
+        return [1.0] * len(dates), 0, 0
+    rows = (market_data.get("fx") or {}).get(currency) or []
+    dated = [(d, float(row["rate"])) for row in rows for d in [_parse_date(row.get("date"))] if d is not None and row.get("rate") is not None]
+    dated.sort(key=lambda item: item[0])
+    values = []
+    stale = 0
+    missing = 0
+    cursor = -1
+    for on_date in dates:
+        while cursor + 1 < len(dated) and dated[cursor + 1][0] <= on_date:
+            cursor += 1
+        if cursor < 0:
+            values.append(None)
+            missing += 1
+            continue
+        row_date, rate = dated[cursor]
+        age = (on_date - row_date).days
+        if age > max_stale_days:
+            values.append(None)
+            missing += 1
+        else:
+            values.append(rate)
+            if age > 15:
+                stale += 1
+    return values, stale, missing
+
+
 def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: dict) -> dict:
     base_currency = str(computed.get("base_currency") or "EUR").upper()
     max_stale = int(config.get("max_stale_days") or 45)
+    frequency = str(config.get("data_frequency") or "monthly").lower()
+    if frequency not in {"monthly", "daily"}:
+        frequency = "monthly"
+    periods_per_year = int(config.get("periods_per_year") or (252 if frequency == "daily" else 12))
     positions = [row for row in computed.get("positions") or [] if float(row.get("market_value_base") or 0.0) > 0]
     total_nav = float((computed.get("totals") or {}).get("total_net_assets") or 0.0)
-    # Aggregate lots by listing/instrument while retaining identity.
     holdings = {}
     for row in positions:
         key = row.get("listing_id") or row.get("instrument_id") or row.get("symbol")
         if key not in holdings:
-            holdings[key] = {**row, "market_value_base": 0.0, "market_value_local": 0.0, "quantity": 0.0}
+            holdings[key] = {**row, "market_value_base": 0.0, "market_value_local": 0.0, "quantity": 0.0, "account_ids": set()}
         holdings[key]["market_value_base"] += float(row.get("market_value_base") or 0.0)
         holdings[key]["market_value_local"] += float(row.get("market_value_local") or 0.0)
         holdings[key]["quantity"] += float(row.get("quantity") or 0.0)
+        if row.get("account_id"):
+            holdings[key]["account_ids"].add(row.get("account_id"))
     assets = []
     meta_map = market_data.get("instrument_metadata") or {}
     for key, row in sorted(holdings.items()):
@@ -383,123 +442,163 @@ def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: 
                 "market_value_base": float(row.get("market_value_base") or 0.0),
                 "weight": (float(row.get("market_value_base") or 0.0) / total_nav) if total_nav else 0.0,
                 "quantity": float(row.get("quantity") or 0.0),
+                "account_ids": sorted(row.get("account_ids") or []),
                 "metadata": meta,
                 "locked": bool(row.get("locked") or row.get("restricted") or row.get("nontradable")),
                 "price_rows": series,
                 "price_coverage": "missing_price_history" if not series else "available",
+                "is_cash": False,
             }
         )
-    cash_total = float((computed.get("totals") or {}).get("total_cash") or 0.0)
-    if cash_total > 0:
+    # Cash is split by currency: base-currency cash is nominal base principal, foreign cash retains FX risk.
+    cash_by_currency = {}
+    for cash in computed.get("cash_positions") or []:
+        currency = str(cash.get("currency") or base_currency).upper()
+        local_amount = float(cash.get("settled_amount") or 0.0) + float(cash.get("unsettled_amount") or 0.0)
+        base_value = float(cash.get("settled_base") or 0.0) + float(cash.get("unsettled_base") or 0.0)
+        if (local_amount > 0 or base_value > 0) and (cash.get("settled_base") is not None or cash.get("unsettled_base") is not None):
+            bucket = cash_by_currency.setdefault(currency, {"local": 0.0, "base": 0.0, "accounts": set()})
+            bucket["local"] += local_amount if local_amount > 0 else 0.0
+            bucket["base"] += base_value
+            if cash.get("account_id"):
+                bucket["accounts"].add(cash.get("account_id"))
+    if not cash_by_currency and float((computed.get("totals") or {}).get("total_cash") or 0.0) > 0:
+        cash_value = float((computed.get("totals") or {}).get("total_cash") or 0.0)
+        cash_by_currency[base_currency] = {"local": cash_value, "base": cash_value, "accounts": set()}
+    for currency, bucket in sorted(cash_by_currency.items()):
+        cash_value = float(bucket["base"])
+        if cash_value <= 0:
+            continue
         assets.append(
             {
-                "asset_id": "CASH",
+                "asset_id": f"CASH_{currency}",
                 "listing_id": None,
                 "instrument_id": None,
-                "issuer_id": "cash",
-                "symbol": "CASH",
-                "name": "Cash and deposits",
-                "currency": base_currency,
+                "issuer_id": f"cash_{currency}",
+                "symbol": f"CASH_{currency}",
+                "name": f"{currency} cash and deposits",
+                "currency": currency,
                 "asset_class": "cash",
-                "market_value_base": cash_total,
-                "weight": (cash_total / total_nav) if total_nav else 0.0,
-                "quantity": cash_total,
+                "cash_bucket": "base_currency_nominal_cash" if currency == base_currency else "foreign_currency_cash",
+                "market_value_base": cash_value,
+                "weight": (cash_value / total_nav) if total_nav else 0.0,
+                "quantity": float(bucket["local"]),
+                "account_ids": sorted(bucket["accounts"]),
                 "metadata": {"nominal_preservation": True, "counterparty": "custodian/broker-deposit"},
                 "locked": False,
                 "price_rows": [],
-                "price_coverage": "constant_principal",
+                "price_coverage": "constant_nominal_local_fx_risk" if currency != base_currency else "constant_nominal_base_currency",
+                "is_cash": True,
             }
         )
-    date_candidates = _benchmark_dates(market_data, date(1990, 1, 1), as_of)
+
+    date_candidates = _benchmark_dates(market_data, date(1990, 1, 1), as_of, frequency=frequency)
     if len(date_candidates) < 2:
         all_dates = _all_price_dates(market_data)
         date_candidates = [d for d in all_dates if d <= as_of]
     if len(date_candidates) < 2:
         return {
             "dates": [],
-            "assets": assets,
+            "assets": [{k: v for k, v in asset.items() if k != "price_rows"} for asset in assets],
             "returns": {},
+            "base_returns": {},
+            "local_returns": {},
+            "fx_returns": {},
             "base_currency": base_currency,
-            "coverage": {"status": "insufficient_history", "observations": 0},
+            "frequency": frequency,
+            "periods_per_year": periods_per_year,
+            "coverage": {"status": "insufficient_history", "observations": 0, "assets": {}},
             "weights": {asset["asset_id"]: asset["weight"] for asset in assets},
         }
 
-    prices_by_asset = {}
+    local_returns_by_asset = {}
+    fx_returns_by_asset = {}
+    base_returns_by_asset = {}
     coverage = {}
     for asset in assets:
+        asset_id = asset["asset_id"]
         series = asset["price_rows"]
-        if not series:
-            # Cash/cash-like assets preserve nominal local value; other missing series are flagged and held constant only for coverage diagnostics.
-            prices_by_asset[asset["asset_id"]] = [1.0] * len(date_candidates) if asset["asset_class"] in {"cash", "money_market", "short_duration"} else [None] * len(date_candidates)
-            coverage[asset["asset_id"]] = {
-                "status": "constant_nominal" if asset["asset_class"] in {"cash", "money_market", "short_duration"} else "missing_price_history",
-                "observations": 0,
-                "stale_periods": 0,
-            }
-            continue
-        local_series = []
+        is_cash = bool(asset.get("is_cash"))
+        local_prices = None
         stale_count = 0
         missing_count = 0
-        for on_date in date_candidates:
-            price, _price_date, age = _series_value_on_or_before(series, on_date, max_stale_days=max_stale)
-            if price is None:
-                local_series.append(None)
-                missing_count += 1
+        if is_cash:
+            local_prices = [1.0] * len(date_candidates)
+        elif not series:
+            local_prices = [None] * len(date_candidates)
+            missing_count = len(date_candidates)
+        else:
+            local_prices, stale_count, missing_count = _series_values_for_dates(series, date_candidates, max_stale_days=max_stale)
+        fx_levels, fx_stale, fx_missing = _fx_levels_for_dates(market_data, asset["currency"], base_currency, date_candidates, max_stale)
+        stale_count += fx_stale
+        local_rets = _returns_from_prices(local_prices)
+        fx_rets = _returns_from_prices(fx_levels)
+        base_rets = []
+        for idx in range(max(0, len(date_candidates) - 1)):
+            local_r = local_rets[idx] if idx < len(local_rets) else None
+            fx_r = fx_rets[idx] if idx < len(fx_rets) else None
+            if local_r is None or fx_r is None:
+                base_rets.append(None)
             else:
-                if age is not None and age > 15:
-                    stale_count += 1
-                local_series.append(price)
-        if asset["currency"] != base_currency:
-            base_series = []
-            for on_date, local_price in zip(date_candidates, local_series, strict=True):
-                fx_rate, fx_date = _fx_rate_on_or_before(market_data, asset["currency"], base_currency, on_date)
-                if local_price is None or fx_rate is None:
-                    base_series.append(None)
-                else:
-                    if fx_date and (on_date - fx_date).days > max_stale:
-                        stale_count += 1
-                    base_series.append(local_price * fx_rate)
-            prices_by_asset[asset["asset_id"]] = base_series
+                base_rets.append((1.0 + local_r) * (1.0 + fx_r) - 1.0)
+        local_valid = sum(1 for r in local_rets if r is not None)
+        base_valid = sum(1 for r in base_rets if r is not None)
+        fx_obs = sum(1 for level in fx_levels if level is not None)
+        adjusted_flags = [bool(row.get("adjusted")) for row in series] if series else []
+        price_adjusted = bool(adjusted_flags) and all(adjusted_flags)
+        if is_cash and asset["currency"] == base_currency:
+            status = "constant_nominal_base_cash"
+            zero_vol_justification = "base_currency_nominal_principal"
+        elif is_cash and asset["currency"] != base_currency:
+            status = "available_fx_cash" if base_valid >= 2 else "missing_fx_history"
+            zero_vol_justification = None
+        elif not series:
+            status = "missing_price_history"
+            zero_vol_justification = None
+        elif base_valid >= 2:
+            status = "available"
+            zero_vol_justification = None
         else:
-            prices_by_asset[asset["asset_id"]] = local_series
-        valid = [p for p in prices_by_asset[asset["asset_id"]] if p is not None]
-        coverage[asset["asset_id"]] = {
-            "status": "available" if len(valid) >= 2 else "insufficient_observations",
-            "observations": len(valid),
+            status = "insufficient_observations"
+            zero_vol_justification = None
+        coverage[asset_id] = {
+            "status": status,
+            "observations": base_valid,
+            "local_observations": local_valid,
+            "fx_observations": fx_obs,
             "stale_periods": stale_count,
-            "missing_periods": missing_count,
+            "missing_periods": missing_count + fx_missing,
             "currency_converted": asset["currency"] != base_currency,
-            "price_start": valid and series[0].get("date"),
-            "price_end": valid and series[-1].get("date"),
+            "price_start": series[0].get("date") if series else None,
+            "price_end": series[-1].get("date") if series else None,
+            "price_adjusted_for_distributions": price_adjusted,
+            "return_basis": "adjusted_total_return" if price_adjusted else ("price_only" if not is_cash else "nominal_principal"),
+            "zero_volatility_justification": zero_vol_justification,
+            "zero_volatility_assigned": bool(is_cash and asset["currency"] == base_currency),
         }
-    available_assets = [asset for asset in assets if any(p is not None for p in prices_by_asset.get(asset["asset_id"], [])) and coverage[asset["asset_id"]]["status"] != "missing_price_history"]
-    filtered_dates = []
-    for idx in range(1, len(date_candidates)):
-        usable = [asset for asset in available_assets if prices_by_asset[asset["asset_id"]][idx] is not None and prices_by_asset[asset["asset_id"]][idx - 1] is not None]
-        if usable:
-            filtered_dates.append(idx)
-    # Keep a common monthly calendar; retain missing as None and report.
-    returns = {}
-    for asset in assets:
-        asset_returns = [None] * (len(date_candidates) - 1)
-        series = prices_by_asset.get(asset["asset_id"], [])
-        if coverage[asset["asset_id"]]["status"] in {"constant_nominal", "missing_price_history"}:
-            asset_returns = [0.0] * (len(date_candidates) - 1) if coverage[asset["asset_id"]]["status"] == "constant_nominal" else asset_returns
-        else:
-            raw_returns = _returns_from_prices(series)
-            asset_returns = raw_returns
-        returns[asset["asset_id"]] = asset_returns
+        local_returns_by_asset[asset_id] = local_rets
+        fx_returns_by_asset[asset_id] = fx_rets
+        base_returns_by_asset[asset_id] = base_rets
     return {
         "dates": [d.isoformat() for d in date_candidates],
-        "assets": assets,
-        "returns": returns,
+        "assets": [{k: v for k, v in asset.items() if k != "price_rows"} for asset in assets],
+        "returns": base_returns_by_asset,
+        "base_returns": base_returns_by_asset,
+        "local_returns": local_returns_by_asset,
+        "fx_returns": fx_returns_by_asset,
         "base_currency": base_currency,
+        "frequency": frequency,
+        "periods_per_year": periods_per_year,
+        "data_classification": market_data.get("data_classification") or "unknown",
         "coverage": {
-            "status": "available" if any(any(v is not None for v in rets) for rets in returns.values()) else "insufficient_history",
+            "status": "available" if any(any(v is not None for v in rets) for rets in base_returns_by_asset.values()) else "insufficient_history",
             "observations": max(0, len(date_candidates) - 1),
             "assets": coverage,
-            "stale_price_handling": f"monthly forward-fill limited to {max_stale} days; older observations treated as missing",
-            "calendar": "month-end benchmark dates; varying trading calendars aligned by date/forward-fill with missing flags",
+            "frequency": frequency,
+            "periods_per_year": periods_per_year,
+            "stale_price_handling": f"{frequency} observations with forward-fill limited to {max_stale} days; older observations treated as missing",
+            "calendar": f"{frequency} end-of-period benchmark dates; varying trading calendars aligned by date/forward-fill with missing flags",
+            "price_adjusted_for_distributions_note": "Assets marked adjusted_total_return include distributions in price returns; dividend cash transactions must not be added again for those assets.",
         },
         "weights": {asset["asset_id"]: asset["weight"] for asset in assets},
     }
@@ -524,7 +623,8 @@ def _weighted_return(returns_by_asset: dict, weights: dict, index: int) -> tuple
 
 
 def _benchmark_returns(market_data: dict, dates: list[str], base_currency: str) -> list[float | None]:
-    rows = (market_data.get("benchmark") or {}).get("series") or []
+    benchmark_obj = market_data.get("benchmark") or {}
+    rows = benchmark_obj.get("daily_series") if benchmark_obj.get("daily_series") and len(dates) > 100 else benchmark_obj.get("series") or []
     by_date = {row["date"]: float(row["value"]) for row in rows if row.get("date")}
     aligned = []
     for date_text in dates:
@@ -536,8 +636,24 @@ def _benchmark_returns(market_data: dict, dates: list[str], base_currency: str) 
     return _returns_from_prices(aligned)
 
 
-def _risk_free_monthly(market_data: dict, dates: list[str], config: dict, base_currency: str) -> list[float]:
-    rows = (market_data.get("risk_free") or {}).get("series") or []
+def _risk_free_returns(market_data: dict, dates: list[str], config: dict, base_currency: str, periods_per_year: int = 12) -> list[float]:
+    rf_obj = market_data.get("risk_free") or {}
+    periods = max(1, int(periods_per_year or 12))
+    if periods >= 200 and rf_obj.get("daily_series"):
+        rows = rf_obj.get("daily_series") or []
+        by_date = {row["date"]: float(row["value"]) for row in rows if row.get("date")}
+        aligned_levels = []
+        for date_text in dates:
+            if date_text in by_date:
+                aligned_levels.append(by_date[date_text])
+            else:
+                prior = [row for row in rows if row.get("date") and row["date"] <= date_text]
+                aligned_levels.append(float(prior[-1]["value"]) if prior else None)
+        if all(v is not None for v in aligned_levels) and str(rf_obj.get("daily_series_kind") or "level").lower() == "level":
+            return [aligned_levels[i] / aligned_levels[i - 1] - 1.0 if aligned_levels[i - 1] else 0.0 for i in range(1, len(aligned_levels))]
+        if all(v is not None for v in aligned_levels):
+            return [float(v) for v in aligned_levels[1:]]
+    rows = rf_obj.get("series") or []
     if rows:
         by_date = {row["date"]: float(row["value"]) for row in rows if row.get("date")}
         aligned = []
@@ -547,16 +663,20 @@ def _risk_free_monthly(market_data: dict, dates: list[str], config: dict, base_c
             else:
                 prior = [row for row in rows if row.get("date") and row["date"] <= date_text]
                 aligned.append(float(prior[-1]["value"]) if prior else None)
-        if any(v is not None for v in aligned):
-            # Risk-free series may be annual yield/rate or monthly return; interpret as annual rate unless explicitly marked monthly_return.
-            labeled_monthly = str((market_data.get("risk_free") or {}).get("frequency") or "").lower() == "monthly_return"
-            if labeled_monthly:
-                return [float(v) for v in aligned[1:] if v is not None]
-            rates = [float(v) for v in aligned if v is not None]
-            return [(1.0 + max(-0.5, min(0.5, rate))) ** (1.0 / 12.0) - 1.0 for rate in rates[1:]]
+        if all(v is not None for v in aligned):
+            labeled_return = str((market_data.get("risk_free") or {}).get("frequency") or "").lower() in {"monthly_return", "daily_return", "period_return"}
+            if labeled_return:
+                return [float(v) for v in aligned[1:]]
+            rates = [float(v) for v in aligned]
+            return [(1.0 + max(-0.5, min(0.5, rate))) ** (1.0 / periods) - 1.0 for rate in rates[1:]]
     annual = float(config.get("risk_free_annual") if config.get("risk_free_annual") is not None else 0.02)
-    monthly = (1.0 + annual) ** (1.0 / 12.0) - 1.0
-    return [monthly] * max(0, len(dates) - 1)
+    period_rate = (1.0 + annual) ** (1.0 / periods) - 1.0
+    return [period_rate] * max(0, len(dates) - 1)
+
+
+def _risk_free_monthly(market_data: dict, dates: list[str], config: dict, base_currency: str) -> list[float]:
+    """Backward-compatible monthly wrapper for risk-free period returns."""
+    return _risk_free_returns(market_data, dates, config, base_currency, periods_per_year=12)
 
 
 def calculate_risk_metrics(
@@ -569,29 +689,50 @@ def calculate_risk_metrics(
     min_observations: int = 24,
     rolling_window: int = 12,
     downside_threshold: float = 0.0,
+    min_tail_observations: int = 10,
 ) -> dict:
-    """Calculate portfolio risk metrics from periodic arithmetic returns with sample/uncertainty diagnostics."""
-    clean = [float(r) for r in returns if r is not None and math.isfinite(float(r))]
+    """Calculate risk metrics with explicit confidence, alignment and tail-sample diagnostics."""
+    if not 0.0 < float(confidence_level) < 1.0:
+        raise ValidationError(f"confidence_level must be between 0 and 1, got {confidence_level}")
+    raw = list(returns or [])
+    invalid_positions = [idx for idx, value in enumerate(raw) if value is None or not math.isfinite(float(value))]
+    if invalid_positions:
+        return {
+            "status": "missing_or_invalid_returns",
+            "n_obs": 0,
+            "minimum_required": int(min_observations),
+            "missing_positions": invalid_positions,
+            "metrics": {},
+            "uncertainty": {"reason": "return series contains missing/invalid values; aligned risk metrics were not published"},
+        }
+    clean = [float(r) for r in raw]
     n = len(clean)
-    benchmarks = [float(r) for r in (benchmark_returns or []) if r is not None and math.isfinite(float(r))]
-    rf = [float(r) for r in (risk_free_returns or []) if r is not None and math.isfinite(float(r))]
     if n < 2:
-        return {"status": "insufficient_observations", "n_obs": n, "minimum_required": min_observations, "metrics": {}, "uncertainty": {"reason": "fewer than two observations"}}
+        return {
+            "status": "insufficient_observations",
+            "n_obs": n,
+            "minimum_required": min_observations,
+            "metrics": {},
+            "benchmark_alignment_status": "not_evaluated_fewer_than_two_observations",
+            "risk_free_alignment_status": "not_evaluated_fewer_than_two_observations",
+            "uncertainty": {"reason": "fewer than two observations"},
+        }
     mean_r = sum(clean) / n
-    var_r = sum((r - mean_r) ** 2 for r in clean) / (n - 1) if n > 1 else 0.0
-    std_r = math.sqrt(var_r)
+    var_r = sum((r - mean_r) ** 2 for r in clean) / (n - 1)
+    std_r = math.sqrt(max(0.0, var_r))
     ann_vol = std_r * math.sqrt(periods_per_year)
     downside = [min(0.0, r - downside_threshold) for r in clean]
-    downside_var = sum(v * v for v in downside) / n
-    downside_vol = math.sqrt(downside_var) * math.sqrt(periods_per_year)
+    downside_deviation = math.sqrt(sum(v * v for v in downside) / n)
+    downside_vol = downside_deviation * math.sqrt(periods_per_year)
     wealth = [1.0]
     for r in clean:
         wealth.append(wealth[-1] * (1.0 + r))
     peak = wealth[0]
-    max_dd = 0.0
     peak_idx = 0
-    trough_idx = 0
-    dd_series = [0.0]
+    max_dd = 0.0
+    max_dd_peak_idx = 0
+    max_dd_trough_idx = 0
+    dd_series = []
     for idx, value in enumerate(wealth):
         if value > peak:
             peak = value
@@ -600,48 +741,63 @@ def calculate_risk_metrics(
         dd_series.append(dd)
         if dd < max_dd:
             max_dd = dd
-            trough_idx = idx
+            max_dd_peak_idx = peak_idx
+            max_dd_trough_idx = idx
     recovery_idx = None
-    if max_dd < 0 and trough_idx < len(wealth):
-        for idx in range(trough_idx, len(wealth)):
-            if wealth[idx] >= wealth[peak_idx] and idx > peak_idx:
+    if max_dd < 0 and max_dd_peak_idx < len(wealth):
+        peak_wealth = wealth[max_dd_peak_idx]
+        for idx in range(max_dd_trough_idx, len(wealth)):
+            if wealth[idx] >= peak_wealth:
                 recovery_idx = idx
                 break
-    duration_periods = (recovery_idx - peak_idx) if recovery_idx is not None else (len(wealth) - 1 - peak_idx if peak_idx is not None else None)
+    duration_to_trough = max_dd_trough_idx - max_dd_peak_idx
+    recovery_periods = (recovery_idx - max_dd_trough_idx) if recovery_idx is not None else None
+    total_drawdown_duration = (recovery_idx - max_dd_peak_idx) if recovery_idx is not None else (len(wealth) - 1 - max_dd_peak_idx)
     total_return = wealth[-1] - 1.0
     annualized_return = (1.0 + total_return) ** (periods_per_year / n) - 1.0 if total_return > -1 else -1.0
     sorted_returns = sorted(clean)
-    tail_prob = max(0.0, min(1.0, 1.0 - float(confidence_level)))
+    tail_prob = 1.0 - float(confidence_level)
     percentile_idx = min(len(sorted_returns) - 1, max(0, math.floor(tail_prob * (len(sorted_returns) - 1))))
     quantile = sorted_returns[percentile_idx]
     var_hist = max(0.0, -quantile)
     tail = [r for r in sorted_returns if r <= quantile]
     cvar_hist = max(0.0, -sum(tail) / len(tail)) if tail else var_hist
-    rf_aligned = rf[:n] if len(rf) >= n else rf + [float((1.0 + 0.02) ** (1.0 / periods_per_year) - 1.0)] * max(0, n - len(rf))
-    excess = [clean[i] - (rf_aligned[i] if i < len(rf_aligned) else 0.0) for i in range(n)]
+    benchmark_alignment = "not_supplied"
+    beta = None
+    tracking_error = None
+    information_ratio = None
+    correlation = None
+    if benchmark_returns is not None:
+        if len(benchmark_returns) == n and all(v is not None and math.isfinite(float(v)) for v in benchmark_returns):
+            bench = [float(v) for v in benchmark_returns]
+            benchmark_alignment = "aligned"
+            mean_b = sum(bench) / n
+            var_b = sum((b - mean_b) ** 2 for b in bench) / (n - 1)
+            cov = sum((clean[i] - mean_r) * (bench[i] - mean_b) for i in range(n)) / (n - 1)
+            if var_b > 0:
+                beta = cov / var_b
+                correlation = cov / (std_r * math.sqrt(var_b)) if std_r > 0 else None
+            active = [clean[i] - bench[i] for i in range(n)]
+            active_mean = sum(active) / n
+            active_var = sum((a - active_mean) ** 2 for a in active) / (n - 1)
+            tracking_error = math.sqrt(max(0.0, active_var)) * math.sqrt(periods_per_year)
+            information_ratio = (active_mean * periods_per_year / tracking_error) if tracking_error > 0 else None
+        else:
+            benchmark_alignment = f"misaligned_or_missing:expected_{n}_got_{len(benchmark_returns)}"
+    risk_free_alignment = "not_supplied"
+    fallback_rf = float((1.0 + 0.02) ** (1.0 / periods_per_year) - 1.0)
+    if risk_free_returns is not None and len(risk_free_returns) == n and all(v is not None and math.isfinite(float(v)) for v in risk_free_returns):
+        rf_aligned = [float(v) for v in risk_free_returns]
+        risk_free_alignment = "aligned"
+    else:
+        rf_aligned = [fallback_rf] * n
+        risk_free_alignment = "misaligned_or_missing:fallback_constant_2pct_annual"
+    excess = [clean[i] - rf_aligned[i] for i in range(n)]
     mean_excess = sum(excess) / n
     annual_excess = mean_excess * periods_per_year
     sharpe = annual_excess / ann_vol if ann_vol > 0 else None
     sortino = annual_excess / downside_vol if downside_vol > 0 else None
     calmar = annualized_return / abs(max_dd) if max_dd < 0 else None
-    beta = None
-    tracking_error = None
-    information_ratio = None
-    correlation = None
-    active = []
-    if len(benchmarks) >= n:
-        bench = benchmarks[-n:]
-        mean_b = sum(bench) / n
-        var_b = sum((b - mean_b) ** 2 for b in bench) / (n - 1) if n > 1 else 0.0
-        cov = sum((clean[i] - mean_r) * (bench[i] - mean_b) for i in range(n)) / (n - 1) if n > 1 else 0.0
-        if var_b > 0:
-            beta = cov / var_b
-            correlation = cov / (std_r * math.sqrt(var_b)) if std_r > 0 else None
-        active = [clean[i] - bench[i] for i in range(n)]
-        active_mean = sum(active) / n
-        active_var = sum((a - active_mean) ** 2 for a in active) / (n - 1) if n > 1 else 0.0
-        tracking_error = math.sqrt(active_var) * math.sqrt(periods_per_year)
-        information_ratio = (active_mean * periods_per_year / tracking_error) if tracking_error > 0 else None
     rolling = []
     window = max(2, int(rolling_window or 12))
     if n >= window:
@@ -649,7 +805,7 @@ def calculate_risk_metrics(
             window_returns = clean[end_idx - window : end_idx]
             w_mean = sum(window_returns) / window
             w_var = sum((r - w_mean) ** 2 for r in window_returns) / max(1, window - 1)
-            w_vol = math.sqrt(w_var) * math.sqrt(periods_per_year)
+            w_vol = math.sqrt(max(0.0, w_var)) * math.sqrt(periods_per_year)
             w_down = [min(0.0, r) for r in window_returns]
             w_down_vol = math.sqrt(sum(v * v for v in w_down) / window) * math.sqrt(periods_per_year)
             rolling.append(
@@ -662,9 +818,11 @@ def calculate_risk_metrics(
                 }
             )
     enough = n >= int(min_observations)
+    tail_reliable = len(tail) >= int(min_tail_observations)
     vol_se = ann_vol / math.sqrt(2.0 * n) if n > 0 else None
+    status = "ok" if enough else "insufficient_observations"
     return {
-        "status": "ok" if enough else "insufficient_observations",
+        "status": status,
         "n_obs": n,
         "minimum_required": int(min_observations),
         "periods_per_year": periods_per_year,
@@ -673,16 +831,24 @@ def calculate_risk_metrics(
         "total_return": total_return,
         "annualized_return": annualized_return,
         "annualized_volatility": ann_vol,
+        "downside_deviation_method": "target_semideviation_over_all_periods",
         "downside_volatility": downside_vol,
         "max_drawdown": max_dd,
-        "drawdown_duration_periods": duration_periods,
-        "drawdown_recovery_periods": recovery_idx,
+        "drawdown_peak_index": max_dd_peak_idx,
+        "drawdown_trough_index": max_dd_trough_idx,
+        "drawdown_duration_to_trough_periods": duration_to_trough,
+        "drawdown_recovery_periods": recovery_periods,
+        "drawdown_total_duration_periods": total_drawdown_duration,
+        "drawdown_duration_periods": total_drawdown_duration,
         "recovered": recovery_idx is not None,
-        "drawdown_series": dd_series[1:],
+        "drawdown_series": dd_series,
         "historical_var": var_hist,
+        "var_method": "empirical_order_statistic_floor",
         "confidence_level": float(confidence_level),
         "historical_cvar_expected_shortfall": cvar_hist,
         "historical_cvar": cvar_hist,
+        "cvar_publishable": bool(tail_reliable),
+        "cvar_reliability": "sufficient_tail_sample" if tail_reliable else "insufficient_tail_sample",
         "beta": beta,
         "correlation_to_benchmark": correlation,
         "sharpe_ratio": sharpe,
@@ -690,16 +856,24 @@ def calculate_risk_metrics(
         "calmar_ratio": calmar,
         "tracking_error": tracking_error,
         "information_ratio": information_ratio,
+        "benchmark_alignment_status": benchmark_alignment,
+        "risk_free_alignment_status": risk_free_alignment,
         "rolling": {"window": window, "metrics": rolling},
         "uncertainty": {
             "sample_size": n,
             "sufficient_for_configured_minimum": enough,
             "volatility_standard_error_approx": vol_se,
             "confidence_level": float(confidence_level),
-            "var_quantile_observation_count": len(tail),
-            "note": "Historical VaR/CVaR are sample quantiles; small samples and missing/stale observations widen uncertainty and are not estimates of maximum loss."
+            "tail_threshold_quantile": quantile,
+            "var_effective_tail_observation_count": len(tail),
+            "min_tail_observations_for_cvar": int(min_tail_observations),
+            "cvar_reliable": tail_reliable,
+            "daily_observation_note": "With only a few dozen monthly observations, a 95% CVaR tail contains very few observations and is reported as unreliable rather than authoritative."
+            if not tail_reliable
+            else "Tail sample meets configured minimum.",
+            "note": "Historical VaR/CVaR are empirical sample quantiles; small samples and missing/stale observations widen uncertainty and are not estimates of maximum loss."
             if enough
-            else "Sample is below configured minimum; metrics are reported for diagnostics only and covariance/stress estimates must not be treated as authoritative.",
+            else "Sample is below configured minimum; metrics are diagnostics only and must not be treated as authoritative.",
         },
         "metrics": {
             "annualized_volatility": ann_vol,
@@ -735,6 +909,38 @@ def _correlation_matrix(asset_ids: list[str], aligned_returns: list[list[float]]
     return matrix
 
 
+def _symmetric_eigenvalues(matrix: list[list[float]]) -> list[float]:
+    """Jacobi eigenvalue iteration for symmetric covariance validation."""
+    n = len(matrix)
+    if n == 0:
+        return []
+    a = [list(map(float, row)) for row in matrix]
+    for _ in range(100 * max(1, n * n)):
+        p_idx, q_idx, max_val = 0, 0, 0.0
+        for i in range(n):
+            for j in range(i + 1, n):
+                if abs(a[i][j]) > max_val:
+                    max_val = abs(a[i][j])
+                    p_idx, q_idx = i, j
+        if max_val < 1e-13:
+            break
+        app, aqq, apq = a[p_idx][p_idx], a[q_idx][q_idx], a[p_idx][q_idx]
+        tau = (aqq - app) / (2.0 * apq) if apq != 0 else 0.0
+        t = (1.0 if tau >= 0 else -1.0) / (abs(tau) + math.sqrt(1.0 + tau * tau)) if tau != 0 else 1.0
+        c = 1.0 / math.sqrt(1.0 + t * t)
+        s = t * c
+        for k in range(n):
+            if k in (p_idx, q_idx):
+                continue
+            akp, akq = a[k][p_idx], a[k][q_idx]
+            a[k][p_idx] = a[p_idx][k] = c * akp - s * akq
+            a[k][q_idx] = a[q_idx][k] = s * akp + c * akq
+        a[p_idx][p_idx] = c * c * app - 2.0 * s * c * apq + s * s * aqq
+        a[q_idx][q_idx] = s * s * app + 2.0 * s * c * apq + c * c * aqq
+        a[p_idx][q_idx] = a[q_idx][p_idx] = 0.0
+    return sorted(a[i][i] for i in range(n))
+
+
 def correlation_and_diversification_analysis(
     returns_by_asset: dict[str, list[float | None]],
     weights: dict[str, float],
@@ -746,8 +952,12 @@ def correlation_and_diversification_analysis(
     rolling_window: int = 12,
     downside_quantile: float = 0.2,
     shrinkage_min_observations: int = 24,
+    periods_per_year: int = 12,
+    min_coverage_fraction: float = 0.8,
+    excluded_weight_before_renormalization: float = 0.0,
 ) -> dict:
     asset_ids = [asset_id for asset_id, weight in weights.items() if weight > 0 and asset_id in returns_by_asset]
+    coverage_ok = excluded_weight_before_renormalization <= (1.0 - float(min_coverage_fraction)) + 1e-9
     # Use common aligned observations where every included asset has a return; report missingness.
     length = min((len(returns_by_asset[a]) for a in asset_ids), default=0)
     aligned = {a: [] for a in asset_ids}
@@ -762,11 +972,14 @@ def correlation_and_diversification_analysis(
     missing_periods = max(0, length - n_obs)
     if n_obs < 2:
         return {
-            "status": "insufficient_observations",
+            "status": "insufficient_coverage" if not coverage_ok else "insufficient_observations",
             "asset_ids": asset_ids,
             "n_obs": n_obs,
             "minimum_required": min_observations,
-            "note": "Insufficient common observations for covariance/correlations; no stabilized covariance estimated.",
+            "excluded_weight_before_renormalization": excluded_weight_before_renormalization,
+            "min_coverage_fraction": min_coverage_fraction,
+            "publishable": False,
+            "note": "Insufficient common observations or portfolio coverage for covariance/correlations; no stabilized covariance estimated.",
         }
     enriched = {a: [] for a in asset_ids}
     for i in range(n_obs):
@@ -826,7 +1039,7 @@ def correlation_and_diversification_analysis(
             stress[stress_name] = {"observations": len(idxs), "status": "insufficient_stress_observations"}
     stabilized = None
     risk_contrib = None
-    if n_obs >= shrinkage_min_observations and len(asset_ids) >= 1:
+    if coverage_ok and n_obs >= shrinkage_min_observations and len(asset_ids) >= 1:
         means = [sum(aligned[a]) / n_obs for a in asset_ids]
         sample_cov = [[0.0] * len(asset_ids) for _ in asset_ids]
         for i, a in enumerate(asset_ids):
@@ -843,15 +1056,24 @@ def correlation_and_diversification_analysis(
                 if denom > 0:
                     off_diag_corrs.append(sample_cov[i][j] / denom)
         avg_corr = sum(off_diag_corrs) / len(off_diag_corrs) if off_diag_corrs else 0.0
+        feasible_lower = -1.0 / max(1, len(asset_ids) - 1) if len(asset_ids) > 1 else 0.0
+        target_corr = max(feasible_lower, min(1.0, avg_corr))
         shrunk = [[0.0] * len(asset_ids) for _ in asset_ids]
         for i in range(len(asset_ids)):
             for j in range(len(asset_ids)):
                 if i == j:
                     shrunk[i][j] = sample_cov[i][i]
                 else:
-                    target = avg_corr * math.sqrt(max(0.0, sample_cov[i][i]) * max(0.0, sample_cov[j][j]))
+                    target = target_corr * math.sqrt(max(0.0, sample_cov[i][i]) * max(0.0, sample_cov[j][j]))
                     shrunk[i][j] = (1.0 - intensity) * sample_cov[i][j] + intensity * target
         cov = shrunk
+        eigenvalues = _symmetric_eigenvalues(cov)
+        psd_enforced = False
+        if eigenvalues and min(eigenvalues) < -1e-10:
+            # Fall back to diagonal variances if numerical/target construction is not PSD.
+            cov = [[sample_cov[i][j] if i == j else 0.0 for j in range(len(asset_ids))] for i in range(len(asset_ids))]
+            eigenvalues = _symmetric_eigenvalues(cov)
+            psd_enforced = True
         weights_vec = [weights[a] for a in asset_ids]
         portfolio_var = sum(weights_vec[i] * weights_vec[j] * cov[i][j] for i in range(len(asset_ids)) for j in range(len(asset_ids)))
         portfolio_vol = math.sqrt(max(0.0, portfolio_var))
@@ -862,10 +1084,11 @@ def correlation_and_diversification_analysis(
             mcr = sigma_iw / portfolio_vol if portfolio_vol > 0 else 0.0
             marginal.append(mcr)
             component.append(weights_vec[i] * mcr)
-        pct_contrib = [(c / portfolio_vol) if portfolio_vol > 0 else 0.0 for c in component]
+        pct_contrib = [(c / portfolio_vol) if portfolio_vol > 1e-15 else None for c in component]
         avg_vol = sum(weights_vec[i] * math.sqrt(max(0.0, cov[i][i])) for i in range(len(asset_ids)))
         diversification_ratio = avg_vol / portfolio_vol if portfolio_vol > 0 else None
-        effective_n = 1.0 / sum(p * p for p in pct_contrib) if any(pct_contrib) else None
+        valid_pct = [p for p in pct_contrib if p is not None]
+        effective_n = 1.0 / sum(p * p for p in valid_pct) if valid_pct and sum(p * p for p in valid_pct) > 0 else None
         stabilized = {
             "method": "noise_scaled_constant_correlation_shrinkage",
             "average_sample_correlation": avg_corr,
@@ -873,15 +1096,20 @@ def correlation_and_diversification_analysis(
             "sample_covariance": sample_cov,
             "stabilized_covariance": cov,
             "portfolio_volatility_periodic": portfolio_vol,
-            "portfolio_volatility_annualized": portfolio_vol * math.sqrt(12.0),
+            "periods_per_year": periods_per_year,
+            "portfolio_volatility_annualized": portfolio_vol * math.sqrt(periods_per_year),
             "weights": weights_vec,
             "marginal_risk_contribution": marginal,
             "component_risk_contribution": component,
             "component_risk_pct": pct_contrib,
-            "component_reconciliation_sum": sum(pct_contrib),
+            "component_reconciliation_sum": sum(valid_pct) if valid_pct else None,
+            "component_reconciliation_method": "sum(w_i * marginal_i)/portfolio_vol = 1 for signed contributions; null when portfolio volatility is effectively zero",
+            "covariance_positive_semidefinite": bool(eigenvalues and min(eigenvalues) >= -1e-10),
+            "min_eigenvalue": min(eigenvalues) if eigenvalues else None,
+            "psd_enforced": psd_enforced,
             "diversification_ratio": diversification_ratio,
             "effective_number_of_bets": effective_n,
-            "concentration_risk_hhi": sum(p * p for p in pct_contrib),
+            "concentration_risk_hhi": sum(p * p for p in valid_pct) if valid_pct else None,
         }
         # If hedge/negative component exists due negative covariance, normalization is still signed; report.
         risk_contrib = stabilized
@@ -897,13 +1125,19 @@ def correlation_and_diversification_analysis(
                 increases.append({"pair": pair, "full_sample_correlation": base_value, "stress_correlation": value, "increase": value - base_value})
         increases.sort(key=lambda row: row["increase"], reverse=True)
         diversification_breakdown.append({"stress_period": stress_name, "largest_correlation_increases": increases[:5]})
+    status = "insufficient_coverage" if not coverage_ok else ("ok" if n_obs >= min_observations else "insufficient_observations")
     return {
-        "status": "ok" if n_obs >= min_observations else "insufficient_observations",
+        "status": status,
+        "publishable": bool(status == "ok"),
+        "coverage_requirement_met": coverage_ok,
+        "min_coverage_fraction": min_coverage_fraction,
+        "excluded_weight_before_renormalization": excluded_weight_before_renormalization,
         "asset_ids": asset_ids,
         "n_obs": n_obs,
         "missing_periods": missing_periods,
         "minimum_required": int(min_observations),
         "dof_adjusted_minimum": int(min_observations),
+        "periods_per_year": periods_per_year,
         "correlation_matrix": corr_matrix,
         "pairwise_correlations": pairs,
         "rolling_correlations": rolling,
@@ -999,41 +1233,258 @@ def asset_class_risk_profile(position: dict, market_data: dict) -> dict:
     return profile
 
 
-def _xirr(cashflows: list[tuple[date, float]]) -> float | None:
+def xirr_solution(cashflows: list[tuple[date, float]]) -> dict:
+    """Solve XIRR robustly and report no-root/multiple-root/sign-change diagnostics."""
     if len(cashflows) < 2:
-        return None
-    flows = sorted(cashflows, key=lambda item: item[0])
-    if not any(amount > 0 for _, amount in flows) or not any(amount < 0 for _, amount in flows):
-        return None
-    start = flows[0][0]
+        return {"status": "insufficient_cashflows", "rate": None, "roots": [], "sign_changes": 0, "note": "At least two dated cash flows are required."}
+    flows = sorted(((d, float(a)) for d, a in cashflows), key=lambda item: item[0])
+    signs = [1 if amount > 0 else (-1 if amount < 0 else 0) for _, amount in flows]
+    sign_changes = sum(1 for i in range(1, len(signs)) if signs[i] != 0 and signs[i - 1] != 0 and signs[i] != signs[i - 1])
+    if not any(a > 0 for _, a in flows) or not any(a < 0 for _, a in flows):
+        return {"status": "no_sign_change", "rate": None, "roots": [], "sign_changes": 0, "note": "Cash flows do not contain both positive and negative investor amounts."}
+    start_date = flows[0][0]
 
     def npv(rate: float) -> float:
-        return sum(amount / ((1.0 + rate) ** ((on_date - start).days / 365.0)) for on_date, amount in flows)
+        return sum(amount / ((1.0 + rate) ** ((on_date - start_date).days / 365.0)) for on_date, amount in flows)
 
-    low, high = -0.9999, 10.0
-    f_low, f_high = npv(low), npv(high)
-    if f_low * f_high > 0:
-        for candidate in (0.0, -0.5, 0.2, 0.5, 1.0, 2.0, 5.0):
-            value = npv(candidate)
-            if value == 0:
-                return candidate
-            if value * f_low < 0:
-                high = candidate
-                f_high = value
-                break
-            low, f_low = candidate, value
+    # Search transformed rate space u = ln(1+r) to cover deeply negative and large positive returns.
+    grid_u = [math.log(1e-4) + i * (math.log(11.0) - math.log(1e-4)) / 1600.0 for i in range(1601)]
+    roots = []
+    prev_u = None
+    prev_val = None
+    for u in grid_u:
+        rate = math.exp(u) - 1.0
+        try:
+            val = npv(rate)
+        except (OverflowError, ZeroDivisionError):
+            prev_u, prev_val = u, None
+            continue
+        if val == 0.0:
+            roots.append(rate)
+        elif prev_val is not None and prev_val * val < 0:
+            lo_u, hi_u = prev_u, u
+            f_lo, _f_hi = prev_val, val
+            for _ in range(80):
+                mid_u = (lo_u + hi_u) / 2.0
+                mid_rate = math.exp(mid_u) - 1.0
+                try:
+                    f_mid = npv(mid_rate)
+                except (OverflowError, ZeroDivisionError):
+                    break
+                if abs(f_mid) < 1e-10 or (hi_u - lo_u) < 1e-12:
+                    lo_u = hi_u = mid_u
+                    break
+                if f_lo * f_mid <= 0:
+                    hi_u, _f_hi = mid_u, f_mid
+                else:
+                    lo_u, f_lo = mid_u, f_mid
+            root = math.exp((lo_u + hi_u) / 2.0) - 1.0
+            roots.append(root)
+        prev_u, prev_val = u, val
+    unique_roots = []
+    for root in sorted(roots):
+        if not any(abs(root - existing) < 1e-7 for existing in unique_roots):
+            unique_roots.append(root)
+    if not unique_roots:
+        return {"status": "no_root_found", "rate": None, "roots": [], "sign_changes": sign_changes, "note": "No real rate > -100% resolves NPV to zero within the searched domain."}
+    if len(unique_roots) > 1:
+        return {"status": "multiple_roots_possible", "rate": None, "roots": unique_roots, "sign_changes": sign_changes, "note": "Multiple IRR roots exist; no single XIRR is authoritative."}
+    rate = unique_roots[0]
+    return {
+        "status": "ok",
+        "rate": rate,
+        "roots": unique_roots,
+        "sign_changes": sign_changes,
+        "npv_at_rate": npv(rate),
+        "note": "Unique root found; investor cash-flow convention: contributions negative, withdrawals positive, initial NAV negative, final NAV positive.",
+    }
+
+
+def _xirr(cashflows: list[tuple[date, float]]) -> float | None:
+    return xirr_solution(cashflows).get("rate")
+
+
+def _weights_from_computed(state_computed: dict) -> dict[str, float]:
+    nav = float((state_computed.get("totals") or {}).get("total_net_assets") or 0.0)
+    if nav <= 0:
+        return {}
+    weights = {}
+    for row in state_computed.get("positions") or []:
+        value = float(row.get("market_value_base") or 0.0)
+        if value <= 0:
+            continue
+        key = str(row.get("listing_id") or row.get("instrument_id") or row.get("symbol"))
+        weights[key] = weights.get(key, 0.0) + value / nav
+    for cash in state_computed.get("cash_positions") or []:
+        value = float(cash.get("settled_base") or 0.0) + float(cash.get("unsettled_base") or 0.0)
+        if value <= 0:
+            continue
+        key = f"CASH_{str(cash.get('currency') or '').upper()}"
+        weights[key] = weights.get(key, 0.0) + value / nav
+    return weights
+
+
+def _period_events(portfolio: dict, market_data: dict, base_currency: str, start: date, end: date, issues: list) -> dict:
+    """Collect period-restricted investor external flows, internal transfers and income/costs."""
+    events = {
+        "external_flows": [],
+        "internal_transfers": [],
+        "dividends_base": 0.0,
+        "interest_base": 0.0,
+        "fees_base": 0.0,
+        "financing_base": 0.0,
+        "taxes_base": 0.0,
+        "realized_gains_base": 0.0,
+        "unpriced_transactions": [],
+        "ignored_investment_trades": 0,
+        "dividend_events": [],
+        "interest_events": [],
+        "fee_events": [],
+        "financing_events": [],
+        "tax_events": [],
+    }
+    for tx in portfolio.get("transactions") or []:
+        tx_type = str(tx.get("type") or "").strip().lower().replace("-", "_").replace(" ", "_")
+        tx_date = _parse_date(tx.get("trade_date") or tx.get("date"))
+        if tx_date is None or tx_date > end or (start is not None and tx_date <= start):
+            continue
+        currency = str(tx.get("currency") or base_currency).upper()
+        fx_rate, fx_date = _fx_rate_on_or_before(market_data, currency, base_currency, tx_date)
+        if fx_rate is None:
+            events["unpriced_transactions"].append({"date": tx_date.isoformat(), "type": tx_type, "currency": currency, "amount": tx.get("amount"), "reason": "missing_fx_at_transaction_date"})
+            issues.append(
+                {
+                    "severity": "warning",
+                    "type": "unpriced_period_transaction",
+                    "message": f"Transaction on {tx_date} in {currency} could not be converted at transaction date; excluded from base-currency cash-flow attribution.",
+                }
+            )
+            continue
+        amount_local = float(tx.get("amount") or 0.0)
+        amount_base = amount_local * fx_rate
+        magnitude = abs(amount_base)
+        record = {
+            "date": tx_date,
+            "currency": currency,
+            "amount_local": amount_local,
+            "amount_base": amount_base,
+            "fx_rate": fx_rate,
+            "fx_date": fx_date.isoformat() if fx_date else None,
+            "transaction_id": tx.get("transaction_id"),
+            "type": tx_type,
+        }
+        if tx_type in {"deposit", "contribution", "cash_deposit", "wire_in"}:
+            record.update({"type": "contribution", "investor_cash_flow": -magnitude, "external_flow_into_portfolio": magnitude})
+            events["external_flows"].append(record)
+        elif tx_type in {"withdrawal", "cash_withdrawal", "wire_out", "distribution_out"}:
+            record.update({"type": "withdrawal", "investor_cash_flow": magnitude, "external_flow_into_portfolio": -magnitude})
+            events["external_flows"].append(record)
+        elif tx_type in {"transfer", "internal_transfer", "journal", "broker_transfer", "inter_account_transfer", "transfer_in", "transfer_out"} or "internal" in tx_type:
+            record.update({"type": "internal_transfer", "investor_cash_flow": 0.0, "note": "Internal transfer between accounts/currencies is not an external investor cash flow."})
+            events["internal_transfers"].append(record)
+        elif tx_type in {"dividend", "distribution", "income_distribution"}:
+            events["dividends_base"] += magnitude
+            events["dividend_events"].append({"date": tx_date, "amount_base": magnitude})
+        elif tx_type in {"interest", "interest_income"}:
+            events["interest_base"] += magnitude
+            events["interest_events"].append({"date": tx_date, "amount_base": magnitude})
+        elif tx_type in {"fee", "commission", "custody_fee"}:
+            events["fees_base"] += magnitude
+            events["fee_events"].append({"date": tx_date, "amount_base": magnitude})
+        elif tx_type in {"financing", "margin_interest", "borrow_fee"}:
+            events["financing_base"] += magnitude
+            events["financing_events"].append({"date": tx_date, "amount_base": magnitude})
+        elif tx_type in {"tax", "withholding_tax", "tax_withholding"}:
+            events["taxes_base"] += magnitude
+            events["tax_events"].append({"date": tx_date, "amount_base": magnitude})
+        elif tx_type in {"sell", "sale"}:
+            realized_local = float(tx.get("realized_pnl") or tx.get("realized_equity") or 0.0)
+            events["realized_gains_base"] += realized_local * fx_rate
+        elif tx_type in {"buy", "purchase"}:
+            events["ignored_investment_trades"] += 1
         else:
-            return None
-    for _ in range(200):
-        mid = (low + high) / 2.0
-        f_mid = npv(mid)
-        if abs(f_mid) < 1e-8 or (high - low) < 1e-9:
-            return mid
-        if f_low * f_mid <= 0:
-            high, f_high = mid, f_mid
-        else:
-            low, f_low = mid, f_mid
-    return (low + high) / 2.0
+            events["ignored_investment_trades"] += 1
+    return events
+
+
+def _twr_modified_dietz(nav_dates: list[date], navs: list[float], external_flows: list[dict], valuation_history: list[dict] | None = None) -> dict:
+    """Compute periodic TWR using pre-flow valuations when available, else Modified Dietz."""
+    if len(nav_dates) != len(navs) or len(navs) < 2:
+        return {"status": "insufficient_valuations", "period_returns": [], "twr": None, "method": "none"}
+    # Optional exact pre-flow valuation path.
+    if valuation_history:
+        hist = {}
+        for record in valuation_history:
+            d = _parse_date(record.get("date") or record.get("as_of"))
+            val = record.get("nav_base")
+            if d is not None and val is not None:
+                hist[d] = {"nav": float(val), "pre_flow_nav": record.get("pre_flow_nav_base")}
+        for d, val in zip(nav_dates, navs, strict=False):
+            hist.setdefault(d, {"nav": float(val), "pre_flow_nav": None})
+        if all(flow["date"] in hist for flow in external_flows):
+            sorted_dates = sorted(hist)
+            start_date = nav_dates[0]
+            end_date = nav_dates[-1]
+            relevant = [d for d in sorted_dates if start_date <= d <= end_date]
+            twr = 1.0
+            period_returns = []
+            base_value = hist[relevant[0]]["nav"]
+            for idx in range(1, len(relevant)):
+                d = relevant[idx]
+                point = hist[d]
+                flows_on_day = sum(flow["external_flow_into_portfolio"] for flow in external_flows if flow["date"] == d)
+                pre_value = point.get("pre_flow_nav")
+                if pre_value is None:
+                    pre_value = point["nav"] - flows_on_day
+                ret = (float(pre_value) / base_value - 1.0) if base_value > 0 else None
+                period_returns.append(ret)
+                if ret is not None:
+                    twr *= 1.0 + ret
+                base_value = point["nav"]
+            return {
+                "status": "ok",
+                "period_returns": period_returns,
+                "twr": twr - 1.0,
+                "method": "exact_pre_flow_valuations",
+                "flow_timing_assumption": "valuations at/immediately before external flow dates used; post-flow NAV starts the next subperiod",
+                "period_end_dates": [d.isoformat() for d in relevant[1:]],
+            }
+    # Modified Dietz per interval between available valuations.
+    twr = 1.0
+    period_returns = []
+    interval_details = []
+    for idx in range(1, len(nav_dates)):
+        start_date, end_date = nav_dates[idx - 1], nav_dates[idx]
+        start_nav, end_nav = float(navs[idx - 1]), float(navs[idx])
+        flows_in = [flow for flow in external_flows if start_date < flow["date"] <= end_date]
+        net_flow = sum(flow["external_flow_into_portfolio"] for flow in flows_in)
+        days = (end_date - start_date).days
+        weighted_flows = sum(flow["external_flow_into_portfolio"] * max(0.0, min(1.0, (end_date - flow["date"]).days / days)) for flow in flows_in) if days > 0 else 0.0
+        denominator = start_nav + weighted_flows
+        ret = None if denominator <= 0 else (end_nav - start_nav - net_flow) / denominator
+        period_returns.append(ret)
+        if ret is not None:
+            twr *= 1.0 + ret
+        interval_details.append(
+            {
+                "start": start_date.isoformat(),
+                "end": end_date.isoformat(),
+                "start_nav": start_nav,
+                "end_nav": end_nav,
+                "net_external_flow_into_portfolio": net_flow,
+                "weighted_flow_dietz": weighted_flows,
+                "return": ret,
+            }
+        )
+    return {
+        "status": "ok",
+        "period_returns": period_returns,
+        "twr": twr - 1.0,
+        "method": "modified_dietz_between_valuations",
+        "flow_timing_assumption": "No valuation immediately before each external flow was available; Modified Dietz weights each external flow by remaining fraction of the interval. Timing/timing-error limitations apply for large mid-period flows.",
+        "interval_details": interval_details,
+        "period_end_dates": [d.isoformat() for d in nav_dates[1:]],
+    }
 
 
 def performance_analysis(
@@ -1043,231 +1494,393 @@ def performance_analysis(
     *,
     as_of: date | None = None,
     config: dict | None = None,
+    issues: list | None = None,
 ) -> dict:
     cfg = {**DEFAULT_RISK_CONFIG, **(config or {})}
     as_of = as_of or _parse_date(computed.get("as_of")) or date.today()
     base_currency = str(computed.get("base_currency") or "EUR").upper()
+    issues = list(issues or [])
     snapshots = portfolio.get("snapshots") or []
-    snapshot_dates = sorted({d for s in snapshots for d in [_parse_date(s.get("statement_date"))] if d})
-    transactions = portfolio.get("transactions") or []
-    # External flows and income/fee events from transaction history.
-    flows = []
-    dividends = 0.0
-    fees = 0.0
-    financing = 0.0
-    realized_gains = 0.0
-    for tx in transactions:
-        tx_type = str(tx.get("type") or "").lower()
-        tx_date = _parse_date(tx.get("trade_date") or tx.get("date"))
-        amount = float(tx.get("amount") or 0.0)
-        currency = str(tx.get("currency") or base_currency).upper()
-        fx_rate, _ = _fx_rate_on_or_before(market_data, currency, base_currency, tx_date) if tx_date else (1.0, None)
-        amount_base = amount * fx_rate if fx_rate is not None else None
-        if tx_date is None or amount_base is None:
-            continue
-        if tx_type in {"deposit", "contribution"}:
-            flows.append({"date": tx_date, "amount": abs(amount_base), "type": "contribution", "currency": currency, "amount_local": amount})
-        elif tx_type in {"withdrawal", "distribution_out"}:
-            flows.append({"date": tx_date, "amount": -abs(amount_base), "type": "withdrawal", "currency": currency, "amount_local": amount})
-        elif tx_type in {"dividend", "distribution", "interest"}:
-            dividends += amount_base
-        elif tx_type in {"fee", "commission"}:
-            fees += abs(amount_base)
-        elif tx_type in {"financing", "margin_interest", "borrow_fee"}:
-            financing += abs(amount_base)
-        elif tx_type == "sell":
-            realized_gains += float(tx.get("realized_pnl") or tx.get("realized_equity") or 0.0) * (fx_rate or 1.0)
-    unrealized = sum(float(row.get("unrealized_pnl_base") or 0.0) for row in computed.get("positions") or [])
-    # Determine actual historical reconstruction availability: at least two distinct snapshot dates covering the period.
+    snapshot_dates = sorted({d for snap in snapshots for d in [_parse_date(snap.get("statement_date"))] if d})
     snapshot_span_days = (snapshot_dates[-1] - snapshot_dates[0]).days if len(snapshot_dates) >= 2 else 0
     actual_history = len(snapshot_dates) >= 2 and (snapshot_span_days >= 365 or len(snapshot_dates) >= 24)
     benchmark_rows = (market_data.get("benchmark") or {}).get("series") or []
-    all_benchmark_dates = [_parse_date(row.get("date")) for row in benchmark_rows if _parse_date(row.get("date")) and _parse_date(row.get("date")) <= as_of]
+    benchmark_dates_all = [_parse_date(row.get("date")) for row in benchmark_rows if _parse_date(row.get("date")) and _parse_date(row.get("date")) <= as_of]
     start_default = (
-        max(snapshot_dates[0], all_benchmark_dates[0])
-        if snapshot_dates and all_benchmark_dates
-        else (snapshot_dates[0] if snapshot_dates else (all_benchmark_dates[0] if all_benchmark_dates else None))
+        max(snapshot_dates[0], benchmark_dates_all[0])
+        if snapshot_dates and benchmark_dates_all
+        else (snapshot_dates[0] if snapshot_dates else (benchmark_dates_all[0] if benchmark_dates_all else None))
     )
     if actual_history and start_default:
-        dates = _benchmark_dates(market_data, start_default, as_of)
-    elif all_benchmark_dates:
-        dates = _benchmark_dates(market_data, all_benchmark_dates[0], as_of)
+        dates = _benchmark_dates(market_data, start_default, as_of, frequency="monthly")
+    elif benchmark_dates_all:
+        dates = _benchmark_dates(market_data, benchmark_dates_all[0], as_of, frequency="monthly")
     else:
         dates = []
+    window = int(cfg.get("observation_window") or 60)
+    if len(dates) > window:
+        dates = dates[-window:]
     if len(dates) < 2:
         return {
             "status": "insufficient_history",
             "actual_history": False,
             "hypothetical_current_holdings": True,
+            "performance_classification": "hypothetical_current_holdings",
+            "history_classification": portfolio.get("history_classification") or "unknown",
+            "data_classification": market_data.get("data_classification") or "unknown",
             "limitation": "No usable historical snapshot/market-price history; actual portfolio performance cannot be reconstructed.",
-            "dividends_base": dividends,
-            "fees_base": fees,
-            "financing_costs_base": financing,
-            "realized_gains_base": realized_gains,
-            "unrealized_gains_base": unrealized,
+            "unrealized_gains_base": sum(float(row.get("unrealized_pnl_base") or 0.0) for row in computed.get("positions") or []),
         }
-    # Limit to observation window if configured.
-    window = int(cfg.get("observation_window") or 60)
-    if len(dates) > window:
-        dates = dates[-window:]
     navs = []
     nav_dates = []
+    weights_by_date = {}
     if actual_history:
         actual_start = max(snapshot_dates[0], dates[0])
-        filtered = [d for d in dates if d >= actual_start]
-        for on_date in filtered:
+        for on_date in [d for d in dates if d >= actual_start]:
             try:
                 state_computed = compute_portfolio(portfolio, as_of=on_date, analysis_results=None, market_data=market_data)
                 nav = (state_computed.get("totals") or {}).get("total_net_assets")
                 if nav is not None:
                     navs.append(float(nav))
                     nav_dates.append(on_date)
+                    weights_by_date[on_date] = _weights_from_computed(state_computed)
             except (ValidationError, KeyError, ValueError, OSError):
                 continue
+    panel_cfg = {**cfg, "data_frequency": "monthly", "periods_per_year": 12}
+    panel = _asset_return_panel(computed, market_data, as_of, panel_cfg)
+    panel_dates = [_parse_date(d) for d in (panel.get("dates") or [])]
+    panel_index = {d: idx for idx, d in enumerate(panel_dates)}
     if actual_history and len(nav_dates) >= 2:
         actual = True
-        # TWR with external flows assumed at period end when intra-period flow timing is unavailable.
-        twr = 1.0
-        period_returns = []
-        external_flows_in_period = []
-        for idx in range(1, len(nav_dates)):
-            start_nav = navs[idx - 1]
-            end_nav = navs[idx]
-            period_flow = sum(flow["amount"] for flow in flows if nav_dates[idx - 1] < flow["date"] <= nav_dates[idx])
-            external_flows_in_period.append(period_flow)
-            period_return = None if start_nav <= 0 else (end_nav - period_flow) / start_nav - 1.0
-            period_returns.append(period_return)
-            if period_return is not None:
-                twr *= 1.0 + period_return
-        twr_value = twr - 1.0
-        xirr_flows = [(nav_dates[0], -navs[0])] + [(flow["date"], flow["amount"]) for flow in flows if nav_dates[0] < flow["date"] <= nav_dates[-1]] + [(nav_dates[-1], navs[-1])]
-        mwr = _xirr(xirr_flows)
-        nav_series = navs
-        nav_dates_out = nav_dates
-        flow_timing_assumption = "external cash flows assumed at period end for TWR because intra-period daily valuations are unavailable; MWR/XIRR uses dated transaction flows"
-        limitation = "Actual historical performance reconstructed from imported statement snapshots and dated transactions; intra-period flow timing approximated at period end for TWR."
+        aligned_dates = nav_dates
+        nav_start_base = navs[0]
     else:
         actual = False
-        panel = _asset_return_panel(computed, market_data, as_of, cfg)
-        # Hypothetical current holdings across available market dates.
-        panel_dates = [_parse_date(d) for d in (panel.get("dates") or [])]
-        usable = [i for i, d in enumerate(panel_dates) if d and d >= dates[0] and d <= as_of]
+        usable = [i for i, d in enumerate(panel_dates) if d and dates[0] <= d <= as_of]
         if len(usable) < 2:
             return {
                 "status": "insufficient_history",
                 "actual_history": False,
                 "hypothetical_current_holdings": True,
-                "limitation": "Insufficient historical market-price coverage for the current holdings; actual and hypothetical performance are not reported as reliable.",
-                "dividends_base": dividends,
-                "fees_base": fees,
-                "financing_costs_base": financing,
-                "realized_gains_base": realized_gains,
-                "unrealized_gains_base": unrealized,
+                "performance_classification": "hypothetical_current_holdings",
+                "limitation": "Insufficient historical market-price coverage for current holdings; actual and hypothetical performance are not reported as reliable.",
+                "unrealized_gains_base": sum(float(row.get("unrealized_pnl_base") or 0.0) for row in computed.get("positions") or []),
             }
-        returns_weighted = []
+        aligned_dates = [panel_dates[i] for i in usable]
+        return_indices = [i - 1 for i in usable[1:]]
         weights = panel["weights"]
-        for idx in range(1, len(usable)):
-            r, _weight_covered, _missing = _weighted_return(panel["returns"], weights, usable[idx])
-            returns_weighted.append(r)
-        period_returns = returns_weighted
-        value = 1.0
+        period_returns_hyp = []
+        for ret_idx in return_indices:
+            weighted = 0.0
+            for asset_id, weight in weights.items():
+                if weight <= 0:
+                    continue
+                series = panel["base_returns"].get(asset_id) or []
+                if ret_idx < len(series) and series[ret_idx] is not None:
+                    weighted += weight * float(series[ret_idx])
+            period_returns_hyp.append(weighted)
+        period_returns = period_returns_hyp
+        twr = 1.0
         for r in period_returns:
-            if r is not None:
-                value *= 1.0 + r
-        twr_value = value - 1.0
-        mwr = _xirr([(dates[0], -1.0), (dates[-1], value)])
-        nav_series = None
-        nav_dates_out = []
-        flow_timing_assumption = "hypothetical current holdings weighted by current portfolio weights; external flows not applicable"
-        limitation = (
-            "Hypothetical historical performance of today's holdings, not actual historical portfolio performance; imported statement snapshot history is insufficient for actual path reconstruction."
-        )
-    # Build normalized period return list matching dates length-1.
+            twr *= 1.0 + r
+        twr_value = twr - 1.0
+        nav_start_base = float((computed.get("totals") or {}).get("total_net_assets") or 0.0)
+    period_end = aligned_dates[-1]
+    events = _period_events(portfolio, market_data, base_currency, aligned_dates[0], period_end, issues)
+    external_flows = events["external_flows"]
     if actual:
-        aligned_dates = nav_dates_out
-        portfolio_returns = [r if r is not None else 0.0 for r in period_returns]
+        twr_result = _twr_modified_dietz(aligned_dates, navs, external_flows, valuation_history=portfolio.get("valuation_history"))
+        raw_period_returns = twr_result.get("period_returns") or []
+        if any(r is None for r in raw_period_returns) or not raw_period_returns:
+            raw_period_returns = []
+            for idx in range(1, len(navs)):
+                start_nav, end_nav = navs[idx - 1], navs[idx]
+                raw_period_returns.append((end_nav / start_nav - 1.0) if start_nav > 0 else 0.0)
+            twr_result = {**twr_result, "period_returns": raw_period_returns, "method": twr_result.get("method") or "simple_nav_return", "twr": math.prod(1.0 + r for r in raw_period_returns) - 1.0}
+        period_returns = [float(r) for r in raw_period_returns]
+        twr_value = float(twr_result["twr"])
+        flow_timing_assumption = twr_result["flow_timing_assumption"]
+        twr_method = twr_result["method"]
+        limitation = "Actual historical portfolio reconstructed from imported statement snapshots and point-in-time prices/FX; " + (
+            "valuations immediately before external flows were available."
+            if twr_method == "exact_pre_flow_valuations"
+            else "no valuation immediately before every external flow was available, so Modified Dietz flow weighting is used; timing/timing-error limitations apply."
+        )
+        xirr_cashflows = (
+            [(aligned_dates[0], -navs[0])]
+            + [(flow["date"], flow["investor_cash_flow"]) for flow in external_flows if aligned_dates[0] < flow["date"] <= aligned_dates[-1]]
+            + [(aligned_dates[-1], navs[-1])]
+        )
+        xirr_result = xirr_solution(xirr_cashflows)
+        mwr = xirr_result.get("rate")
+        hypothetical_irr = None
     else:
-        aligned_dates = [d for d in panel_dates[usable[0] : usable[-1] + 1]]
-        portfolio_returns = []
-        for idx in range(1, len(usable)):
-            r, _covered, _missing = _weighted_return(panel["returns"], weights, usable[idx])
-            portfolio_returns.append(float(r) if r is not None else 0.0)
+        twr_method = "hypothetical_current_weights_period_returns"
+        flow_timing_assumption = "Hypothetical current holdings weighted by current portfolio weights each period; external investor cash flows are not applicable."
+        limitation = "Hypothetical historical performance of today's holdings, not actual historical portfolio performance; imported statement snapshot history is insufficient for actual path reconstruction. Current weights are held as constant monthly rebalanced weights."
+        xirr_cashflows = None
+        xirr_result = {
+            "status": "not_applicable_hypothetical_current_holdings_no_investor_cashflows",
+            "rate": None,
+            "roots": [],
+            "sign_changes": 0,
+            "note": "MWR/XIRR requires actual dated investor cash flows; only a hypothetical holding-period IRR is reported.",
+        }
+        mwr = None
+        hypothetical_irr = xirr_solution([(aligned_dates[0], -1.0), (aligned_dates[-1], 1.0 + twr_value)])
+    # Benchmark/risk-free alignment.
     dates_iso = [d.isoformat() for d in aligned_dates]
     benchmark_rets = _benchmark_returns(market_data, dates_iso, base_currency)
-    benchmark_clean = [float(r) for r in benchmark_rets if r is not None]
-    risk_free = _risk_free_monthly(market_data, dates_iso, cfg, base_currency)
+    risk_free = _risk_free_returns(market_data, dates_iso, cfg, base_currency, periods_per_year=12)
+    benchmark_aligned = benchmark_rets if len(benchmark_rets) == len(period_returns) else None
+    risk_free_aligned = risk_free if len(risk_free) == len(period_returns) else None
     risk = calculate_risk_metrics(
-        portfolio_returns,
-        benchmark_returns=benchmark_rets[-len(portfolio_returns) :] if len(benchmark_clean) >= len(portfolio_returns) else None,
-        risk_free_returns=risk_free[-len(portfolio_returns) :],
+        period_returns,
+        benchmark_returns=benchmark_aligned,
+        risk_free_returns=risk_free_aligned,
         confidence_level=float(cfg.get("confidence_level") or 0.95),
-        periods_per_year=int(cfg.get("periods_per_year") or 12),
+        periods_per_year=12,
         min_observations=int(cfg.get("min_observations") or 24),
         rolling_window=int(cfg.get("rolling_window") or 12),
         downside_threshold=float(cfg.get("downside_threshold") or 0.0),
+        min_tail_observations=int(cfg.get("min_tail_observations") or 10),
     )
-    bench_cum = 1.0
-    for r in benchmark_clean[-len(portfolio_returns) :]:
-        bench_cum *= 1.0 + r
-    benchmark_total_return = bench_cum - 1.0 if benchmark_clean else None
-    # Local-currency vs base-currency and FX contribution.
-    local_returns = []
-    weights = _asset_return_panel(computed, market_data, as_of, cfg).get("weights", {})
-    panel = _asset_return_panel(computed, market_data, as_of, cfg)
-    for idx in range(len(portfolio_returns)):
-        weighted_local = 0.0
-        weight_sum = 0.0
-        for asset in panel.get("assets") or []:
-            asset_weight = float(asset.get("weight") or 0.0)
-            if asset_weight <= 0 or asset["asset_id"] not in weights:
-                continue
-            series = panel["returns"].get(asset["asset_id"]) or []
-            if idx < len(series) and series[idx] is not None:
-                weighted_local += asset_weight * float(series[idx])
-                weight_sum += asset_weight
-        local_returns.append(weighted_local / weight_sum if weight_sum > 0 else 0.0)
-    local_cum = 1.0
-    for r in local_returns:
-        local_cum *= 1.0 + r
-    local_total = local_cum - 1.0
-    fx_contrib = (1.0 + twr_value) / (1.0 + local_total) - 1.0 if (1.0 + local_total) != 0 else None
+    # Attribution with historical holdings/weights for actual reconstruction and fixed current weights for hypothetical.
+    attribution_periods = []
+    component_sums = {
+        "local_asset_performance": 0.0,
+        "currency_translation": 0.0,
+        "asset_fx_interaction": 0.0,
+        "dividends_and_distributions": 0.0,
+        "interest": 0.0,
+        "fees_financing_taxes": 0.0,
+        "residual_unexplained": 0.0,
+    }
+    coverage_weights = []
+    min_coverage_fraction = float(cfg.get("min_coverage_fraction") or 0.8)
+    local_portfolio_returns = []
+    for idx in range(len(period_returns)):
+        start_date, end_date = aligned_dates[idx], aligned_dates[idx + 1]
+        start_nav = navs[idx] if actual else nav_start_base
+        ret_idx = panel_index.get(end_date)
+        ret_idx = ret_idx - 1 if ret_idx is not None else None
+        weights = (weights_by_date.get(start_date) or {}) if actual else panel["weights"]
+        local_c = fx_c = inter_c = base_c = covered_weight = 0.0
+        priced_weight = adjusted_weight = 0.0
+        any_adjusted = False
+        if ret_idx is not None:
+            for asset_id, weight in weights.items():
+                if weight <= 0:
+                    continue
+                local_series = panel["local_returns"].get(asset_id) or []
+                fx_series = panel["fx_returns"].get(asset_id) or []
+                if ret_idx >= len(local_series) or ret_idx >= len(fx_series):
+                    continue
+                lr, fr = local_series[ret_idx], fx_series[ret_idx]
+                if lr is None or fr is None:
+                    continue
+                local_c += weight * float(lr)
+                fx_c += weight * float(fr)
+                inter_c += weight * float(lr) * float(fr)
+                base_c += weight * ((1.0 + float(lr)) * (1.0 + float(fr)) - 1.0)
+                covered_weight += weight
+                asset_cov = (panel["coverage"].get("assets") or {}).get(asset_id) or {}
+                asset_meta = next((a for a in panel["assets"] if a["asset_id"] == asset_id), {})
+                if asset_meta.get("asset_class") != "cash":
+                    priced_weight += weight
+                    if asset_cov.get("price_adjusted_for_distributions"):
+                        adjusted_weight += weight
+                        any_adjusted = True
+        period_return = period_returns[idx]
+        costs = (events["fees_base"] + events["financing_base"] + events["taxes_base"]) if actual else 0.0
+        costs_component = -(costs / start_nav) if start_nav > 0 else 0.0
+        interest_events = [ev for ev in events.get("interest_events", []) if start_date < ev["date"] <= end_date] if actual else []
+        dividend_events = [ev for ev in events.get("dividend_events", []) if start_date < ev["date"] <= end_date] if actual else []
+        interest_base_period = sum(ev["amount_base"] for ev in interest_events)
+        dividend_base_period = sum(ev["amount_base"] for ev in dividend_events)
+        if actual and priced_weight > 0 and any_adjusted and adjusted_weight >= priced_weight - 1e-9:
+            dividends_component = 0.0
+            interest_component = 0.0
+            distribution_mode = "embedded_in_adjusted_total_return_prices_not_added_again"
+        elif actual and not any_adjusted:
+            dividends_component = dividend_base_period / start_nav if start_nav > 0 else 0.0
+            interest_component = interest_base_period / start_nav if start_nav > 0 else 0.0
+            distribution_mode = "added_from_cash_transactions_for_unadjusted_prices"
+        else:
+            dividends_component = 0.0
+            interest_component = 0.0
+            distribution_mode = "mixed_price_basis_residual_not_double_counted"
+        residual = period_return - (local_c + fx_c + inter_c + dividends_component + interest_component + costs_component)
+        record = {
+            "start": start_date.isoformat(),
+            "end": end_date.isoformat(),
+            "portfolio_return": period_return,
+            "weight_coverage": covered_weight,
+            "historical_weights_used": actual,
+            "local_asset_performance": local_c,
+            "currency_translation": fx_c,
+            "asset_fx_interaction": inter_c,
+            "base_asset_price_performance": base_c,
+            "dividends_and_distributions": dividends_component,
+            "interest": interest_component,
+            "fees_financing_taxes": costs_component,
+            "residual_unexplained": residual,
+            "distribution_attribution_mode": distribution_mode,
+            "price_adjusted_weight": adjusted_weight,
+            "priced_weight": priced_weight,
+        }
+        attribution_periods.append(record)
+        coverage_weights.append(covered_weight)
+        local_portfolio_returns.append(local_c)
+        for key, value in (
+            ("local_asset_performance", local_c),
+            ("currency_translation", fx_c),
+            ("asset_fx_interaction", inter_c),
+            ("dividends_and_distributions", dividends_component),
+            ("interest", interest_component),
+            ("fees_financing_taxes", costs_component),
+            ("residual_unexplained", residual),
+        ):
+            component_sums[key] += value
+    arithmetic_sum = sum(period_returns)
+    local_compounded = math.prod(1.0 + r for r in local_portfolio_returns) - 1.0 if local_portfolio_returns else None
+    coverage_min = min(coverage_weights) if coverage_weights else 1.0
+    coverage_ok = bool(coverage_min >= min_coverage_fraction - 1e-9)
+    if not coverage_ok:
+        risk = {
+            **risk,
+            "diagnostic_status": risk.get("status"),
+            "status": "insufficient_coverage",
+            "publishable": False,
+            "coverage_status": "below_configured_minimum",
+            "min_coverage_fraction": min_coverage_fraction,
+            "minimum_period_weight_coverage": coverage_min,
+        }
+    else:
+        risk = {
+            **risk,
+            "publishable": bool(risk.get("status") == "ok" and coverage_ok),
+            "coverage_status": "ok",
+            "min_coverage_fraction": min_coverage_fraction,
+            "minimum_period_weight_coverage": coverage_min,
+        }
+    benchmark_valid = [float(r) for r in benchmark_aligned if r is not None] if benchmark_aligned and all(r is not None for r in benchmark_aligned) else []
+    benchmark_total_return = (math.prod(1.0 + r for r in benchmark_valid) - 1.0) if benchmark_valid else None
+    history_classification = portfolio.get("history_classification") or ("actual_investor_history" if actual else "hypothetical_current_holdings")
+    data_classification = market_data.get("data_classification") or "unknown"
+    if actual:
+        if history_classification == "reconstructed_reference_portfolio_real_market_data":
+            performance_classification = "reconstructed_portfolio_real_market_data"
+            performance_basis = "reconstructed_portfolio_real_market_data"
+        elif history_classification == "synthetic_mathematical_demo" or data_classification == "synthetic_mathematical_demo":
+            performance_classification = "synthetic_mathematical_reconstruction"
+            performance_basis = "synthetic_mathematical_reconstruction"
+        else:
+            performance_classification = "actual_investor_history"
+            performance_basis = "actual_historical_portfolio"
+    else:
+        performance_classification = "hypothetical_current_holdings"
+        performance_basis = "hypothetical_historical_performance_of_current_holdings"
     return {
         "status": "ok" if risk.get("status") == "ok" else risk.get("status"),
         "actual_history": actual,
+        "actual_investor_history": bool(actual and performance_classification == "actual_investor_history"),
         "hypothetical_current_holdings": not actual,
+        "performance_basis": performance_basis,
+        "performance_classification": performance_classification,
+        "history_classification": history_classification,
+        "data_classification": data_classification,
         "limitation": limitation,
         "flow_timing_assumption": flow_timing_assumption,
-        "period_start": aligned_dates[0].isoformat() if aligned_dates else None,
-        "period_end": aligned_dates[-1].isoformat() if aligned_dates else None,
-        "nav_series": [{"date": d.isoformat(), "nav_base": v} for d, v in zip(nav_dates_out, nav_series, strict=False)] if actual else None,
-        "period_returns": portfolio_returns,
-        "benchmark_returns": benchmark_rets[-len(portfolio_returns) :] if len(benchmark_clean) >= len(portfolio_returns) else benchmark_rets,
-        "risk_free_returns": risk_free[-len(portfolio_returns) :],
+        "twr_method": twr_method,
+        "twr_interval_details": twr_result.get("interval_details") if actual else None,
+        "period_start": aligned_dates[0].isoformat(),
+        "period_end": aligned_dates[-1].isoformat(),
+        "nav_series": [{"date": d.isoformat(), "nav_base": v} for d, v in zip(nav_dates, navs, strict=False)] if actual else None,
+        "period_end_dates": [d.isoformat() for d in aligned_dates[1:]],
+        "period_returns": period_returns,
+        "benchmark_returns": benchmark_aligned,
+        "risk_free_returns": risk_free_aligned,
         "time_weighted_return": twr_value,
         "money_weighted_return_xirr": mwr,
-        "xirr_cashflows": [{"date": d.isoformat(), "amount": a} for d, a in xirr_flows] if actual else None,
-        "realized_gains_base": realized_gains,
-        "unrealized_gains_base": unrealized,
-        "dividends_and_distributions_base": dividends,
-        "fees_base": fees,
-        "financing_costs_base": financing,
-        "capital_contributions_base": sum(flow["amount"] for flow in flows if flow["amount"] > 0),
-        "capital_withdrawals_base": sum(flow["amount"] for flow in flows if flow["amount"] < 0),
-        "capital_flows": [{"date": flow["date"].isoformat(), "amount": flow["amount"], "type": flow["type"]} for flow in flows],
-        "local_currency_total_return": local_total,
+        "xirr_solution": xirr_result,
+        "xirr_cashflows": [{"date": d.isoformat(), "amount": a} for d, a in xirr_cashflows] if xirr_cashflows else None,
+        "xirr_cashflow_convention": "investor cash flow: contributions negative, withdrawals positive, initial NAV negative, final NAV positive",
+        "xirr_basis": "dated_investor_cashflows_plus_opening_and_closing_nav" if actual else "not_applicable_no_actual_investor_cashflows",
+        "hypothetical_holding_period_irr": hypothetical_irr,
+        "realized_gains_base": events["realized_gains_base"],
+        "unrealized_gains_base": sum(float(row.get("unrealized_pnl_base") or 0.0) for row in computed.get("positions") or []),
+        "dividends_and_distributions_base": events["dividends_base"],
+        "interest_base": events["interest_base"],
+        "fees_base": events["fees_base"],
+        "financing_costs_base": events["financing_base"],
+        "taxes_base": events["taxes_base"],
+        "capital_contributions_base": sum(-flow["investor_cash_flow"] for flow in external_flows if flow["investor_cash_flow"] < 0),
+        "capital_withdrawals_base": sum(flow["investor_cash_flow"] for flow in external_flows if flow["investor_cash_flow"] > 0),
+        "net_external_flow_base": sum(flow["external_flow_into_portfolio"] for flow in external_flows),
+        "capital_flows": [
+            {
+                "date": flow["date"].isoformat(),
+                "amount": flow["investor_cash_flow"],
+                "investor_cash_flow": flow["investor_cash_flow"],
+                "external_flow_into_portfolio": flow["external_flow_into_portfolio"],
+                "type": flow["type"],
+                "currency": flow["currency"],
+            }
+            for flow in external_flows
+        ],
+        "internal_transfers_excluded": [
+            {"date": flow["date"].isoformat(), "type": flow["type"], "amount_local": flow["amount_local"], "currency": flow["currency"], "reason": flow["note"]}
+            for flow in events["internal_transfers"]
+        ],
+        "unpriced_period_transactions": events["unpriced_transactions"],
+        "local_currency_total_return": local_compounded,
         "base_currency_total_return": twr_value,
-        "fx_contribution": fx_contrib,
+        "fx_contribution": component_sums["currency_translation"] + component_sums["asset_fx_interaction"],
+        "fx_contribution_compounded_difference": (twr_value - local_compounded) if local_compounded is not None else None,
+        "currency_attribution": {
+            "historical_weights_used": actual,
+            "weight_basis": "start_of_period_historical_holdings" if actual else "current_weights_constant_monthly_rebalanced",
+            "periods": attribution_periods,
+            "component_sums_arithmetic": component_sums,
+            "sum_of_period_returns_arithmetic": arithmetic_sum,
+            "compounded_twr_return": twr_value,
+            "compounding_timing_effect": twr_value - arithmetic_sum,
+            "reconciliation_check": arithmetic_sum - sum(component_sums.values()),
+            "local_currency_price_total_return": local_compounded,
+            "fx_translation_sum": component_sums["currency_translation"],
+            "asset_fx_interaction_sum": component_sums["asset_fx_interaction"],
+            "fx_contribution_sum": component_sums["currency_translation"] + component_sums["asset_fx_interaction"],
+            "distribution_double_count_control": "Adjusted total-return price series already include distributions; dividend/interest cash transactions are not added again for those assets. Unadjusted price series require cash distribution attribution; mixed bases leave residual unexplained.",
+            "distribution_double_count_detail": {
+                "cash_dividends_and_distributions_period_base": events["dividends_base"],
+                "dividends_component_added_to_attribution": component_sums["dividends_and_distributions"],
+                "cash_interest_period_base": events["interest_base"],
+                "interest_component_added_to_attribution": component_sums["interest"],
+                "any_adjusted_total_return_prices_used": any(
+                    (panel.get("coverage", {}).get("assets", {}).get(aid) or {}).get("price_adjusted_for_distributions") for aid in (panel.get("weights") or {})
+                ),
+            },
+            "note": "Decomposition is additive by period and component; compounded TWR differs from the arithmetic sum by the compounding/timing effect, shown separately. Residual captures unexplained effects.",
+        },
         "benchmark_total_return": benchmark_total_return,
         "excess_return_vs_benchmark": (twr_value - benchmark_total_return) if benchmark_total_return is not None else None,
-        "performance_basis": "actual_historical_portfolio" if actual else "hypothetical_historical_performance_of_current_holdings",
         "risk": risk,
         "coverage": {
             "snapshot_dates": [d.isoformat() for d in snapshot_dates],
-            "observations": len(portfolio_returns),
+            "observations": len(period_returns),
             "minimum_required": int(cfg.get("min_observations") or 24),
-            "benchmark_available_observations": len(benchmark_clean),
+            "benchmark_available_observations": len(benchmark_valid),
             "risk_free_observations": len(risk_free),
+            "minimum_period_weight_coverage": coverage_min,
+            "min_coverage_fraction": min_coverage_fraction,
+            "coverage_requirement_met": coverage_ok,
+            "excluded_weight_before_renormalization": max(0.0, 1.0 - coverage_min),
+            "risk_publishable": bool(risk.get("publishable")),
+            "history_classification": history_classification,
+            "data_classification": data_classification,
         },
+        "data_quality_issues": issues,
     }
 
 
@@ -1284,24 +1897,30 @@ def market_risk_correlation_analysis(
     dates = panel["dates"]
     weights = panel["weights"]
     returns_by_asset = {}
+    excluded_assets = []
     for asset in panel["assets"]:
         asset_id = asset["asset_id"]
         weight = weights.get(asset_id, 0.0)
         if weight <= 0:
             continue
         asset_returns = panel["returns"].get(asset_id) or []
-        # For covariance/correlation, assets with missing history should not get artificial constant zero returns; report and exclude unless cash-like.
         coverage = (panel["coverage"].get("assets") or {}).get(asset_id) or {}
-        if coverage.get("status") == "missing_price_history":
+        if coverage.get("status") in {"missing_price_history", "missing_fx_history", "insufficient_observations"} or sum(1 for r in asset_returns if r is not None) < 2:
             coverage["excluded_from_covariance"] = True
+            excluded_assets.append({"asset_id": asset_id, "weight": weight, "reason": coverage.get("status") or "insufficient_observations"})
             continue
         returns_by_asset[asset_id] = asset_returns
-    weights_for_corr = {asset_id: weight for asset_id, weight in weights.items() if asset_id in returns_by_asset}
-    total_weight = sum(weights_for_corr.values())
-    if total_weight > 0:
-        weights_for_corr = {k: v / total_weight for k, v in weights_for_corr.items()}
+    weights_original = {asset_id: weight for asset_id, weight in weights.items() if weight > 0}
+    total_weight = sum(weights_original.values())
+    weights_for_corr = {asset_id: weight for asset_id, weight in weights_original.items() if asset_id in returns_by_asset}
+    covered_weight = sum(weights_for_corr.values())
+    excluded_weight = max(0.0, (total_weight - covered_weight) / total_weight) if total_weight else 0.0
+    if covered_weight > 0:
+        weights_for_corr = {k: v / covered_weight for k, v in weights_for_corr.items()}
     benchmark_rets = _benchmark_returns(market_data, dates, panel["base_currency"])
     stress_periods = market_data.get("stress_periods") or {}
+    periods_per_year = int(panel.get("periods_per_year") or cfg.get("periods_per_year") or 12)
+    min_coverage_fraction = float(cfg.get("min_coverage_fraction") or 0.8)
     corr = correlation_and_diversification_analysis(
         returns_by_asset,
         weights_for_corr,
@@ -1311,6 +1930,9 @@ def market_risk_correlation_analysis(
         min_observations=int(cfg.get("min_observations") or 24),
         rolling_window=int(cfg.get("rolling_window") or 12),
         shrinkage_min_observations=int(cfg.get("covariance_min_observations") or 24),
+        periods_per_year=periods_per_year,
+        min_coverage_fraction=min_coverage_fraction,
+        excluded_weight_before_renormalization=excluded_weight,
     )
     # Risk-free/benchmark info and sample diagnostics.
     corr["benchmark"] = {
@@ -1325,8 +1947,85 @@ def market_risk_correlation_analysis(
     }
     corr["coverage"] = panel["coverage"]
     corr["assets"] = [{k: v for k, v in asset.items() if k != "price_rows"} for asset in panel["assets"]]
-    corr["excluded_weight"] = max(0.0, 1.0 - total_weight)
+    corr["excluded_weight"] = excluded_weight
+    corr["excluded_weight_before_renormalization"] = excluded_weight
+    corr["weights_renormalized"] = bool(covered_weight > 0 and abs(covered_weight / total_weight - 1.0) > 1e-9 if total_weight else False) if total_weight else False
+    corr["included_weight_before_renormalization"] = covered_weight / total_weight if total_weight else 0.0
+    corr["excluded_assets"] = excluded_assets
+    corr["frequency"] = panel.get("frequency")
+    corr["periods_per_year"] = periods_per_year
+    corr["min_coverage_fraction"] = min_coverage_fraction
+    corr["data_classification"] = panel.get("data_classification")
     corr["note"] = (
-        "Stabilized covariance uses noise-scaled diagonal shrinkage; risk contributions reconcile to portfolio volatility when covariance is estimated. Missing-history assets are excluded and reported rather than assigned zero risk."
+        "Stabilized covariance uses noise-scaled constant-correlation shrinkage with positive-semidefinite validation; risk contributions reconcile to portfolio volatility when covariance is estimated. "
+        "Missing-history assets are excluded, excluded weight is reported before renormalization, and minimum coverage gates publishing rather than silently assigning zero risk."
     )
     return corr
+
+
+def current_holdings_risk_metrics(
+    computed: dict,
+    market_data: dict,
+    *,
+    as_of: date | None = None,
+    config: dict | None = None,
+    frequency: str = "daily",
+) -> dict:
+    """Compute risk metrics for current holdings using asset returns at the requested frequency."""
+    cfg = {**DEFAULT_RISK_CONFIG, **(config or {})}
+    as_of = as_of or _parse_date(computed.get("as_of")) or date.today()
+    periods = 252 if frequency == "daily" else 12
+    panel_cfg = {**cfg, "data_frequency": frequency, "periods_per_year": periods}
+    panel = _asset_return_panel(computed, market_data, as_of, panel_cfg)
+    weights = panel.get("weights") or {}
+    dates = panel.get("dates") or []
+    min_coverage = float(cfg.get("min_coverage_fraction") or 0.8)
+    portfolio_returns = []
+    coverages = []
+    length = max(0, len(dates) - 1)
+    for idx in range(length):
+        weighted = 0.0
+        covered = 0.0
+        for asset_id, weight in weights.items():
+            if weight <= 0:
+                continue
+            series = panel["returns"].get(asset_id) or []
+            if idx < len(series) and series[idx] is not None:
+                weighted += weight * float(series[idx])
+                covered += weight
+        if covered > 0:
+            portfolio_returns.append(weighted / covered)
+            coverages.append(covered)
+        else:
+            portfolio_returns.append(0.0)
+            coverages.append(0.0)
+    window = int((cfg.get("daily_observation_window") if frequency == "daily" else cfg.get("observation_window")) or cfg.get("observation_window") or 60)
+    if len(portfolio_returns) > window:
+        portfolio_returns = portfolio_returns[-window:]
+        coverages = coverages[-window:]
+    risk = calculate_risk_metrics(
+        portfolio_returns,
+        confidence_level=float(cfg.get("confidence_level") or 0.95),
+        periods_per_year=periods,
+        min_observations=int(cfg.get("min_observations") or 24),
+        rolling_window=int(cfg.get("rolling_window") or (63 if frequency == "daily" else 12)),
+        downside_threshold=float(cfg.get("downside_threshold") or 0.0),
+        min_tail_observations=int(cfg.get("min_tail_observations") or 10),
+    )
+    min_cov = min(coverages) if coverages else 1.0
+    coverage_ok = min_cov >= min_coverage - 1e-9
+    if not coverage_ok:
+        risk = {**risk, "diagnostic_status": risk.get("status"), "status": "insufficient_coverage", "publishable": False}
+    else:
+        risk = {**risk, "publishable": bool(risk.get("status") == "ok" and coverage_ok)}
+    return {
+        "status": risk.get("status"),
+        "publishable": risk.get("publishable"),
+        "basis": f"current_holdings_{frequency}_asset_returns_constant_weights_rebalanced",
+        "frequency": frequency,
+        "periods_per_year": periods,
+        "n_obs": len(portfolio_returns),
+        "risk": risk,
+        "coverage": {"minimum_period_weight_coverage": min_cov, "min_coverage_fraction": min_coverage, "coverage_requirement_met": coverage_ok, "panel_coverage": panel.get("coverage")},
+        "note": "Daily/period-frequency current-holdings risk is a hypothetical model-portfolio calculation using current weights; it is separate from actual historical portfolio NAV performance.",
+    }

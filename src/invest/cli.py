@@ -1,3 +1,4 @@
+# pylint: disable=too-many-lines
 """Command-line entry points for offline cases, coverage, identity and replay."""
 
 import argparse
@@ -339,6 +340,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--window", type=int, default=None, help="Observation window in periods")
         sub.add_argument("--confidence", type=float, default=None, help="VaR/CVaR confidence level (e.g. 0.95)")
         sub.add_argument("--rolling-window", type=int, default=None)
+        sub.add_argument("--frequency", choices=("monthly", "daily"), default=None, help="Risk calculation observation frequency where daily data permits")
+        sub.add_argument("--min-tail-observations", type=int, default=None)
         sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
         sub.add_argument("--output", default=None)
         sub.add_argument("--report", default=None, help="Markdown report output (risk-report)")
@@ -651,7 +654,13 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     config = {}
     if getattr(args, "config", None):
         config = load_stress_config(args.config)
-    for key, attr in (("observation_window", "window"), ("confidence_level", "confidence"), ("rolling_window", "rolling_window")):
+    for key, attr in (
+        ("observation_window", "window"),
+        ("confidence_level", "confidence"),
+        ("rolling_window", "rolling_window"),
+        ("data_frequency", "frequency"),
+        ("min_tail_observations", "min_tail_observations"),
+    ):
         if getattr(args, attr, None) is not None:
             config[key] = getattr(args, attr)
     portfolio_for_compute = inject_market_fx(portfolio, market_data) if market_data else portfolio

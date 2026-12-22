@@ -4915,5 +4915,7 @@
     }
   ],
   "market_price_history": [],
-  "import_issues": []
+  "import_issues": [],
+  "history_classification": "synthetic_mathematical_demo",
+  "portfolio_origin": "imported JSON/CSV synthetic statement fixtures for inventory demonstration"
 }

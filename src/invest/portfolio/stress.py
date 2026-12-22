@@ -1,4 +1,4 @@
-# pylint: disable=line-too-long,missing-function-docstring,too-many-locals,too-many-branches,too-many-statements,too-many-arguments,too-many-positional-arguments,too-many-nested-blocks,too-many-return-statements,unused-argument,unused-variable
+# pylint: disable=line-too-long,too-many-lines,too-many-boolean-expressions,missing-function-docstring,too-many-locals,too-many-branches,too-many-statements,too-many-arguments,too-many-positional-arguments,too-many-nested-blocks,too-many-return-statements,unused-argument,unused-variable
 # ruff: noqa: E501
 """Stress testing engine and liquidity/survivability analysis for read-only portfolio risk."""
 
@@ -27,7 +27,7 @@ DEFAULT_STRESS_CONFIG = {
 
 
 def default_stress_scenarios() -> dict:
-    return {
+    scenarios = {
         "dotcom_collapse": {"label": "Dot-com collapse (historical 2000-2002)", "mode": "historical", "stress_period": "dotcom_2000_2002", "methodology": "A_immediate_mark_to_market"},
         "global_financial_crisis_2008": {
             "label": "Global financial crisis (historical 2007-2009)",
@@ -124,6 +124,16 @@ def default_stress_scenarios() -> dict:
         },
     }
 
+    for scenario in scenarios.values():
+        if scenario.get("methodology") == "B_fundamental_intrinsic_value":
+            scenario["fundamental_transmission"] = {
+                "mode": "proportional_intrinsic_to_market",
+                "factor": 1.0,
+                "explicit_assumption": True,
+                "assumption": "Assumes quoted market value reprices one-for-one proportionally with the estimated intrinsic-value change; it does not assume convergence to intrinsic value or change the valuation gap.",
+            }
+    return scenarios
+
 
 def load_stress_config(path_or_payload) -> dict:
     if path_or_payload is None:
@@ -189,79 +199,345 @@ def _position_factor_records(factor_exposure: dict, position: dict) -> list[dict
     return rows
 
 
-def _factor_sensitivity(position: dict, factor: str, factor_metadata: list[dict], market_data: dict) -> tuple[float | None, str | None]:
+def _sensitivity_candidates(position: dict, factor: str, factor_metadata: list[dict], market_data: dict, purpose: str) -> list[dict]:
     meta = _instrument_meta(market_data, position)
-    sens_map = meta.get("factor_sensitivities") or {}
-    if factor in sens_map:
-        return float(sens_map[factor]), "instrument_metadata_pct_per_1pct_factor"
+    candidates = []
     for record in factor_metadata:
         if record.get("taxonomy_factor") != factor:
             continue
-        if record.get("fundamental_equity_sensitivity_pct_per_1pct_factor") is not None:
-            return float(record["fundamental_equity_sensitivity_pct_per_1pct_factor"]), "validated_isolated_dependency_valuation"
+        if purpose == "fundamental" and record.get("fundamental_equity_sensitivity_pct_per_1pct_factor") is not None:
+            quality = record.get("fundamental_sensitivity_quality") or ("verified_company_specific" if record.get("sensitivity_status") == "verified_quantitative" else "assumption_company_specific")
+            priority = 100 if quality == "verified_company_specific" else 50
+            candidates.append(
+                {
+                    "sensitivity_pct_per_1pct_factor": float(record["fundamental_equity_sensitivity_pct_per_1pct_factor"]),
+                    "source": "company_dependency_valuation",
+                    "quality": quality,
+                    "priority": priority,
+                    "applicable_to_methodology": True,
+                    "protection_embedded": True,
+                    "time_adjustments_embedded": True,
+                    "edge_id": record.get("edge_id"),
+                    "estimation_method": record.get("estimation_method"),
+                    "financial_line": record.get("financial_line"),
+                    "scope": record.get("scope"),
+                    "sensitivity_status": record.get("sensitivity_status"),
+                    "fundamental_valuation_impact": record.get("fundamental_valuation_impact"),
+                    "hedge_coverage": float(record.get("hedge_coverage") or 0.0),
+                    "pass_through_offset": float(record.get("pass_through_offset") or 0.0),
+                    "affected_share": float(record.get("affected_share") if record.get("affected_share") is not None else 1.0),
+                    "lag_periods": float(record.get("lag_periods") or 0.0),
+                    "duration_periods": record.get("duration_periods"),
+                }
+            )
         payload = record.get("sensitivity_payload")
-        if isinstance(payload, dict) and payload.get("base") is not None and abs(float(payload["base"])) > 0 and meta.get("equity_scale_m") and meta.get("shares_m"):
-            # Convert financial-line sensitivity into approximate equity percentage only when company equity scale is available in metadata.
+        if purpose == "fundamental" and isinstance(payload, dict) and payload.get("base") is not None and abs(float(payload["base"])) > 0 and meta.get("equity_scale_m") and meta.get("shares_m"):
             per_unit_pct = float(payload["base"]) / float(meta["equity_scale_m"]) * 100.0
-            return per_unit_pct, "dependency_sensitivity_scaled_by_company_equity"
-        # Qualitative/superseded/unknown direction does not give a coefficient.
-    return None, None
+            quality = "verified_company_specific" if record.get("sensitivity_status") == "verified_quantitative" else "assumption_company_specific"
+            candidates.append(
+                {
+                    "sensitivity_pct_per_1pct_factor": per_unit_pct,
+                    "source": "company_financial_line_sensitivity_scaled_by_equity",
+                    "quality": quality,
+                    "priority": 100 if quality == "verified_company_specific" else 50,
+                    "applicable_to_methodology": True,
+                    "protection_embedded": False,
+                    "time_adjustments_embedded": False,
+                    "edge_id": record.get("edge_id"),
+                    "estimation_method": record.get("estimation_method"),
+                    "financial_line": record.get("financial_line"),
+                    "scope": record.get("scope"),
+                    "sensitivity_status": record.get("sensitivity_status"),
+                    "hedge_coverage": float(record.get("hedge_coverage") or 0.0),
+                    "pass_through_offset": float(record.get("pass_through_offset") or 0.0),
+                    "affected_share": float(record.get("affected_share") if record.get("affected_share") is not None else 1.0),
+                    "lag_periods": float(record.get("lag_periods") or 0.0),
+                    "duration_periods": record.get("duration_periods"),
+                }
+            )
+        if record.get("sensitivity_status") in {"qualitative_unresolved", "assumption_based"}:
+            candidates.append(
+                {
+                    "sensitivity_pct_per_1pct_factor": None,
+                    "source": "company_dependency_valuation",
+                    "quality": "qualitative_or_unquantified",
+                    "priority": 0,
+                    "applicable_to_methodology": purpose == "fundamental",
+                    "status": record.get("sensitivity_status"),
+                    "edge_id": record.get("edge_id"),
+                }
+            )
+    immediate_map = meta.get("factor_sensitivities") or {}
+    fundamental_map = meta.get("fundamental_factor_sensitivities") or {}
+    if purpose == "immediate" and factor in immediate_map:
+        candidates.append(
+            {
+                "sensitivity_pct_per_1pct_factor": float(immediate_map[factor]),
+                "source": "instrument_metadata_immediate_sensitivity",
+                "quality": "instrument_metadata_assumption",
+                "priority": 80,
+                "applicable_to_methodology": True,
+                "protection_embedded": False,
+                "time_adjustments_embedded": False,
+                "hedge_coverage": float(meta.get("hedge_coverage") or 0.0),
+                "pass_through_offset": float(meta.get("pass_through_offset") or 0.0),
+                "affected_share": float(meta.get("affected_share") if meta.get("affected_share") is not None else 1.0),
+                "lag_periods": float(meta.get("lag_periods") or 0.0),
+                "duration_periods": meta.get("duration_periods"),
+            }
+        )
+    if purpose == "fundamental" and factor in fundamental_map:
+        candidates.append(
+            {
+                "sensitivity_pct_per_1pct_factor": float(fundamental_map[factor]),
+                "source": "instrument_metadata_fundamental_assumption",
+                "quality": "instrument_metadata_assumption",
+                "priority": 40,
+                "applicable_to_methodology": True,
+                "protection_embedded": False,
+                "time_adjustments_embedded": False,
+                "hedge_coverage": float(meta.get("hedge_coverage") or 0.0),
+                "pass_through_offset": float(meta.get("pass_through_offset") or 0.0),
+                "affected_share": float(meta.get("affected_share") if meta.get("affected_share") is not None else 1.0),
+                "lag_periods": float(meta.get("lag_periods") or 0.0),
+                "duration_periods": meta.get("duration_periods"),
+            }
+        )
+    if purpose == "fundamental" and factor in immediate_map:
+        candidates.append(
+            {
+                "sensitivity_pct_per_1pct_factor": float(immediate_map[factor]),
+                "source": "instrument_metadata_immediate_sensitivity",
+                "quality": "instrument_metadata_assumption",
+                "priority": 10,
+                "applicable_to_methodology": False,
+                "reason": "immediate_market_sensitivity_not_fundamental_intrinsic_value_sensitivity",
+            }
+        )
+    candidates.sort(key=lambda item: (item.get("applicable_to_methodology", False), item.get("priority", 0)), reverse=True)
+    return candidates
+
+
+def _select_factor_sensitivity(position: dict, factor: str, factor_metadata: list[dict], market_data: dict, purpose: str = "fundamental") -> tuple[dict | None, list[dict]]:
+    candidates = _sensitivity_candidates(position, factor, factor_metadata, market_data, purpose)
+    eligible = [cand for cand in candidates if cand.get("applicable_to_methodology") and cand.get("sensitivity_pct_per_1pct_factor") is not None]
+    return (eligible[0] if eligible else None), candidates
+
+
+def _factor_sensitivity(position: dict, factor: str, factor_metadata: list[dict], market_data: dict) -> tuple[float | None, str | None]:
+    chosen, _candidates = _select_factor_sensitivity(position, factor, factor_metadata, market_data, purpose="fundamental")
+    if chosen is None:
+        return None, None
+    return float(chosen["sensitivity_pct_per_1pct_factor"]), chosen.get("source")
 
 
 def _equity_like(asset_class: str) -> bool:
     return asset_class in {"equity", "equity_etf", "fund", "reit", "default"}
 
 
-def _asset_shock_for_position(position: dict, asset_class: str, meta: dict, scenario: dict) -> tuple[float, str, float | None]:
-    """Return immediate mark-to-market return, methodology, and inflation-erosion amount for cash-like holdings."""
+def _protection_and_time(candidate: dict | None, scenario: dict, meta: dict) -> dict:
+    """Return protection and horizon/lag/duration adjustments without applying them twice."""
+    horizon_quarters = float(scenario.get("horizon_quarters") or 4)
+    if candidate is None:
+        return {
+            "protection_factor": 1.0,
+            "time_factor": 1.0,
+            "hedge_coverage": 0.0,
+            "pass_through_offset": 0.0,
+            "affected_share": 1.0,
+            "lag_quarters": 0.0,
+            "duration_quarters": horizon_quarters,
+            "adjustments_embedded_in_sensitivity": False,
+        }
+    if candidate.get("protection_embedded") and candidate.get("time_adjustments_embedded"):
+        return {
+            "protection_factor": 1.0,
+            "time_factor": 1.0,
+            "hedge_coverage": float(candidate.get("hedge_coverage") or 0.0),
+            "pass_through_offset": float(candidate.get("pass_through_offset") or 0.0),
+            "affected_share": float(candidate.get("affected_share") or 1.0),
+            "lag_quarters": float(candidate.get("lag_periods") or 0.0),
+            "duration_quarters": float(candidate.get("duration_periods") or horizon_quarters),
+            "adjustments_embedded_in_sensitivity": True,
+            "note": "Company dependency valuation sensitivity already embeds hedge/pass-through/affected-share and lag/duration schedule; not applied a second time.",
+        }
+    hedge = float(candidate.get("hedge_coverage") if candidate.get("hedge_coverage") is not None else meta.get("hedge_coverage") or 0.0)
+    pass_offset = float(candidate.get("pass_through_offset") if candidate.get("pass_through_offset") is not None else meta.get("pass_through_offset") or 0.0)
+    affected = float(candidate.get("affected_share") if candidate.get("affected_share") is not None else meta.get("affected_share") if meta.get("affected_share") is not None else 1.0)
+    lag = float(candidate.get("lag_periods") if candidate.get("lag_periods") is not None else meta.get("lag_periods") or 0.0)
+    duration = float(candidate.get("duration_periods") if candidate.get("duration_periods") is not None else meta.get("duration_periods") or horizon_quarters)
+    protection = max(0.0, 1.0 - min(1.0, max(0.0, hedge))) * max(0.0, 1.0 - min(1.0, max(0.0, pass_offset))) * max(0.0, min(1.0, affected))
+    active_duration = max(0.0, min(horizon_quarters, duration) - max(0.0, lag))
+    time_factor = active_duration / horizon_quarters if horizon_quarters > 0 else 1.0
+    return {
+        "protection_factor": protection,
+        "time_factor": time_factor,
+        "hedge_coverage": hedge,
+        "pass_through_offset": pass_offset,
+        "affected_share": affected,
+        "lag_quarters": lag,
+        "duration_quarters": duration,
+        "adjustments_embedded_in_sensitivity": False,
+    }
+
+
+def _fx_translation_component(position: dict, scenario: dict, base_currency: str) -> float:
+    fx_shocks = scenario.get("fx_shocks") or {}
+    currency = str(position.get("currency") or base_currency).upper()
+    if not fx_shocks or currency == base_currency:
+        return 0.0
+    base_shock = float(fx_shocks.get(base_currency, 0.0))
+    if base_shock <= -1.0:
+        return 0.0
+    return -base_shock / (1.0 + base_shock)
+
+
+def _immediate_asset_components(position: dict, asset_class: str, meta: dict, scenario: dict, factor_records: list[dict], base_currency: str, market_data: dict) -> dict:
     shocks = scenario.get("asset_shocks") or {}
     factor_shocks = scenario.get("factor_shocks") or {}
-    fx_shocks = scenario.get("fx_shocks") or {}
-    base_currency = str(scenario.get("_base_currency") or "EUR").upper()
-    shock = 0.0
-    methodology = "A_immediate_mark_to_market"
+    components = {}
+    notes = []
+    unresolved = []
     inflation_erosion = None
-    if asset_class in {"equity", "equity_etf", "fund", "reit", "default"}:
-        equity_shock = float(shocks.get("equity", 0.0))
-        shock += equity_shock * float(meta.get("equity_beta", 1.0))
-    if asset_class == "crypto":
-        shock += float(shocks.get("crypto", 0.0))
-    if asset_class in {"physical_precious_metal", "listed_precious_metal"}:
-        key = "physical_precious_metal" if asset_class == "physical_precious_metal" else "listed_precious_metal"
-        if meta.get("precious_metal_form") == "miner" or "miner" in str(position.get("name") or "").lower():
-            shock += float(shocks.get("gold_miner", float(shocks.get(key, 0.0))))
-        else:
-            shock += float(shocks.get(key, 0.0))
-    if asset_class in {"government_bond", "corporate_bond", "short_duration"}:
-        duration = meta.get("duration")
-        convexity = float(meta.get("convexity") or 0.0)
-        rate_shock = float(factor_shocks.get("interest_rates", 0.0))
-        spread_shock = float(factor_shocks.get("credit_spreads", 0.0))
-        if duration is not None:
-            duration_f = float(duration)
-            shock += -duration_f * rate_shock - 0.5 * convexity * (rate_shock**2)
-            if asset_class in {"corporate_bond", "short_duration"}:
-                spread_duration = float(meta.get("spread_duration", duration_f))
-                shock += -spread_duration * spread_shock
-        elif asset_class in shocks:
-            shock += float(shocks[asset_class])
-    if asset_class in {"physical_precious_metal", "listed_precious_metal"} and meta.get("precious_metal_form") == "miner":
-        shock += float(shocks.get("equity", 0.0)) * float(meta.get("equity_beta", 1.0))
-    # Foreign-currency translation relative to base currency.
-    currency = str(position.get("currency") or base_currency).upper()
-    if fx_shocks and currency != base_currency:
-        base_ccy_shock = float(fx_shocks.get(base_currency, 0.0))
-        # base currency appreciation reduces foreign-currency asset value in base currency.
-        shock += -base_ccy_shock / (1.0 + base_ccy_shock) if base_ccy_shock != -1.0 else 0.0
-    if asset_class in {"money_market", "short_duration", "overnight_rate_etf", "cash"}:
-        rate_shock = float(factor_shocks.get("interest_rates", 0.0))
-        if asset_class == "overnight_rate_etf":
-            shock += 0.0  # resets with rates; coupon income changes separately
-        elif asset_class == "money_market":
-            shock += -0.05 * rate_shock
-        if asset_class == "cash" and factor_shocks.get("inflation"):
-            inflation_erosion = float(factor_shocks["inflation"]) * 1.0
-    return shock, methodology, inflation_erosion
+    contract_locked = bool(meta.get("contract_lock") or meta.get("price_lock"))
+    if contract_locked:
+        notes.append("contract_or_price_lock: immediate market repricing set to zero for contractually locked price; liquidity/lock risk retained.")
+    else:
+        broad_equity = "equity" in shocks
+        if _equity_like(asset_class):
+            if broad_equity:
+                components["equity_market"] = float(shocks["equity"]) * float(meta.get("equity_beta", 1.0))
+                overlapping = [factor for factor in factor_shocks if any(record.get("taxonomy_factor") == factor for record in factor_records) or factor in (meta.get("factor_sensitivities") or {})]
+                if overlapping:
+                    notes.append(f"overlapping_factor_shocks_not_added_to_broad_equity_shock:{overlapping}")
+            else:
+                for factor, factor_shock in factor_shocks.items():
+                    chosen, candidates = _select_factor_sensitivity(position, factor, factor_records, market_data, purpose="immediate")
+                    if chosen is not None:
+                        adjustment = _protection_and_time(chosen, scenario, meta)
+                        comp = float(factor_shock) * float(chosen["sensitivity_pct_per_1pct_factor"]) * adjustment["protection_factor"] * adjustment["time_factor"]
+                        components[factor] = components.get(factor, 0.0) + comp
+                        notes.append(f"factor_immediate_sensitivity:{factor}:{chosen['source']}:priority_{chosen['priority']}")
+                    elif any(record.get("taxonomy_factor") == factor for record in factor_records):
+                        unresolved.append({"factor": factor, "reason": "no_immediate_market_sensitivity_available_for_factor_exposure", "candidates": candidates})
+        if asset_class == "crypto" and "crypto" in shocks:
+            components["crypto"] = components.get("crypto", 0.0) + float(shocks["crypto"])
+        if asset_class in {"physical_precious_metal", "listed_precious_metal"}:
+            key = "physical_precious_metal" if asset_class == "physical_precious_metal" else "listed_precious_metal"
+            is_miner = meta.get("precious_metal_form") == "miner" or "miner" in str(position.get("name") or "").lower()
+            if is_miner:
+                if "gold_miner" in shocks or key in shocks:
+                    components["gold_price"] = components.get("gold_price", 0.0) + float(shocks.get("gold_miner", shocks.get(key, 0.0)))
+                if "equity" in shocks:
+                    components["equity_market"] = components.get("equity_market", 0.0) + float(shocks["equity"]) * float(meta.get("equity_beta", 1.0))
+            elif key in shocks:
+                components["gold_price"] = components.get("gold_price", 0.0) + float(shocks[key])
+            elif "gold" in shocks:
+                components["gold_price"] = components.get("gold_price", 0.0) + float(shocks["gold"])
+        if asset_class in {"government_bond", "corporate_bond", "short_duration"}:
+            duration = meta.get("duration")
+            rate_shock = float(factor_shocks.get("interest_rates", 0.0))
+            spread_shock = float(factor_shocks.get("credit_spreads", 0.0))
+            if duration is not None:
+                duration_f = float(duration)
+                convexity = float(meta.get("convexity") or 0.0)
+                rate_comp = -duration_f * rate_shock - 0.5 * convexity * (rate_shock**2)
+                if abs(rate_comp) > 0:
+                    components["interest_rates"] = rate_comp
+                if asset_class in {"corporate_bond", "short_duration"} and spread_shock:
+                    spread_duration = float(meta.get("spread_duration", duration_f))
+                    components["credit_spreads"] = -spread_duration * spread_shock
+                if asset_class in shocks and (abs(rate_shock) > 0 or abs(spread_shock) > 0):
+                    notes.append(f"asset_class_bond_shock_ignored_factor_duration_model_used:{asset_class}:{shocks[asset_class]}")
+                elif asset_class in shocks and abs(rate_shock) <= 1e-15 and abs(spread_shock) <= 1e-15:
+                    components["bond_asset_class_shock"] = float(shocks[asset_class])
+            elif asset_class in shocks:
+                components["bond_asset_class_shock"] = float(shocks[asset_class])
+                notes.append("duration_missing_used_asset_class_shock_proxy")
+            elif abs(rate_shock) > 1e-15 or abs(spread_shock) > 1e-15:
+                unresolved.append({"factor": "interest_rates" if rate_shock else "credit_spreads", "reason": "fixed_income_duration_missing_for_rate_or_credit_shock"})
+        if asset_class == "money_market":
+            rate_shock = float(factor_shocks.get("interest_rates", 0.0))
+            if abs(rate_shock) > 0:
+                components["interest_rates"] = components.get("interest_rates", 0.0) - 0.05 * rate_shock
+        if asset_class == "cash" and (scenario.get("factor_shocks") or {}).get("inflation"):
+            inflation_erosion = float(scenario["factor_shocks"]["inflation"])
+    fx_comp = _fx_translation_component(position, scenario, base_currency)
+    if abs(fx_comp) > 1e-15:
+        components["fx_translation"] = components.get("fx_translation", 0.0) + fx_comp
+    return {"components": components, "notes": notes, "unresolved": unresolved, "inflation_erosion": inflation_erosion, "contract_locked": contract_locked}
+
+
+def _aggregate_section(rows: list[dict], cash_rows: list[dict], total_nav: float, unresolved: list[dict], methodology_key: str, *, transmitted: bool = True) -> dict:
+    all_rows = rows + cash_rows
+    loss_rows = [row for row in all_rows if row.get("loss_base") is not None]
+    loss_total = sum(float(row.get("loss_base") or 0.0) for row in loss_rows) if transmitted else None
+    by_position, by_asset_class, by_currency, by_account, by_factor = {}, {}, {}, {}, {}
+    for row in loss_rows:
+        loss = float(row.get("loss_base") or 0.0)
+        by_position[str(row.get("position_id") or row.get("symbol") or row.get("account_id"))] = by_position.get(str(row.get("position_id") or row.get("symbol") or row.get("account_id")), 0.0) + loss
+        asset_class = str(row.get("asset_class") or "cash")
+        currency = str(row.get("currency") or "")
+        account = str(row.get("account_id") or "unknown")
+        by_asset_class[asset_class] = by_asset_class.get(asset_class, 0.0) + loss
+        by_currency[currency] = by_currency.get(currency, 0.0) + loss
+        by_account[account] = by_account.get(account, 0.0) + loss
+        for factor, component in (row.get("factor_contributions_base") or {}).items():
+            by_factor[factor] = by_factor.get(factor, 0.0) + float(component)
+    gross_losses = sum(max(0.0, float(row.get("loss_base") or 0.0)) for row in loss_rows)
+    gross_gains = sum(max(0.0, -float(row.get("loss_base") or 0.0)) for row in loss_rows)
+    unresolved_exposure = sum(float(item.get("market_value_base") or 0.0) for item in unresolved)
+    unresolved_by_factor, unresolved_by_currency, unresolved_by_account, unresolved_by_asset = {}, {}, {}, {}
+    for item in unresolved:
+        exposure = float(item.get("market_value_base") or 0.0)
+        factor = str(item.get("factor") or "unresolved")
+        currency = str(item.get("currency") or "")
+        account = str(item.get("account_id") or "unknown")
+        asset_class = str(item.get("asset_class") or "unknown")
+        unresolved_by_factor[factor] = unresolved_by_factor.get(factor, 0.0) + exposure
+        unresolved_by_currency[currency] = unresolved_by_currency.get(currency, 0.0) + exposure
+        unresolved_by_account[account] = unresolved_by_account.get(account, 0.0) + exposure
+        unresolved_by_asset[asset_class] = unresolved_by_asset.get(asset_class, 0.0) + exposure
+    row_sum = sum(float(row.get("loss_base") or 0.0) for row in loss_rows) if transmitted else None
+    factor_sum = sum(by_factor.values()) if transmitted else None
+    return {
+        "methodology": methodology_key,
+        "applicable": bool(rows or cash_rows),
+        "transmitted_to_market_value": transmitted,
+        "loss_base": loss_total,
+        "loss_pct_nav": (loss_total / total_nav * 100.0) if transmitted and loss_total is not None and total_nav else None,
+        "row_loss_sum": row_sum,
+        "reconciliation_difference": (row_sum - loss_total) if transmitted and row_sum is not None and loss_total is not None else None,
+        "gross_losses_base": gross_losses if transmitted else None,
+        "gross_gains_base": gross_gains if transmitted else None,
+        "net_loss_base": loss_total,
+        "loss_by_position": by_position,
+        "loss_by_asset_class": by_asset_class,
+        "loss_by_currency": by_currency,
+        "loss_by_account": by_account,
+        "loss_by_factor": by_factor,
+        "factor_attribution_sum": factor_sum,
+        "factor_attribution_difference": (factor_sum - loss_total) if transmitted and factor_sum is not None and loss_total is not None else None,
+        "offsetting_contributions": [
+            {"position_id": row.get("position_id"), "symbol": row.get("symbol"), "loss_base": row.get("loss_base"), "direction": "gain" if float(row.get("loss_base") or 0.0) < 0 else "loss"}
+            for row in sorted(loss_rows, key=lambda item: float(item.get("loss_base") or 0.0))
+            if abs(float(row.get("loss_base") or 0.0)) > 1e-12
+        ],
+        "positions": rows,
+        "cash": cash_rows,
+        "unresolved_stress_risks": unresolved,
+        "unresolved_exposure_base": unresolved_exposure,
+        "unresolved_exposure_pct_nav": (unresolved_exposure / total_nav * 100.0) if total_nav else None,
+        "unresolved_by_factor": unresolved_by_factor,
+        "unresolved_by_currency": unresolved_by_currency,
+        "unresolved_by_account": unresolved_by_account,
+        "unresolved_by_asset_class": unresolved_by_asset,
+        "does_not_imply_zero_impact_for_unresolved": True,
+    }
+
+
+def alias_map_name(name: str, aliases: dict) -> str:
+    return aliases.get(str(name), str(name))
 
 
 def _scenario_definition(name: str, config: dict, _market_data: dict) -> dict:
@@ -283,10 +559,12 @@ def _scenario_definition(name: str, config: dict, _market_data: dict) -> dict:
     }
     name = aliases.get(str(name), str(name))
     if name in scenarios:
-        return copy.deepcopy(scenarios[name])
-    # Combined scenario syntax: names separated by '+' or ','.
+        definition = copy.deepcopy(scenarios[name])
+        definition["factor_shock_units"] = _scenario_units(definition)["factor_shocks"]
+        return definition
     parts = [part.strip() for part in name.replace(",", "+").split("+") if part.strip()]
-    if len(parts) > 1 and all(part in scenarios for part in parts):
+    if len(parts) > 1 and all(alias_map_name(part, aliases) in scenarios for part in parts):
+        parts = [alias_map_name(part, aliases) for part in parts]
         combined = {
             "label": "Combined: " + " + ".join(scenarios[p].get("label", p) for p in parts),
             "mode": "hypothetical_combined",
@@ -294,19 +572,46 @@ def _scenario_definition(name: str, config: dict, _market_data: dict) -> dict:
             "factor_shocks": {},
             "fx_shocks": {},
             "components": parts,
-            "methodology": "reconciled_combined",
+            "methodology": "separate_methodologies_only",
+            "overlap_policy": "duplicate_shock_keys_deduplicated_not_summed",
+            "overlapping_shock_keys": [],
         }
         for part in parts:
             definition = scenarios[part]
             for key in ("asset_shocks", "factor_shocks", "fx_shocks"):
                 for factor, value in (definition.get(key) or {}).items():
-                    combined[key][factor] = combined[key].get(factor, 0.0) + float(value)
-            if definition.get("cashflow_shock"):
+                    if factor in combined[key] and abs(float(combined[key][factor])) > 1e-15:
+                        existing = float(combined[key][factor])
+                        kept = existing if abs(existing) >= abs(float(value)) else float(value)
+                        combined["overlapping_shock_keys"].append({"shock_type": key, "key": factor, "component": part, "existing_value": existing, "new_value": float(value), "kept_value": kept})
+                        combined[key][factor] = kept
+                    else:
+                        combined[key][factor] = float(value)
+            if definition.get("cashflow_shock") and "cashflow_shock" not in combined:
                 combined["cashflow_shock"] = definition["cashflow_shock"]
             if definition.get("stress_period"):
                 combined["stress_periods"] = [*combined.get("stress_periods", []), definition["stress_period"]]
+        combined["factor_shock_units"] = _scenario_units(combined)["factor_shocks"]
         return combined
     raise ValidationError(f"unknown stress scenario: {name}. Available scenarios: {sorted(scenarios)}")
+
+
+def _scenario_units(scenario: dict) -> dict:
+    return {
+        "asset_shocks": "fractional return shock applied to asset-class market value",
+        "factor_shocks": {
+            factor: (
+                "absolute percentage-point/rate change expressed as decimal; e.g. 0.01 = 100bp/1 percentage point, sensitivity per 1 percentage point"
+                if factor in {"interest_rates", "credit_spreads", "inflation"}
+                else "fractional percent change shock; 0.25 = +25%, sensitivity per 1% factor move"
+            )
+            for factor in (scenario.get("factor_shocks") or {})
+        },
+        "fx_shocks": "base-currency appreciation/depreciation fraction; foreign-currency base translation = 1/(1+base_shock)-1",
+        "fundamental_intrinsic_value_pct": "decimal return derived from factor shock x sensitivity_pct_per_1pct_factor; applied to quoted market value only if fundamental_transmission.explicit_assumption is true",
+        "cashflow_shock": {"distribution_cut": "fraction of distribution yield cut", "years": "years of reduced distributions", "discount_rate": "annual discount rate for PV"},
+        "horizon_quarters": int(scenario.get("horizon_quarters") or 4),
+    }
 
 
 def stress_test(
@@ -336,254 +641,534 @@ def stress_test(
         scenario = _scenario_definition(scenario_name, cfg, market_data)
         scenario["_base_currency"] = base_currency
         methodology_mode = scenario.get("methodology") or "A_immediate_mark_to_market"
-        position_results = []
-        unresolved = []
-        interactions = []
-        cash_results = []
-        total_loss = 0.0
-        loss_by_methodology = {"A_immediate_mark_to_market": 0.0, "B_fundamental_intrinsic_value": 0.0, "C_multi_period_cashflow": 0.0}
-        loss_by_asset_class = {}
-        loss_by_factor = {}
-        # Historical scenarios: read cumulative asset/benchmark returns from configured window.
+        factor_shocks = scenario.get("factor_shocks") or {}
+        interaction_effects = []
+        # ---------- A: immediate mark-to-market ----------
+        a_rows, a_cash, a_unresolved, a_notes = [], [], [], []
         historical_returns = {}
         historical_meta = {}
+        historical_period_available = True
+        historical_start = historical_end = None
         if scenario.get("mode") == "historical":
-            period_key = scenario.get("stress_period")
-            period = (market_data.get("stress_periods") or {}).get(period_key) or {}
+            period = (market_data.get("stress_periods") or {}).get(scenario.get("stress_period")) or {}
             start = _parse_date(period.get("start"))
             end = _parse_date(period.get("end"))
-            if not start or not end:
-                raise ValidationError(f"historical scenario {scenario_name} missing stress_period dates for {period_key}")
-            for position in positions:
+            historical_start, historical_end = start, end
+            historical_period_available = bool(start and end)
+            for position in positions if historical_period_available else []:
                 rows = _price_series_for_asset(market_data, position, _instrument_meta(market_data, position))
                 ret, meta = _historical_cumulative_return(rows, start, end, str(position.get("currency") or base_currency).upper(), base_currency, market_data)
                 key = position.get("listing_id") or position.get("instrument_id") or position.get("symbol")
                 historical_returns[key] = ret
                 historical_meta[key] = meta
-        factor_shocks = scenario.get("factor_shocks") or {}
         for position in positions:
             meta = _instrument_meta(market_data, position)
             asset_class = normalize_asset_class(position.get("asset_class"), meta)
             profile = asset_class_risk_profile(position, market_data)
             market_value = float(position.get("market_value_base") or 0.0)
-            locked = bool(position.get("locked") or position.get("restricted") or position.get("nontradable"))
+            account_ids = position.get("account_ids") or ([position.get("account_id")] if position.get("account_id") else [])
+            account_id = account_ids[0] if account_ids else "unknown"
+            currency = str(position.get("currency") or base_currency).upper()
             key = position.get("listing_id") or position.get("instrument_id") or position.get("symbol")
             factors_for_position = _position_factor_records(factor_exposure, position)
             if scenario.get("mode") == "historical":
                 ret = historical_returns.get(key)
                 if ret is None:
-                    unresolved.append(
+                    unresolved = {
+                        "methodology": "A_immediate_mark_to_market",
+                        "position_id": position.get("lot_id"),
+                        "symbol": position.get("symbol"),
+                        "asset_class": asset_class,
+                        "currency": currency,
+                        "account_id": account_id,
+                        "market_value_base": market_value,
+                        "factor": "historical_asset_repricing",
+                        "reason": "historical_price_or_fx_unavailable_for_scenario_window",
+                        "meta": historical_meta.get(key),
+                        "does_not_imply_zero_impact": True,
+                    }
+                    a_unresolved.append(unresolved)
+                    a_rows.append(
                         {
+                            "methodology": "A_immediate_mark_to_market",
                             "position_id": position.get("lot_id"),
                             "symbol": position.get("symbol"),
-                            "market_value_base": market_value,
-                            "reason": "historical_price_or_fx_unavailable_for_scenario_window",
-                            "meta": historical_meta.get(key),
-                            "does_not_imply_zero_impact": True,
-                        }
-                    )
-                    position_results.append(
-                        {
-                            "position_id": position.get("lot_id"),
-                            "symbol": position.get("symbol"),
+                            "asset_class": asset_class,
+                            "currency": currency,
+                            "account_id": account_id,
                             "market_value_base": market_value,
                             "shock_return": None,
                             "loss_base": None,
-                            "methodology": "A_immediate_mark_to_market",
-                            "status": "unresolved_insufficient_history",
+                            "methodology_status": "unresolved_insufficient_history",
+                            "factor_contributions_base": {},
+                            "notes": ["historical_price_or_fx_unavailable"],
                         }
                     )
                     continue
-                shock = float(ret)
-                methodology = "A_immediate_mark_to_market"
+                components = {"historical_asset_repricing": float(ret)}
+                notes = ["historical_window_return_including_fx_translation_if_foreign"]
                 inflation_erosion = None
-            elif methodology_mode == "B_fundamental_intrinsic_value" or any(factor in factor_shocks for factor in [f.get("taxonomy_factor") for f in factors_for_position]):
-                # Fundamental intrinsic-value route for named factor shocks when a validated company sensitivity exists.
-                shock = 0.0
-                used_fundamental = False
-                for factor, factor_shock in factor_shocks.items():
-                    sensitivity_pct, _source = _factor_sensitivity(position, factor, factors_for_position, market_data)
-                    if sensitivity_pct is not None:
-                        shock += (float(factor_shock) * 100.0) * float(sensitivity_pct) / 100.0
-                        used_fundamental = True
-                        loss_by_factor[factor] = loss_by_factor.get(factor, 0.0) + 0.0
-                    else:
-                        matching = [f for f in factors_for_position if f.get("taxonomy_factor") == factor]
-                        if matching:
-                            unresolved.append(
-                                {
-                                    "position_id": position.get("lot_id"),
-                                    "symbol": position.get("symbol"),
-                                    "factor": factor,
-                                    "market_value_base": market_value * sum(float(f.get("allocated_exposure_base") or 0.0) for f in matching) / market_value if market_value else market_value,
-                                    "reason": "factor_exposure_has_no_verified_or_labelled_quantitative_company_sensitivity",
-                                    "sensitivity_statuses": sorted({str(f.get("sensitivity_status")) for f in matching}),
-                                    "does_not_imply_zero_impact": True,
-                                }
-                            )
-                if used_fundamental:
-                    methodology = "B_fundamental_intrinsic_value"
-                else:
-                    immediate_shock, _m, inflation_erosion = _asset_shock_for_position(position, asset_class, meta, scenario)
-                    shock = immediate_shock
-                    methodology = "A_immediate_mark_to_market"
             else:
-                shock, methodology, inflation_erosion = _asset_shock_for_position(position, asset_class, meta, scenario)
-                # If scenario has factor shocks that map to this position but no asset shock/fundamental sensitivity, mark qualitative exposure unresolved instead of zero.
-                if factor_shocks and methodology_mode == "A_immediate_mark_to_market":
-                    for factor, factor_shock in factor_shocks.items():
-                        matching = [f for f in factors_for_position if f.get("taxonomy_factor") == factor]
-                        if not matching:
-                            continue
-                        sensitivity_pct, _source = _factor_sensitivity(position, factor, factors_for_position, market_data)
-                        if sensitivity_pct is not None:
-                            shock += (float(factor_shock) * 100.0) * float(sensitivity_pct) / 100.0
-                        elif any(str(f.get("sensitivity_status")) in {"qualitative_unresolved", "assumption_based"} for f in matching):
-                            unresolved.append(
-                                {
-                                    "position_id": position.get("lot_id"),
-                                    "symbol": position.get("symbol"),
-                                    "factor": factor,
-                                    "market_value_base": market_value * sum(float(f.get("allocated_exposure_base") or 0.0) for f in matching) / market_value if market_value else market_value,
-                                    "reason": "unquantified_factor_exposure_not_assumed_zero",
-                                    "sensitivity_statuses": sorted({str(f.get("sensitivity_status")) for f in matching}),
-                                    "does_not_imply_zero_impact": True,
-                                }
-                            )
-            # Multi-period cashflow methodology C (explicit and non-overlapping by construction).
-            if methodology_mode == "C_multi_period_cashflow" and scenario.get("cashflow_shock"):
-                cs = scenario["cashflow_shock"]
-                distribution_yield = float(meta.get("distribution_yield") or meta.get("dividend_yield") or 0.0)
-                if distribution_yield <= 0:
-                    unresolved.append(
+                immediate = _immediate_asset_components(position, asset_class, meta, scenario, factors_for_position, base_currency, market_data)
+                components = immediate["components"]
+                notes = list(immediate["notes"])
+                inflation_erosion = immediate["inflation_erosion"]
+                for item in immediate["unresolved"]:
+                    a_unresolved.append(
                         {
+                            "methodology": "A_immediate_mark_to_market",
                             "position_id": position.get("lot_id"),
                             "symbol": position.get("symbol"),
+                            "asset_class": asset_class,
+                            "currency": currency,
+                            "account_id": account_id,
                             "market_value_base": market_value,
-                            "reason": "distribution_yield_missing_for_cashflow_stress",
+                            "factor": item.get("factor"),
+                            "reason": item.get("reason"),
+                            "candidates": item.get("candidates"),
                             "does_not_imply_zero_impact": True,
                         }
                     )
-                    shock = 0.0
-                else:
-                    years = int(cs.get("years") or 2)
-                    cut = float(cs.get("distribution_cut") or 0.0)
-                    discount = float(cs.get("discount_rate") or 0.08)
-                    pv_factor = sum(1.0 / ((1.0 + discount) ** year) for year in range(1, years + 1))
-                    shock = -distribution_yield * cut * pv_factor
-                    methodology = "C_multi_period_cashflow"
-            loss = market_value * (-shock) if shock else 0.0
-            # For unresolved factor exposures, loss remains partial/unquantified; explicitly label.
-            if unresolved and loss == 0 and not any(u.get("position_id") == position.get("lot_id") for u in unresolved):
-                pass
-            loss = max(-market_value, min(market_value, loss))
-            position_results.append(
+            total_shock = sum(components.values())
+            loss = -market_value * total_shock
+            factor_contrib = {factor: -market_value * comp for factor, comp in components.items()}
+            exceeds = abs(loss) > market_value + 1e-9 and market_value > 0
+            if exceeds:
+                notes.append("shock_loss_exceeds_market_value_no_hard_clip_nonlinearity_or_leverage_must_be_reviewed")
+            if len(components) > 1:
+                interaction_effects.append(
+                    {
+                        "methodology": "A_immediate_mark_to_market",
+                        "position_id": position.get("lot_id"),
+                        "symbol": position.get("symbol"),
+                        "factors": sorted(components),
+                        "components": components,
+                        "note": "Multiple shocks affect the same position; linear sum except explicit bond convexity; cross-factor nonlinear interactions beyond convexity are not modeled.",
+                    }
+                )
+            a_rows.append(
                 {
+                    "methodology": "A_immediate_mark_to_market",
                     "position_id": position.get("lot_id"),
                     "listing_id": position.get("listing_id"),
                     "symbol": position.get("symbol"),
                     "asset_class": asset_class,
+                    "currency": currency,
+                    "account_id": account_id,
                     "market_value_base": market_value,
-                    "shock_return": shock,
+                    "shock_return": total_shock,
+                    "shock_return_components": components,
                     "loss_base": loss,
                     "value_after_base": market_value - loss,
-                    "methodology": methodology,
-                    "locked": locked,
+                    "factor_contributions_base": factor_contrib,
+                    "locked": bool(position.get("locked") or position.get("restricted") or position.get("nontradable")),
                     "asset_class_profile": profile,
                     "inflation_erosion_real_base": (market_value * abs(inflation_erosion)) if inflation_erosion is not None else None,
-                    "unresolved_factor_exposure": any(u.get("position_id") == position.get("lot_id") for u in unresolved),
+                    "contract_lock_applied": bool(meta.get("contract_lock") or meta.get("price_lock")),
+                    "exceeds_market_value": exceeds,
+                    "notes": notes,
+                    "unresolved_factor_exposure": any(u.get("position_id") == position.get("lot_id") for u in a_unresolved),
                 }
             )
-            total_loss += loss
-            loss_by_methodology[methodology] = loss_by_methodology.get(methodology, 0.0) + loss
-            loss_by_asset_class[asset_class] = loss_by_asset_class.get(asset_class, 0.0) + loss
-            if len([f for f in factors_for_position if f.get("taxonomy_factor") in factor_shocks]) > 1:
-                interactions.append(
-                    {
-                        "position_id": position.get("lot_id"),
-                        "symbol": position.get("symbol"),
-                        "factors": sorted({f.get("taxonomy_factor") for f in factors_for_position if f.get("taxonomy_factor") in factor_shocks}),
-                        "note": "Multiple factor shocks hit the same position; immediate linear shock plus explicit bond convexity/scheduled hedges only; nonlinear interaction beyond these is not modeled.",
-                    }
-                )
-        # Cash positions under scenario: FX translation and inflation erosion; nominal base-currency cash is preserved.
         for cash in cash_rows:
             currency = str(cash.get("currency") or base_currency).upper()
-            amount_base = float(cash.get("settled_base") or 0.0)
+            account_id = cash.get("account_id") or "unknown"
+            amount_base = float(cash.get("settled_base") or 0.0) + float(cash.get("unsettled_base") or 0.0)
             if amount_base <= 0:
                 continue
-            shock = 0.0
-            fx_shocks = scenario.get("fx_shocks") or {}
-            if fx_shocks and currency != base_currency:
-                base_shock = float(fx_shocks.get(base_currency, 0.0))
-                shock = -base_shock / (1.0 + base_shock) if base_shock != -1.0 else 0.0
-            loss = amount_base * (-shock)
-            nominal_preserved = shock == 0.0
+            if scenario.get("mode") == "historical":
+                start, end = historical_start, historical_end
+                if not historical_period_available:
+                    if currency != base_currency:
+                        a_unresolved.append(
+                            {
+                                "methodology": "A_immediate_mark_to_market",
+                                "position_id": f"CASH_{currency}",
+                                "symbol": f"CASH_{currency}",
+                                "asset_class": "cash",
+                                "currency": currency,
+                                "account_id": account_id,
+                                "market_value_base": amount_base,
+                                "factor": "fx_translation",
+                                "reason": "historical_window_unavailable_in_dataset",
+                                "does_not_imply_zero_impact": True,
+                            }
+                        )
+                        continue
+                    shock = 0.0
+                    notes = ["base_currency_nominal_cash_unaffected_by_unavailable_historical_window"]
+                elif currency == base_currency:
+                    shock = 0.0
+                    notes = ["base_currency_nominal_cash_unaffected_by_historical_asset_window"]
+                else:
+                    fx_start, _ = _fx_rate_on_or_before(market_data, currency, base_currency, start)
+                    fx_end, _ = _fx_rate_on_or_before(market_data, currency, base_currency, end)
+                    if fx_start in (None, 0) or fx_end is None:
+                        a_unresolved.append(
+                            {
+                                "methodology": "A_immediate_mark_to_market",
+                                "position_id": f"CASH_{currency}",
+                                "symbol": f"CASH_{currency}",
+                                "asset_class": "cash",
+                                "currency": currency,
+                                "account_id": account_id,
+                                "market_value_base": amount_base,
+                                "factor": "fx_translation",
+                                "reason": "historical_fx_unavailable_for_foreign_cash",
+                                "does_not_imply_zero_impact": True,
+                            }
+                        )
+                        continue
+                    shock = fx_end / fx_start - 1.0
+                    notes = ["historical_foreign_cash_fx_translation_retained"]
+            else:
+                shock = _fx_translation_component({"currency": currency}, scenario, base_currency)
+                notes = ["foreign_currency_cash_fx_risk_retained" if currency != base_currency else "base_currency_nominal_cash_preserved_nominally"]
             inflation_erosion = None
             if (scenario.get("factor_shocks") or {}).get("inflation"):
                 inflation_erosion = amount_base * float(scenario["factor_shocks"]["inflation"])
-            cash_results.append(
+            loss = -amount_base * shock
+            factor_contrib = {"fx_translation": loss} if abs(shock) > 1e-15 else {}
+            a_cash.append(
                 {
-                    "account_id": cash.get("account_id"),
+                    "methodology": "A_immediate_mark_to_market",
+                    "position_id": f"CASH_{currency}",
+                    "symbol": f"CASH_{currency}",
+                    "asset_class": "cash",
                     "currency": currency,
+                    "account_id": account_id,
                     "settled_base": amount_base,
+                    "market_value_base": amount_base,
                     "shock_return": shock,
                     "loss_base": loss,
-                    "nominal_preserved": nominal_preserved,
+                    "value_after_base": amount_base - loss,
+                    "factor_contributions_base": factor_contrib,
+                    "nominal_preserved": shock == 0.0,
                     "inflation_erosion_real_base": inflation_erosion,
-                    "methodology": "A_immediate_mark_to_market",
+                    "notes": notes,
                 }
             )
-            total_loss += loss
-            loss_by_methodology["A_immediate_mark_to_market"] = loss_by_methodology.get("A_immediate_mark_to_market", 0.0) + loss
-            loss_by_asset_class["cash"] = loss_by_asset_class.get("cash", 0.0) + loss
-        # Reconciliation of position/cash totals to scenario loss.
-        row_loss_sum = sum(float(row.get("loss_base") or 0.0) for row in position_results if row.get("loss_base") is not None) + sum(float(row.get("loss_base") or 0.0) for row in cash_results)
-        scenario_value = total_nav - total_loss
-        unresolved_nav = sum(float(u.get("market_value_base") or 0.0) for u in unresolved)
+        a_section = _aggregate_section(a_rows, a_cash, total_nav, a_unresolved, "A_immediate_mark_to_market", transmitted=True)
+        a_section["notes"] = a_notes
+        if scenario.get("mode") == "historical" and not historical_period_available:
+            a_section["available"] = False
+            a_section["loss_base"] = None
+            a_section["loss_pct_nav"] = None
+            a_section["row_loss_sum"] = None
+            a_section["unavailable_reason"] = f"stress_period_{scenario.get('stress_period')}_unavailable_in_dataset"
+        # ---------- B: fundamental intrinsic-value ----------
+        b_rows, b_unresolved = [], []
+        float(scenario.get("horizon_quarters") or cfg.get("stress_horizon_quarters") or 4)
+        for position in positions:
+            meta = _instrument_meta(market_data, position)
+            asset_class = normalize_asset_class(position.get("asset_class"), meta)
+            market_value = float(position.get("market_value_base") or 0.0)
+            account_ids = position.get("account_ids") or ([position.get("account_id")] if position.get("account_id") else [])
+            account_id = account_ids[0] if account_ids else "unknown"
+            currency = str(position.get("currency") or base_currency).upper()
+            factors_for_position = _position_factor_records(factor_exposure, position)
+            if not factor_shocks:
+                continue
+            factor_intrinsic = {}
+            factor_market_loss = {}
+            factor_chains = {}
+            precedence_log = []
+            adjustments_log = []
+            for factor, factor_shock in factor_shocks.items():
+                matching_records = [record for record in factors_for_position if record.get("taxonomy_factor") == factor]
+                chosen, candidates = _select_factor_sensitivity(position, factor, factors_for_position, market_data, purpose="fundamental")
+                precedence_log.append({"factor": factor, "chosen": chosen, "candidates": candidates})
+                if chosen is not None:
+                    adjustment = _protection_and_time(chosen, scenario, meta)
+                    intrinsic_pct = float(factor_shock) * float(chosen["sensitivity_pct_per_1pct_factor"]) * adjustment["protection_factor"] * adjustment["time_factor"]
+                    factor_intrinsic[factor] = factor_intrinsic.get(factor, 0.0) + intrinsic_pct
+                    chain = {
+                        "factor": factor,
+                        "factor_shock_decimal": float(factor_shock),
+                        "factor_shock_interpretation": _scenario_units(scenario)["factor_shocks"].get(factor),
+                        "sensitivity_source": chosen.get("source"),
+                        "sensitivity_quality": chosen.get("quality"),
+                        "sensitivity_pct_per_1pct_factor": chosen.get("sensitivity_pct_per_1pct_factor"),
+                        "sensitivity_hedge_pass_through_lag": adjustment,
+                        "dependency_edges": (chosen.get("fundamental_valuation_impact") or {}).get("dependency_edges"),
+                        "fundamental_valuation_impact": chosen.get("fundamental_valuation_impact"),
+                        "intrinsic_value_change_pct": intrinsic_pct,
+                    }
+                    factor_chains[factor] = chain
+                    if precedence_log[-1].get("candidates") and len(precedence_log[-1]["candidates"]) > 1:
+                        adjustment_note = {
+                            "factor": factor,
+                            "chosen_priority": chosen.get("priority"),
+                            "chosen_source": chosen.get("source"),
+                            "lower_priority_candidates": [
+                                {"source": c.get("source"), "priority": c.get("priority"), "applicable": c.get("applicable_to_methodology")}
+                                for c in precedence_log[-1]["candidates"]
+                                if c is not chosen
+                            ],
+                        }
+                        adjustments_log.append(adjustment_note)
+                elif matching_records:
+                    exposure = market_value * sum(float(record.get("allocated_exposure_base") or 0.0) for record in matching_records) / market_value if market_value else market_value
+                    b_unresolved.append(
+                        {
+                            "methodology": "B_fundamental_intrinsic_value",
+                            "position_id": position.get("lot_id"),
+                            "symbol": position.get("symbol"),
+                            "asset_class": asset_class,
+                            "currency": currency,
+                            "account_id": account_id,
+                            "market_value_base": min(market_value, max(0.0, exposure)),
+                            "factor": factor,
+                            "reason": "factor_exposure_has_no_quantitative_fundamental_sensitivity",
+                            "sensitivity_statuses": sorted({str(r.get("sensitivity_status")) for r in matching_records}),
+                            "candidates": candidates,
+                            "does_not_imply_zero_impact": True,
+                        }
+                    )
+            if not factor_intrinsic and not any(item.get("position_id") == position.get("lot_id") for item in b_unresolved):
+                continue
+            intrinsic_total = sum(factor_intrinsic.values())
+            transmission = scenario.get("fundamental_transmission")
+            transmitted = bool(isinstance(transmission, dict) and transmission.get("explicit_assumption") and transmission.get("factor") is not None)
+            transmission_factor = float(transmission.get("factor")) if transmitted else None
+            if transmitted:
+                for factor, pct in factor_intrinsic.items():
+                    factor_market_loss[factor] = -market_value * pct * transmission_factor
+                market_loss = -market_value * intrinsic_total * transmission_factor
+            else:
+                market_loss = None
+            b_rows.append(
+                {
+                    "methodology": "B_fundamental_intrinsic_value",
+                    "position_id": position.get("lot_id"),
+                    "listing_id": position.get("listing_id"),
+                    "symbol": position.get("symbol"),
+                    "asset_class": asset_class,
+                    "currency": currency,
+                    "account_id": account_id,
+                    "market_value_base": market_value,
+                    "intrinsic_value_change_pct": intrinsic_total,
+                    "intrinsic_value_change_reference_base": market_value * intrinsic_total,
+                    "market_value_loss_base": market_loss,
+                    "loss_base": market_loss,
+                    "factor_intrinsic_contributions_pct": factor_intrinsic,
+                    "factor_contributions_base": factor_market_loss,
+                    "fundamental_transmission": transmission,
+                    "market_value_return_assumed": (intrinsic_total * transmission_factor) if transmitted else None,
+                    "dependency_chain": list(factor_chains.values()),
+                    "sensitivity_precedence": precedence_log,
+                    "sensitivity_precedence_changes": adjustments_log,
+                    "unresolved_factor_exposure": any(item.get("position_id") == position.get("lot_id") for item in b_unresolved),
+                }
+            )
+            if len(factor_intrinsic) > 1:
+                interaction_effects.append(
+                    {
+                        "methodology": "B_fundamental_intrinsic_value",
+                        "position_id": position.get("lot_id"),
+                        "symbol": position.get("symbol"),
+                        "factors": sorted(factor_intrinsic),
+                        "note": "Multiple fundamental factor sensitivities combined linearly; nonlinear cross-factor interaction not modeled.",
+                    }
+                )
+        b_transmitted_flags = [row for row in b_rows if row.get("loss_base") is not None]
+        b_section = _aggregate_section(b_rows, [], total_nav, b_unresolved, "B_fundamental_intrinsic_value", transmitted=bool(b_transmitted_flags))
+        b_section["intrinsic_value_change_reference_base"] = sum(float(row.get("intrinsic_value_change_reference_base") or 0.0) for row in b_rows)
+        b_section["intrinsic_value_change_reference_by_factor"] = {}
+        for row in b_rows:
+            for factor, pct in (row.get("factor_intrinsic_contributions_pct") or {}).items():
+                b_section["intrinsic_value_change_reference_by_factor"][factor] = b_section["intrinsic_value_change_reference_by_factor"].get(factor, 0.0) + float(
+                    row.get("market_value_base") or 0.0
+                ) * float(pct)
+        b_section["fundamental_transmission_assumption"] = scenario.get("fundamental_transmission")
+        b_section["headline_market_loss_available"] = bool(b_transmitted_flags)
+        b_section["separate_intrinsic_value_section_note"] = (
+            "Percentage intrinsic-value change is not applied as a quoted market-value change unless fundamental_transmission.explicit_assumption is true. Reference intrinsic change uses position market value only as a scaling reference, not as a price forecast."
+        )
+        # ---------- C: multi-period cash-flow ----------
+        c_rows, c_unresolved = [], []
+        if scenario.get("cashflow_shock"):
+            cs = scenario["cashflow_shock"]
+            for position in positions:
+                meta = _instrument_meta(market_data, position)
+                market_value = float(position.get("market_value_base") or 0.0)
+                account_ids = position.get("account_ids") or ([position.get("account_id")] if position.get("account_id") else [])
+                account_id = account_ids[0] if account_ids else "unknown"
+                currency = str(position.get("currency") or base_currency).upper()
+                asset_class = normalize_asset_class(position.get("asset_class"), meta)
+                if asset_class in {"crypto", "physical_precious_metal", "listed_precious_metal", "cash"}:
+                    continue
+                yield_value = float(meta.get("distribution_yield") or meta.get("dividend_yield") or 0.0)
+                if yield_value <= 0:
+                    c_unresolved.append(
+                        {
+                            "methodology": "C_multi_period_cashflow",
+                            "position_id": position.get("lot_id"),
+                            "symbol": position.get("symbol"),
+                            "asset_class": asset_class,
+                            "currency": currency,
+                            "account_id": account_id,
+                            "market_value_base": market_value,
+                            "factor": "cashflow_distributions",
+                            "reason": "distribution_yield_missing_for_cashflow_stress",
+                            "does_not_imply_zero_impact": True,
+                        }
+                    )
+                    continue
+                years = int(cs.get("years") or 2)
+                cut = float(cs.get("distribution_cut") or 0.0)
+                discount = float(cs.get("discount_rate") or 0.08)
+                pv_factor = sum(1.0 / ((1.0 + discount) ** year) for year in range(1, years + 1))
+                return_pct = -yield_value * cut * pv_factor
+                loss = -market_value * return_pct
+                c_rows.append(
+                    {
+                        "methodology": "C_multi_period_cashflow",
+                        "position_id": position.get("lot_id"),
+                        "symbol": position.get("symbol"),
+                        "asset_class": asset_class,
+                        "currency": currency,
+                        "account_id": account_id,
+                        "market_value_base": market_value,
+                        "distribution_yield": yield_value,
+                        "years": years,
+                        "distribution_cut": cut,
+                        "discount_rate": discount,
+                        "shock_return": return_pct,
+                        "loss_base": loss,
+                        "value_after_base": market_value - loss,
+                        "factor_contributions_base": {"cashflow_distributions": loss},
+                    }
+                )
+        c_section = _aggregate_section(c_rows, [], total_nav, c_unresolved, "C_multi_period_cashflow", transmitted=bool(c_rows))
+        # ---------- Headline selection and methodology reconciliation ----------
+        sections = {"A_immediate_mark_to_market": a_section, "B_fundamental_intrinsic_value": b_section, "C_multi_period_cashflow": c_section}
+        headline_status = "single_methodology_headline"
+        primary_methodology = None
+        headline = None
+        if methodology_mode in sections:
+            primary_methodology = methodology_mode
+            candidate_section = sections[methodology_mode]
+            if methodology_mode == "B_fundamental_intrinsic_value":
+                if candidate_section.get("headline_market_loss_available"):
+                    headline = candidate_section
+                else:
+                    headline_status = "fundamental_transmission_assumption_required_for_market_loss"
+            elif candidate_section.get("available") is False:
+                headline_status = "historical_window_unavailable_in_dataset"
+            elif candidate_section.get("applicable"):
+                headline = candidate_section
+            else:
+                headline_status = "methodology_has_no_applicable_exposure"
+        elif methodology_mode == "separate_methodologies_only":
+            headline_status = "separate_methodologies_not_combined"
+        else:
+            headline_status = "methodology_not_recognized"
+        method_losses = {key: section.get("loss_base") for key, section in sections.items()}
+        if headline is None and scenario.get("combination_reconciliation") and isinstance(scenario.get("combination_reconciliation"), dict):
+            allowed = scenario["combination_reconciliation"].get("allow_sum_non_overlapping")
+            if allowed:
+                parts = [section for section in sections.values() if section.get("applicable") and section.get("loss_base") is not None and section.get("transmitted_to_market_value")]
+                if parts:
+                    total = sum(float(section["loss_base"]) for section in parts)
+                    headline_status = "explicitly_reconciled_combination_sum"
+                    headline = {
+                        "loss_base": total,
+                        "loss_pct_nav": (total / total_nav * 100.0) if total_nav else None,
+                        "loss_by_asset_class": {},
+                        "loss_by_currency": {},
+                        "loss_by_account": {},
+                        "loss_by_factor": {},
+                        "gross_losses_base": sum(float(s.get("gross_losses_base") or 0.0) for s in parts),
+                        "gross_gains_base": sum(float(s.get("gross_gains_base") or 0.0) for s in parts),
+                        "unresolved_stress_risks": [u for s in parts for u in (s.get("unresolved_stress_risks") or [])],
+                        "unresolved_exposure_base": sum(float(s.get("unresolved_exposure_base") or 0.0) for s in parts),
+                        "positions": [r for s in parts for r in (s.get("positions") or [])],
+                        "cash": [r for s in parts for r in (s.get("cash") or [])],
+                        "row_loss_sum": sum(float(s.get("row_loss_sum") or 0.0) for s in parts),
+                        "reconciliation_difference": 0.0,
+                        "factor_attribution_difference": 0.0,
+                    }
+                    for part in parts:
+                        for key in ("loss_by_asset_class", "loss_by_currency", "loss_by_account", "loss_by_factor"):
+                            for dim, value in (part.get(key) or {}).items():
+                                headline[key][dim] = headline[key].get(dim, 0.0) + float(value)
+        loss_base = headline.get("loss_base") if headline else None
+        scenario_value = (total_nav - float(loss_base)) if loss_base is not None else None
+        # Union unresolved across sections with deduplication by (position, factor, reason) preserving methodology.
+        unresolved_items = []
+        for section_key, section in sections.items():
+            for item in section.get("unresolved_stress_risks") or []:
+                unresolved_items.append({**item, "methodology": item.get("methodology") or section_key})
+        unique_unresolved = {}
+        for item in unresolved_items:
+            key = (item.get("position_id"), item.get("factor"), item.get("reason"))
+            existing = unique_unresolved.get(key)
+            if existing is None:
+                unique_unresolved[key] = {**item, "methodologies": [item.get("methodology")]}
+            else:
+                existing["market_value_base"] = max(float(existing.get("market_value_base") or 0.0), float(item.get("market_value_base") or 0.0))
+                existing["methodologies"] = sorted({*existing["methodologies"], item.get("methodology")})
+        unresolved_exposure = sum(float(item.get("market_value_base") or 0.0) for item in unique_unresolved.values())
         results[scenario_name] = {
             "scenario_name": scenario_name,
             "label": scenario.get("label") or scenario_name,
             "mode": scenario.get("mode"),
             "methodology": methodology_mode,
+            "primary_methodology": primary_methodology,
+            "headline_status": headline_status,
             "scenario_definition": {k: v for k, v in scenario.items() if k != "_base_currency"},
+            "shock_unit_interpretation": _scenario_units(scenario),
             "current_value_base": total_nav,
             "scenario_value_base": scenario_value,
-            "loss_base": total_loss,
-            "loss_pct_nav": (total_loss / total_nav * 100.0) if total_nav else None,
-            "loss_by_methodology": {k: v for k, v in loss_by_methodology.items() if v != 0.0 or k == methodology_mode},
-            "loss_by_asset_class": loss_by_asset_class,
-            "positions": position_results,
-            "cash": cash_results,
-            "unresolved_stress_risks": unresolved,
-            "unresolved_exposure_base": unresolved_nav,
-            "unresolved_exposure_pct_nav": (unresolved_nav / total_nav * 100.0) if total_nav else None,
+            "loss_base": loss_base,
+            "loss_pct_nav": headline.get("loss_pct_nav") if headline else (None if loss_base is None else ((float(loss_base) / total_nav * 100.0) if total_nav else None)),
+            "loss_by_methodology": method_losses,
+            "methodology_results": sections,
+            "methodology_separation": {
+                "headline_uses": primary_methodology if headline and headline_status.startswith("single_methodology") else headline_status,
+                "combined_methodologies_summed": headline_status == "explicitly_reconciled_combination_sum",
+                "separate_methodology_results_available": True,
+                "rule": "A market repricing, B fundamental intrinsic value and C multi-period cash flow are reported separately. They are not added together without an explicit reconciliation assumption. B intrinsic-value changes are not treated as quoted market-value changes unless fundamental_transmission.explicit_assumption is true.",
+            },
+            "loss_by_asset_class": headline.get("loss_by_asset_class") if headline else {},
+            "loss_by_currency": headline.get("loss_by_currency") if headline else {},
+            "loss_by_account": headline.get("loss_by_account") if headline else {},
+            "loss_by_factor": headline.get("loss_by_factor") if headline else {},
+            "loss_by_position": headline.get("loss_by_position") if headline else {},
+            "gross_losses_base": headline.get("gross_losses_base") if headline else None,
+            "gross_gains_base": headline.get("gross_gains_base") if headline else None,
+            "offsetting_contributions": headline.get("offsetting_contributions") if headline else [],
+            "positions": headline.get("positions") if headline else (a_rows or b_rows or c_rows),
+            "cash": headline.get("cash") if headline else a_cash,
+            "unresolved_stress_risks": unresolved_items,
+            "unresolved_exposure_base": unresolved_exposure,
+            "unresolved_exposure_pct_nav": (unresolved_exposure / total_nav * 100.0) if total_nav else None,
+            "unresolved_by_methodology": {key: section.get("unresolved_exposure_base") for key, section in sections.items()},
             "does_not_imply_zero_impact_for_unresolved": True,
-            "interaction_effects": interactions,
+            "interaction_effects": interaction_effects,
             "methodology_reconciliation": {
                 "rules": [
-                    "A immediate mark-to-market and B fundamental intrinsic-value are not added for the same position: validated B sensitivity replaces A when available.",
-                    "C multi-period cash-flow is applied only for explicitly defined non-overlapping distribution streams; otherwise no C loss is added.",
-                    "Position and cash losses are summed to portfolio loss; row-level reconciliation is reported.",
+                    "A immediate market-price losses are computed independently from B fundamental intrinsic-value changes and C multi-period cash-flow changes.",
+                    "B replaces A in headline only when methodology is B and an explicit fundamental_transmission assumption is provided; otherwise B is reported separately.",
+                    "Combined scenarios default to separate methodology results; headline loss is null unless an explicit combination_reconciliation is configured.",
+                    "Position/cash/factor/currency/account/asset-class attributions reconcile to each methodology's loss where mathematically applicable.",
                 ],
-                "applied_methods_by_position": sorted({row.get("methodology") for row in position_results if row.get("methodology")}),
-                "position_plus_cash_value_check": abs(
-                    (total_nav - total_loss)
-                    - (
-                        sum(float(r.get("value_after_base") or 0.0) for r in position_results if r.get("loss_base") is not None)
-                        + sum(float(c.get("settled_base") or 0.0) - float(c.get("loss_base") or 0.0) for c in cash_results)
-                        + 0.0
-                    )
-                ),
+                "applied_methods_by_position": sorted({row.get("methodology") for rows in (a_rows, b_rows, c_rows) for row in rows if row.get("methodology")}),
+                "methodology_losses": method_losses,
             },
             "reconciliation": {
-                "row_loss_sum": row_loss_sum,
-                "portfolio_loss": total_loss,
-                "difference": row_loss_sum - total_loss,
+                "headline_row_loss_sum": headline.get("row_loss_sum") if headline else None,
+                "headline_loss": loss_base,
+                "difference": (headline.get("row_loss_sum") - loss_base) if headline and headline.get("row_loss_sum") is not None and loss_base is not None else None,
+                "headline_factor_attribution_difference": headline.get("factor_attribution_difference") if headline else None,
+                "headline_asset_class_difference": (sum((headline.get("loss_by_asset_class") or {}).values()) - loss_base) if headline and loss_base is not None else None,
+                "headline_currency_difference": (sum((headline.get("loss_by_currency") or {}).values()) - loss_base) if headline and loss_base is not None else None,
+                "headline_account_difference": (sum((headline.get("loss_by_account") or {}).values()) - loss_base) if headline and loss_base is not None else None,
                 "positions_cash_and_other_assets_check": True,
             },
             "shared_factor_realization": factor_shocks,
-            "cash_remaining_under_stress_base": available_cash + sum(-float(c.get("loss_base") or 0.0) for c in cash_results),
+            "cash_remaining_under_stress_base": available_cash + sum(-float(c.get("loss_base") or 0.0) for c in a_cash),
             "liquidity_under_stress": {"available_cash_base_before_stress": available_cash, "note": "Full forced-sale/liquidity horizon analysis is provided by liquidity_analysis and risk-report."},
         }
     payload = {
@@ -595,8 +1180,10 @@ def stress_test(
             {
                 "scenario": sid,
                 "label": data.get("label"),
+                "headline_status": data.get("headline_status"),
                 "loss_base": data.get("loss_base"),
                 "loss_pct_nav": data.get("loss_pct_nav"),
+                "methodology_losses": data.get("loss_by_methodology"),
                 "unresolved_exposure_base": data.get("unresolved_exposure_base"),
             }
             for sid, data in results.items()
@@ -607,9 +1194,9 @@ def stress_test(
             "note": "Shared economic factor realization is applied across all holdings; unresolved exposures are reported explicitly and never assumed to have zero impact.",
         },
         "methodology_definitions": {
-            "A_immediate_mark_to_market": "Instantaneous repricing of current holdings via historical returns or asset/factor shocks.",
-            "B_fundamental_intrinsic_value": "Change in intrinsic equity value from validated company factor sensitivities; replaces A for eligible positions only.",
-            "C_multi_period_cashflow": "Present-value change in explicitly scheduled multi-period distribution/cash flows; not added to A/B for the same stream.",
+            "A_immediate_mark_to_market": "Instantaneous repricing of current holdings via historical returns or asset/rate/credit/FX/immediate-manual-factor shocks.",
+            "B_fundamental_intrinsic_value": "Change in intrinsic equity value from company-specific factor sensitivities; quoted market loss is reported only with explicit transmission assumption; reported separately from A.",
+            "C_multi_period_cashflow": "Present-value change in explicitly scheduled multi-period distribution/cash flows; reported separately from A/B unless explicitly reconciled.",
         },
         "no_trading_or_allocation_recommendation": True,
     }
@@ -708,7 +1295,10 @@ def liquidity_analysis(
     stress_discount_by_symbol = {}
     if selected_stress:
         for row in selected_stress.get("positions") or []:
-            stress_discount_by_symbol[row.get("position_id")] = float(row.get("shock_return") or 0.0)
+            if row.get("shock_return") is not None:
+                stress_discount_by_symbol[row.get("position_id")] = float(row.get("shock_return") or 0.0)
+            elif row.get("loss_base") is not None and float(row.get("market_value_base") or 0.0) > 0:
+                stress_discount_by_symbol[row.get("position_id")] = -float(row.get("loss_base") or 0.0) / float(row.get("market_value_base") or 1.0)
     if shortfall_before_forced_sale > 0:
         candidates = sorted(
             [p for p in positions if not p["locked_or_restricted"] and not p.get("immediately_available")],
@@ -732,9 +1322,19 @@ def liquidity_analysis(
         shortfall_after_forced = 0.0
     cash_remaining_after_requirement = max(0.0, immediately_available_total - requirement_total)
     if selected_stress:
-        loss = float(selected_stress.get("loss_base") or 0.0)
-        stress_nav = float(selected_stress.get("scenario_value_base") or (float(totals.get("total_net_assets") or 0.0) - loss))
-        stress_drawdown = (loss / float(totals.get("total_net_assets") or 1.0)) if totals.get("total_net_assets") else None
+        loss_value = selected_stress.get("loss_base")
+        if loss_value is None:
+            section_losses = [float(value) for value in (selected_stress.get("loss_by_methodology") or {}).values() if value is not None]
+            loss_value = max(section_losses) if section_losses else None
+        loss = float(loss_value) if loss_value is not None else None
+        total_nav_value = float(totals.get("total_net_assets") or 0.0)
+        if selected_stress.get("scenario_value_base") is not None:
+            stress_nav = float(selected_stress["scenario_value_base"])
+        elif loss is not None:
+            stress_nav = total_nav_value - loss
+        else:
+            stress_nav = total_nav_value
+        stress_drawdown = (loss / total_nav_value) if loss is not None and total_nav_value else None
         # Stress liquidity value: apply position stress returns to liquidatable assets and use stressed cash.
         stress_liquid_1d = 0.0
         for p in positions:
