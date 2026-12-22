@@ -57,8 +57,12 @@ from .dependencies.model import DiscoveryConfig
 from .errors import EvidenceError, InvestError, ProviderError, ValidationError
 from .market.identity import IdentityRegistry
 from .portfolio.accounting import compute_portfolio, load_analysis_results, load_portfolio, merge_fx_rates, merge_import, new_portfolio, save_portfolio
+from .portfolio.factors import economic_factor_exposure_analysis
 from .portfolio.importers import parse_statement
 from .portfolio.reporting import render_portfolio_view
+from .portfolio.risk_market import inject_market_fx, load_market_data, market_risk_correlation_analysis, performance_analysis
+from .portfolio.risk_reporting import build_full_risk_report, render_risk_markdown, visualizations_svg, write_risk_excel
+from .portfolio.stress import liquidity_analysis, load_stress_config, stress_test
 from .reporting.render import (
     render_company_case_text,
     render_conditions_text,
@@ -316,6 +320,30 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--tolerance", type=float, default=1.0, help="Broker reconciliation tolerance in base currency")
         sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
         sub.add_argument("--output", default=None)
+    for pname, help_text in (
+        ("risk", "Portfolio risk metrics, drawdown, VaR/CVaR and benchmark-relative risk"),
+        ("correlations", "Correlation, stress correlation, stabilized covariance and risk contributions"),
+        ("stress", "Historical/hypothetical/custom stress scenarios with methodology reconciliation"),
+        ("factors", "Look-through economic factor exposure using the shared dependency graph"),
+        ("liquidity", "Liquidity horizons, forced-sale exposure and survivability under stress"),
+        ("performance", "Historical portfolio performance (TWR, XIRR, FX, benchmark, gains and flows)"),
+        ("risk-report", "Consolidated risk report with JSON, Markdown, Excel and SVG visualizations"),
+    ):
+        sub = portfolio_sub.add_parser(pname, help=help_text)
+        sub.add_argument("--portfolio", required=True)
+        sub.add_argument("--as-of", default=None)
+        sub.add_argument("--analysis-results", nargs="*", default=None, help="Company analysis JSON file(s)/directory for research reuse and validated fundamental sensitivities")
+        sub.add_argument("--market-data", default=None, help="JSON market price/benchmark/FX/risk-free history file")
+        sub.add_argument("--config", default=None, help="Optional JSON risk/stress configuration file")
+        sub.add_argument("--scenario", action="append", default=None, help="Stress scenario name/alias (repeatable or comma-separated)")
+        sub.add_argument("--window", type=int, default=None, help="Observation window in periods")
+        sub.add_argument("--confidence", type=float, default=None, help="VaR/CVaR confidence level (e.g. 0.95)")
+        sub.add_argument("--rolling-window", type=int, default=None)
+        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
+        sub.add_argument("--output", default=None)
+        sub.add_argument("--report", default=None, help="Markdown report output (risk-report)")
+        sub.add_argument("--xlsx", default=None, help="Excel workbook output (risk-report)")
+        sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
     analyze = subparsers.add_parser(
         "analyze",
         help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
@@ -565,7 +593,7 @@ def _handle_valuation_case(args) -> None:
     _write_output(payload, args.output)
 
 
-def _handle_portfolio(args) -> None:
+def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements
     """Read-only portfolio import, validation, overview and exposure/inventory views."""
     command = args.portfolio_command
     portfolio_path = Path(args.portfolio)
@@ -586,7 +614,7 @@ def _handle_portfolio(args) -> None:
         fx_rates = None
         if args.fx_rates:
             fx_payload = json.loads(Path(args.fx_rates).read_text(encoding="utf-8"))
-            fx_rates = fx_payload.get("fx_rates", fx_payload.get("rates", fx_payload)) if isinstance(fx_payload, dict) else None
+            fx_rates = fx_payload
         merge_fx_rates(existing, fx_rates)
         merge_result = merge_import(existing, parsed, fx_rates=fx_rates, as_of=as_of)
         save_portfolio(existing, portfolio_path)
@@ -618,7 +646,178 @@ def _handle_portfolio(args) -> None:
         else:
             analysis_paths.append(p)
     analysis = load_analysis_results(analysis_paths)
-    computed = compute_portfolio(portfolio, as_of=as_of, analysis_results=analysis, tolerance=args.tolerance)
+    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report"}
+    market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
+    config = {}
+    if getattr(args, "config", None):
+        config = load_stress_config(args.config)
+    for key, attr in (("observation_window", "window"), ("confidence_level", "confidence"), ("rolling_window", "rolling_window")):
+        if getattr(args, attr, None) is not None:
+            config[key] = getattr(args, attr)
+    portfolio_for_compute = inject_market_fx(portfolio, market_data) if market_data else portfolio
+    computed = compute_portfolio(
+        portfolio_for_compute,
+        as_of=as_of,
+        analysis_results=analysis,
+        market_data=market_data or None,
+        tolerance=getattr(args, "tolerance", 1.0),
+    )
+    if command in risk_commands:
+        as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
+        scenario_list = None
+        if getattr(args, "scenario", None):
+            scenario_list = []
+            for raw in args.scenario:
+                scenario_list.extend([part.strip() for part in str(raw).split(",") if part.strip()])
+        if command == "performance":
+            payload = performance_analysis(portfolio_for_compute, computed, market_data, as_of=as_of_date, config=config)
+            text = (
+                report_to_json(payload)
+                if getattr(args, "portfolio_format", "text") == "json"
+                else render_risk_markdown(
+                    {
+                        "portfolio_id": computed.get("portfolio_id"),
+                        "as_of": computed.get("as_of"),
+                        "base_currency": computed.get("base_currency"),
+                        "overview": {"totals": computed.get("totals")},
+                        "performance": payload,
+                        "risk": payload.get("risk"),
+                    }
+                )
+            )
+        elif command == "risk":
+            perf = performance_analysis(portfolio_for_compute, computed, market_data, as_of=as_of_date, config=config)
+            corr = market_risk_correlation_analysis(computed, market_data, as_of=as_of_date, config=config)
+            payload = {
+                "overview": {"totals": computed.get("totals")},
+                "risk_metrics": perf.get("risk"),
+                "performance": {k: perf.get(k) for k in ("performance_basis", "time_weighted_return", "money_weighted_return_xirr", "benchmark_total_return", "excess_return_vs_benchmark")},
+                "correlations": corr,
+                "coverage": perf.get("coverage"),
+            }
+            text = (
+                report_to_json(payload)
+                if getattr(args, "portfolio_format", "text") == "json"
+                else render_risk_markdown(
+                    {
+                        "portfolio_id": computed.get("portfolio_id"),
+                        "as_of": computed.get("as_of"),
+                        "base_currency": computed.get("base_currency"),
+                        "overview": {"totals": computed.get("totals")},
+                        "performance": perf,
+                        "risk": perf.get("risk"),
+                        "correlations": corr,
+                        "factors": {},
+                        "stress": {},
+                        "liquidity": {},
+                    }
+                )
+            )
+        elif command == "correlations":
+            payload = market_risk_correlation_analysis(computed, market_data, as_of=as_of_date, config=config)
+            text = (
+                report_to_json(payload)
+                if getattr(args, "portfolio_format", "text") == "json"
+                else render_risk_markdown(
+                    {
+                        "portfolio_id": computed.get("portfolio_id"),
+                        "as_of": computed.get("as_of"),
+                        "base_currency": computed.get("base_currency"),
+                        "overview": {"totals": computed.get("totals")},
+                        "performance": {},
+                        "risk": {},
+                        "correlations": payload,
+                        "factors": {},
+                        "stress": {},
+                        "liquidity": {},
+                    }
+                )
+            )
+        elif command == "stress":
+            payload = stress_test(computed, portfolio_for_compute, market_data, scenario_names=scenario_list, analysis_results=analysis, config=config, as_of=as_of_date)
+            text = (
+                report_to_json(payload)
+                if getattr(args, "portfolio_format", "text") == "json"
+                else render_risk_markdown(
+                    {
+                        "portfolio_id": computed.get("portfolio_id"),
+                        "as_of": computed.get("as_of"),
+                        "base_currency": computed.get("base_currency"),
+                        "overview": {"totals": computed.get("totals")},
+                        "performance": {},
+                        "risk": {},
+                        "correlations": {},
+                        "factors": {},
+                        "stress": payload,
+                        "liquidity": {},
+                    }
+                )
+            )
+        elif command == "factors":
+            payload = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data, config=config)
+            text = (
+                report_to_json(payload)
+                if getattr(args, "portfolio_format", "text") == "json"
+                else render_risk_markdown(
+                    {
+                        "portfolio_id": computed.get("portfolio_id"),
+                        "as_of": computed.get("as_of"),
+                        "base_currency": computed.get("base_currency"),
+                        "overview": {"totals": computed.get("totals")},
+                        "performance": {},
+                        "risk": {},
+                        "correlations": {},
+                        "factors": payload,
+                        "stress": {},
+                        "liquidity": {},
+                    }
+                )
+            )
+        elif command == "liquidity":
+            stress_payload = None
+            if scenario_list:
+                stress_payload = stress_test(computed, portfolio_for_compute, market_data, scenario_names=scenario_list, analysis_results=analysis, config=config, as_of=as_of_date)
+            payload = liquidity_analysis(computed, portfolio_for_compute, market_data, config=config, stress_result=stress_payload, scenario_name=scenario_list[0] if scenario_list else None)
+            text = (
+                report_to_json(payload)
+                if getattr(args, "portfolio_format", "text") == "json"
+                else render_risk_markdown(
+                    {
+                        "portfolio_id": computed.get("portfolio_id"),
+                        "as_of": computed.get("as_of"),
+                        "base_currency": computed.get("base_currency"),
+                        "overview": {"totals": computed.get("totals")},
+                        "performance": {},
+                        "risk": {},
+                        "correlations": {},
+                        "factors": {},
+                        "stress": {},
+                        "liquidity": payload,
+                    }
+                )
+            )
+        else:  # risk-report
+            report = build_full_risk_report(portfolio_for_compute, computed, market_data, analysis, config=config, as_of=as_of_date, stress_scenarios=scenario_list)
+            if getattr(args, "visualizations_dir", None):
+                vis_dir = Path(args.visualizations_dir)
+                vis_dir.mkdir(parents=True, exist_ok=True)
+                for filename, content in visualizations_svg(report).items():
+                    (vis_dir / filename).write_text(content, encoding="utf-8")
+            if getattr(args, "xlsx", None):
+                write_risk_excel(report, Path(args.xlsx))
+            if getattr(args, "report", None):
+                Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.report).write_text(render_risk_markdown(report, visualizations_dir=args.visualizations_dir), encoding="utf-8")
+            payload = report
+            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else render_risk_markdown(report, visualizations_dir=getattr(args, "visualizations_dir", None))
+        if getattr(args, "output", None):
+            Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+            if getattr(args, "portfolio_format", "text") == "json" or command == "risk-report":
+                Path(args.output).write_text(report_to_json(payload), encoding="utf-8")
+            else:
+                Path(args.output).write_text(text, encoding="utf-8")
+        print(text)
+        return
     text = report_to_json(computed) if getattr(args, "portfolio_format", "text") == "json" else render_portfolio_view(computed, command)
     if getattr(args, "output", None):
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
