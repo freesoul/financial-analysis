@@ -1,4 +1,5 @@
-# pylint: disable=line-too-long,duplicate-code,missing-function-docstring,too-many-lines
+# ruff: noqa: E501
+# pylint: disable=line-too-long,too-many-return-statements,too-many-locals,too-many-branches,too-many-statements,line-too-long,duplicate-code,missing-function-docstring,too-many-lines
 """Canonical portfolio assembly, corporate actions, FX translation, exposures, reconciliation and validation."""
 
 from __future__ import annotations
@@ -35,19 +36,94 @@ def new_portfolio(base_currency: str = "EUR", portfolio_id: str = "default") -> 
         "lookthrough_holdings": [],
         "snapshots": [],
         "fx_rates": {},
+        "fx_rate_history": [],
+        "market_price_history": [],
         "import_issues": [],
     }
 
 
-def merge_fx_rates(portfolio: dict, rates: dict | None) -> None:
-    if not rates:
+def _fx_history_add(portfolio: dict, currency: str, rate: float, as_of, source: str) -> None:
+    history = portfolio.setdefault("fx_rate_history", [])
+    date_text = parse_date_value(as_of)
+    record = {"currency": currency.upper(), "rate": float(rate), "as_of": date_text, "source": source or "supplied_fx_rates"}
+    for existing in history:
+        if existing.get("currency") == record["currency"] and existing.get("as_of") == record["as_of"] and abs(float(existing.get("rate") or 0.0) - record["rate"]) <= 1e-12:
+            existing["source"] = existing.get("source") or record["source"]
+            return
+    history.append(record)
+    history.sort(key=lambda row: (row.get("currency") or "", row.get("as_of") or ""))
+
+
+def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
+    """Merge direct or dated FX rates while preserving point-in-time history.
+
+    Accepts legacy ``{currency: rate_or_entry}`` maps, CLI payloads with ``fx_rates``/``rates`` and
+    top-level ``as_of``/``source``, or an entry containing a ``history`` list. The latest rate by
+    ``as_of`` remains in ``portfolio['fx_rates']`` for current views, and every dated observation is
+    retained in ``fx_rate_history`` for historical reconstruction.
+    """
+    if not payload:
+        return
+    default_date = None
+    default_source = None
+    entries = payload
+    if isinstance(payload, dict) and ("fx_rates" in payload or "rates" in payload):
+        default_date = payload.get("as_of")
+        default_source = payload.get("source")
+        entries = payload.get("fx_rates") if payload.get("fx_rates") is not None else payload.get("rates")
+    if isinstance(entries, list):
+        for row in entries:
+            if not isinstance(row, dict) or not row.get("currency") or row.get("rate") is None:
+                continue
+            currency = str(row["currency"]).upper()
+            rate = float(row["rate"])
+            as_of = row.get("as_of") or row.get("date") or default_date
+            source = row.get("source") or default_source or "supplied_fx_rates"
+            _fx_history_add(portfolio, currency, rate, as_of, source)
+            target = portfolio.setdefault("fx_rates", {})
+            existing = target.get(currency)
+            if isinstance(existing, dict):
+                existing_date = parse_date_value(existing.get("as_of")) or ""
+                if as_of and str(as_of)[:10] < existing_date:
+                    continue
+            target[currency] = {"rate": rate, "as_of": parse_date_value(as_of), "source": source}
+        return
+    if not isinstance(entries, dict):
         return
     target = portfolio.setdefault("fx_rates", {})
-    for currency, value in rates.items():
-        if isinstance(value, dict) and value.get("rate") is not None:
-            target[str(currency).upper()] = value
+    for currency, value in entries.items():
+        currency_up = str(currency).upper()
+        if isinstance(value, dict):
+            history_rows = value.get("history") or []
+            for item in history_rows:
+                rate_value = item.get("rate")
+                if rate_value is None:
+                    continue
+                _fx_history_add(
+                    portfolio, currency_up, float(rate_value), item.get("as_of") or item.get("date") or default_date, item.get("source") or value.get("source") or default_source or "supplied_fx_rates"
+                )
+            rate = value.get("rate")
+            if rate is None and history_rows:
+                latest_history = max((row for row in (portfolio.get("fx_rate_history") or []) if row.get("currency") == currency_up), key=lambda row: row.get("as_of") or "")
+                rate = latest_history.get("rate")
+                value = {**value, "as_of": value.get("as_of") or latest_history.get("as_of"), "source": value.get("source") or latest_history.get("source")}
+            if rate is not None:
+                as_of = value.get("as_of") or default_date
+                source = value.get("source") or default_source or "supplied_fx_rates"
+                _fx_history_add(portfolio, currency_up, float(rate), as_of, source)
+                existing = target.get(currency_up)
+                if isinstance(existing, dict) and parse_date_value(existing.get("as_of")) and parse_date_value(as_of) and parse_date_value(as_of) < parse_date_value(existing.get("as_of")):
+                    continue
+                target[currency_up] = {"rate": float(rate), "as_of": parse_date_value(as_of), "source": source}
         elif value is not None:
-            target[str(currency).upper()] = {"rate": float(value), "as_of": None, "source": "supplied_fx_rates"}
+            rate = float(value)
+            as_of = default_date
+            source = default_source or "supplied_fx_rates"
+            _fx_history_add(portfolio, currency_up, rate, as_of, source)
+            existing = target.get(currency_up)
+            if isinstance(existing, dict) and parse_date_value(existing.get("as_of")) and parse_date_value(as_of) and parse_date_value(as_of) < parse_date_value(existing.get("as_of")):
+                continue
+            target[currency_up] = {"rate": rate, "as_of": parse_date_value(as_of), "source": source}
 
 
 def _is_pending_order_active(order: dict) -> bool:
@@ -269,8 +345,7 @@ def _merge_snapshot(portfolio: dict, imported: dict, *, batch_id: str, statement
                     "severity": "info",
                     "type": "older_snapshot_preserved",
                     "message": (
-                        f"Statement snapshot for account {account_id} dated {statement_date} is older than active snapshot dated {active_date}; "
-                        "preserved in history without overriding active state"
+                        f"Statement snapshot for account {account_id} dated {statement_date} is older than active snapshot dated {active_date}; preserved in history without overriding active state"
                     ),
                     "account_id": account_id,
                     "statement_date": statement_date,
@@ -355,6 +430,7 @@ def merge_import(portfolio: dict, imported: dict, *, fx_rates: dict | None = Non
     portfolio["updated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     return result
 
+
 def load_portfolio(path: Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -366,31 +442,56 @@ def save_portfolio(portfolio: dict, path: Path) -> Path:
     return path
 
 
-def _fx_rate(portfolio: dict, currency: str) -> tuple[float | None, dict | None]:
+def _fx_rate(portfolio: dict, currency: str, as_of: date | None = None) -> tuple[float | None, dict | None]:
     base = str(portfolio.get("base_currency") or "EUR").upper()
     currency = str(currency or base).upper()
     if currency == base:
-        return 1.0, {"rate": 1.0, "source": "base_currency"}
+        return 1.0, {"rate": 1.0, "source": "base_currency", "as_of": as_of.isoformat() if as_of else None}
+    cutoff = as_of.isoformat() if as_of else None
+    if portfolio.get("fx_rate_history") and currency not in {str(k).upper() for k in (portfolio.get("fx_rates") or {})}:
+        return None, {"rejected_reason": f"currency_{currency}_missing_from_active_fx_rates_even_though_history_exists"}
+    history = [row for row in (portfolio.get("fx_rate_history") or []) if str(row.get("currency") or "").upper() == currency and row.get("rate") is not None]
+    eligible = []
+    for row in history:
+        row_date = parse_date_value(row.get("as_of"))
+        if cutoff and row_date and row_date > cutoff:
+            continue
+        if cutoff and not row_date:
+            # Undated rate cannot be proven available at a historical cutoff.
+            continue
+        eligible.append((row_date or "", row))
+    if eligible:
+        eligible.sort(key=lambda item: item[0])
+        chosen = dict(eligible[-1][1])
+        chosen["selection_basis"] = "latest_fx_rate_available_at_or_before_as_of"
+        return float(chosen["rate"]), chosen
     raw = (portfolio.get("fx_rates") or {}).get(currency)
     if raw is None:
         return None, None
     if isinstance(raw, dict):
         rate = raw.get("rate")
-        return (float(rate) if rate is not None else None), raw
+        raw_date = parse_date_value(raw.get("as_of"))
+        if rate is None:
+            return None, raw
+        if cutoff and raw_date and raw_date > cutoff:
+            return None, {**raw, "rejected_reason": f"fx_rate_as_of_{raw_date}_after_cutoff_{cutoff}"}
+        return float(rate), raw
     return float(raw), {"rate": float(raw), "source": "fx_rates"}
 
 
-def _to_base(amount, currency: str, portfolio: dict, issues: list, context: str):
+def _to_base(amount, currency: str, portfolio: dict, issues: list, context: str, as_of: date | None = None):
     if amount is None:
         return None
-    rate, _source = _fx_rate(portfolio, currency)
+    rate, source = _fx_rate(portfolio, currency, as_of=as_of)
     if rate is None:
         issues.append(
             {
                 "severity": "error",
                 "type": "missing_fx_rate",
-                "message": f"No FX rate {currency}->{portfolio.get('base_currency')} for {context}; value excluded from base-currency totals.",
+                "message": f"No FX rate {currency}->{portfolio.get('base_currency')} available at {as_of or 'requested cutoff'} for {context}; future rates are not used and value is excluded from base-currency totals.",
                 "currency": currency,
+                "as_of": as_of.isoformat() if as_of else None,
+                "rejected_source": source,
             }
         )
         return None
@@ -562,6 +663,13 @@ def load_analysis_results(paths: list[Path] | None) -> dict:
                 "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
                 "manual_review_required": eligibility.get("manual_review_required"),
                 "confidence": (item.get("confidence") or {}).get("confidence_label"),
+                "point_estimate_justified": item.get("point_estimate_justified"),
+                "base_value_per_share_published": item.get("base_value_per_share_published"),
+                "valuation_reliability": item.get("valuation_reliability") or valuation.get("valuation_reliability"),
+                "dependencies": item.get("dependencies"),
+                "isolated_factor_valuations": item.get("isolated_factor_valuations"),
+                "disclosed_sensitivities": item.get("disclosed_sensitivities"),
+                "cost_of_capital": item.get("cost_of_capital") or valuation.get("cost_of_capital"),
                 "source_file": str(p),
                 "as_of": item.get("as_of"),
             }
@@ -603,6 +711,8 @@ def _state_as_of(portfolio: dict, as_of: date) -> dict:
     for idx, snapshot in enumerate(snapshots):
         grouped.setdefault(snapshot.get("account_id"), []).append((idx, snapshot))
     covered = set(grouped)
+    for snapshot in snapshots:
+        covered.update(snapshot.get("account_ids") or [])
     selected = {}
     for account_id, entries in grouped.items():
         candidates = []
@@ -663,12 +773,162 @@ def _latest_broker_totals(rows: list[dict], as_of: date) -> list[dict]:
     return [row for _, row in sorted(latest.values(), key=lambda item: str(item[1].get("account_id")))]
 
 
-def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_results: dict | None = None, tolerance: float = 1.0, include_lookthrough: bool = False) -> dict:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+def _market_series_lookup(market_data: dict | None, lot: dict, listing: dict, instrument: dict) -> list[dict]:
+    if not market_data:
+        return []
+    prices = market_data.get("prices") if isinstance(market_data, dict) else None
+    if prices is None:
+        prices = market_data if isinstance(market_data, dict) else {}
+    if isinstance(prices, list):
+        rows = prices
+        identifiers = {
+            str(lot.get("lot_id") or ""),
+            str(lot.get("instrument_id") or ""),
+            str(lot.get("listing_id") or ""),
+            str(listing.get("ticker") or "").upper(),
+            str(instrument.get("isin") or "").upper(),
+        }
+        return [row for row in rows if row.get("listing_id") in identifiers or str(row.get("symbol") or "").upper() in identifiers or str(row.get("ticker") or "").upper() in identifiers]
+    for key in (
+        lot.get("listing_id"),
+        listing.get("listing_id"),
+        listing.get("ticker"),
+        str(listing.get("ticker") or "").upper(),
+        instrument.get("isin"),
+        str(instrument.get("isin") or "").upper(),
+        lot.get("instrument_id"),
+    ):
+        if key and key in prices:
+            return list(prices.get(key) or [])
+    return []
+
+
+def _point_in_time_price(market_data: dict | None, lot: dict, listing: dict, instrument: dict, currency: str, as_of: date, issues: list) -> dict | None:
+    rows = _market_series_lookup(market_data, lot, listing, instrument)
+    cutoff = as_of.isoformat()
+    eligible = []
+    for row in rows:
+        row_date = parse_date_value(row.get("date") or row.get("as_of"))
+        row_currency = str(row.get("currency") or currency).upper()
+        if row_currency != currency:
+            continue
+        if row_date and row_date > cutoff:
+            continue
+        price = row.get("close")
+        if price is None:
+            price = row.get("price")
+        if price is None and row.get("adjusted_close") is not None:
+            price = row.get("adjusted_close")
+        if price is None:
+            continue
+        eligible.append((row_date or "", float(price), row))
+    if not eligible:
+        return None
+    eligible.sort(key=lambda item: item[0])
+    price_date, price, raw = eligible[-1]
+    age_days = None
+    if price_date:
+        try:
+            age_days = (as_of - date.fromisoformat(price_date)).days
+        except ValueError:
+            age_days = None
+    if age_days is not None and age_days > 45:
+        issues.append(
+            {
+                "severity": "warning",
+                "type": "stale_historical_market_price",
+                "message": f"Lot {lot.get('lot_id')} historical price {price_date} is {age_days} days before requested cutoff {cutoff}.",
+                "lot_id": lot.get("lot_id"),
+                "price_date": price_date,
+                "age_days": age_days,
+            }
+        )
+    return {
+        "price": price,
+        "price_date": price_date,
+        "currency": currency,
+        "source": raw.get("source") or "point_in_time_market_data",
+        "age_days": age_days,
+    }
+
+
+def _analysis_price_fallback(analysis: dict, lot: dict, listing: dict, currency: str, as_of: date, issues: list) -> dict | None:
+    if not analysis or analysis.get("price") is None:
+        return None
+    cutoff = as_of.isoformat()
+    analysis_date = parse_date_value(analysis.get("as_of"))
+    listing_id = lot.get("listing_id") or listing.get("listing_id")
+    ticker = str(listing.get("ticker") or "").upper()
+    analysis_ticker = str(analysis.get("ticker") or "").upper()
+    analysis_currency = str(analysis.get("price_currency") or (analysis.get("market") or {}).get("price_currency") or (analysis.get("profile") or {}).get("price_currency") or "").upper()
+    if analysis_date and analysis_date > cutoff:
+        issues.append(
+            {
+                "severity": "warning",
+                "type": "analysis_price_after_cutoff_blocked",
+                "message": f"Analysis price for {analysis_ticker or ticker} is dated {analysis_date}, after requested cutoff {cutoff}; current/subsequent price is not used for historical lot {lot.get('lot_id')}.",
+                "lot_id": lot.get("lot_id"),
+            }
+        )
+        return None
+    listing_prices = analysis.get("listing_prices") if isinstance(analysis.get("listing_prices"), dict) else {}
+    for key in (listing_id, ticker, analysis_ticker, str(listing.get("exchange") or "").upper()):
+        if key and key in listing_prices:
+            row = listing_prices[key]
+            if isinstance(row, dict) and row.get("price") is not None and str(row.get("currency") or analysis_currency).upper() == currency:
+                return {"price": float(row["price"]), "currency": currency, "source": "analysis_listing_price_exact_match"}
+    if not analysis_currency or analysis_currency != currency:
+        issues.append(
+            {
+                "severity": "warning",
+                "type": "cross_listing_price_transfer_blocked",
+                "message": f"Blocked analysis price fallback for lot {lot.get('lot_id')} ({ticker}/{currency}): analysis price currency {analysis_currency or 'unknown'} does not match listing currency. Issuer research may be reused, but price must not be transferred across currencies/share classes/ADRs without verified conversion and listing identity.",
+                "lot_id": lot.get("lot_id"),
+            }
+        )
+        return None
+    if analysis_ticker and ticker and analysis_ticker != ticker:
+        issues.append(
+            {
+                "severity": "warning",
+                "type": "cross_listing_price_transfer_blocked",
+                "message": f"Blocked analysis price fallback for lot {lot.get('lot_id')} ({ticker}): analysis ticker {analysis_ticker} does not match listing ticker.",
+                "lot_id": lot.get("lot_id"),
+            }
+        )
+        return None
+    analysis_exchange = str(analysis.get("exchange") or (analysis.get("identity") or {}).get("exchange") or "").upper()
+    listing_exchange = str(listing.get("exchange") or "").upper()
+    if analysis_exchange and listing_exchange and analysis_exchange != listing_exchange:
+        issues.append(
+            {
+                "severity": "warning",
+                "type": "cross_listing_price_transfer_blocked",
+                "message": f"Blocked analysis price fallback for lot {lot.get('lot_id')} ({listing_exchange}): analysis exchange {analysis_exchange} does not match listing identity.",
+                "lot_id": lot.get("lot_id"),
+            }
+        )
+        return None
+    return {"price": float(analysis["price"]), "currency": currency, "source": "analysis_exact_listing_identity_price"}
+
+
+def compute_portfolio(
+    portfolio: dict, *, as_of: date | None = None, analysis_results: dict | None = None, market_data: dict | None = None, tolerance: float = 1.0, include_lookthrough: bool = False
+) -> dict:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     """Compute read-only inventory totals, exposures, reconciliation and validation issues."""
     as_of = as_of or datetime.now(UTC).date()
     issues = list(portfolio.get("import_issues", []))
     base_currency = portfolio.get("base_currency", "EUR")
     state = _state_as_of(portfolio, as_of)
+    if not portfolio.get("snapshots"):
+        issues.append(
+            {
+                "severity": "info",
+                "type": "legacy_active_state_used_for_as_of",
+                "message": f"Portfolio has no statement snapshot history; active lots/cash are used for requested as_of {as_of.isoformat()}. This is a hypothetical historical view of current holdings, not actual historical portfolio reconstruction.",
+                "as_of": as_of.isoformat(),
+            }
+        )
     pending_orders = _latest_pending_orders(state["pending_orders"])
     cash_positions = _dedupe_cash_positions(state["cash_positions"])
     broker_totals = _latest_broker_totals(state["broker_totals"], as_of)
@@ -685,13 +945,34 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
         currency = str(lot.get("market_value_currency") or lot.get("currency") or listing.get("currency") or instrument.get("currency") or base_currency).upper()
         price = lot.get("market_price")
         market_value = lot.get("market_value")
+        price_date = parse_date_value(lot.get("_snapshot_statement_date"))
+        price_source = "statement"
         valuation_basis = "statement_market_value" if market_value is not None else ("statement_price" if price is not None else None)
-        if (market_value is None or price is None) and analysis and analysis.get("price") is not None:
-            if price is None:
-                price = float(analysis["price"])
-            if market_value is None:
-                market_value = price * qty
-            valuation_basis = "analysis_market_price_fallback"
+        historical_price = _point_in_time_price(market_data, lot, listing, instrument, currency, as_of, issues)
+        if historical_price is not None:
+            price = float(historical_price["price"])
+            market_value = price * qty
+            price_date = historical_price["price_date"]
+            price_source = historical_price["source"]
+            valuation_basis = "point_in_time_market_price"
+        elif market_value is None or price is None:
+            fallback = _analysis_price_fallback(analysis, lot, listing, currency, as_of, issues)
+            if fallback is not None:
+                if price is None:
+                    price = float(fallback["price"])
+                if market_value is None:
+                    market_value = price * qty
+                valuation_basis = "analysis_market_price_fallback"
+                price_source = fallback["source"]
+            elif analysis is not None:
+                issues.append(
+                    {
+                        "severity": "info",
+                        "type": "research_reused_price_not_transferred",
+                        "message": f"Issuer research for {issuer_id or listing.get('ticker')} is linked for lot {lot.get('lot_id')}, but its price was not used; listing-specific price remains required.",
+                        "lot_id": lot.get("lot_id"),
+                    }
+                )
         if market_value is None and price is not None:
             market_value = price * qty
         if market_value is None and lot.get("cost_basis") is not None:
@@ -715,8 +996,8 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
                     "lot_id": lot.get("lot_id"),
                 }
             )
-        mv_base = _to_base(market_value, currency, portfolio, issues, f"lot {lot.get('lot_id')} market value")
-        cost_base = _to_base(lot.get("cost_basis"), str(lot.get("cost_currency") or currency), portfolio, issues, f"lot {lot.get('lot_id')} cost basis")
+        mv_base = _to_base(market_value, currency, portfolio, issues, f"lot {lot.get('lot_id')} market value", as_of)
+        cost_base = _to_base(lot.get("cost_basis"), str(lot.get("cost_currency") or currency), portfolio, issues, f"lot {lot.get('lot_id')} cost basis", as_of)
         sector = issuer.get("sector") or instrument.get("sector") or (analysis or {}).get("sector") or "Unknown"
         country = issuer.get("country") or instrument.get("country") or (analysis or {}).get("country") or "Unknown"
         asset_class = instrument.get("asset_class") or "other"
@@ -739,6 +1020,8 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
                 "currency": currency,
                 "quantity": qty,
                 "market_price": price,
+                "price_date": price_date,
+                "price_source": price_source,
                 "market_value_local": market_value,
                 "market_value_base": mv_base,
                 "cost_basis_base": cost_base,
@@ -799,11 +1082,11 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
                 "reserved_amount": reserved,
                 "locked_amount": locked,
                 "available_amount": available_local,
-                "settled_base": _to_base(settled, currency, portfolio, issues, f"cash/account {key[0]}"),
-                "unsettled_base": _to_base(unsettled, currency, portfolio, issues, f"cash/account {key[0]}"),
-                "reserved_base": _to_base(reserved, currency, portfolio, issues, f"cash/account {key[0]}"),
-                "locked_base": _to_base(locked, currency, portfolio, issues, f"cash/account {key[0]}"),
-                "available_base": _to_base(available_local, currency, portfolio, issues, f"cash/account {key[0]}"),
+                "settled_base": _to_base(settled, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
+                "unsettled_base": _to_base(unsettled, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
+                "reserved_base": _to_base(reserved, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
+                "locked_base": _to_base(locked, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
+                "available_base": _to_base(available_local, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "source_batch_id": cash.get("source_batch_id"),
             }
         )
@@ -905,14 +1188,14 @@ def compute_portfolio(portfolio: dict, *, as_of: date | None = None, analysis_re
     # Fund look-through: exposure only, never added to NAV.
     lookthrough_rows = []
     for row in portfolio.get("lookthrough_holdings", []):
-        value_base = _to_base(row.get("exposure_value"), row.get("currency") or base_currency, portfolio, issues, f"lookthrough {row.get('lookthrough_id')}")
+        value_base = _to_base(row.get("exposure_value"), row.get("currency") or base_currency, portfolio, issues, f"lookthrough {row.get('lookthrough_id')}", as_of)
         lookthrough_rows.append({**row, "exposure_value_base": value_base, "weight_of_nav_pct": (value_base / total_net_assets * 100.0) if value_base is not None and total_net_assets else None})
     # Reconciliation against broker statement totals.
     reconciliations = []
     for total in broker_totals:
         aid = total.get("account_id")
         computed_total = accounts_summary.get(aid, {}).get("total_net_assets")
-        broker_total_base = _to_base(total.get("total_net_assets"), total.get("currency") or base_currency, portfolio, issues, f"broker total account {aid}")
+        broker_total_base = _to_base(total.get("total_net_assets"), total.get("currency") or base_currency, portfolio, issues, f"broker total account {aid}", as_of)
         difference = (computed_total - broker_total_base) if computed_total is not None and broker_total_base is not None else None
         threshold = max(tolerance, abs(broker_total_base or 0.0) * 0.005)
         status = "missing_computed_or_broker_total" if difference is None else ("pass" if abs(difference) <= threshold else "discrepancy")

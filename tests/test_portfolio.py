@@ -334,7 +334,6 @@ class PortfolioInventoryTests(unittest.TestCase):
         self.assertAlmostEqual(report["totals"]["total_net_assets"], 700.0)
         self.assertIn("NOANALYSIS", report["data_quality"]["missing_information"]["unavailable_analysis_tickers"])
 
-
     def test_snapshot_replacement_closed_positions_orders_cash_and_as_of_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

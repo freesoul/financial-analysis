@@ -21,6 +21,7 @@ from ..dependencies.research_workflow import _normalize_estimation_payload
 from ..dependencies.scenarios import evaluate_shared_scenarios
 from ..errors import ProviderError, ValidationError
 from ..valuation.forecasting import dependency_adjustment_schedule
+from .disclosed_sensitivities import disclosed_proposals_for_company
 from .evidence import EVIDENCE_KIND_PRIORITY, FRED_SERIES_ALLOWED, run_planner_round
 
 SERIES_FACTOR_MAP = {
@@ -193,7 +194,7 @@ def _allowed_nodes(_company_id: str, company_nodes: list[dict], registry: Econom
 def _model_evidence(evidence: list[dict], company_id: str) -> list[dict]:
     """Balanced evidence slice for AI estimator/planner: filing excerpts first, key fact anchors next, shared conditions."""
     company_rows = [r for r in evidence if r.get("company_id") == company_id]
-    excerpts = [r for r in company_rows if r.get("kind") in {"filing_excerpt", "earnings_release_excerpt", "news_headline"}][:12]
+    excerpts = [r for r in company_rows if r.get("kind") in {"disclosed_sensitivity_excerpt", "filing_excerpt", "earnings_release_excerpt", "news_headline"}][:14]
     metric_priority = {
         "revenue": 0,
         "operating_income": 1,
@@ -372,7 +373,7 @@ def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], e
     return results
 
 
-def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared):  # pylint: disable=too-many-nested-blocks,too-many-locals,too-many-branches
+def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared, extra_superseded_by=None):  # pylint: disable=too-many-nested-blocks,too-many-locals,too-many-branches
     """Add explicit discovered/validated/quantified/compiled/statement/valuation lifecycle to rows.
 
     ``affects_valuation`` is initially set from whether a non-zero simulated financial-line delta
@@ -381,8 +382,10 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
     """
     row_by_id = {row["edge_id"]: row for row in dependency_rows}
     compiled_ids = set()
-    superseded_by = {}
+    superseded_by = dict(extra_superseded_by or {})
     kept_supersedes = {}
+    for dropped_id, kept_id in superseded_by.items():
+        kept_supersedes.setdefault(kept_id, []).append(dropped_id)
     for scenario in scenario_results.values():
         summary = scenario.get("compiled_summary") or {}
         active_ids = set(summary.get("active_edge_ids") or [])
@@ -405,8 +408,7 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
         for scenario_id, scenario in scenario_results.items():
             summary = scenario.get("compiled_summary") or {}
             active_ids = set(summary.get("active_edge_ids") or [])
-            effective_id = superseded_by.get(edge.edge_id, edge.edge_id)
-            if edge.edge_id in active_ids or effective_id in active_ids:
+            if edge.edge_id in active_ids:
                 active_scenarios.append(scenario_id)
             for contribution in scenario.get("simulation", {}).get("edge_contributions", []):
                 if contribution.get("edge_id") != edge.edge_id:
@@ -462,6 +464,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
     fixtures: Path | None = None,
     horizon_quarters: int = 4,
     valuation_horizon: int = 5,
+    disclosed_sensitivities: dict | None = None,
 ) -> dict:
     """Run recursive M5.1-style research for an unseen company and build valuation schedules."""
     fixtures = fixtures or fixtures_dir()
@@ -569,6 +572,26 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         }
     payload = propose_response.get("payload") or {}
     raw_dependencies = payload.get("dependencies") if isinstance(payload.get("dependencies"), list) else []
+    disclosed_evidence_map = {record["evidence_id"]: record for record in acquisition["evidence"] if record.get("evidence_id")}
+    disclosed_proposals = disclosed_proposals_for_company(
+        company_id,
+        unit,
+        reporting_currency,
+        (disclosed_sensitivities or {}).get("sensitivities") or [],
+        disclosed_evidence_map,
+        registry=registry,
+    )
+    disclosed_proposal_diagnostics = {
+        "sensitivity_count": len((disclosed_sensitivities or {}).get("sensitivities") or []),
+        "evidence_ids_present": [item.get("evidence_id") for item in (disclosed_sensitivities or {}).get("sensitivities") or [] if item.get("evidence_id") in disclosed_evidence_map],
+        "unit": unit,
+        "reporting_currency": reporting_currency,
+        "proposal_count": len(disclosed_proposals),
+        "registry_factor_ids_count": len(registry.factor_ids()),
+    }
+    if disclosed_proposals:
+        raw_dependencies = disclosed_proposals + raw_dependencies
+        payload = {**payload, "dependencies": raw_dependencies, "prepended_disclosed_sensitivity_proposals": [item["dependency_id"] for item in disclosed_proposals]}
     valid_proposals, normalization_rejected = _normalize_estimation_payload(
         company_id, {"dependencies": raw_dependencies}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids
     )
@@ -696,7 +719,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
             planned_rounds.append({"round": len(planned_rounds) + 1, "trigger": "method_E_fallback_error", "error": f"{type(exc).__name__}: {exc}", "new_evidence_count": 0})
     raw_dependency_by_id = {str(dep.get("dependency_id")): dep for dep in (payload.get("dependencies") or []) if dep.get("dependency_id")}
-    accepted_edges = []
+    accepted_candidates = []
     for outcome in result["accepted"]:
         edge = outcome.edge
         if edge is None:
@@ -720,6 +743,38 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
             audit = dict(edge.calculation_audit or {})
             audit["direction"] = edge.direction_metadata
             edge.calculation_audit = audit
+        accepted_candidates.append((outcome, edge))
+    disclosed_edge_by_factor = {
+        edge.cause_id: edge
+        for _outcome, edge in accepted_candidates
+        if str(edge.estimation_method or "").upper().startswith("A") and edge.financial_line in {"upstream_earnings_after_tax", "upstream_after_tax_earnings", "after_tax_income", "operating_profit"}
+    }
+    superseded_by_disclosed = {}
+    disclosed_reconciliation = []
+    accepted_edges = []
+    for outcome, edge in accepted_candidates:
+        direct = disclosed_edge_by_factor.get(edge.cause_id)
+        if direct is not None and edge.edge_id != direct.edge_id:
+            superseded_by_disclosed[edge.edge_id] = direct.edge_id
+            direct.supporting_evidence_ids = sorted(set(direct.supporting_evidence_ids or []) | set(edge.supporting_evidence_ids or []))
+            audit = dict(direct.calculation_audit or {})
+            audit["supersedes_non_disclosed_routes"] = sorted(set(audit.get("supersedes_non_disclosed_routes") or []) | {edge.edge_id})
+            direct.calculation_audit = audit
+            disclosed_reconciliation.append(
+                {
+                    "kept_edge_id": direct.edge_id,
+                    "superseded_edge_id": edge.edge_id,
+                    "classification": "direct_disclosed_sensitivity_priority",
+                    "reason": "Direct filing sensitivity takes priority over AI/discovery or method-E assumption for the same factor; superseded route retained in validation/lifecycle with evidence preserved and excluded from compiled calculation to avoid double counting.",
+                    "kept_scope": direct.financial_line,
+                    "superseded_scope": edge.financial_line,
+                    "superseded_method": edge.estimation_method,
+                }
+            )
+            if outcome.node and outcome.node["node_id"] not in graph.nodes:
+                graph.add_node(outcome.node)
+            accepted_edges.append(edge)
+            continue
         if outcome.node and outcome.node["node_id"] not in graph.nodes:
             graph.add_node(outcome.node)
         graph.add_edge(edge)
@@ -837,7 +892,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 "calculation_audit": dict(edge.calculation_audit or {}),
             }
         )
-    dependency_rows = _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared)
+    dependency_rows = _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared, extra_superseded_by=superseded_by_disclosed)
     duplicate_records = []
     overlap_records = []
     seen_duplicates = set()
@@ -889,7 +944,10 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         "graph_reconciliation": {
             "duplicates_removed": unique_duplicates,
             "overlap_resolutions": overlap_records,
+            "disclosed_sensitivity_reconciliation": disclosed_reconciliation,
         },
+        "disclosed_sensitivities": disclosed_sensitivities or {"available": False, "sensitivities": []},
+        "disclosed_proposal_diagnostics": disclosed_proposal_diagnostics,
         "edges": [edge.to_dict() for edge in accepted_edges],
         "dependencies": dependency_rows,
         "qualitative_dependencies": qualitative,

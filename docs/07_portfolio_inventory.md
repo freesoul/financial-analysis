@@ -97,3 +97,9 @@ Consecutive broker statements now have explicit snapshot semantics rather than b
 - Broker reconciliation and cash positions use the latest applicable per-account state for the as-of date.
 
 Tests in `tests/test_portfolio.py` cover identical repeats, quantity updates, partial/full sales, new positions, cash updates, older-after-newer imports, overlapping periods, changed/cancelled pending orders, updated broker totals, actions already reflected in statements, as-of reconstruction, transaction-only imports and raw/history/tax-lot provenance. Full suite is 299 tests; portfolio tests 10 passed.
+
+## Historical FX, price and cross-listing integrity (M7.1 preliminary correction)
+
+- FX imports preserve dated `fx_rate_history` and active `fx_rates`; historical `as_of` reconstruction selects only rates available on/before the cutoff and rejects future rates (`missing_fx_rate` if none).
+- `market_price_history` supplies point-in-time prices; future analysis prices are blocked for historical cutoffs (`analysis_price_after_cutoff_blocked`).
+- Issuer-level research may be reused across listings for context, but price fallback requires exact listing identity and matching currency (or an explicit listing price entry); cross-currency/share-class/ADR transfers without verified conversion/identity are blocked.

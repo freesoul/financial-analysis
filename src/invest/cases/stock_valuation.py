@@ -1,3 +1,5 @@
+# pylint: disable=line-too-long
+# ruff: noqa: E501
 """Generic cold-cache stock valuation pipeline for arbitrary SEC-supported tickers.
 
 The pipeline resolves identity from SEC's ticker registry, extracts current annual facts, fetches a
@@ -36,23 +38,43 @@ from ..valuation.methods import build_base_assumptions, build_frozen_valuation_p
 GENERIC_SCENARIOS = {
     "base": {"description": "Deterministic base forecast", "generic_overlay": {}},
     "bear": {
-        "description": "Generic demand contraction and margin compression",
+        "label": "Global contraction (shared macro scenario)",
+        "description": "Shared global contraction factor-direction scenario (adverse global demand/activity). A company's economic outcome depends on its exposures and can be favorable or adverse; it is not a comprehensive company-level bear case.",
         "generic_overlay": {"revenue_growth_shift_y1": -0.03, "revenue_growth_shift_y2": -0.02, "margin_shift_y1": -0.015, "margin_shift_y2": -0.01},
+        "shared_scenario_id": "GLOBAL_CONTRACTION",
+        "factor_direction": "adverse_global_demand_activity",
+        "scenario_semantics": "factor_direction_scenario_not_company_level_bear_case",
     },
     "bull": {
-        "description": "Generic stronger demand and margin expansion",
+        "label": "Global stronger growth (shared macro scenario)",
+        "description": "Shared global stronger-growth factor-direction scenario (favorable global demand/activity). A company's economic outcome depends on its exposures and can be favorable or adverse; it is not a comprehensive company-level bull case.",
         "generic_overlay": {"revenue_growth_shift_y1": 0.02, "revenue_growth_shift_y2": 0.01, "margin_shift_y1": 0.01, "margin_shift_y2": 0.005},
+        "shared_scenario_id": "GLOBAL_STRONGER_GROWTH",
+        "factor_direction": "favorable_global_demand_activity",
+        "scenario_semantics": "factor_direction_scenario_not_company_level_bull_case",
     },
     "GLOBAL_INFLATION_SHOCK": {
         "description": "Generic cost inflation with limited pass-through",
+        "label": "Global inflation shock (shared macro scenario)",
+        "shared_scenario_id": "GLOBAL_INFLATION_SHOCK",
+        "factor_direction": "adverse_cost_inflation",
+        "scenario_semantics": "factor_direction_scenario_not_company_level_bear_case",
         "generic_overlay": {"revenue_growth_shift_y1": 0.005, "revenue_growth_shift_y2": -0.005, "margin_shift_y1": -0.01, "margin_shift_y2": -0.005},
     },
     "SUPPLY_DISRUPTION": {
         "description": "Generic temporary supply disruption",
+        "label": "Supply disruption (shared factor scenario)",
+        "shared_scenario_id": "SUPPLY_DISRUPTION",
+        "factor_direction": "adverse_supply",
+        "scenario_semantics": "factor_direction_scenario_not_company_level_bear_case",
         "generic_overlay": {"revenue_growth_shift_y1": -0.01, "margin_shift_y1": -0.01},
     },
     "TARIFF_ESCALATION_PARTIAL_YEAR": {
         "description": "Generic partial-year tariff escalation",
+        "label": "Tariff escalation (shared factor scenario)",
+        "shared_scenario_id": "TARIFF_ESCALATION_PARTIAL_YEAR",
+        "factor_direction": "adverse_tariffs",
+        "scenario_semantics": "factor_direction_scenario_not_company_level_bear_case",
         "generic_overlay": {"revenue_growth_shift_y1": -0.005, "margin_shift_y1": -0.005, "margin_shift_y2": -0.005},
     },
 }

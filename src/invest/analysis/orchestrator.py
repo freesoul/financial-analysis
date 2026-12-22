@@ -27,6 +27,7 @@ from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
 from .acquisition import _profile_snapshot, estimate_robust_beta
 from .dependencies import run_generic_dependency_research
+from .disclosed_sensitivities import extract_disclosed_sensitivities
 from .economic_validation import run_adversarial_review, validate_economic_forecast
 from .eligibility import assess_eligibility
 from .evidence import run_initial_acquisition
@@ -268,7 +269,10 @@ def _enrich_dependency_lifecycle(dependencies: dict, valuation: dict, isolated_i
                 continue
             if scenario_audit.get("generic_overlay_applied"):
                 continue
-            schedule_line = ((schedule_map.get(shared_id) or {}).get("lines") or {}).get(row.get("financial_line")) or {}
+            schedule_lines = (schedule_map.get(shared_id) or {}).get("lines") or {}
+            schedule_line = schedule_lines.get(row.get("financial_line")) or {}
+            if not schedule_line and "earnings" in str(row.get("financial_line") or ""):
+                schedule_line = schedule_lines.get("net_income") or {}
             if any(abs(float(v)) > 1e-12 for v in (schedule_line.get("values") or [])):
                 applied.append(shared_id)
         isolated_applied = []
@@ -280,7 +284,10 @@ def _enrich_dependency_lifecycle(dependencies: dict, valuation: dict, isolated_i
             contributions = impact.get("dependency_edges") or []
             if not any(c.get("edge_id") == row.get("edge_id") for c in contributions):
                 continue
-            schedule_line = ((impact.get("financial_statement_schedule") or {}).get("lines") or {}).get(row.get("financial_line")) or {}
+            schedule_lines = (impact.get("financial_statement_schedule") or {}).get("lines") or {}
+            schedule_line = schedule_lines.get(row.get("financial_line")) or {}
+            if not schedule_line and "earnings" in str(row.get("financial_line") or ""):
+                schedule_line = schedule_lines.get("net_income") or {}
             if any(abs(float(v)) > 1e-12 for v in (schedule_line.get("values") or [])):
                 isolated_applied.append(factor_id)
         lifecycle["affects_valuation"] = bool(applied or isolated_applied)
@@ -452,6 +459,32 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         depth=depth,
         fixtures=fixtures,
     )
+    # 4b. Directly disclosed quantitative sensitivities from the annual filing (generic extraction).
+    disclosed_sensitivities = extract_disclosed_sensitivities(SecEdgarClient(http), financial_package["company_inputs"].get("annual_filing"))
+    for idx, sensitivity in enumerate(disclosed_sensitivities.get("sensitivities") or []):
+        evidence_id = f"DISCLOSED_SENS_{company_id}_{idx}"
+        sensitivity["evidence_id"] = evidence_id
+        acquisition["evidence"].append(
+            {
+                "evidence_id": evidence_id,
+                "company_id": company_id,
+                "kind": "disclosed_sensitivity_excerpt",
+                "provider": "sec_edgar_filing",
+                "title": f"Disclosed {sensitivity.get('benchmark')} {sensitivity.get('tax_basis')} earnings sensitivity",
+                "text": sensitivity.get("quote"),
+                "url": sensitivity.get("source_url") or (financial_package["company_inputs"].get("annual_filing") or {}).get("source_url"),
+                "metadata": {
+                    "benchmark": sensitivity.get("benchmark"),
+                    "period_year": sensitivity.get("period_year"),
+                    "tax_basis": sensitivity.get("tax_basis"),
+                    "scope": sensitivity.get("scope"),
+                    "exclusions": sensitivity.get("exclusions"),
+                    "sensitivity_per_unit_m": sensitivity.get("sensitivity_per_unit_m"),
+                    "financial_metric": sensitivity.get("financial_metric"),
+                    "limitations": sensitivity.get("limitations"),
+                },
+            }
+        )
     # 5. Recursive dependency research (M5.1 planner + deterministic estimator + shared scenarios).
     dependencies = run_generic_dependency_research(
         company_id=company_id,
@@ -465,6 +498,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         fixtures=fixtures,
         horizon_quarters=4,
         valuation_horizon=horizon,
+        disclosed_sensitivities=disclosed_sensitivities,
     )
     evidence = acquisition["evidence"]
     evidence_by_id = {record["evidence_id"]: record for record in evidence}
@@ -753,10 +787,29 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     for sid, row in (valuation.get("scenarios") or {}).items():
         if not isinstance(row, dict):
             continue
+        scenario_value = row.get("value_per_share")
+        base_scenario_value = valuation.get("base_value_per_share") if sid != "base" else scenario_value
+        if sid == "base" or scenario_value is None or base_scenario_value is None:
+            company_outcome = "base" if sid == "base" else "not_applicable"
+        elif float(scenario_value) > float(base_scenario_value) + 1e-12:
+            company_outcome = "favorable_company_outcome"
+        elif float(scenario_value) < float(base_scenario_value) - 1e-12:
+            company_outcome = "adverse_company_outcome"
+        else:
+            company_outcome = "neutral_company_outcome"
+        scenario_label = row.get("scenario_label") or sid
         scenarios[sid] = {
-            "value_per_share": row.get("value_per_share"),
+            "value_per_share": scenario_value,
+            "value_change_vs_base_per_share": (float(scenario_value) - float(base_scenario_value)) if scenario_value is not None and base_scenario_value is not None else None,
             "upside_downside_pct": ((row.get("value_per_share") / profile["price"] - 1.0) * 100.0) if row.get("value_per_share") is not None and profile["price"] else None,
             "scenario_type": row.get("scenario_type"),
+            "scenario_label": scenario_label,
+            "shared_scenario_id": row.get("shared_scenario_id") or sid,
+            "factor_direction": row.get("factor_direction"),
+            "scenario_semantics": row.get("scenario_semantics"),
+            "company_outcome_class": company_outcome,
+            "company_outcome_label": ("Base case" if sid == "base" else f"{scenario_label}; company-level economic outcome: {company_outcome.replace('_', ' ')}"),
+            "is_comprehensive_company_level_bear_bull": sid == "base",
             "comprehensive_adverse_base_favorable_case": row.get("comprehensive_adverse_base_favorable_case"),
             "channels_modeled": row.get("channels_modeled"),
             "channels_omitted": row.get("channels_omitted"),
@@ -858,6 +911,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "conditions_report": acquisition["conditions_report"],
         "conditions_context": acquisition["conditions_context"],
         "dependencies": dependencies,
+        "disclosed_sensitivities": disclosed_sensitivities,
         "dependency_summary": _dependency_summary(dependencies),
         "dependency_value_impacts": dependency_value_impacts,
         "forecast": {
@@ -874,6 +928,12 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "methods": valuation.get("methods"),
             "method_combination": valuation.get("method_combination"),
             "scenarios": scenarios,
+            "scenario_semantics": {
+                "shared_macro_scenarios_are_factor_direction_not_company_level_bear_bull": True,
+                "company_outcomes_by_scenario": {sid: row.get("company_outcome_class") for sid, row in scenarios.items()},
+                "isolated_factor_sensitivities_are_separate_from_full_company_scenarios": True,
+                "isolated_factor_valuations_artifact_field": "isolated_factor_valuations",
+            },
             "sensitivities": valuation.get("sensitivity"),
             "driver_contributions": valuation.get("driver_contributions"),
             "terminal_value_dependence": valuation.get("terminal_value_dependence"),

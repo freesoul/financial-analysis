@@ -321,6 +321,10 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                 "equity_value": sc_val["outputs"]["equity_value"],
                 "enterprise_value": sc_val["outputs"]["enterprise_value"],
                 "scenario_type": scenario_type,
+                "scenario_label": scenario.get("label") or scenario.get("description") or scenario_id,
+                "shared_scenario_id": scenario.get("shared_scenario_id") or scenario_id,
+                "factor_direction": scenario.get("factor_direction"),
+                "scenario_semantics": scenario.get("scenario_semantics") or ("base" if scenario_id == "base" else "factor_or_generic_scenario_not_company_level_bear_bull"),
                 "comprehensive_adverse_base_favorable_case": scenario_id == "base",
                 "channels_modeled": [] if scenario_id == "base" else ((schedule or {}).get("applied_lines", []) if not generic_applied else [item.get("metric") for item in sc_overrides]),
                 "channels_omitted": []

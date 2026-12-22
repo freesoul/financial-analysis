@@ -1,5 +1,7 @@
 # Integration correctness repair: dependency lifecycle, economic signs, shared-factor transmission and cost of capital
 
+> **M7.1 preliminary corrections notice (2026-12-22):** scenario factor-direction/company-outcome labeling, point-in-time FX/price and cross-listing integrity, and direct disclosed filing sensitivities (XOM Brent Upstream after-tax sensitivity) are documented in `docs/09_portfolio_risk_and_stress_testing.md`. The XOM listed valuation in this repair document predates the disclosed-sensitivity and scenario-label corrections; the latest values are in `docs/audit/wp_a_dependency_results_v2.json` and `docs/audit/m7_1_preliminary_corrections.json`.
+
 Date: 2026-12-22. This repair follows an independent review of commits `4836221` and `7cc745e` and the recorded `docs/audit/wp_a_dependency_results_v2.json` artifact. Milestone 7.1 was not started.
 
 ## 1. Dependency deduplication and lifecycle

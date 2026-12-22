@@ -62,7 +62,7 @@ def parse_date_value(value) -> str | None:  # pylint: disable=too-many-return-st
     text = str(value).strip()
     if not text:
         return None
-    match = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", text)
+    match = re.match(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\sZ])", text)
     if not match:
         match = re.match(r"^(\d{4})(\d{2})(\d{2})(?:[T\s]|$)", text)
     if not match:

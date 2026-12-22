@@ -297,10 +297,15 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         first = (fin.get("year_1") or {}) if isinstance(fin, dict) else {}
         last = (fin.get("year_5") or {}) if isinstance(fin, dict) else {}
         lines.append(
-            f"- **{sid}:** value {_fmt(row.get('value_per_share'), 2)} ({_pct(row.get('upside_downside_pct'))}); type={row.get('scenario_type')}; "
-            f"channels modeled {row.get('channels_modeled')}; omitted {row.get('channels_omitted')}; "
+            f"- **{row.get('scenario_label') or sid}** [`{sid}`] — factor direction: {row.get('factor_direction') or 'generic/base'}; company outcome: **{row.get('company_outcome_class') or 'not_classified'}**; "
+            f"value {_fmt(row.get('value_per_share'), 2)} ({_pct(row.get('upside_downside_pct'))} vs market; Δ {_fmt(row.get('value_change_vs_base_per_share'), 2)} vs base); type={row.get('scenario_type')}; "
+            f"company-level bear/bull: {row.get('is_comprehensive_company_level_bear_bull')}; channels modeled {row.get('channels_modeled')}; omitted {row.get('channels_omitted')}; "
             f"year1 revenue/EBIT {_fmt(first.get('revenue'), 1)}/{_fmt(first.get('ebit'), 1)}; final revenue/EBIT {_fmt(last.get('revenue'), 1)}/{_fmt(last.get('ebit'), 1)}."
         )
+    lines.append(
+        "- Scenario interpretation: shared macro scenarios are factor-direction scenarios with consistent factor realizations across companies; their company-level economic outcome depends on company exposures and may invert relative to the macro label (for example, an airline can benefit from lower oil prices in a global contraction). "
+        "They are not mechanically reordered and are distinct from isolated single-factor sensitivities in the dependency section."
+    )
     base_assumption_rows = [
         row for row in (result.get("forecast") or {}).get("assumptions", []) if row.get("metric") in {"revenue_growth", "ebit_margin", "capex_pct_revenue", "nwc_pct_incremental_revenue"}
     ][:6]
@@ -424,7 +429,7 @@ def render_comparison_table(results: list[dict]) -> str:
     lines = [
         "# Consolidated Investment Research Comparison",
         "",
-        "| Ticker | Company | Price / ccy | Base value | Upside/(downside) | Bear / Base / Bull | WACC / COE (β) | TV % EV | Peer basket count | Quant. dep. edges | External target (internal vs target) | Claim status | Confidence | Data / Model / Business | Risk eligible | Allocation eligible | Manual review |",
+        "| Ticker | Company | Price / ccy | Base value | Upside/(downside) | Global contraction / Base / Stronger growth (shared scenarios; company outcome varies) | WACC / COE (β) | TV % EV | Peer basket count | Quant. dep. edges | External target (internal vs target) | Claim status | Confidence | Data / Model / Business | Risk eligible | Allocation eligible | Manual review |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|",
     ]
     for r in results:
