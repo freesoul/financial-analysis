@@ -7,6 +7,7 @@ Last updated: 2026-12-22
 - Milestone 0: complete and re-verified.
 - Milestone 1: complete.
 - Test suite: 65 tests pass.
+- Static checks: `ruff check .`, `ruff format --check .` and `pylint src tests` pass cleanly; tooling is configured in `pyproject.toml`.
 - Milestone 1 fixtures use recorded real provider responses; no identity field, market price, LEI, ISIN, MIC or corporate-action date is manually invented.
 - No subscription purchased in this milestone; no paid AI calls. Existing configured provider keys were used for Marketstack, Finnhub, FMP, EODHD and OpenFIGI. Estimated incremental cost €0.00 (per-call billing is not exposed by the configured providers).
 

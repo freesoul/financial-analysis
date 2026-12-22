@@ -1,15 +1,19 @@
+"""Multi-currency holding lot valuation and issuer-level aggregation."""
+
 import math
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
 from ..errors import ValidationError
-from .identity import IdentityRegistry
 from .corporate import FxTable
+from .identity import IdentityRegistry
 
 
 @dataclass(frozen=True)
 class HoldingLot:
+    """Holding lot expressed in listing units."""
+
     lot_id: str
     account_id: str
     listing_id: str
@@ -18,6 +22,7 @@ class HoldingLot:
     acquired_date: date | None = None
 
     def validate(self) -> None:
+        """Validate fields and raise a validation error on invalid input."""
         if self.units < 0 or not math.isfinite(self.units):
             raise ValidationError("lot units must be non-negative and finite")
         if self.cost_basis_local is not None and self.cost_basis_local < 0:
@@ -26,6 +31,8 @@ class HoldingLot:
 
 @dataclass(frozen=True)
 class ValuedLot:
+    """Holding lot valued in local and reporting currencies."""
+
     lot_id: str
     account_id: str
     listing_id: str
@@ -46,6 +53,7 @@ class ValuedLot:
     fx_inverted: bool
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "lot_id": self.lot_id,
             "account_id": self.account_id,
@@ -69,6 +77,7 @@ class ValuedLot:
 
 
 def load_lots(payload: dict[str, Any]) -> list[HoldingLot]:
+    """Load holding lots from a payload."""
     lots = []
     for item in payload.get("lots", []):
         lot = HoldingLot(
@@ -76,16 +85,8 @@ def load_lots(payload: dict[str, Any]) -> list[HoldingLot]:
             account_id=item["account_id"],
             listing_id=item["listing_id"],
             units=float(item["units"]),
-            cost_basis_local=(
-                float(item["cost_basis_local"])
-                if item.get("cost_basis_local") is not None
-                else None
-            ),
-            acquired_date=(
-                date.fromisoformat(item["acquired_date"])
-                if item.get("acquired_date")
-                else None
-            ),
+            cost_basis_local=(float(item["cost_basis_local"]) if item.get("cost_basis_local") is not None else None),
+            acquired_date=(date.fromisoformat(item["acquired_date"]) if item.get("acquired_date") else None),
         )
         lot.validate()
         lots.append(lot)
@@ -100,6 +101,7 @@ def value_lots(
     as_of: datetime,
     reporting_currency: str = "EUR",
 ) -> dict:
+    """Value holding lots and aggregate them once by issuer."""
     if as_of.tzinfo is None:
         raise ValidationError("as_of requires an explicit timezone")
     by_issuer: dict[str, dict] = {}

@@ -1,25 +1,30 @@
+"""Tests for the fictional offline case and replay."""
+
 import json
 import unittest
 from dataclasses import replace
 
 from invest.cases.offline_case import replay_report, run_offline_case
-from invest.errors import EvidenceError, ModelValidationError, UnitMismatchError, ValidationError
-from invest.data.evidence import EvidenceCache, FixtureProvider
 from invest.cases.offline_fixture import (
     DUTY_RATE_KEY,
     EARLY_AS_OF,
     REVISED_AS_OF,
     fixture_evidence,
 )
+from invest.data.evidence import EvidenceCache, FixtureProvider
+from invest.errors import EvidenceError, ModelValidationError, UnitMismatchError, ValidationError
 from invest.reporting.render import report_to_json
 
 
 class CountingProvider(FixtureProvider):
+    """Test provider that counts fetch calls per factor."""
+
     def __init__(self, records):
         super().__init__(records)
         self.fetch_counts = {}
 
     def fetch(self, factor_key):
+        """Fetch evidence or data from a provider."""
         self.fetch_counts[factor_key] = self.fetch_counts.get(factor_key, 0) + 1
         return super().fetch(factor_key)
 
@@ -29,6 +34,8 @@ def _company(report, company_id):
 
 
 class CaseTests(unittest.TestCase):
+    """Tests for the fictional offline case and replay."""
+
     def test_early_cutoff_uses_five_percent_duty_and_hand_checked_results(self):
         report = run_offline_case(as_of=EARLY_AS_OF)
         aurora = _company(report, "aurora")
@@ -37,12 +44,8 @@ class CaseTests(unittest.TestCase):
         self.assertAlmostEqual(aurora["duty_exposure"]["duty_rate"], 0.05)
         self.assertAlmostEqual(aurora["duty_result"]["annual_ebit_loss"], 20.0)
         self.assertAlmostEqual(aurora["duty_result"]["annual_after_tax_cash_cost"], 15.0)
-        self.assertAlmostEqual(
-            aurora["duty_result"]["one_year_impact_per_share"], 0.068807, places=6
-        )
-        self.assertAlmostEqual(
-            aurora["duty_result"]["three_year_impact_per_share"], 0.189847, places=6
-        )
+        self.assertAlmostEqual(aurora["duty_result"]["one_year_impact_per_share"], 0.068807, places=6)
+        self.assertAlmostEqual(aurora["duty_result"]["three_year_impact_per_share"], 0.189847, places=6)
         self.assertAlmostEqual(aurora["duty_result"]["value_per_share"], 6.692661, places=6)
         self.assertEqual(aurora["evidence_by_role"]["duty_rate"], "EV_DUTY_RATE_V1")
 
@@ -50,9 +53,7 @@ class CaseTests(unittest.TestCase):
         self.assertAlmostEqual(borealis["duty_exposure"]["duty_rate"], 0.05)
         self.assertAlmostEqual(borealis["duty_result"]["annual_ebit_loss"], 14.0)
         self.assertAlmostEqual(borealis["duty_result"]["annual_after_tax_cash_cost"], 11.2)
-        self.assertAlmostEqual(
-            borealis["duty_result"]["three_year_impact_per_share"], 0.348159, places=6
-        )
+        self.assertAlmostEqual(borealis["duty_result"]["three_year_impact_per_share"], 0.348159, places=6)
         self.assertEqual(borealis["evidence_by_role"]["duty_rate"], "EV_DUTY_RATE_V1")
 
     def test_two_listings_of_same_issuer_are_converted_without_changing_issuer(self):
@@ -105,9 +106,7 @@ class CaseTests(unittest.TestCase):
             _company(baseline, "aurora")["duty_result"]["value_per_share"],
             _company(changed, "aurora")["duty_result"]["value_per_share"],
         )
-        self.assertEqual(
-            _company(changed, "aurora")["duty_exposure"]["recovery_origin"], "override"
-        )
+        self.assertEqual(_company(changed, "aurora")["duty_exposure"]["recovery_origin"], "override")
         self.assertEqual(
             _company(baseline, "borealis")["duty_result"],
             _company(changed, "borealis")["duty_result"],
@@ -116,9 +115,7 @@ class CaseTests(unittest.TestCase):
             _company(baseline, "borealis")["base_valuation"],
             _company(changed, "borealis")["base_valuation"],
         )
-        self.assertNotEqual(
-            baseline["manifest"]["fingerprint"], changed["manifest"]["fingerprint"]
-        )
+        self.assertNotEqual(baseline["manifest"]["fingerprint"], changed["manifest"]["fingerprint"])
 
     def test_earlier_cutoff_cannot_see_later_correction(self):
         early = run_offline_case(EARLY_AS_OF)

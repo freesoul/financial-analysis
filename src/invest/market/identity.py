@@ -1,3 +1,5 @@
+"""Issuer, security, listing and ticker-history identity registry."""
+
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -14,7 +16,7 @@ def _parse_optional_date(value: str | None) -> date | None:
 
 
 def _parse_datetime(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         raise ValidationError("timestamp requires an explicit timezone")
     return parsed
@@ -22,17 +24,21 @@ def _parse_datetime(value: str) -> datetime:
 
 @dataclass(frozen=True)
 class TickerSymbol:
+    """Dated ticker symbol mapping for a listing."""
+
     ticker: str
     valid_from: date | None = None
     valid_to: date | None = None
     source_url: str = ""
 
     def active_on(self, on_date: date) -> bool:
+        """Return whether the ticker symbol is active on the given date."""
         if self.valid_from is not None and on_date < self.valid_from:
             return False
         return self.valid_to is None or on_date <= self.valid_to
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "ticker": self.ticker,
             "valid_from": self.valid_from.isoformat() if self.valid_from else None,
@@ -43,6 +49,8 @@ class TickerSymbol:
 
 @dataclass(frozen=True)
 class Issuer:
+    """Issuer identity record including LEI, CIK and jurisdiction."""
+
     issuer_id: str
     name: str
     legal_name: str
@@ -56,6 +64,7 @@ class Issuer:
     source_urls: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "issuer_id": self.issuer_id,
             "name": self.name,
@@ -73,6 +82,8 @@ class Issuer:
 
 @dataclass(frozen=True)
 class Security:
+    """Security record including ISIN, FIGI and voting rights metadata."""
+
     security_id: str
     issuer_id: str
     share_class: str
@@ -87,6 +98,7 @@ class Security:
     source_urls: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "security_id": self.security_id,
             "issuer_id": self.issuer_id,
@@ -105,6 +117,8 @@ class Security:
 
 @dataclass(frozen=True)
 class Listing:
+    """Venue listing with MIC, currency, validity dates and ticker history."""
+
     listing_id: str
     security_id: str
     ticker: str
@@ -120,11 +134,13 @@ class Listing:
     source_urls: tuple[str, ...] = ()
 
     def is_active(self, on_date: date) -> bool:
+        """Return whether the listing is active on the given date."""
         if self.valid_from is not None and on_date < self.valid_from:
             return False
         return self.valid_to is None or on_date <= self.valid_to
 
     def active_symbols(self, on_date: date) -> tuple[TickerSymbol, ...]:
+        """Return ticker symbols active on the given date."""
         if not self.is_active(on_date):
             return ()
         if self.ticker_history:
@@ -132,9 +148,11 @@ class Listing:
         return (TickerSymbol(self.ticker, self.valid_from, self.valid_to),)
 
     def active_tickers(self, on_date: date) -> tuple[str, ...]:
+        """Return active ticker strings on the given date."""
         return tuple(symbol.ticker for symbol in self.active_symbols(on_date))
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "listing_id": self.listing_id,
             "security_id": self.security_id,
@@ -154,6 +172,8 @@ class Listing:
 
 @dataclass(frozen=True)
 class SecurityListing:
+    """Pairing of a security with one of its listings."""
+
     security: Security
     listing: Listing
 
@@ -162,6 +182,7 @@ class SecurityListing:
             raise ValidationError("listing references a different security")
 
     def ordinary_equivalents(self, units: float) -> float:
+        """Return ordinary-share equivalents for a holding quantity."""
         if units < 0:
             raise ValidationError("holding units cannot be negative")
         return units * self.security.ordinary_shares_per_unit
@@ -172,12 +193,11 @@ def validate_listings(
     securities: list[Security],
     listings: list[Listing],
 ) -> list[SecurityListing]:
+    """Validate listings against securities and return paired records."""
     security_by_id = {}
     for security in securities:
         if security.issuer_id != issuer.issuer_id:
-            raise ValidationError(
-                f"security {security.security_id} does not belong to issuer {issuer.issuer_id}"
-            )
+            raise ValidationError(f"security {security.security_id} does not belong to issuer {issuer.issuer_id}")
         if security.security_id in security_by_id:
             raise ValidationError(f"duplicate security id: {security.security_id}")
         if security.ordinary_shares_per_unit <= 0:
@@ -201,6 +221,8 @@ def validate_listings(
 
 @dataclass(frozen=True)
 class IdentityResolution:
+    """Resolved issuer, security and listing result."""
+
     issuer: Issuer
     security: Security
     listing: Listing
@@ -210,6 +232,7 @@ class IdentityResolution:
     warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "method": self.method,
             "matched_ticker": self.matched_ticker,
@@ -222,6 +245,8 @@ class IdentityResolution:
 
 
 class IdentityRegistry:
+    """Lookup registry for issuers, securities and listings."""
+
     def __init__(
         self,
         issuers: list[Issuer],
@@ -233,20 +258,15 @@ class IdentityRegistry:
         self.listings = {listing.listing_id: listing for listing in listings}
         self._security_listings: list[SecurityListing] = []
         for issuer in issuers:
-            issuer_securities = [
-                security for security in securities if security.issuer_id == issuer.issuer_id
-            ]
+            issuer_securities = [security for security in securities if security.issuer_id == issuer.issuer_id]
             security_ids = {security.security_id for security in issuer_securities}
-            issuer_listings = [
-                listing for listing in listings if listing.security_id in security_ids
-            ]
+            issuer_listings = [listing for listing in listings if listing.security_id in security_ids]
             if issuer_securities:
-                self._security_listings.extend(
-                    validate_listings(issuer, issuer_securities, issuer_listings)
-                )
+                self._security_listings.extend(validate_listings(issuer, issuer_securities, issuer_listings))
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "IdentityRegistry":
+        """Build an instance from a dictionary."""
         issuers = []
         for item in payload.get("issuers", []):
             issuers.append(
@@ -320,6 +340,7 @@ class IdentityRegistry:
         return tuple(sorted(active, key=lambda listing: (listing.mic, listing.listing_id)))
 
     def resolve_by_isin(self, isin: str, on_date: date) -> IdentityResolution:
+        """Resolve an issuer, security and listing by ISIN."""
         matches = [
             security
             for security in self.securities.values()
@@ -336,9 +357,7 @@ class IdentityRegistry:
         issuer = self.issuers[security.issuer_id]
         active_listings = self._active_listings_for_security(security.security_id, on_date)
         if not active_listings:
-            raise IdentityError(
-                f"security {security.security_id} has no active listing on {on_date.isoformat()}"
-            )
+            raise IdentityError(f"security {security.security_id} has no active listing on {on_date.isoformat()}")
         return IdentityResolution(
             issuer=issuer,
             security=security,
@@ -353,6 +372,7 @@ class IdentityRegistry:
         mic: str | None,
         on_date: date,
     ) -> IdentityResolution:
+        """Resolve an issuer, security and listing by ticker and optional MIC."""
         target = ticker.upper()
         matches: list[tuple[SecurityListing, str]] = []
         for pair in self._security_listings:
@@ -365,9 +385,7 @@ class IdentityRegistry:
                     break
         if not matches:
             scope = f" on MIC {mic.upper()}" if mic else ""
-            raise IdentityError(
-                f"no active listing for ticker {target!r}{scope} on {on_date.isoformat()}"
-            )
+            raise IdentityError(f"no active listing for ticker {target!r}{scope} on {on_date.isoformat()}")
         unique_listings = {pair.listing.listing_id for pair, _ in matches}
         if len(unique_listings) > 1:
             raise AmbiguousIdentityError(
@@ -379,9 +397,7 @@ class IdentityRegistry:
             )
         pair, matched_ticker = matches[0]
         issuer = self.issuers[pair.security.issuer_id]
-        active_listings = self._active_listings_for_security(
-            pair.security.security_id, on_date
-        )
+        active_listings = self._active_listings_for_security(pair.security.security_id, on_date)
         warnings = ()
         if pair.listing.status not in ("active", "listed"):
             warnings = (f"listing status is {pair.listing.status}",)
@@ -395,10 +411,19 @@ class IdentityRegistry:
             warnings=warnings,
         )
 
+    def security_listing(self, listing_id: str) -> SecurityListing:
+        """Return the security-listing pair for a listing id."""
+        for pair in self._security_listings:
+            if pair.listing.listing_id == listing_id:
+                return pair
+        raise IdentityError(f"unknown listing id: {listing_id}")
+
     def historical_tickers(self, listing_id: str) -> list[dict]:
+        """Return recorded ticker history for a listing."""
         listing = self.listings[listing_id]
         return [symbol.to_dict() for symbol in listing.ticker_history]
 
 
 def parse_registry_datetime(value: str) -> datetime:
+    """Parse a registry timestamp into UTC."""
     return _parse_datetime(value)

@@ -1,14 +1,18 @@
+"""Temporary tariff cost overlay and demand response calculations."""
+
 import math
 from dataclasses import dataclass
 
 from ..errors import ModelValidationError
-from .graph import CalculationGraph
 from ..units import Quantity
 from .dcf import ValuationResult
+from .graph import CalculationGraph
 
 
 @dataclass(frozen=True)
 class DutyExposure:
+    """Inputs for a temporary tariff cost overlay."""
+
     customs_value: float
     recovery_rate: float
     tax_rate: float
@@ -17,6 +21,7 @@ class DutyExposure:
     currency: str = "EUR"
 
     def validate(self) -> None:
+        """Validate fields and raise a validation error on invalid input."""
         for value in (
             self.customs_value,
             self.recovery_rate,
@@ -39,6 +44,7 @@ class DutyExposure:
 
 
 def annual_ebit_loss(exposure: DutyExposure, duty_rate: Quantity) -> Quantity:
+    """Compute annual pre-tax EBIT loss from tariff exposure."""
     exposure.validate()
     graph = CalculationGraph()
     graph.add_input("duty_rate", duty_rate, expected_unit="fraction")
@@ -57,9 +63,7 @@ def annual_ebit_loss(exposure: DutyExposure, duty_rate: Quantity) -> Quantity:
         f"{exposure.currency}_m",
         ("customs_value", "duty_rate", "absorbed_rate"),
         lambda deps: Quantity(
-            deps["customs_value"].value
-            * deps["duty_rate"].value
-            * deps["absorbed_rate"].value,
+            deps["customs_value"].value * deps["duty_rate"].value * deps["absorbed_rate"].value,
             f"{exposure.currency}_m",
         ),
     )
@@ -90,6 +94,7 @@ def temporary_cost_per_share(
     diluted_shares: float,
     years: int,
 ) -> float:
+    """Discount a temporary annual cost to a per-share present value."""
     if not math.isfinite(annual_after_tax_cash_cost) or annual_after_tax_cash_cost < 0:
         raise ModelValidationError("annual after-tax cash cost cannot be negative")
     if wacc <= 0:
@@ -98,14 +103,14 @@ def temporary_cost_per_share(
         raise ModelValidationError("diluted shares must be positive")
     if not isinstance(years, int) or years < 0:
         raise ModelValidationError("temporary cost duration must be a non-negative integer")
-    present_value = math.fsum(
-        annual_after_tax_cash_cost / ((1.0 + wacc) ** year) for year in range(1, years + 1)
-    )
+    present_value = math.fsum(annual_after_tax_cash_cost / ((1.0 + wacc) ** year) for year in range(1, years + 1))
     return present_value / diluted_shares
 
 
 @dataclass(frozen=True)
 class TemporaryDutyResult:
+    """Result of a temporary tariff cost overlay."""
+
     annual_ebit_loss: float
     annual_after_tax_cash_cost: float
     duration_years: int
@@ -118,6 +123,7 @@ class TemporaryDutyResult:
     currency: str
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "annual_ebit_loss": self.annual_ebit_loss,
             "annual_after_tax_cash_cost": self.annual_after_tax_cash_cost,
@@ -140,11 +146,10 @@ def temporary_duty_impact(
     diluted_shares: float,
     duration_years: int,
 ) -> TemporaryDutyResult:
+    """Compute the per-share impact of a temporary duty overlay."""
     ebit_loss = annual_ebit_loss(exposure, duty_rate)
     if ebit_loss.unit != f"{base.currency}_m":
-        raise ModelValidationError(
-            f"currency mismatch: exposure in {ebit_loss.unit}, valuation in {base.currency}"
-        )
+        raise ModelValidationError(f"currency mismatch: exposure in {ebit_loss.unit}, valuation in {base.currency}")
     annual_after_tax = ebit_loss.value * (1.0 - exposure.tax_rate)
     impact = temporary_cost_per_share(annual_after_tax, wacc, diluted_shares, duration_years)
     pv_cost = impact * diluted_shares

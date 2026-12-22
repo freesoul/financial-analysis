@@ -1,18 +1,17 @@
+"""Tests for FCFF valuation."""
+
 import unittest
 
+from invest.cases.offline_fixture import fixture_companies
 from invest.errors import ModelValidationError
 from invest.valuation.dcf import ValuationInputs, value_fcff
 
 
 class ValuationTests(unittest.TestCase):
+    """Tests for FCFF valuation."""
+
     def setUp(self):
-        self.inputs = ValuationInputs(
-            fcff_forecast=(92.0, 96.0),
-            terminal_growth=0.03,
-            wacc=0.09,
-            net_debt=200.0,
-            diluted_shares=200.0,
-        )
+        self.inputs = fixture_companies()[0].base_inputs
 
     def test_hand_checked_fcff_case(self):
         result = value_fcff(self.inputs)
@@ -47,13 +46,9 @@ class ValuationTests(unittest.TestCase):
 
     def test_empty_forecast_and_non_positive_shares_are_rejected(self):
         with self.assertRaises(ModelValidationError):
-            value_fcff(
-                ValuationInputs((), 0.02, 0.08, 0.0, 10.0)
-            )
+            value_fcff(ValuationInputs((), 0.02, 0.08, 0.0, 10.0))
         with self.assertRaises(ModelValidationError):
-            value_fcff(
-                ValuationInputs((10.0,), 0.02, 0.08, 0.0, 0.0)
-            )
+            value_fcff(ValuationInputs((10.0,), 0.02, 0.08, 0.0, 0.0))
 
 
 if __name__ == "__main__":

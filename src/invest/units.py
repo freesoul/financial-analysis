@@ -1,3 +1,5 @@
+"""Unit-aware quantities and deterministic unit conversion."""
+
 from dataclasses import dataclass
 
 from .errors import UnitMismatchError
@@ -24,21 +26,24 @@ def _normalize_unit(unit: str) -> tuple[str, float]:
 
 @dataclass(frozen=True)
 class Quantity:
+    """Numeric value paired with an explicit unit."""
+
     value: float
     unit: str
 
     def to(self, expected_unit: str) -> float:
+        """Return the value converted to the expected unit."""
         source_dim, source_scale = _normalize_unit(self.unit)
         target_dim, target_scale = _normalize_unit(expected_unit)
         if source_dim != target_dim:
-            raise UnitMismatchError(
-                f"inconsistent units: expected {expected_unit!r}, got {self.unit!r}"
-            )
+            raise UnitMismatchError(f"inconsistent units: expected {expected_unit!r}, got {self.unit!r}")
         return self.value * source_scale / target_scale
 
     def converted(self, expected_unit: str) -> "Quantity":
+        """Return a quantity converted to the expected unit."""
         return Quantity(self.to(expected_unit), expected_unit)
 
 
 def require_unit(value: float, actual_unit: str, expected_unit: str) -> float:
+    """Convert a value to the expected unit or raise a unit mismatch."""
     return Quantity(value, actual_unit).to(expected_unit)

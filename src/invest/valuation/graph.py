@@ -1,5 +1,7 @@
+"""Same-period calculation graph with cycle and unit validation."""
+
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from ..errors import CycleError, UnitMismatchError
 from ..units import Quantity
@@ -7,22 +9,29 @@ from ..units import Quantity
 
 @dataclass(frozen=True)
 class GraphInput:
+    """Input quantity in a calculation graph."""
+
     quantity: Quantity
 
 
 @dataclass(frozen=True)
 class GraphNode:
+    """Computed node in a calculation graph."""
+
     dependencies: tuple[str, ...]
     unit: str
     compute: Callable[[dict[str, Quantity]], Quantity]
 
 
 class CalculationGraph:
+    """Directed acyclic graph of deterministic calculations."""
+
     def __init__(self) -> None:
         self._inputs: dict[str, GraphInput] = {}
         self._nodes: dict[str, GraphNode] = {}
 
     def add_input(self, name: str, quantity: Quantity, expected_unit: str | None = None) -> None:
+        """Add a typed input to the calculation graph."""
         if name in self._inputs or name in self._nodes:
             raise ValueError(f"duplicate graph key: {name}")
         if expected_unit is not None:
@@ -36,6 +45,7 @@ class CalculationGraph:
         dependencies: tuple[str, ...],
         compute: Callable[[dict[str, Quantity]], Quantity],
     ) -> None:
+        """Add a computed node with dependencies to the graph."""
         if name in self._inputs or name in self._nodes:
             raise ValueError(f"duplicate graph key: {name}")
         self._nodes[name] = GraphNode(dependencies=dependencies, unit=unit, compute=compute)
@@ -53,7 +63,7 @@ class CalculationGraph:
                 return
             if status == 1:
                 start = stack.index(name)
-                cycle = tuple(stack[start:] + [name])
+                cycle = tuple([*stack[start:], name])
                 raise CycleError(cycle)
             state[name] = 1
             stack.append(name)
@@ -69,6 +79,7 @@ class CalculationGraph:
         return order
 
     def evaluate(self) -> dict[str, Quantity]:
+        """Evaluate the graph in dependency order."""
         results: dict[str, Quantity] = {}
         for name in self._topological_order():
             if name in self._inputs:

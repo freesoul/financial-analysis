@@ -1,16 +1,18 @@
+"""Tests for tariff overlays."""
+
 import unittest
 
 from invest.errors import ModelValidationError, UnitMismatchError
-from invest.valuation.tariff import DutyExposure, annual_ebit_loss, temporary_duty_impact
 from invest.units import Quantity
 from invest.valuation.dcf import ValuationInputs, value_fcff
+from invest.valuation.tariff import DutyExposure, annual_ebit_loss, temporary_duty_impact
 
 
 class TariffTests(unittest.TestCase):
+    """Tests for temporary duty overlays."""
+
     def setUp(self):
-        self.base = value_fcff(
-            ValuationInputs((92.0, 96.0), 0.03, 0.09, 200.0, 200.0)
-        )
+        self.base = value_fcff(ValuationInputs((92.0, 96.0), 0.03, 0.09, 200.0, 200.0))
         self.exposure = DutyExposure(
             customs_value=1000.0,
             recovery_rate=0.60,
@@ -83,9 +85,7 @@ class TariffTests(unittest.TestCase):
         self.assertAlmostEqual(result.annual_ebit_loss, 10.0, places=9)
         self.assertAlmostEqual(result.annual_after_tax_cash_cost, 7.5, places=9)
         self.assertGreater(result.impact_per_share, 0.0)
-        self.assertAlmostEqual(
-            result.impact_per_share, 7.5 / 1.09 / 200.0, places=9
-        )
+        self.assertAlmostEqual(result.impact_per_share, 7.5 / 1.09 / 200.0, places=9)
 
     def test_duty_is_temporary_and_never_a_terminal_haircut(self):
         result = temporary_duty_impact(

@@ -1,16 +1,21 @@
+"""Shared exception hierarchy for the research engine."""
+
+
 class InvestError(Exception):
-    pass
+    """Base class for research engine errors."""
 
 
 class ValidationError(InvestError):
-    pass
+    """Raised when validation fails on model or evidence input."""
 
 
 class UnitMismatchError(ValidationError):
-    pass
+    """Raised when a value has an incompatible unit."""
 
 
 class CycleError(ValidationError):
+    """Raised when the calculation graph contains a cycle."""
+
     def __init__(self, path: tuple[str, ...]):
         self.path = path
         joined = " -> ".join(path)
@@ -18,18 +23,20 @@ class CycleError(ValidationError):
 
 
 class ModelValidationError(ValidationError):
-    pass
+    """Raised when valuation model inputs are refused."""
 
 
 class EvidenceError(InvestError):
-    pass
+    """Raised when evidence is missing or inconsistent."""
 
 
 class IdentityError(InvestError):
-    pass
+    """Raised when identity resolution fails."""
 
 
 class AmbiguousIdentityError(IdentityError):
+    """Raised when a ticker or ISIN is ambiguous."""
+
     def __init__(self, message: str, candidates: tuple[str, ...]):
         self.candidates = candidates
         joined = ", ".join(candidates)
@@ -37,8 +44,8 @@ class AmbiguousIdentityError(IdentityError):
 
 
 class ProviderError(InvestError):
-    pass
+    """Raised when an external provider request fails."""
 
 
 class FxError(InvestError):
-    pass
+    """Raised when no FX rate is available at a cutoff."""

@@ -1,16 +1,18 @@
+"""Text and JSON renderers for offline, coverage, identity and data reports."""
+
 import json
 
 
 def report_to_json(report: dict) -> str:
+    """Render a report as deterministic JSON."""
     return json.dumps(report, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
 
 
 def render_text(report: dict) -> str:
+    """Render the offline case report as text."""
     lines: list[str] = []
     lines.append(f"{report['title']}")
-    lines.append(
-        f"run={report['run_id']}  as_of={report['as_of']}  currency={report['currency']}"
-    )
+    lines.append(f"run={report['run_id']}  as_of={report['as_of']}  currency={report['currency']}")
     costs = report["cost_summary"]
     lines.append(
         "costs: "
@@ -78,6 +80,7 @@ def render_text(report: dict) -> str:
 
 
 def render_coverage_text(snapshot: dict) -> str:
+    """Render a coverage snapshot as human-readable text."""
     lines: list[str] = []
     lines.append("Pilot worldwide coverage scorecard")
     lines.append(
@@ -101,9 +104,7 @@ def render_coverage_text(snapshot: dict) -> str:
             detail = row["value"]
             if row["status"] != "verified":
                 detail = f"{detail} | fallback: {row['fallback']}"
-            lines.append(
-                f"    {row['field']}: {row['status']} via {row['provider']} — {detail}"
-            )
+            lines.append(f"    {row['field']}: {row['status']} via {row['provider']} — {detail}")
     lines.append("")
     gaps = [
         row
@@ -115,8 +116,7 @@ def render_coverage_text(snapshot: dict) -> str:
         if row["field"] in ("prices_ohlcv", "analyst_views", "fx_rates"):
             continue
         lines.append(
-            f"  - {row['company']} / {row['field']}: {row['status']}; "
-            f"{row['limitation']}; fallback: {row['fallback']}"
+            f"  - {row['company']} / {row['field']}: {row['status']}; {row['limitation']}; fallback: {row['fallback']}"
         )
     lines.append("")
     lines.append("Special cases:")
@@ -132,22 +132,14 @@ def render_coverage_text(snapshot: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_data_case_text(report: dict) -> str:
-    lines: list[str] = []
-    lines.append(report["title"])
-    costs = report["cost_summary"]
-    lines.append(
-        f"run={report['run_id']}  as_of={report['as_of']}  "
-        f"external_calls={costs['external_calls']}  paid_calls={costs['paid_provider_calls']}  "
-        f"ai_calls={costs['ai_calls']}  cost_eur={costs['estimated_cost_eur']:.2f}"
-    )
-    lines.append("")
-    coverage = report["coverage"]
-    lines.append(
-        f"Coverage scorecard: generated_at={coverage['generated_at']} mode={coverage['mode']} "
-        f"rows={len(coverage['scorecard'])} gaps={len(coverage['gaps'])}"
-    )
-    lines.append("Summary by field:")
+def _render_coverage_section(coverage: dict) -> list[str]:
+    lines = [
+        (
+            f"Coverage scorecard: generated_at={coverage['generated_at']} mode={coverage['mode']} "
+            f"rows={len(coverage['scorecard'])} gaps={len(coverage['gaps'])}"
+        ),
+        "Summary by field:",
+    ]
     for field, counts in sorted(coverage["summary"].items()):
         parts = ", ".join(f"{status}={count}" for status, count in sorted(counts.items()))
         lines.append(f"  {field}: {parts}")
@@ -166,18 +158,23 @@ def render_data_case_text(report: dict) -> str:
         gap_counts[key] = gap_counts.get(key, 0) + 1
     for (field, status), count in sorted(gap_counts.items()):
         lines.append(f"  {field}/{status}: {count}")
-    lines.append("")
+    return lines
+
+
+def _render_filing_section(report: dict) -> list[str]:
     filing = report["sec_filing_case"]
     filing_meta = filing["filing"]
-    lines.append(
-        f"Real SEC filing: {filing['issuer_name']} CIK {filing['cik']} "
-        f"{filing_meta['form']} accession {filing_meta['accession']}"
-    )
-    lines.append(
-        f"  accepted_at={filing_meta['accepted_at']} report_date={filing_meta['report_date']} "
-        f"source={filing_meta['source_url']}"
-    )
-    lines.append("  Normalized facts (USD_m):")
+    lines = [
+        (
+            f"Real SEC filing: {filing['issuer_name']} CIK {filing['cik']} "
+            f"{filing_meta['form']} accession {filing_meta['accession']}"
+        ),
+        (
+            f"  accepted_at={filing_meta['accepted_at']} report_date={filing_meta['report_date']} "
+            f"source={filing_meta['source_url']}"
+        ),
+        "  Normalized facts (USD_m):",
+    ]
     for metric, fact in filing["facts"].items():
         if fact is None:
             lines.append(f"    {metric}: missing")
@@ -211,50 +208,55 @@ def render_data_case_text(report: dict) -> str:
             f"revenue={revenue['value'] if revenue else None} "
             f"fy2026_visible={check['fy2026_revenue_visible']}"
         )
-    lines.append("")
-    lines.append("Identity and history cases:")
-    identities = report["identity_cases"]
+    return lines
+
+
+def _render_identity_section(identities: dict) -> list[str]:
     msft = identities["microsoft_two_route_resolution"]
-    lines.append(
-        f"  Microsoft: ISIN={msft['by_isin']['status']} ticker+MIC={msft['by_ticker_venue']['status']}"
-    )
     ferrari = identities["two_listings_same_issuer_ferrari"]
-    lines.append(
-        f"  Ferrari: same security two currencies={ferrari['same_security_two_currencies']}; "
-        f"ambiguous RACE without MIC={ferrari['ambiguous_ticker_without_mic']['status']} "
-        f"candidates={len(ferrari['ambiguous_ticker_without_mic'].get('candidates', []))}; "
-        f"with MIC={ferrari['ticker_with_mic']['status']}"
-    )
     tsmc = identities["depositary_receipt_tsmc"]
-    lines.append(
-        f"  TSMC DR: ordinary={tsmc['ordinary']['status']} adr={tsmc['adr']['status']} "
-        f"ratio={tsmc['adr_ratio_ordinary_shares_per_unit']} "
-        f"ratio_verified={tsmc['adr_ratio_verified_from_filing_text']}"
-    )
     meta = identities["renamed_security_meta"]
-    lines.append(
-        f"  Meta renamed: FB@2022={meta['old_ticker_fb_2022']['status']} "
-        f"META@2023={meta['new_ticker_meta_2023']['status']} "
-        f"FB@2023={meta['old_ticker_after_change']['status']} "
-        f"former_names={meta['former_names']}"
-    )
     twitter = identities["delisted_security_twitter"]
-    lines.append(
-        f"  Twitter delisted: before={twitter['before_delisting']['status']} "
-        f"after={twitter['after_delisting']['status']} status={twitter['listing_status']} "
-        f"valid_to={twitter['valid_to']}"
-    )
     split = identities["apple_split_arithmetic"]
-    lines.append(
-        f"  Apple split: ratio={split['ratio']} 100@{split['input_price']} -> "
-        f"{split['adjusted_quantity']}@{split['adjusted_price']} verified via {split['source_url']}"
-    )
-    lines.append("")
-    lots = report["lots_case"]
-    lines.append(
-        f"Lots case: prices_verification={lots['prices_verification']} "
-        f"both_lots_preserved={lots['one_issuer_two_currencies_lots_preserved']}"
-    )
+    return [
+        "Identity and history cases:",
+        f"  Microsoft: ISIN={msft['by_isin']['status']} ticker+MIC={msft['by_ticker_venue']['status']}",
+        (
+            f"  Ferrari: same security two currencies={ferrari['same_security_two_currencies']}; "
+            f"ambiguous RACE without MIC={ferrari['ambiguous_ticker_without_mic']['status']} "
+            f"candidates={len(ferrari['ambiguous_ticker_without_mic'].get('candidates', []))}; "
+            f"with MIC={ferrari['ticker_with_mic']['status']}"
+        ),
+        (
+            f"  TSMC DR: ordinary={tsmc['ordinary']['status']} adr={tsmc['adr']['status']} "
+            f"ratio={tsmc['adr_ratio_ordinary_shares_per_unit']} "
+            f"ratio_verified={tsmc['adr_ratio_verified_from_filing_text']}"
+        ),
+        (
+            f"  Meta renamed: FB@2022={meta['old_ticker_fb_2022']['status']} "
+            f"META@2023={meta['new_ticker_meta_2023']['status']} "
+            f"FB@2023={meta['old_ticker_after_change']['status']} "
+            f"former_names={meta['former_names']}"
+        ),
+        (
+            f"  Twitter delisted: before={twitter['before_delisting']['status']} "
+            f"after={twitter['after_delisting']['status']} status={twitter['listing_status']} "
+            f"valid_to={twitter['valid_to']}"
+        ),
+        (
+            f"  Apple split: ratio={split['ratio']} 100@{split['input_price']} -> "
+            f"{split['adjusted_quantity']}@{split['adjusted_price']} verified via {split['source_url']}"
+        ),
+    ]
+
+
+def _render_lots_section(lots: dict) -> list[str]:
+    lines = [
+        (
+            f"Lots case: prices_verification={lots['prices_verification']} "
+            f"both_lots_preserved={lots['one_issuer_two_currencies_lots_preserved']}"
+        )
+    ]
     for listing_id, source in (lots.get("price_sources") or {}).items():
         lines.append(
             f"  price {listing_id}: {source['provider']} {source['symbol']} "
@@ -262,9 +264,7 @@ def render_data_case_text(report: dict) -> str:
             f"sha256={source['sha256'][:12]} source={source['source_url']}"
         )
     for pair, source in (lots.get("fx_sources") or {}).items():
-        lines.append(
-            f"  fx {pair}: {source['provider']} rate={source['rate']} date={source['date']}"
-        )
+        lines.append(f"  fx {pair}: {source['provider']} rate={source['rate']} date={source['date']}")
     for issuer in lots["valuation"]["issuers"]:
         lines.append(
             f"  {issuer['issuer_name']}: ordinary_units={issuer['ordinary_units']:.4f} "
@@ -277,15 +277,36 @@ def render_data_case_text(report: dict) -> str:
                 f"EUR={lot['value_reporting']:.4f} fx={lot['fx_rate']:.6f} "
                 f"fx_date={lot['fx_rate_date']} inverted={lot['fx_inverted']}"
             )
+    return lines
+
+
+def render_data_case_text(report: dict) -> str:
+    """Render the combined real-data report as text."""
+    costs = report["cost_summary"]
+    lines = [
+        report["title"],
+        (
+            f"run={report['run_id']}  as_of={report['as_of']}  "
+            f"external_calls={costs['external_calls']}  paid_calls={costs['paid_provider_calls']}  "
+            f"ai_calls={costs['ai_calls']}  cost_eur={costs['estimated_cost_eur']:.2f}"
+        ),
+        "",
+    ]
+    lines.extend(_render_coverage_section(report["coverage"]))
     lines.append("")
-    lines.append("Diagnostics:")
-    for message in report["diagnostics"]:
-        lines.append(f"  - {message}")
+    lines.extend(_render_filing_section(report))
+    lines.append("")
+    lines.extend(_render_identity_section(report["identity_cases"]))
+    lines.append("")
+    lines.extend(_render_lots_section(report["lots_case"]))
+    lines.extend(["", "Diagnostics:"])
+    lines.extend(f"  - {message}" for message in report["diagnostics"])
     manifest = report["manifest"]
-    lines.append("")
-    lines.append(
-        f"Manifest: fingerprint={manifest['fingerprint']} "
-        f"verification={manifest['verification']}"
+    lines.extend(
+        [
+            "",
+            f"Manifest: fingerprint={manifest['fingerprint']} verification={manifest['verification']}",
+        ]
     )
     replay = manifest.get("replay_verification")
     if replay:
@@ -297,16 +318,25 @@ def render_data_case_text(report: dict) -> str:
 
 
 def render_identity_text(resolution: dict) -> str:
+    """Render an identity resolution as text."""
     issuer = resolution["issuer"]
     security = resolution["security"]
     listing = resolution["listing"]
     lines = [
         f"{issuer['name']} [{issuer['issuer_id']}] LEI={issuer.get('lei')} CIK={issuer.get('cik')}",
-        f"security {security['security_id']} {security['share_class']} ISIN={security.get('isin')} "
-        f"share_class_figi={security.get('share_class_figi')} ordinary_per_unit={security['ordinary_shares_per_unit']:g}",
-        f"listing {listing['ticker']} MIC={listing['mic']} currency={listing['currency']} "
-        f"venue={listing['venue']} active_from={listing['valid_from']} active_to={listing['valid_to']}",
-        f"method={resolution['method']} matched_ticker={resolution.get('matched_ticker')} "
-        f"active_listings={len(resolution['active_listings'])}",
+        (
+            f"security {security['security_id']} {security['share_class']} "
+            f"ISIN={security.get('isin')} "
+            f"share_class_figi={security.get('share_class_figi')} "
+            f"ordinary_per_unit={security['ordinary_shares_per_unit']:g}"
+        ),
+        (
+            f"listing {listing['ticker']} MIC={listing['mic']} currency={listing['currency']} "
+            f"venue={listing['venue']} active_from={listing['valid_from']} active_to={listing['valid_to']}"
+        ),
+        (
+            f"method={resolution['method']} matched_ticker={resolution.get('matched_ticker')} "
+            f"active_listings={len(resolution['active_listings'])}"
+        ),
     ]
     return "\n".join(lines) + "\n"

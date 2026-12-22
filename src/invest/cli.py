@@ -1,3 +1,5 @@
+"""Command-line entry points for offline cases, coverage, identity and replay."""
+
 import argparse
 import json
 import sys
@@ -7,11 +9,11 @@ from pathlib import Path
 from .cases.data_case import (
     DEFAULT_REPORT_AS_OF,
     build_data_case_report,
-    parse_iso as parse_data_case_iso,
     replay_data_case_report,
 )
+from .cases.data_case import parse_iso as parse_data_case_iso
+from .cases.offline_case import parse_iso as parse_case_iso
 from .cases.offline_case import (
-    parse_iso as parse_case_iso,
     replay_report,
     run_offline_case,
 )
@@ -29,6 +31,7 @@ from .reporting.render import (
     render_text,
     report_to_json,
 )
+
 
 def _json_text(payload: object) -> str:
     return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
@@ -51,6 +54,7 @@ def _render_offline_report(report: dict, output_format: str) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="invest",
         description="Offline-first global investment research engine",
@@ -166,102 +170,104 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _handle_offline_case(args) -> None:
+    """Run the fictional offline case and write its report."""
+    overrides = {}
+    if args.recovery_aurora is not None:
+        overrides["aurora.recovery_rate"] = args.recovery_aurora
+    if args.recovery_borealis is not None:
+        overrides["borealis.recovery_rate"] = args.recovery_borealis
+    cache = EvidenceCache(Path(args.cache_dir) / "evidence-cache.json")
+    report = run_offline_case(
+        as_of=parse_case_iso(args.as_of),
+        cache=cache,
+        overrides=overrides,
+    )
+    _write_output(_render_offline_report(report, args.output_format), args.output)
+
+
+def _handle_coverage(args) -> None:
+    """Build or load a coverage snapshot and write its scorecard."""
+    if args.live:
+        registry = json.loads((fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8"))
+        http = CachedHttpClient(
+            cache_dir=Path(args.cache_dir) / "http",
+            user_agent=sec_user_agent(),
+            min_interval_seconds=0.25,
+        )
+        snapshot = build_coverage_snapshot(
+            registry,
+            http,
+            openfigi_api_key=env("OPENFIGI_API_KEY"),
+            marketstack_api_key=env("MARKETSTACK_API_KEY"),
+            finnhub_api_key=env("FINNHUB_API_KEY"),
+            fmp_api_key=env("FMP_API_KEY"),
+            eodhd_api_key=env("EODHD_API_KEY"),
+        )
+    else:
+        snapshot = load_coverage_snapshot(fixtures_dir() / "pilot_coverage.json")
+    if args.save_snapshot:
+        snapshot_path = Path(args.save_snapshot)
+        snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+        snapshot_path.write_text(_json_text(snapshot), encoding="utf-8")
+    payload = _json_text(snapshot) if args.output_format == "json" else render_coverage_text(snapshot)
+    _write_output(payload, args.output)
+
+
+def _handle_identity(args, parser: argparse.ArgumentParser) -> None:
+    """Resolve an identity from the verified registry and write it."""
+    if not args.isin and not args.ticker:
+        parser.error("identity requires --isin or --ticker")
+    if args.isin and args.ticker:
+        parser.error("identity accepts either --isin or --ticker, not both")
+    registry_payload = json.loads((fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8"))
+    registry = IdentityRegistry.from_dict(registry_payload)
+    on_date = date.fromisoformat(args.as_of)
+    if args.isin:
+        resolution = registry.resolve_by_isin(args.isin, on_date)
+    else:
+        resolution = registry.resolve_by_ticker(args.ticker, args.mic, on_date)
+    payload = (
+        _json_text(resolution.to_dict()) if args.output_format == "json" else render_identity_text(resolution.to_dict())
+    )
+    _write_output(payload, args.output)
+
+
+def _handle_data_case(args) -> None:
+    """Build the combined data report and write it."""
+    report = build_data_case_report(as_of=parse_data_case_iso(args.as_of))
+    payload = report_to_json(report) if args.output_format == "json" else render_data_case_text(report)
+    _write_output(payload, args.output)
+
+
+def _handle_replay(args) -> None:
+    """Replay a saved report according to its manifest milestone."""
+    report_path = Path(args.report_file)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    milestone = report.get("manifest", {}).get("milestone")
+    if milestone == "1":
+        replayed = replay_data_case_report(report)
+        payload = report_to_json(replayed) if args.output_format == "json" else render_data_case_text(replayed)
+    else:
+        replayed = replay_report(report)
+        payload = _render_offline_report(replayed, args.output_format)
+    _write_output(payload, args.output)
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Run the command-line interface."""
     load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
+    handlers = {
+        "offline-case": lambda: _handle_offline_case(args),
+        "coverage": lambda: _handle_coverage(args),
+        "identity": lambda: _handle_identity(args, parser),
+        "data-case": lambda: _handle_data_case(args),
+        "replay": lambda: _handle_replay(args),
+    }
     try:
-        if args.command == "offline-case":
-            overrides = {}
-            if args.recovery_aurora is not None:
-                overrides["aurora.recovery_rate"] = args.recovery_aurora
-            if args.recovery_borealis is not None:
-                overrides["borealis.recovery_rate"] = args.recovery_borealis
-            cache = EvidenceCache(Path(args.cache_dir) / "evidence-cache.json")
-            report = run_offline_case(
-                as_of=parse_case_iso(args.as_of),
-                cache=cache,
-                overrides=overrides,
-            )
-            _write_output(_render_offline_report(report, args.output_format), args.output)
-        elif args.command == "coverage":
-            if args.live:
-                registry = json.loads(
-                    (fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8")
-                )
-                http = CachedHttpClient(
-                    cache_dir=Path(args.cache_dir) / "http",
-                    user_agent=sec_user_agent(),
-                    min_interval_seconds=0.25,
-                )
-                snapshot = build_coverage_snapshot(
-                    registry,
-                    http,
-                    openfigi_api_key=env("OPENFIGI_API_KEY"),
-                    marketstack_api_key=env("MARKETSTACK_API_KEY"),
-                    finnhub_api_key=env("FINNHUB_API_KEY"),
-                    fmp_api_key=env("FMP_API_KEY"),
-                    eodhd_api_key=env("EODHD_API_KEY"),
-                )
-            else:
-                snapshot = load_coverage_snapshot(fixtures_dir() / "pilot_coverage.json")
-            if args.save_snapshot:
-                snapshot_path = Path(args.save_snapshot)
-                snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-                snapshot_path.write_text(_json_text(snapshot), encoding="utf-8")
-            payload = (
-                _json_text(snapshot)
-                if args.output_format == "json"
-                else render_coverage_text(snapshot)
-            )
-            _write_output(payload, args.output)
-        elif args.command == "identity":
-            if not args.isin and not args.ticker:
-                parser.error("identity requires --isin or --ticker")
-            if args.isin and args.ticker:
-                parser.error("identity accepts either --isin or --ticker, not both")
-            registry_payload = json.loads(
-                (fixtures_dir() / "identity_registry.json").read_text(encoding="utf-8")
-            )
-            registry = IdentityRegistry.from_dict(registry_payload)
-            on_date = date.fromisoformat(args.as_of)
-            if args.isin:
-                resolution = registry.resolve_by_isin(args.isin, on_date)
-            else:
-                resolution = registry.resolve_by_ticker(
-                    args.ticker, args.mic, on_date
-                )
-            payload = (
-                _json_text(resolution.to_dict())
-                if args.output_format == "json"
-                else render_identity_text(resolution.to_dict())
-            )
-            _write_output(payload, args.output)
-        elif args.command == "data-case":
-            report = build_data_case_report(
-                as_of=parse_data_case_iso(args.as_of)
-            )
-            payload = (
-                report_to_json(report)
-                if args.output_format == "json"
-                else render_data_case_text(report)
-            )
-            _write_output(payload, args.output)
-        else:
-            report_path = Path(args.report_file)
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            milestone = report.get("manifest", {}).get("milestone")
-            if milestone == "1":
-                replayed = replay_data_case_report(report)
-                payload = (
-                    report_to_json(replayed)
-                    if args.output_format == "json"
-                    else render_data_case_text(replayed)
-                )
-            else:
-                replayed = replay_report(report)
-                payload = _render_offline_report(replayed, args.output_format)
-            _write_output(payload, args.output)
+        handlers[args.command]()
         return 0
     except (InvestError, ValueError, OSError) as exc:
         sys.stderr.write(f"error: {exc}\n")

@@ -43,14 +43,17 @@ PYTHONPATH=src python3 -m invest data-case --format json --output runs/data-case
 # Replay any saved report from its manifest
 PYTHONPATH=src python3 -m invest replay runs/data-case.json --format text
 
-# Tests
+# Tests and static checks
 PYTHONPATH=src python3 -m unittest discover -s tests -v
+ruff check .
+ruff format --check .
+pylint src tests
 ```
 
 Optional editable install:
 
 ```bash
-python3 -m pip install -e . --no-build-isolation
+python3 -m pip install -e ".[dev]" --no-build-isolation
 invest data-case --format text
 ```
 

@@ -1,3 +1,5 @@
+"""Cached HTTP client with rate limiting and secret-redacted response snapshots."""
+
 import gzip
 import hashlib
 import json
@@ -6,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -14,7 +16,7 @@ from ..errors import ProviderError
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _sha256(data: bytes) -> str:
@@ -22,28 +24,26 @@ def _sha256(data: bytes) -> str:
 
 
 def _iso(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _from_iso(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         raise ProviderError("timestamp requires an explicit timezone")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 _SECRET_QUERY_KEYS = {"access_key", "api_token", "apikey", "api_key", "token"}
 
 
 def sanitize_url(url: str) -> str:
+    """Redact API keys from URL query parameters."""
     parts = urllib.parse.urlsplit(url)
     if not parts.query:
         return url
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    sanitized = [
-        (key, "REDACTED" if key.lower() in _SECRET_QUERY_KEYS else value)
-        for key, value in query
-    ]
+    sanitized = [(key, "REDACTED" if key.lower() in _SECRET_QUERY_KEYS else value) for key, value in query]
     return urllib.parse.urlunsplit(
         (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(sanitized), parts.fragment)
     )
@@ -51,6 +51,8 @@ def sanitize_url(url: str) -> str:
 
 @dataclass(frozen=True)
 class HttpResponse:
+    """Cached or live HTTP response with digest and timestamp."""
+
     url: str
     status: int
     content_type: str
@@ -60,9 +62,11 @@ class HttpResponse:
     from_cache: bool
 
     def text(self) -> str:
+        """Decode the response body as text."""
         return self.body.decode("utf-8", errors="replace")
 
     def json(self) -> dict:
+        """Decode the response body as JSON."""
         try:
             return json.loads(self.body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -70,17 +74,8 @@ class HttpResponse:
 
 
 class Transport(Protocol):
-    def request(
-        self,
-        method: str,
-        url: str,
-        headers: dict[str, str],
-        body: bytes | None,
-        timeout: float,
-    ) -> tuple[int, str, bytes]: ...
+    """Protocol for executing HTTP requests."""
 
-
-class UrllibTransport:
     def request(
         self,
         method: str,
@@ -89,6 +84,22 @@ class UrllibTransport:
         body: bytes | None,
         timeout: float,
     ) -> tuple[int, str, bytes]:
+        """Execute an HTTP request through the transport."""
+        ...
+
+
+class UrllibTransport:
+    """Standard-library HTTP transport."""
+
+    def request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        body: bytes | None,
+        timeout: float,
+    ) -> tuple[int, str, bytes]:
+        """Execute an HTTP request through the transport."""
         request = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -107,16 +118,20 @@ class UrllibTransport:
 
 
 class ResponseStore:
+    """File-backed store for raw HTTP response snapshots."""
+
     def __init__(self, directory: Path) -> None:
         self.directory = directory
 
     @staticmethod
     def cache_key(method: str, url: str, body: bytes | None) -> str:
-        material = f"{method}|{url}|".encode("utf-8")
+        """Return the deterministic cache key for a request."""
+        material = f"{method}|{url}|".encode()
         material += _sha256(body).encode("ascii") if body else b""
         return _sha256(material)
 
     def load(self, key: str) -> HttpResponse | None:
+        """Load a recorded snapshot or value from disk."""
         meta_path = self.directory / f"{key}.json"
         body_path = self.directory / f"{key}.body"
         if not meta_path.exists() or not body_path.exists():
@@ -145,6 +160,7 @@ class ResponseStore:
         body: bytes,
         retrieved_at: datetime,
     ) -> HttpResponse:
+        """Persist an HTTP response snapshot to disk."""
         self.directory.mkdir(parents=True, exist_ok=True)
         safe_url = sanitize_url(url)
         digest = _sha256(body)
@@ -172,6 +188,8 @@ class ResponseStore:
 
 
 class CachedHttpClient:
+    """HTTP client with response caching, rate limiting and URL redaction."""
+
     def __init__(
         self,
         transport: Transport | None = None,
@@ -201,6 +219,7 @@ class CachedHttpClient:
         body: bytes | None = None,
         headers: dict[str, str] | None = None,
     ) -> HttpResponse:
+        """Execute an HTTP request through the transport."""
         key = ResponseStore.cache_key(method, url, body)
         if self.store is not None:
             cached = self.store.load(key)
@@ -223,9 +242,7 @@ class CachedHttpClient:
         if headers:
             request_headers.update(headers)
         self._last_request_by_host[host] = self._monotonic()
-        status, content_type, response_body = self.transport.request(
-            method, url, request_headers, body, self.timeout
-        )
+        status, content_type, response_body = self.transport.request(method, url, request_headers, body, self.timeout)
         self.external_calls += 1
         retrieved_at = self.clock()
         if self.store is not None:
@@ -249,9 +266,11 @@ class CachedHttpClient:
         )
 
     def get(self, url: str, headers: dict[str, str] | None = None) -> HttpResponse:
+        """Get a cached or freshly fetched item."""
         return self.request("GET", url, headers=headers)
 
     def get_json(self, url: str, headers: dict[str, str] | None = None) -> dict:
+        """Fetch and decode a JSON document."""
         response = self.get(url, headers=headers)
         if response.status < 200 or response.status >= 300:
             raise ProviderError(f"HTTP {response.status} from {sanitize_url(url)}")
@@ -263,5 +282,6 @@ class CachedHttpClient:
         payload: object,
         headers: dict[str, str] | None = None,
     ) -> HttpResponse:
+        """Send a JSON POST request through the cache."""
         body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return self.request("POST", url, body=body, headers=headers)

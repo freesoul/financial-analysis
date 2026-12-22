@@ -1,9 +1,12 @@
+"""SEC EDGAR submissions, company facts normalization and filing selection."""
+
 import json
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from ..artifacts import iso_utc, parse_iso
 from ..errors import ProviderError, ValidationError
 from .http import CachedHttpClient, HttpResponse
 
@@ -36,29 +39,21 @@ SEC_ARCHIVES_BASE = "https://www.sec.gov/Archives/edgar/data"
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _from_iso(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        raise ValidationError("timestamp requires an explicit timezone")
-    return parsed.astimezone(timezone.utc)
-
-
-def _iso(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC)
 
 
 def padded_cik(cik: str | int) -> str:
+    """Return a zero-padded 10-digit SEC CIK."""
     return str(cik).strip().lstrip("0").zfill(10)
 
 
 def submissions_url(cik: str | int) -> str:
+    """Build the SEC submissions URL for a CIK."""
     return f"{SEC_SUBMISSIONS_BASE}/CIK{padded_cik(cik)}.json"
 
 
 def companyfacts_url(cik: str | int) -> str:
+    """Build the SEC companyfacts URL for a CIK."""
     return f"{SEC_FACTS_BASE}/CIK{padded_cik(cik)}.json"
 
 
@@ -67,14 +62,14 @@ def filing_document_url(
     accession: str,
     primary_document: str,
 ) -> str:
-    return (
-        f"{SEC_ARCHIVES_BASE}/{int(str(cik))}/"
-        f"{accession.replace('-', '')}/{primary_document}"
-    )
+    """Build the SEC filing document URL."""
+    return f"{SEC_ARCHIVES_BASE}/{int(str(cik))}/{accession.replace('-', '')}/{primary_document}"
 
 
 @dataclass(frozen=True)
 class SecFiling:
+    """SEC filing metadata with acceptance and source URLs."""
+
     cik: str
     accession: str
     form: str
@@ -87,17 +82,19 @@ class SecFiling:
     source_url: str
 
     def available_at(self) -> datetime:
+        """Return the timestamp at which the record becomes available."""
         return self.accepted_at
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "cik": self.cik,
             "accession": self.accession,
             "form": self.form,
             "filing_date": self.filing_date.isoformat(),
             "report_date": self.report_date.isoformat() if self.report_date else None,
-            "accepted_at": _iso(self.accepted_at),
-            "available_at": _iso(self.available_at()),
+            "accepted_at": iso_utc(self.accepted_at),
+            "available_at": iso_utc(self.available_at()),
             "primary_document": self.primary_document,
             "items": self.items,
             "is_xbrl": self.is_xbrl,
@@ -107,6 +104,8 @@ class SecFiling:
 
 @dataclass(frozen=True)
 class NormalizedFact:
+    """Normalized SEC XBRL fact with original tag and period."""
+
     metric: str
     original_tag: str
     taxonomy: str
@@ -130,6 +129,7 @@ class NormalizedFact:
     accounting_basis: str
 
     def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
         return {
             "metric": self.metric,
             "original_tag": self.original_tag,
@@ -148,7 +148,7 @@ class NormalizedFact:
             "form": self.form,
             "accession": self.accession,
             "filed_date": self.filed_date.isoformat(),
-            "available_at": _iso(self.available_at),
+            "available_at": iso_utc(self.available_at),
             "source_url": self.source_url,
             "dimensions": dict(self.dimensions),
             "accounting_basis": self.accounting_basis,
@@ -156,6 +156,8 @@ class NormalizedFact:
 
 
 class SecCompanySnapshot:
+    """Recorded SEC submissions and company facts snapshot."""
+
     def __init__(self, payload: dict[str, Any], base_dir: Path | None = None) -> None:
         self.payload = payload
         self.base_dir = base_dir
@@ -171,6 +173,7 @@ class SecCompanySnapshot:
 
     @classmethod
     def load(cls, path: str | Path) -> "SecCompanySnapshot":
+        """Load a recorded snapshot or value from disk."""
         snapshot_path = Path(path)
         payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
         return cls(payload, base_dir=snapshot_path.parent)
@@ -186,11 +189,9 @@ class SecCompanySnapshot:
             report_date = date.fromisoformat(report_raw) if report_raw else None
             accepted_raw = recent.get("acceptanceDateTime", [None] * len(forms))[index]
             if accepted_raw:
-                accepted_at = _from_iso(accepted_raw)
+                accepted_at = parse_iso(accepted_raw)
             else:
-                accepted_at = datetime.combine(
-                    filing_date + timedelta(days=1), datetime.min.time(), timezone.utc
-                )
+                accepted_at = datetime.combine(filing_date + timedelta(days=1), datetime.min.time(), UTC)
             primary_document = recent.get("primaryDocument", [""] * len(forms))[index]
             items = recent.get("items", [""] * len(forms))[index] or ""
             is_xbrl = bool(recent.get("isXBRL", [0] * len(forms))[index])
@@ -243,7 +244,7 @@ class SecCompanySnapshot:
                             available_at = datetime.combine(
                                 filed_date + timedelta(days=1),
                                 datetime.min.time(),
-                                timezone.utc,
+                                UTC,
                             )
                             source_url = companyfacts_url(self.cik)
                         start = date.fromisoformat(record["start"]) if record.get("start") else None
@@ -264,9 +265,7 @@ class SecCompanySnapshot:
                                 period_start=start,
                                 period_end=end,
                                 instant=end if start is None else None,
-                                fiscal_year=(
-                                    int(record["fy"]) if record.get("fy") is not None else None
-                                ),
+                                fiscal_year=(int(record["fy"]) if record.get("fy") is not None else None),
                                 fiscal_period=record.get("fp"),
                                 form=record["form"],
                                 accession=accession,
@@ -274,9 +273,7 @@ class SecCompanySnapshot:
                                 available_at=available_at,
                                 source_url=source_url,
                                 dimensions={},
-                                accounting_basis=(
-                                    "US GAAP" if taxonomy == "us-gaap" else "IFRS"
-                                ),
+                                accounting_basis=("US GAAP" if taxonomy == "us-gaap" else "IFRS"),
                             )
                         )
         unique: dict[tuple, NormalizedFact] = {}
@@ -304,10 +301,12 @@ class SecCompanySnapshot:
 
     @property
     def filings(self) -> list[SecFiling]:
+        """Return parsed filings from the snapshot."""
         return list(self._filings)
 
     @property
     def facts(self) -> list[NormalizedFact]:
+        """Return normalized facts from the snapshot."""
         return list(self._facts)
 
     def filings_as_of(
@@ -315,9 +314,10 @@ class SecCompanySnapshot:
         as_of: datetime,
         forms: tuple[str, ...] | None = None,
     ) -> list[SecFiling]:
+        """Return filings accepted by the cutoff date."""
         if as_of.tzinfo is None:
             raise ValidationError("as_of requires an explicit timezone")
-        cutoff = as_of.astimezone(timezone.utc)
+        cutoff = as_of.astimezone(UTC)
         result = [
             filing
             for filing in self._filings
@@ -330,6 +330,7 @@ class SecCompanySnapshot:
         as_of: datetime,
         forms: tuple[str, ...] = ("10-K", "20-F"),
     ) -> SecFiling | None:
+        """Return the latest annual filing available before the cutoff."""
         candidates = self.filings_as_of(as_of, forms=forms)
         if not candidates:
             return None
@@ -350,9 +351,10 @@ class SecCompanySnapshot:
         accession: str | None = None,
         annual_only: bool = False,
     ) -> list[NormalizedFact]:
+        """Return facts available at a cutoff for a metric."""
         if as_of.tzinfo is None:
             raise ValidationError("as_of requires an explicit timezone")
-        cutoff = as_of.astimezone(timezone.utc)
+        cutoff = as_of.astimezone(UTC)
         facts = [
             fact
             for fact in self._facts
@@ -372,6 +374,7 @@ class SecCompanySnapshot:
         )
 
     def facts_for_accession(self, accession: str) -> list[NormalizedFact]:
+        """Return facts belonging to a filing accession."""
         return [fact for fact in self._facts if fact.accession == accession]
 
     def select_fact(
@@ -381,9 +384,8 @@ class SecCompanySnapshot:
         accession: str | None = None,
         annual_only: bool = False,
     ) -> NormalizedFact | None:
-        facts = self.facts_as_of(
-            metric, as_of, accession=accession, annual_only=annual_only
-        )
+        """Select the latest available fact for a metric."""
+        facts = self.facts_as_of(metric, as_of, accession=accession, annual_only=annual_only)
         if not facts:
             return None
         return max(
@@ -398,6 +400,7 @@ class SecCompanySnapshot:
 
 
 def reconcile_balance_sheet(facts: dict[str, NormalizedFact]) -> dict:
+    """Check that assets equal liabilities plus equity."""
     assets = facts.get("assets")
     liabilities = facts.get("liabilities")
     equity = facts.get("equity")
@@ -432,10 +435,13 @@ def reconcile_balance_sheet(facts: dict[str, NormalizedFact]) -> dict:
 
 
 class SecEdgarClient:
+    """Live SEC EDGAR client using the cached HTTP layer."""
+
     def __init__(self, http: CachedHttpClient) -> None:
         self.http = http
 
     def fetch_submissions(self, cik: str | int) -> tuple[dict, HttpResponse]:
+        """Fetch SEC submissions for a CIK."""
         url = submissions_url(cik)
         response = self.http.get(url)
         if response.status != 200:
@@ -443,6 +449,7 @@ class SecEdgarClient:
         return response.json(), response
 
     def fetch_companyfacts(self, cik: str | int) -> tuple[dict, HttpResponse]:
+        """Fetch company facts for a CIK."""
         url = companyfacts_url(cik)
         response = self.http.get(url)
         if response.status != 200:
@@ -455,6 +462,7 @@ class SecEdgarClient:
         accession: str,
         primary_document: str,
     ) -> tuple[bytes, HttpResponse]:
+        """Fetch a filing primary document from EDGAR."""
         url = filing_document_url(cik, accession, primary_document)
         response = self.http.get(url)
         if response.status != 200:
@@ -462,6 +470,7 @@ class SecEdgarClient:
         return response.body, response
 
     def probe(self, cik: str | int) -> dict:
+        """Probe provider endpoints and summarize available fields."""
         result: dict[str, Any] = {"cik": padded_cik(cik)}
         url = submissions_url(cik)
         response = self.http.get(url)
@@ -471,17 +480,13 @@ class SecEdgarClient:
         result["submissions_sha256"] = response.sha256
         if response.status == 200:
             payload = response.json()
-            filings = SecCompanySnapshot(
-                {"cik": padded_cik(cik), "submissions": payload}
-            ).filings
+            filings = SecCompanySnapshot({"cik": padded_cik(cik), "submissions": payload}).filings
             forms = sorted({filing.form for filing in filings if filing.form in FILING_FORMS})
             result["submissions_name"] = payload.get("name")
             result["submissions_tickers"] = payload.get("tickers", [])
             result["submissions_exchanges"] = payload.get("exchanges", [])
             result["forms"] = forms
-            result["latest_filing_date"] = max(
-                (filing.filing_date.isoformat() for filing in filings), default=None
-            )
+            result["latest_filing_date"] = max((filing.filing_date.isoformat() for filing in filings), default=None)
         facts_url = companyfacts_url(cik)
         facts_response = self.http.get(facts_url)
         result["companyfacts_url"] = facts_url

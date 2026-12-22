@@ -1,11 +1,12 @@
+"""Tests for HTTP caching, providers and SEC normalization."""
+
 import json
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from invest.config import fixtures_dir
-from invest.errors import ProviderError, ValidationError
 from invest.data.http import CachedHttpClient
 from invest.data.providers import EcbFxCsvClient, GleifClient, OpenFigiClient
 from invest.data.sec import (
@@ -17,14 +18,18 @@ from invest.data.sec import (
     reconcile_balance_sheet,
     submissions_url,
 )
+from invest.errors import ProviderError, ValidationError
 
 
 class FakeTransport:
+    """Deterministic in-memory HTTP transport for tests."""
+
     def __init__(self, responses):
         self.responses = responses
         self.calls = []
 
-    def request(self, method, url, headers, body, timeout):
+    def request(self, method, url, headers, body, _timeout):
+        """Execute an HTTP request through the transport."""
         self.calls.append((method, url, headers, body))
         if url not in self.responses:
             return 404, "text/plain", b"missing"
@@ -37,11 +42,13 @@ class FakeTransport:
 
 
 class NetTests(unittest.TestCase):
+    """Tests for HTTP caching and URL redaction."""
+
     def test_cached_http_repeat_makes_zero_external_calls(self):
         transport = FakeTransport({})
         url = "https://example.test/data.json"
         transport.responses[url] = (200, "application/json", {"ok": True})
-        now = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
         with tempfile.TemporaryDirectory() as tmp:
             client = CachedHttpClient(
                 transport=transport,
@@ -61,7 +68,7 @@ class NetTests(unittest.TestCase):
             self.assertEqual(len(client.get(url).sha256), 64)
         fresh = CachedHttpClient(
             transport=FakeTransport({url: (200, "application/json", {"other": True})}),
-            cache_dir=Path(tmp) if False else None,
+            cache_dir=None,
             min_interval_seconds=0,
         )
         self.assertEqual(fresh.get_json(url), {"other": True})
@@ -95,9 +102,7 @@ class NetTests(unittest.TestCase):
     def test_provider_parsers_use_recorded_real_response_shapes(self):
         gleif_url = "https://api.gleif.org/api/v1/lei-records/INR2EJN1ERAN0W5ZP974"
         openfigi_url = "https://api.openfigi.com/v3/mapping"
-        sec_data = json.loads(
-            (fixtures_dir() / "sec_msft.json").read_text(encoding="utf-8")
-        )
+        sec_data = json.loads((fixtures_dir() / "sec_msft.json").read_text(encoding="utf-8"))
         responses = {
             gleif_url: (
                 200,
@@ -139,8 +144,10 @@ class NetTests(unittest.TestCase):
             "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=5&format=csvdata": (
                 200,
                 "text/csv",
-                "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
-                "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-18,1.0704\n",
+                (
+                    "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+                    "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-18,1.0704\n"
+                ),
             ),
             submissions_url("0000789019"): (
                 200,
@@ -175,7 +182,11 @@ class NetTests(unittest.TestCase):
         facts_url = companyfacts_url("0001436949")
         transport = FakeTransport(
             {
-                url: (200, "application/json", {"cik": "0001436949", "name": "HERMES", "filings": {"recent": {"form": []}}}),
+                url: (
+                    200,
+                    "application/json",
+                    {"cik": "0001436949", "name": "HERMES", "filings": {"recent": {"form": []}}},
+                ),
                 facts_url: (404, "text/plain", "missing"),
             }
         )
@@ -186,10 +197,12 @@ class NetTests(unittest.TestCase):
 
 
 class SecTests(unittest.TestCase):
+    """Tests for SEC parsing, normalization and point-in-time selection."""
+
     @classmethod
     def setUpClass(cls):
         cls.snapshot = SecCompanySnapshot.load(fixtures_dir() / "sec_msft.json")
-        cls.as_of = datetime(2026, 12, 22, 10, 35, 13, tzinfo=timezone.utc)
+        cls.as_of = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 
     def test_sec_url_and_cik_helpers(self):
         self.assertEqual(padded_cik("789019"), "0000789019")
@@ -212,7 +225,7 @@ class SecTests(unittest.TestCase):
         self.assertEqual(filing.form, "10-K")
         self.assertEqual(filing.accession, "0001193125-26-323660")
         self.assertEqual(filing.report_date, date(2026, 6, 30))
-        self.assertEqual(filing.accepted_at, datetime(2026, 7, 29, 20, 8, 1, tzinfo=timezone.utc))
+        self.assertEqual(filing.accepted_at, datetime(2026, 7, 29, 20, 8, 1, tzinfo=UTC))
         self.assertEqual(
             filing.source_url,
             "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
@@ -228,9 +241,7 @@ class SecTests(unittest.TestCase):
         }
         selected = {}
         for metric, expected_value in expected.items():
-            fact = self.snapshot.select_fact(
-                metric, self.as_of, accession=filing.accession, annual_only=True
-            )
+            fact = self.snapshot.select_fact(metric, self.as_of, accession=filing.accession, annual_only=True)
             self.assertIsNotNone(fact, metric)
             self.assertEqual(fact.period_end, date(2026, 6, 30))
             self.assertAlmostEqual(fact.value, expected_value, places=3)
@@ -259,9 +270,7 @@ class SecTests(unittest.TestCase):
         filing = self.snapshot.latest_filing(self.as_of)
         facts = {}
         for metric in ("assets", "liabilities", "equity"):
-            facts[metric] = self.snapshot.select_fact(
-                metric, self.as_of, accession=filing.accession, annual_only=True
-            )
+            facts[metric] = self.snapshot.select_fact(metric, self.as_of, accession=filing.accession, annual_only=True)
         check = reconcile_balance_sheet(facts)
         self.assertTrue(check["passed"])
         self.assertEqual(check["status"], "passed")
@@ -269,34 +278,24 @@ class SecTests(unittest.TestCase):
         self.assertEqual(check["unit"], "USD_m")
 
     def test_point_in_time_hides_future_filing_and_facts(self):
-        early = datetime(2025, 8, 15, tzinfo=timezone.utc)
-        before_acceptance = datetime(2026, 7, 29, 19, 0, tzinfo=timezone.utc)
-        after_acceptance = datetime(2026, 7, 29, 20, 30, tzinfo=timezone.utc)
+        early = datetime(2025, 8, 15, tzinfo=UTC)
+        before_acceptance = datetime(2026, 7, 29, 19, 0, tzinfo=UTC)
+        after_acceptance = datetime(2026, 7, 29, 20, 30, tzinfo=UTC)
         filing_early = self.snapshot.latest_filing(early)
         self.assertEqual(filing_early.accession, "0000950170-25-100235")
-        revenue_early = self.snapshot.select_fact(
-            "revenue", early, accession=filing_early.accession, annual_only=True
-        )
+        revenue_early = self.snapshot.select_fact("revenue", early, accession=filing_early.accession, annual_only=True)
         self.assertAlmostEqual(revenue_early.value, 281724.0, places=3)
         self.assertIsNone(
-            self.snapshot.select_fact(
-                "revenue", early, accession="0001193125-26-323660", annual_only=True
-            )
+            self.snapshot.select_fact("revenue", early, accession="0001193125-26-323660", annual_only=True)
         )
         self.assertEqual(
             self.snapshot.latest_filing(before_acceptance).accession,
             "0000950170-25-100235",
         )
-        self.assertIsNone(
-            self.snapshot.select_fact(
-                "revenue", before_acceptance, accession="0001193125-26-323660"
-            )
-        )
+        self.assertIsNone(self.snapshot.select_fact("revenue", before_acceptance, accession="0001193125-26-323660"))
         filing_after = self.snapshot.latest_filing(after_acceptance)
         self.assertEqual(filing_after.accession, "0001193125-26-323660")
-        revenue_after = self.snapshot.select_fact(
-            "revenue", after_acceptance, accession=filing_after.accession
-        )
+        revenue_after = self.snapshot.select_fact("revenue", after_acceptance, accession=filing_after.accession)
         self.assertAlmostEqual(revenue_after.value, 331839.0, places=3)
 
     def test_versions_are_preserved_not_overwritten(self):
@@ -305,11 +304,7 @@ class SecTests(unittest.TestCase):
             self.as_of,
             annual_only=True,
         )
-        fy2025 = [
-            fact
-            for fact in versions
-            if fact.period_end == date(2025, 6, 30)
-        ]
+        fy2025 = [fact for fact in versions if fact.period_end == date(2025, 6, 30)]
         self.assertGreaterEqual(len({fact.accession for fact in fy2025}), 2)
         self.assertEqual({fact.value for fact in fy2025}, {281724.0})
         self.assertNotEqual(
@@ -318,7 +313,7 @@ class SecTests(unittest.TestCase):
         )
 
     def test_missing_fact_and_invalid_cutoff(self):
-        self.assertIsNone(self.snapshot.select_fact("revenue", datetime(2020, 1, 1, tzinfo=timezone.utc)))
+        self.assertIsNone(self.snapshot.select_fact("revenue", datetime(2020, 1, 1, tzinfo=UTC)))
         with self.assertRaises(ValidationError):
             self.snapshot.latest_filing(datetime(2026, 1, 1))
         missing_check = reconcile_balance_sheet({})

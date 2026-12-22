@@ -1,12 +1,18 @@
-import unittest
-from datetime import datetime, timezone
+"""Tests for graph, evidence and identity basics."""
 
-from invest.errors import CycleError, EvidenceError, UnitMismatchError
+import unittest
+from datetime import UTC, datetime
+
+from invest.cases.offline_fixture import (
+    DUTY_RATE_KEY,
+    fixture_companies,
+    fixture_evidence,
+)
 from invest.data.evidence import EvidenceRecord, EvidenceStore
-from invest.cases.offline_fixture import fixture_companies, fixture_evidence
-from invest.valuation.graph import CalculationGraph
+from invest.errors import CycleError, EvidenceError, UnitMismatchError
 from invest.market.identity import validate_listings
 from invest.units import Quantity
+from invest.valuation.graph import CalculationGraph
 
 
 def _record(evidence_id, value, available_at, retrieved_at=None, version=1, supersedes=None):
@@ -31,6 +37,8 @@ def _record(evidence_id, value, available_at, retrieved_at=None, version=1, supe
 
 
 class GraphTests(unittest.TestCase):
+    """Tests for calculation graph validation."""
+
     def test_same_period_cycle_is_rejected_with_exact_path(self):
         graph = CalculationGraph()
         graph.add_node("a", "fraction", ("b",), lambda deps: Quantity(1.0, "fraction"))
@@ -48,9 +56,7 @@ class GraphTests(unittest.TestCase):
             "loss",
             "EUR_m",
             ("duty", "customs"),
-            lambda deps: Quantity(
-                deps["duty"].value * deps["customs"].value, "EUR_m"
-            ),
+            lambda deps: Quantity(deps["duty"].value * deps["customs"].value, "EUR_m"),
         )
         values = graph.evaluate()
         self.assertAlmostEqual(values["loss"].value, 50.0)
@@ -72,34 +78,34 @@ class GraphTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    """Tests for evidence versioning and strict selection."""
+
     def test_point_in_time_selection_and_versions(self):
-        t1 = datetime(2026, 1, 15, tzinfo=timezone.utc)
-        t2 = datetime(2026, 6, 12, tzinfo=timezone.utc)
+        t1 = datetime(2026, 1, 15, tzinfo=UTC)
+        t2 = datetime(2026, 6, 12, tzinfo=UTC)
         store = EvidenceStore(
             [
                 _record("v1", 0.05, t1, version=1),
                 _record("v2", 0.07, t2, version=2, supersedes="v1"),
             ]
         )
-        self.assertEqual(store.select("factor.test", datetime(2026, 5, 1, tzinfo=timezone.utc)).evidence_id, "v1")
-        self.assertEqual(store.select("factor.test", datetime(2026, 7, 1, tzinfo=timezone.utc)).evidence_id, "v2")
+        self.assertEqual(store.select("factor.test", datetime(2026, 5, 1, tzinfo=UTC)).evidence_id, "v1")
+        self.assertEqual(store.select("factor.test", datetime(2026, 7, 1, tzinfo=UTC)).evidence_id, "v2")
         self.assertEqual([r.evidence_id for r in store.versions("factor.test")], ["v1", "v2"])
         with self.assertRaises(EvidenceError):
-            store.select("factor.test", datetime(2025, 1, 1, tzinfo=timezone.utc))
+            store.select("factor.test", datetime(2025, 1, 1, tzinfo=UTC))
 
     def test_strict_replay_rejects_later_retrieval(self):
-        published = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        retrieved = datetime(2026, 2, 1, tzinfo=timezone.utc)
+        published = datetime(2026, 1, 1, tzinfo=UTC)
+        retrieved = datetime(2026, 2, 1, tzinfo=UTC)
         store = EvidenceStore([_record("late-fetch", 1.0, published, retrieved_at=retrieved)])
-        cutoff = datetime(2026, 1, 15, tzinfo=timezone.utc)
+        cutoff = datetime(2026, 1, 15, tzinfo=UTC)
         with self.assertRaises(EvidenceError):
             store.select("factor.test", cutoff, strict=True)
         self.assertEqual(store.select("factor.test", cutoff, strict=False).evidence_id, "late-fetch")
 
     def test_fixture_has_two_dated_versions(self):
         store = EvidenceStore(fixture_evidence())
-        from invest.cases.offline_fixture import DUTY_RATE_KEY
-
         versions = store.versions(DUTY_RATE_KEY)
         self.assertEqual([version.version for version in versions], [1, 2])
         self.assertEqual(versions[1].supersedes, versions[0].evidence_id)
@@ -107,11 +113,11 @@ class EvidenceTests(unittest.TestCase):
 
 
 class IdentityTests(unittest.TestCase):
+    """Tests for listing and security identity validation."""
+
     def test_two_listings_of_same_issuer(self):
         company = fixture_companies()[0]
-        listings = validate_listings(
-            company.issuer, list(company.securities), list(company.listings)
-        )
+        listings = validate_listings(company.issuer, list(company.securities), list(company.listings))
         self.assertEqual(len(listings), 2)
         self.assertEqual(len({item.listing.mic for item in listings}), 2)
         self.assertEqual({item.listing.currency for item in listings}, {"EUR", "USD"})
@@ -121,9 +127,7 @@ class IdentityTests(unittest.TestCase):
         company = fixture_companies()[0]
         listings = {
             item.listing.ticker: item
-            for item in validate_listings(
-                company.issuer, list(company.securities), list(company.listings)
-            )
+            for item in validate_listings(company.issuer, list(company.securities), list(company.listings))
         }
         ordinary_units = listings["AURA"].ordinary_equivalents(2.0)
         adr_units = listings["AURAY"].ordinary_equivalents(1.0)

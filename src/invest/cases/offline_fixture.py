@@ -1,6 +1,8 @@
+"""Fictional issuer, evidence and listing fixtures for the offline case."""
+
 import hashlib
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from ..data.evidence import EvidenceRecord
 from ..market.identity import Issuer, Listing, Security
@@ -16,13 +18,15 @@ BOREALIS_RECOVERY_KEY = "company.borealis.recovery_rate"
 BOREALIS_CUSTOMS_KEY = "company.borealis.customs_value"
 BOREALIS_TAX_KEY = "company.borealis.tax_rate"
 
-EARLY_AS_OF = datetime(2026, 5, 1, 0, 0, tzinfo=timezone.utc)
-REVISED_AS_OF = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
+EARLY_AS_OF = datetime(2026, 5, 1, 0, 0, tzinfo=UTC)
+REVISED_AS_OF = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
 DEFAULT_AS_OF = EARLY_AS_OF
 
 
 @dataclass(frozen=True)
 class CompanySpec:
+    """Fictional company specification for the offline case."""
+
     company_id: str
     issuer: Issuer
     securities: tuple[Security, ...]
@@ -42,7 +46,7 @@ def _digest(text: str) -> str:
 
 
 def _dt(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> datetime:
-    return datetime(year, month, day, hour, minute, tzinfo=timezone.utc)
+    return datetime(year, month, day, hour, minute, tzinfo=UTC)
 
 
 def _record(
@@ -84,6 +88,7 @@ def _record(
 
 
 def fixture_evidence() -> list[EvidenceRecord]:
+    """Return fictional evidence records for the offline case."""
     published_v1 = _dt(2026, 1, 15, 9)
     published_v2 = _dt(2026, 6, 12, 14, 30)
     return [
@@ -234,6 +239,7 @@ def fixture_evidence() -> list[EvidenceRecord]:
 
 
 def fixture_companies() -> tuple[CompanySpec, ...]:
+    """Return fictional company specifications for the offline case."""
     aurora = CompanySpec(
         company_id="aurora",
         issuer=Issuer(

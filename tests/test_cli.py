@@ -1,3 +1,5 @@
+"""Tests for offline-case CLI behaviour."""
+
 import json
 import os
 import subprocess
@@ -9,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _run_cli(args, cache_dir):
+def _run_cli(args):
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
     return subprocess.run(
@@ -23,6 +25,8 @@ def _run_cli(args, cache_dir):
 
 
 class CliTests(unittest.TestCase):
+    """Tests for the offline-case CLI."""
+
     def test_cli_text_json_manifest_and_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache_dir = str(Path(tmp) / "cache")
@@ -30,7 +34,6 @@ class CliTests(unittest.TestCase):
 
             json_run = _run_cli(
                 ["offline-case", "--format", "json", "--cache-dir", cache_dir],
-                cache_dir,
             )
             self.assertEqual(json_run.returncode, 0, json_run.stderr)
             report = json.loads(json_run.stdout)
@@ -49,7 +52,6 @@ class CliTests(unittest.TestCase):
 
             text_run = _run_cli(
                 ["offline-case", "--format", "text", "--cache-dir", cache_dir],
-                cache_dir,
             )
             self.assertEqual(text_run.returncode, 0, text_run.stderr)
             self.assertIn(report["run_id"], text_run.stdout)
@@ -59,7 +61,6 @@ class CliTests(unittest.TestCase):
 
             second_json_run = _run_cli(
                 ["offline-case", "--format", "json", "--cache-dir", cache_dir],
-                cache_dir,
             )
             second_report = json.loads(second_json_run.stdout)
             self.assertEqual(second_report["cost_summary"]["external_calls"], 0)
@@ -76,10 +77,9 @@ class CliTests(unittest.TestCase):
                     "--output",
                     str(json_path),
                 ],
-                cache_dir,
             )
             self.assertEqual(write_run.returncode, 0, write_run.stderr)
-            replay_run = _run_cli(["replay", str(json_path), "--format", "json"], cache_dir)
+            replay_run = _run_cli(["replay", str(json_path), "--format", "json"])
             self.assertEqual(replay_run.returncode, 0, replay_run.stderr)
             replayed = json.loads(replay_run.stdout)
             self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
@@ -92,7 +92,6 @@ class CliTests(unittest.TestCase):
             base = json.loads(
                 _run_cli(
                     ["offline-case", "--format", "json", "--cache-dir", cache_dir],
-                    cache_dir,
                 ).stdout
             )
             changed = json.loads(
@@ -106,7 +105,6 @@ class CliTests(unittest.TestCase):
                         "--recovery-aurora",
                         "0.8",
                     ],
-                    cache_dir,
                 ).stdout
             )
             base_companies = {c["company_id"]: c for c in base["companies"]}
@@ -121,7 +119,6 @@ class CliTests(unittest.TestCase):
             )
             bad_date = _run_cli(
                 ["offline-case", "--as-of", "2026-01-01", "--cache-dir", cache_dir],
-                cache_dir,
             )
             self.assertEqual(bad_date.returncode, 2)
             self.assertIn("error:", bad_date.stderr)

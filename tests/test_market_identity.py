@@ -1,12 +1,14 @@
+"""Tests for market identity, FX, corporate actions and lots."""
+
 import json
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from invest.config import fixtures_dir
 from invest.errors import AmbiguousIdentityError, FxError, IdentityError, ValidationError
+from invest.market.corporate import FxTable, apply_split, load_corporate_actions
 from invest.market.identity import IdentityRegistry, Issuer, Listing, Security, validate_listings
 from invest.market.lots import HoldingLot, load_lots, value_lots
-from invest.market.corporate import FxTable, apply_split, load_corporate_actions
 
 
 def _payload():
@@ -14,6 +16,8 @@ def _payload():
 
 
 class IdentityRegistryTests(unittest.TestCase):
+    """Tests for pilot identity resolution and ticker history."""
+
     @classmethod
     def setUpClass(cls):
         cls.payload = _payload()
@@ -21,10 +25,7 @@ class IdentityRegistryTests(unittest.TestCase):
         cls.current = date(2026, 12, 22)
 
     def test_pilot_issuers_have_lei_for_verified_identities(self):
-        pilot = [
-            issuer for issuer in self.payload["issuers"]
-            if issuer.get("coverage_role") == "pilot"
-        ]
+        pilot = [issuer for issuer in self.payload["issuers"] if issuer.get("coverage_role") == "pilot"]
         self.assertEqual(len(pilot), 12)
         names = {issuer["name"] for issuer in pilot}
         self.assertIn("Microsoft Corporation", names)
@@ -35,9 +36,7 @@ class IdentityRegistryTests(unittest.TestCase):
         )
         for issuer in pilot:
             self.assertTrue(issuer.get("lei"))
-            self.assertEqual(
-                self.registry.issuers[issuer["issuer_id"]].lei, issuer["lei"]
-            )
+            self.assertEqual(self.registry.issuers[issuer["issuer_id"]].lei, issuer["lei"])
 
     def test_resolve_by_isin_and_ticker_with_venue(self):
         by_isin = self.registry.resolve_by_isin("US5949181045", self.current)
@@ -53,12 +52,8 @@ class IdentityRegistryTests(unittest.TestCase):
         resolution = self.registry.resolve_by_isin("NL0011585146", self.current)
         self.assertEqual(resolution.security.security_id, "SEC_RACE_ORD")
         self.assertEqual(len(resolution.active_listings), 2)
-        self.assertEqual(
-            {listing.currency for listing in resolution.active_listings}, {"EUR", "USD"}
-        )
-        self.assertEqual(
-            {listing.mic for listing in resolution.active_listings}, {"XMIL", "XNYS"}
-        )
+        self.assertEqual({listing.currency for listing in resolution.active_listings}, {"EUR", "USD"})
+        self.assertEqual({listing.mic for listing in resolution.active_listings}, {"XMIL", "XNYS"})
         with self.assertRaises(AmbiguousIdentityError) as context:
             self.registry.resolve_by_ticker("RACE", None, self.current)
         self.assertEqual(len(context.exception.candidates), 2)
@@ -77,11 +72,7 @@ class IdentityRegistryTests(unittest.TestCase):
         self.assertAlmostEqual(adr.active_listings[0].ticker, "TSM")
         self.assertEqual(adr.listing.mic, "XNYS")
         self.assertEqual(adr.listing.currency, "USD")
-        pair = next(
-            pair
-            for pair in self.registry._security_listings
-            if pair.listing.listing_id == adr.listing.listing_id
-        )
+        pair = self.registry.security_listing(adr.listing.listing_id)
         self.assertAlmostEqual(pair.ordinary_equivalents(2.0), 10.0)
 
     def test_renamed_security_historical_ticker_mapping(self):
@@ -125,6 +116,8 @@ class IdentityRegistryTests(unittest.TestCase):
 
 
 class MarketTests(unittest.TestCase):
+    """Tests for FX rates and corporate actions."""
+
     @classmethod
     def setUpClass(cls):
         cls.payload = _payload()
@@ -132,9 +125,9 @@ class MarketTests(unittest.TestCase):
         cls.actions = load_corporate_actions(cls.payload)
 
     def test_fx_point_in_time_and_inversion(self):
-        before = datetime(2026, 12, 18, 15, 30, tzinfo=timezone.utc)
-        between = datetime(2026, 12, 21, 14, 0, tzinfo=timezone.utc)
-        after = datetime(2026, 12, 21, 15, 30, tzinfo=timezone.utc)
+        before = datetime(2026, 12, 18, 15, 30, tzinfo=UTC)
+        between = datetime(2026, 12, 21, 14, 0, tzinfo=UTC)
+        after = datetime(2026, 12, 21, 15, 30, tzinfo=UTC)
         self.assertAlmostEqual(self.fx.select("EUR", "USD", before).rate, 1.0704)
         self.assertAlmostEqual(self.fx.select("EUR", "USD", between).rate, 1.0704)
         self.assertAlmostEqual(self.fx.select("EUR", "USD", after).rate, 1.0707)
@@ -145,7 +138,7 @@ class MarketTests(unittest.TestCase):
         self.assertAlmostEqual(self.fx.convert(1070.7, "USD", "EUR", after), 1000.0, places=6)
         self.assertEqual(self.fx.select("EUR", "EUR", after).rate, 1.0)
         with self.assertRaises(FxError):
-            self.fx.select("EUR", "USD", datetime(2026, 12, 1, tzinfo=timezone.utc))
+            self.fx.select("EUR", "USD", datetime(2026, 12, 1, tzinfo=UTC))
 
     def test_corporate_actions_and_split_adjustment(self):
         types = {action.action_type for action in self.actions}
@@ -168,15 +161,15 @@ class MarketTests(unittest.TestCase):
 
 
 class LotsTests(unittest.TestCase):
+    """Tests for multi-currency lot aggregation."""
+
     @classmethod
     def setUpClass(cls):
         cls.registry_payload = _payload()
         cls.registry = IdentityRegistry.from_dict(cls.registry_payload)
         cls.fx = FxTable.from_dict(cls.registry_payload)
-        cls.lots_payload = json.loads(
-            (fixtures_dir() / "lots_case.json").read_text(encoding="utf-8")
-        )
-        cls.as_of = datetime(2026, 12, 22, 0, 0, tzinfo=timezone.utc)
+        cls.lots_payload = json.loads((fixtures_dir() / "lots_case.json").read_text(encoding="utf-8"))
+        cls.as_of = datetime(2026, 12, 22, 0, 0, tzinfo=UTC)
 
     def test_two_currency_lots_aggregate_once_and_survive(self):
         lots = load_lots(self.lots_payload)
@@ -204,9 +197,7 @@ class LotsTests(unittest.TestCase):
             places=6,
         )
         self.assertAlmostEqual(by_lot["LOT_TSM_ADR_USD"]["value_local"], 7160.8)
-        self.assertAlmostEqual(
-            by_lot["LOT_TSM_ADR_USD"]["value_reporting"], 7160.8 / 1.0707, places=6
-        )
+        self.assertAlmostEqual(by_lot["LOT_TSM_ADR_USD"]["value_reporting"], 7160.8 / 1.0707, places=6)
         self.assertTrue(by_lot["LOT_TSM_ADR_USD"]["fx_inverted"])
         self.assertTrue(by_lot["LOT_TSMC_TWD"]["fx_inverted"])
         self.assertAlmostEqual(

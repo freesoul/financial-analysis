@@ -1,17 +1,16 @@
+"""Public and configured-key market and reference data provider clients."""
+
 import csv
 import io
 import urllib.parse
-from datetime import timezone
+from datetime import UTC
 
 from ..errors import ProviderError
 from .http import CachedHttpClient, HttpResponse
 
 GLEIF_BASE = "https://api.gleif.org/api/v1/lei-records"
 OPENFIGI_MAPPING = "https://api.openfigi.com/v3/mapping"
-ECB_EURUSD_URL = (
-    "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A"
-    "?lastNObservations=5&format=csvdata"
-)
+ECB_EURUSD_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=5&format=csvdata"
 MARKETSTACK_V2_TICKER = "https://api.marketstack.com/v2/tickers/{symbol}"
 MARKETSTACK_V1_TICKER = "https://api.marketstack.com/v1/tickers/{symbol}"
 MARKETSTACK_EOD_LATEST = "https://api.marketstack.com/v1/eod/latest"
@@ -21,14 +20,17 @@ EODHD_BASE = "https://eodhd.com/api"
 
 
 def _iso(value) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 class GleifClient:
+    """Client for GLEIF legal entity LEI records."""
+
     def __init__(self, http: CachedHttpClient) -> None:
         self.http = http
 
     def fetch_lei(self, lei: str) -> tuple[dict, HttpResponse]:
+        """Fetch a GLEIF LEI record."""
         url = f"{GLEIF_BASE}/{lei}"
         response = self.http.get(url, headers={"Accept": "application/vnd.api+json"})
         if response.status != 200:
@@ -53,11 +55,14 @@ class GleifClient:
 
 
 class OpenFigiClient:
+    """Client for OpenFIGI instrument mapping."""
+
     def __init__(self, http: CachedHttpClient, api_key: str | None = None) -> None:
         self.http = http
         self.api_key = api_key
 
     def map_isin(self, isin: str) -> tuple[dict, HttpResponse]:
+        """Map an ISIN to instrument candidates using OpenFIGI."""
         headers = {}
         if self.api_key:
             headers["X-OPENFIGI-APIKEY"] = self.api_key
@@ -95,10 +100,13 @@ class OpenFigiClient:
 
 
 class EcbFxCsvClient:
+    """Client for ECB reference FX CSV data."""
+
     def __init__(self, http: CachedHttpClient) -> None:
         self.http = http
 
     def fetch_eurusd(self) -> tuple[list[dict], HttpResponse]:
+        """Fetch recent ECB EUR/USD reference rates."""
         response = self.http.get(ECB_EURUSD_URL, headers={"Accept": "text/csv"})
         if response.status != 200:
             raise ProviderError(f"HTTP {response.status} from ECB Data Portal")
@@ -124,6 +132,8 @@ class EcbFxCsvClient:
 
 
 class MarketstackClient:
+    """Client for Marketstack ticker identity and EOD endpoints."""
+
     def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
         self.http = http
         self.api_key = (api_key or "").strip()
@@ -134,13 +144,10 @@ class MarketstackClient:
         return self.api_key
 
     def ticker_v2(self, symbol: str) -> dict:
+        """Fetch Marketstack V2 ticker metadata."""
         key = self._require_key()
         encoded = urllib.parse.quote(symbol, safe="")
-        url = (
-            MARKETSTACK_V2_TICKER.format(symbol=encoded)
-            + "?"
-            + urllib.parse.urlencode({"access_key": key})
-        )
+        url = MARKETSTACK_V2_TICKER.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             raise ProviderError(f"Marketstack HTTP {response.status} for {symbol}")
@@ -171,13 +178,10 @@ class MarketstackClient:
         }
 
     def ticker_v1(self, symbol: str) -> dict:
+        """Fetch Marketstack V1 ticker metadata."""
         key = self._require_key()
         encoded = urllib.parse.quote(symbol, safe="")
-        url = (
-            MARKETSTACK_V1_TICKER.format(symbol=encoded)
-            + "?"
-            + urllib.parse.urlencode({"access_key": key})
-        )
+        url = MARKETSTACK_V1_TICKER.format(symbol=encoded) + "?" + urllib.parse.urlencode({"access_key": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             raise ProviderError(f"Marketstack HTTP {response.status} for {symbol}")
@@ -202,10 +206,9 @@ class MarketstackClient:
         }
 
     def eod_latest(self, symbols: list[str]) -> dict:
+        """Fetch latest EOD rows for a list of symbols."""
         key = self._require_key()
-        url = MARKETSTACK_EOD_LATEST + "?" + urllib.parse.urlencode(
-            {"access_key": key, "symbols": ",".join(symbols)}
-        )
+        url = MARKETSTACK_EOD_LATEST + "?" + urllib.parse.urlencode({"access_key": key, "symbols": ",".join(symbols)})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             raise ProviderError(f"Marketstack HTTP {response.status} for EOD latest")
@@ -236,6 +239,8 @@ class MarketstackClient:
 
 
 class FinnhubClient:
+    """Client for Finnhub company profiles and quotes."""
+
     def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
         self.http = http
         self.api_key = (api_key or "").strip()
@@ -246,10 +251,9 @@ class FinnhubClient:
         return self.api_key
 
     def profile2(self, symbol: str) -> dict:
+        """Fetch a Finnhub company profile."""
         key = self._require_key()
-        url = f"{FINNHUB_BASE}/stock/profile2?" + urllib.parse.urlencode(
-            {"symbol": symbol, "token": key}
-        )
+        url = f"{FINNHUB_BASE}/stock/profile2?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             raise ProviderError(f"Finnhub HTTP {response.status} for {symbol}")
@@ -277,10 +281,9 @@ class FinnhubClient:
         }
 
     def quote(self, symbol: str) -> dict:
+        """Fetch a latest quote from the provider."""
         key = self._require_key()
-        url = f"{FINNHUB_BASE}/quote?" + urllib.parse.urlencode(
-            {"symbol": symbol, "token": key}
-        )
+        url = f"{FINNHUB_BASE}/quote?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             raise ProviderError(f"Finnhub HTTP {response.status} for {symbol}")
@@ -306,6 +309,8 @@ class FinnhubClient:
 
 
 class FmpClient:
+    """Client for FMP stable company profile endpoints."""
+
     def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
         self.http = http
         self.api_key = (api_key or "").strip()
@@ -316,10 +321,9 @@ class FmpClient:
         return self.api_key
 
     def profile(self, symbol: str) -> dict:
+        """Fetch a company profile from the provider."""
         key = self._require_key()
-        url = f"{FMP_BASE}/profile?" + urllib.parse.urlencode(
-            {"symbol": symbol, "apikey": key}
-        )
+        url = f"{FMP_BASE}/profile?" + urllib.parse.urlencode({"symbol": symbol, "apikey": key})
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             raise ProviderError(f"FMP HTTP {response.status} for {symbol}")
@@ -349,6 +353,8 @@ class FmpClient:
 
 
 class EodhdClient:
+    """Client for EODHD EOD prices, FX and symbol search."""
+
     def __init__(self, http: CachedHttpClient, api_key: str | None) -> None:
         self.http = http
         self.api_key = (api_key or "").strip()
@@ -365,6 +371,7 @@ class EodhdClient:
         to_date: str,
         limit_rows: int = 5,
     ) -> dict:
+        """Fetch daily EOD rows for a symbol."""
         key = self._require_key()
         encoded = urllib.parse.quote(symbol, safe="")
         url = f"{EODHD_BASE}/eod/{encoded}?" + urllib.parse.urlencode(
@@ -406,9 +413,13 @@ class EodhdClient:
         }
 
     def search(self, query: str, limit: int = 10) -> dict:
+        """Search EODHD symbols by query."""
         key = self._require_key()
-        url = f"{EODHD_BASE}/search/" + urllib.parse.quote(query) + "?" + urllib.parse.urlencode(
-            {"api_token": key, "fmt": "json", "limit": limit}
+        url = (
+            f"{EODHD_BASE}/search/"
+            + urllib.parse.quote(query)
+            + "?"
+            + urllib.parse.urlencode({"api_token": key, "fmt": "json", "limit": limit})
         )
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:

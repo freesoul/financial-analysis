@@ -1,15 +1,17 @@
+"""Tests for coverage, combined data report and replay."""
+
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
+from invest.cases.data_case import build_data_case_report, replay_data_case_report
 from invest.config import fixtures_dir
 from invest.data.coverage import coverage_gaps, load_coverage_snapshot
-from invest.cases.data_case import build_data_case_report, replay_data_case_report
 from invest.errors import EvidenceError
 from invest.reporting.render import report_to_json
 
@@ -33,6 +35,8 @@ def _run_cli(args, env_extra=None, cwd=ROOT):
 
 
 class CoverageTests(unittest.TestCase):
+    """Tests for the recorded pilot coverage scorecard."""
+
     @classmethod
     def setUpClass(cls):
         cls.snapshot = load_coverage_snapshot(fixtures_dir() / "pilot_coverage.json")
@@ -102,26 +106,20 @@ class CoverageTests(unittest.TestCase):
             case_types,
             {"depositary_receipt", "renamed", "delisted", "supplemental"},
         )
-        dr = next(
-            case
-            for case in self.snapshot["special_cases"]
-            if case["case_type"] == "depositary_receipt"
-        )
+        dr = next(case for case in self.snapshot["special_cases"] if case["case_type"] == "depositary_receipt")
         self.assertEqual(dr["ordinary_shares_per_unit"], 5.0)
         self.assertEqual(dr["verification"], "verified_sec_20f_text")
-        renamed = next(
-            case for case in self.snapshot["special_cases"] if case["case_type"] == "renamed"
-        )
+        renamed = next(case for case in self.snapshot["special_cases"] if case["case_type"] == "renamed")
         self.assertIn("Facebook Inc", renamed["former_names"])
-        delisted = next(
-            case for case in self.snapshot["special_cases"] if case["case_type"] == "delisted"
-        )
+        delisted = next(case for case in self.snapshot["special_cases"] if case["case_type"] == "delisted")
         self.assertEqual(delisted["cik"], "0001418091")
         self.assertEqual(self.snapshot["fx_probe"]["status"], "verified")
         self.assertGreaterEqual(len(self.snapshot["fx_probe"]["rates"]), 2)
 
 
 class DataCaseTests(unittest.TestCase):
+    """Tests for the combined real-data report."""
+
     @classmethod
     def setUpClass(cls):
         cls.report = build_data_case_report()
@@ -147,14 +145,15 @@ class DataCaseTests(unittest.TestCase):
             filing["primary_document"]["full_document_sha256"],
             filing["source_digests"]["primary_document_sha256"],
         )
-        self.assertEqual(filing["primary_document"]["excerpt_sha256_recomputed"], filing["primary_document"]["excerpt_sha256"])
+        self.assertEqual(
+            filing["primary_document"]["excerpt_sha256_recomputed"],
+            filing["primary_document"]["excerpt_sha256"],
+        )
         self.assertEqual(
             report["manifest"]["verification"]["lots_prices"],
             "verified_eodhd_eod_2026-12-21",
         )
-        self.assertGreaterEqual(
-            report["manifest"]["verification"]["provider_response_files"], 10
-        )
+        self.assertGreaterEqual(report["manifest"]["verification"]["provider_response_files"], 10)
 
     def test_point_in_time_checks(self):
         checks = self.report["point_in_time_checks"]
@@ -224,19 +223,17 @@ class DataCaseTests(unittest.TestCase):
             replay_data_case_report(tampered)
 
     def test_earlier_as_of_selects_earlier_real_filing(self):
-        earlier = build_data_case_report(
-            as_of=datetime(2025, 8, 15, tzinfo=timezone.utc)
-        )
+        earlier = build_data_case_report(as_of=datetime(2025, 8, 15, tzinfo=UTC))
         self.assertEqual(
             earlier["sec_filing_case"]["filing"]["accession"],
             "0000950170-25-100235",
         )
-        self.assertAlmostEqual(
-            earlier["sec_filing_case"]["facts"]["revenue"]["value"], 281724.0
-        )
+        self.assertAlmostEqual(earlier["sec_filing_case"]["facts"]["revenue"]["value"], 281724.0)
 
 
 class Milestone1CliTests(unittest.TestCase):
+    """Tests for coverage, identity and data-case CLI commands."""
+
     def test_coverage_cli_offline_text_and_json(self):
         json_run = _run_cli(["coverage", "--format", "json"])
         self.assertEqual(json_run.returncode, 0, json_run.stderr)
@@ -248,9 +245,7 @@ class Milestone1CliTests(unittest.TestCase):
         self.assertIn("Visible gaps:", text_run.stdout)
 
     def test_identity_cli_resolves_and_reports_ambiguity(self):
-        resolved = _run_cli(
-            ["identity", "--isin", "NL0011585146", "--format", "json"]
-        )
+        resolved = _run_cli(["identity", "--isin", "NL0011585146", "--format", "json"])
         self.assertEqual(resolved.returncode, 0, resolved.stderr)
         payload = json.loads(resolved.stdout)
         self.assertEqual(payload["issuer"]["lei"], "549300RIVY5EX8RCON76")
@@ -258,18 +253,14 @@ class Milestone1CliTests(unittest.TestCase):
         ambiguous = _run_cli(["identity", "--ticker", "RACE"])
         self.assertEqual(ambiguous.returncode, 2)
         self.assertIn("ambiguous", ambiguous.stderr)
-        with_mic = _run_cli(
-            ["identity", "--ticker", "RACE", "--mic", "XNYS", "--format", "json"]
-        )
+        with_mic = _run_cli(["identity", "--ticker", "RACE", "--mic", "XNYS", "--format", "json"])
         self.assertEqual(with_mic.returncode, 0, with_mic.stderr)
         self.assertEqual(json.loads(with_mic.stdout)["listing"]["currency"], "USD")
 
     def test_data_case_cli_and_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "m1.json"
-            run = _run_cli(
-                ["data-case", "--format", "json", "--output", str(path)]
-            )
+            run = _run_cli(["data-case", "--format", "json", "--output", str(path)])
             self.assertEqual(run.returncode, 0, run.stderr)
             report = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(report["milestone"], "1")
@@ -277,9 +268,7 @@ class Milestone1CliTests(unittest.TestCase):
             self.assertEqual(replay.returncode, 0, replay.stderr)
             replayed = json.loads(replay.stdout)
             self.assertTrue(replayed["manifest"]["replay_verification"]["verified"])
-            self.assertEqual(
-                replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"]
-            )
+            self.assertEqual(replayed["manifest"]["fingerprint"], report["manifest"]["fingerprint"])
             text_run = _run_cli(["data-case", "--format", "text"])
             self.assertEqual(text_run.returncode, 0, text_run.stderr)
             self.assertIn("Compact status matrix:", text_run.stdout)
@@ -319,15 +308,13 @@ class Milestone1CliTests(unittest.TestCase):
                     found = text.find(pattern, index)
                     if found == -1:
                         break
-                    tail = text[found + len(pattern): found + len(pattern) + 10]
+                    tail = text[found + len(pattern) : found + len(pattern) + 10]
                     self.assertTrue(
                         tail.startswith("REDACTED"),
                         f"unredacted secret pattern in {path}: {pattern}{tail}",
                     )
                     index = found + len(pattern)
-        registry = json.loads(
-            (fixtures / "identity_registry.json").read_text(encoding="utf-8")
-        )
+        registry = json.loads((fixtures / "identity_registry.json").read_text(encoding="utf-8"))
         self.assertIn("provenance", registry)
         self.assertEqual(registry["snapshot_version"], 2)
         self.assertGreaterEqual(

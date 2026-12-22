@@ -1,15 +1,15 @@
-import hashlib
-import json
-from dataclasses import replace
-from datetime import datetime, timezone
-from typing import Any
+"""Fictional offline valuation and temporary tariff case."""
 
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from ..artifacts import cost_summary as build_cost_summary
+from ..artifacts import iso_utc, manifest_from_core, parse_iso
 from ..data.evidence import (
     EvidenceCache,
     EvidenceRecord,
     EvidenceService,
     FixtureProvider,
-    to_iso,
 )
 from ..errors import EvidenceError, ValidationError
 from ..market.identity import validate_listings
@@ -18,10 +18,10 @@ from ..valuation.dcf import value_fcff
 from ..valuation.tariff import DutyExposure, temporary_duty_impact
 from .offline_fixture import (
     AURORA_ADR_RATIO_KEY,
-    CompanySpec,
     DEFAULT_AS_OF,
     DUTY_RATE_KEY,
     FX_EURUSD_KEY,
+    CompanySpec,
     fixture_companies,
     fixture_evidence,
 )
@@ -58,26 +58,9 @@ SKIPPED_WORK = [
 ]
 
 
-def _canonical_json(payload: Any) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-
-
-def _fingerprint(payload: dict) -> str:
-    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
-
-
-def parse_iso(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        raise ValidationError("timestamp requires an explicit timezone")
-    return parsed.astimezone(timezone.utc)
-
-
 def _require_evidence_amount(record: EvidenceRecord, unit: str) -> float:
     if unit == "EUR_m" and record.currency not in (None, "EUR"):
-        raise ValidationError(
-            f"evidence {record.evidence_id} has currency {record.currency}, expected EUR"
-        )
+        raise ValidationError(f"evidence {record.evidence_id} has currency {record.currency}, expected EUR")
     return require_unit(record.value, record.unit, unit)
 
 
@@ -113,9 +96,7 @@ def _listing_value(
     elif base_currency == "EUR" and listing_currency == "USD":
         fx = fx_eurusd
     else:
-        raise ValidationError(
-            f"missing FX conversion from {base_currency} to {listing_currency}"
-        )
+        raise ValidationError(f"missing FX conversion from {base_currency} to {listing_currency}")
     return ordinary_value_per_share * ordinary_shares_per_unit * fx
 
 
@@ -154,9 +135,7 @@ def _build_company_report(
         ratio_record = use(evidence[AURORA_ADR_RATIO_KEY])
         ratio = _require_evidence_amount(ratio_record, "shares")
         securities = [
-            replace(security, ordinary_shares_per_unit=ratio)
-            if security.security_id == "SEC_AURORA_ADR"
-            else security
+            replace(security, ordinary_shares_per_unit=ratio) if security.security_id == "SEC_AURORA_ADR" else security
             for security in securities
         ]
 
@@ -304,18 +283,14 @@ def _build_company_report(
         ),
     ]
     if recovery_rate == 1.0 and spec.volume_decline_rate == 0.0:
-        diagnostics.append(
-            f"{spec.issuer.name}: full recovery with fixed volume removes the direct duty cost."
-        )
+        diagnostics.append(f"{spec.issuer.name}: full recovery with fixed volume removes the direct duty cost.")
     if spec.volume_decline_rate > 0.0:
         diagnostics.append(
             f"{spec.issuer.name}: volume decline of {spec.volume_decline_rate:.1%} adds a "
             "demand-driven EBIT loss even when duty is fully recovered."
         )
     if recovery_origin == "override":
-        diagnostics.append(
-            f"{spec.issuer.name}: recovery assumption overridden to {recovery_rate:.2%}."
-        )
+        diagnostics.append(f"{spec.issuer.name}: recovery assumption overridden to {recovery_rate:.2%}.")
     return company_payload, used, inputs, diagnostics
 
 
@@ -326,7 +301,7 @@ def _build_report(
     cost_summary: dict,
     replay: bool,
 ) -> dict:
-    as_of = as_of.astimezone(timezone.utc)
+    as_of = as_of.astimezone(UTC)
     companies = fixture_companies()
     company_payloads = []
     used_evidence: dict[str, EvidenceRecord] = {}
@@ -370,9 +345,7 @@ def _build_report(
     }
 
     for company in companies:
-        payload, used, company_inputs, company_diagnostics = _build_company_report(
-            company, evidence, overrides
-        )
+        payload, used, company_inputs, company_diagnostics = _build_company_report(company, evidence, overrides)
         company_payloads.append(payload)
         used_evidence.update(used)
         inputs.extend(company_inputs)
@@ -394,7 +367,7 @@ def _build_report(
     }
     core_payload = {
         "milestone": "0",
-        "as_of": to_iso(as_of),
+        "as_of": iso_utc(as_of),
         "configuration": config,
         "identity": identity_payload,
         "evidence": evidence_payload,
@@ -403,45 +376,29 @@ def _build_report(
         "model_identifiers": MODEL_IDENTIFIERS,
         "prompt_versions": {},
     }
-    fingerprint = _fingerprint(core_payload)
-    run_id = f"m0-{fingerprint[:12]}"
-    manifest = {
-        "manifest_version": 1,
-        "milestone": "0",
-        "run_id": run_id,
-        "fingerprint": fingerprint,
-        "as_of": to_iso(as_of),
-        "reporting_currency": "EUR",
-        "scenario": "base",
-        "offline": True,
-        "configuration": config,
-        "timestamps": {
-            "as_of": to_iso(as_of),
-            "evidence_publication": {
-                record.evidence_id: to_iso(record.available_at)
-                for record in ordered_evidence
-            },
-            "evidence_retrieval": {
-                record.evidence_id: to_iso(record.retrieved_at)
-                for record in ordered_evidence
-            },
+    manifest = manifest_from_core(
+        core_payload,
+        run_prefix="m0",
+        timestamps={
+            "as_of": iso_utc(as_of),
+            "evidence_publication": {record.evidence_id: iso_utc(record.available_at) for record in ordered_evidence},
+            "evidence_retrieval": {record.evidence_id: iso_utc(record.retrieved_at) for record in ordered_evidence},
         },
-        "identity": identity_payload,
-        "inputs": inputs,
-        "evidence": evidence_payload,
-        "formulas": FORMULAS,
-        "model_identifiers": MODEL_IDENTIFIERS,
-        "prompt_versions": {},
-        "costs": cost_summary,
-        "errors": [],
-        "diagnostics": diagnostics,
-        "skipped": SKIPPED_WORK,
-        "rights": "synthetic-fixture-only",
-    }
+        costs=cost_summary,
+        diagnostics=diagnostics,
+        skipped=SKIPPED_WORK,
+        rights="synthetic-fixture-only",
+        extra={
+            "identity": identity_payload,
+            "inputs": inputs,
+            "evidence": evidence_payload,
+        },
+    )
+    run_id = manifest["run_id"]
     return {
         "title": "Milestone 0 offline research slice",
         "run_id": run_id,
-        "as_of": to_iso(as_of),
+        "as_of": iso_utc(as_of),
         "currency": "EUR",
         "companies": company_payloads,
         "evidence": evidence_payload,
@@ -457,6 +414,7 @@ def run_offline_case(
     provider: FixtureProvider | None = None,
     overrides: dict[str, float] | None = None,
 ) -> dict:
+    """Run the fictional offline valuation and tariff case."""
     if as_of.tzinfo is None:
         raise ValidationError("as_of requires an explicit timezone")
     provider = provider or FixtureProvider(fixture_evidence())
@@ -466,24 +424,16 @@ def run_offline_case(
     allowed_overrides = {spec.recovery_override_key for spec in fixture_companies()}
     unknown_overrides = sorted(set(override_map) - allowed_overrides)
     if unknown_overrides:
-        raise ValidationError(
-            f"unknown assumption override(s): {', '.join(unknown_overrides)}"
-        )
-    cost_summary = {
-        "external_calls": service.external_calls,
-        "cache_hits": service.cache_hits,
-        "paid_provider_calls": 0,
-        "ai_calls": 0,
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "estimated_cost_eur": 0.0,
-        "budget_cap_eur": 50.0,
-        "replay": False,
-    }
+        raise ValidationError(f"unknown assumption override(s): {', '.join(unknown_overrides)}")
+    cost_summary = build_cost_summary(
+        external_calls=service.external_calls,
+        cache_hits=service.cache_hits,
+    )
     return _build_report(as_of, evidence, override_map, cost_summary, replay=False)
 
 
 def replay_report(report: dict) -> dict:
+    """Replay and verify an offline case report."""
     try:
         manifest = report["manifest"]
         fingerprint = manifest["fingerprint"]
@@ -496,26 +446,12 @@ def replay_report(report: dict) -> dict:
     for item in evidence_payload:
         record = EvidenceRecord.from_dict(item)
         if record.factor_key in evidence:
-            raise EvidenceError(
-                f"manifest contains multiple versions for factor {record.factor_key!r}"
-            )
+            raise EvidenceError(f"manifest contains multiple versions for factor {record.factor_key!r}")
         evidence[record.factor_key] = record
-    cost_summary = {
-        "external_calls": 0,
-        "cache_hits": 0,
-        "paid_provider_calls": 0,
-        "ai_calls": 0,
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "estimated_cost_eur": 0.0,
-        "budget_cap_eur": 50.0,
-        "replay": True,
-    }
+    cost_summary = build_cost_summary(replay=True)
     replayed = _build_report(as_of, evidence, overrides, cost_summary, replay=True)
     if replayed["manifest"]["fingerprint"] != fingerprint:
-        raise EvidenceError(
-            "replay fingerprint mismatch: recomputed calculation differs from manifest"
-        )
+        raise EvidenceError("replay fingerprint mismatch: recomputed calculation differs from manifest")
     replayed["manifest"]["replay_verification"] = {
         "source_run_id": manifest["run_id"],
         "source_fingerprint": fingerprint,
