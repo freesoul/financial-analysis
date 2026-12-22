@@ -1,0 +1,57 @@
+{
+  "as_of": "2026-12-22T00:00:00Z",
+  "results": [
+    {
+      "ticker": "SAP",
+      "identity": {"name": "SAP SE"},
+      "market": {"price": 120.0, "price_currency": "EUR", "sector": "Technology", "country": "Germany"},
+      "profile": {"ticker": "SAP", "sector": "Technology", "country": "Germany", "valuation_currency": "EUR"},
+      "valuation": {"base_value_per_share": 135.0},
+      "confidence": {"confidence_label": "medium"},
+      "eligibility": {
+        "research_available": true,
+        "financially_reconciled": true,
+        "valuation_available": true,
+        "conditional_valuation": false,
+        "eligible_for_portfolio_risk_analysis": true,
+        "eligible_for_valuation_driven_allocation": true,
+        "manual_review_required": false
+      },
+      "as_of": "2026-12-22T00:00:00Z"
+    },
+    {
+      "ticker": "AAPL",
+      "identity": {"name": "Apple Inc."},
+      "market": {"price": 200.0, "price_currency": "USD", "sector": "Technology", "country": "United States"},
+      "profile": {"ticker": "AAPL", "sector": "Technology", "country": "United States", "valuation_currency": "USD"},
+      "valuation": {"base_value_per_share": 185.0},
+      "confidence": {"confidence_label": "low"},
+      "eligibility": {
+        "research_available": true,
+        "financially_reconciled": true,
+        "valuation_available": true,
+        "conditional_valuation": true,
+        "eligible_for_portfolio_risk_analysis": true,
+        "eligible_for_valuation_driven_allocation": false,
+        "manual_review_required": true
+      },
+      "as_of": "2026-12-22T00:00:00Z"
+    },
+    {
+      "ticker": "BTC",
+      "identity": {"name": "Bitcoin"},
+      "market": {"price": 60000.0, "price_currency": "USD", "sector": "Digital Assets", "country": "Global"},
+      "profile": {"ticker": "BTC", "sector": "Digital Assets", "country": "Global"},
+      "eligibility": {
+        "research_available": true,
+        "financially_reconciled": false,
+        "valuation_available": false,
+        "conditional_valuation": true,
+        "eligible_for_portfolio_risk_analysis": false,
+        "eligible_for_valuation_driven_allocation": false,
+        "manual_review_required": true
+      },
+      "as_of": "2026-12-22T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "as_of": "2026-12-22",
+  "source": "synthetic fixture FX rates for portfolio tests",
+  "fx_rates": {
+    "EUR": {"rate": 1.0, "as_of": "2026-12-22", "source": "base"},
+    "USD": {"rate": 0.93519, "as_of": "2026-12-22", "source": "synthetic fixture (EUR per USD)"},
+    "GBP": {"rate": 1.17, "as_of": "2026-12-22", "source": "synthetic fixture (EUR per GBP)"},
+    "CHF": {"rate": 1.04, "as_of": "2026-12-22", "source": "synthetic fixture (EUR per CHF)"}
+  }
+}

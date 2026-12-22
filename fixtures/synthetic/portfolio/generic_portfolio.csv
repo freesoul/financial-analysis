@@ -1,0 +1,4 @@
+row_type,account_id,account_name,account_currency,account_type,symbol,name,asset_class,currency,quantity,price,market_value,cost_basis,isin,exchange,issuer_id,issuer_name,sector,country,acquisition_date,lot_id,locked,restricted,external_asset,settled_amount,unsettled_amount,reserved_amount,locked_amount,transaction_type,amount,date
+position,GEN_GBP,Generic GBP Account,GBP,brokerage,UL,Unilever PLC,equity,GBP,10,50,500,400,GB00B10RZP78,LSE,UL,Unilever,Consumer Staples,United Kingdom,2026-02-01,GEN-UL-1,No,No,No,,,,,,,
+cash,GEN_GBP,,GBP,,,,,GBP,,,,,,,,,,,,,,,,200,0,0,0,,,
+transaction,GEN_GBP,,,,UL,,,GBP,,,,,,LSE,,,,,,,,,,,,,,dividend,15,2026-09-01

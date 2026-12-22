@@ -1,0 +1,10 @@
+Date,Type,Details,Amount,Units,Realized Equity,Position ID,Asset type,ISIN,Symbol,Price,Currency,Exchange,Cost Basis,Fee,Locked
+2026-03-01,Open Position,Apple Inc,800,4,0,ETORO-AAPL-1,Stock,US0378331005,AAPL,200,USD,NASDAQ,640,0,No
+2026-02-15,Open Position,Bitcoin,3000,0.05,0,ETORO-BTC-1,Crypto,,BTC,60000,USD,CRYPTO,2000,0,No
+2026-04-01,Open Position,SPDR Gold Shares,1000,5,0,ETORO-GLD-1,Gold ETF,US78463V1070,GLD,200,USD,NYSE ARCA,900,0,No
+2026-05-01,Open Position,SPDR S&P 500 ETF,1000,2,0,ETORO-SPY-1,ETF,US78462F1030,SPY,500,USD,NYSE ARCA,800,0,No
+2026-01-10,Deposit,Account funding,2000,,0,,,,,,USD,,,0,No
+2026-07-01,Dividend,Apple dividend,25,,0,,,,,,USD,,,0,No
+2026-08-15,Fee,Platform fee,-5,,0,,,,,,USD,,,0,No
+2026-12-22,Cash Balance,Cash,1500,,0,,,,,,USD,,,0,No
+2026-12-22,Total,Total Equity,7300,,0,,,,,,USD,,,0,No

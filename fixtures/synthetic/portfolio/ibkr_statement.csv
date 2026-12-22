@@ -1,0 +1,27 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,Title,Synthetic Interactive Brokers Activity Statement
+Account Information,Data,Account,DU1234567,Name,Main Synthetic Brokerage,Base Currency,EUR
+Open Positions,Header,Asset Category,Symbol,Description,Quantity,Lot ID,Open Date,Cost Price,Cost Basis,Close Price,Value,Currency,ISIN,Exchange,Asset Class,Issuer,Issuer Sector,Country,ADS Ratio,Locked,Restricted
+Open Positions,Data,STK,SAP,SAP SE,10,LOT-SAP-1,2024-02-01,100,1000,120,1200,EUR,DE0007164600,XETRA,equity,SAP,Technology,Germany,,No,No
+Open Positions,Data,STK,SAP,SAP SE ADR,5,LOT-SAP-ADR-1,2025-03-01,100,500,130,650,USD,US8030542044,NYSE,equity,SAP,Technology,Germany,1,No,No
+Open Positions,Data,STK,AAPL,Apple Inc Lot A,3,LOT-AAPL-1,2025-01-15,150,450,200,600,USD,US0378331005,NASDAQ,equity,Apple,Technology,United States,,No,No
+Open Positions,Data,STK,AAPL,Apple Inc Lot B,2,LOT-AAPL-2,2026-04-10,180,360,200,400,USD,US0378331005,NASDAQ,equity,Apple,Technology,United States,,No,No
+Open Positions,Data,ETF,VWCE,Vanguard FTSE All-World,20,LOT-VWCE-1,2023-06-01,90,1800,100,2000,EUR,IE00BK5BQT80,XETRA,fund,Vanguard,Financial Services,Ireland,,No,No
+Open Positions,Data,BOND,USTEST,Test Corp 4% 2030,1000,LOT-BOND-1,2024-09-01,1000,1000,98,980,USD,US0000000001,NYSE,bond,Test Corp,Industrials,United States,,No,No
+Open Positions,Data,STK,MMF1,Synthetic Money Market Fund,50,LOT-MMF-1,2026-01-05,100,5000,100,5000,EUR,LU0000000001,XETRA,money_market,Synthetic MM,Financial Services,Luxembourg,,No,No
+Open Positions,Data,STK,PRIV,Private Co Restricted Shares,100,LOT-PRIV-1,2022-05-01,40,4000,50,5000,CHF,CH0000000001,OTC,equity,Private Co,Healthcare,Switzerland,,Yes,Yes
+Trades,Header,Trade ID,Date,Trade Date,Symbol,Quantity,Buy/Sell,Trade Price,Amount,Currency,Commission,Exchange,ISIN
+Trades,Data,TX-1,2025-01-15,2025-01-15,AAPL,3,BUY,150,450,USD,1.00,NASDAQ,US0378331005
+Trades,Data,TX-2,2026-04-10,2026-04-10,AAPL,2,BUY,180,360,USD,1.00,NASDAQ,US0378331005
+Cash Report,Header,Currency,Settled Cash,Unsettled Cash,Reserved Cash,Locked Cash
+Cash Report,Data,EUR,10000,500,2000,500
+Cash Report,Data,USD,1000,0,0,0
+Cash Transactions,Header,Transaction ID,Date,Type,Description,Amount,Currency,Symbol
+Cash Transactions,Data,CASH-1,2026-03-15,Dividend,Apple dividend,12,USD,AAPL
+Cash Transactions,Data,CASH-2,2026-06-30,Fee,Account fee,-5,EUR,
+Cash Transactions,Data,CASH-3,2026-01-02,Deposit,Wire deposit,5000,EUR,
+Cash Transactions,Data,CASH-4,2026-08-01,Withdrawal,Wire withdrawal,-1000,EUR,
+Open Orders,Header,Order ID,Symbol,Side,Quantity,Reserved Cash,Currency,Status,Locked
+Open Orders,Data,ORD-1,SAP,BUY,5,500,EUR,pending,No
+Net Asset Value,Header,Field,Name,Value,Currency,As Of
+Net Asset Value,Data,Total Net Assets,Total Net Assets,27294.74,EUR,2026-12-22
