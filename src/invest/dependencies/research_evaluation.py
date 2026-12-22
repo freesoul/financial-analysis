@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from ..errors import ValidationError
+from ..valuation.metrics import validate_metric_propagation
 from .estimation import METHOD_LABELS
 from .factors import EconomicFactorRegistry
 from .graph import ResearchGraph
@@ -209,8 +210,8 @@ def _validate_real_report_checks(
         ),
         check(
             "estimation_hierarchy_coverage",
-            method_counts["A"] >= 1 and method_counts["B"] >= 1 and method_counts["C"] >= 1 and method_counts["F"] >= 1,
-            f"Accepted method counts: {method_counts}. Method D comparable benchmark check: UAL 4,663m gallons implies {peer_per_bbl_quarter:.2f} USD_m per USD/bbl per quarter vs Delta disclosed-converted {delta_direct_per_bbl_quarter:.2f}; D/E are implemented and unit-tested, benchmark retained as reasonableness check while unsupported net exposures remain F.",
+            method_counts["A"] >= 1 and method_counts["B"] >= 1 and method_counts["C"] >= 1 and method_counts["E"] >= 1 and method_counts["F"] >= 1,
+            f"Accepted method counts: {method_counts}. Method D comparable benchmark check: UAL 4,663m gallons implies {peer_per_bbl_quarter:.2f} USD_m per USD/bbl per quarter vs Delta disclosed-converted {delta_direct_per_bbl_quarter:.2f}; D benchmark is retained as reasonableness check and E explicit assumption range is used for Ferrari shipment sensitivity net of spare-parts contamination; unsupported net exposures remain F.",
             ual_evidence + delta_evidence,
         ),
         check(
@@ -250,16 +251,25 @@ def _validate_real_report_checks(
             bool(tariff_ferrari_qual or tariff_ferrari_break_even),
             f"Ferrari tariff scenario retains qualitative impacts {len(tariff_ferrari_qual)} and break-even gap rows {len(tariff_ferrari_break_even)} without an invented net EBIT coefficient.",
         ),
+    ]
+    metric_issues = validate_metric_propagation(edges, companies)
+    metric_errors = [item for item in metric_issues if item.get("severity") == "error"]
+    checks.append(
+        check(
+            "metric_basis_and_unit_consistency",
+            not metric_errors,
+            f"Metric/tax-basis propagation validation found {len(metric_errors)} errors and {len(metric_issues) - len(metric_errors)} warnings across {len(edges)} edges; pre-tax costs flow to EBIT, margin maps to profit via revenue conversion, and XOM after-tax Upstream earnings is kept as after-tax (not re-taxed).",
+        )
+    )
+    empirical_audit = (empirical_edge.calculation_audit.get("empirical") or {}) if empirical_edge else {}
+    checks.append(
         check(
             "no_look_ahead_in_empirical_estimation",
-            False,
-            f"Empirical sample coverage {((empirical_edge.calculation_audit.get('empirical') or {}).get('coverage_start'), (empirical_edge.calculation_audit.get('empirical') or {}).get('coverage_end')) if empirical_edge else None}; FRED series fetched with realtime_start=realtime_end=as_of date and observations <= sample_end<=analysis as_of; chronological 70/30 out-of-sample split reported.",
-        ),
-    ]
-    # Clean no-lookahead check to a meaningful condition.
-    empirical_audit = (empirical_edge.calculation_audit.get("empirical") or {}) if empirical_edge else {}
-    checks[-1]["passed"] = bool(empirical_edge and empirical_audit.get("coverage_end", "9999") <= "2025-12-31" and empirical_audit.get("out_of_sample", {}).get("test_start"))
-    checks[-1]["status"] = "passed" if checks[-1]["passed"] else "quarantined"
+            bool(empirical_edge and empirical_audit.get("coverage_end", "9999") <= "2025-12-31" and empirical_audit.get("out_of_sample", {}).get("test_start")),
+            f"Empirical sample coverage {(empirical_audit.get('coverage_start'), empirical_audit.get('coverage_end')) if empirical_edge else None}; FRED series fetched with realtime_start=realtime_end=as_of date and observations <= sample_end<=analysis as_of; chronological 70/30 out-of-sample split reported.",
+        )
+    )
+
     return checks
 
 

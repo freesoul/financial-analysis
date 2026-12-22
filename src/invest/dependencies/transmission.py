@@ -103,7 +103,7 @@ def _node_baseline(compiled: CompiledGraph, node_id: str, registry: EconomicFact
     return float(baseline) if baseline is not None else None
 
 
-def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-nested-blocks
     compiled: CompiledGraph,
     registry: EconomicFactorRegistry,
     companies: dict[str, CompanyBusinessMap],
@@ -125,6 +125,8 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
     qualitative: list[dict] = []
     edge_contributions: dict[str, dict[int, dict]] = {}
     factor_deltas: dict[str, dict[int, float]] = {}
+    extrapolation_events: list[dict] = []
+    empirical_model_usage: dict[str, dict] = {}
 
     for shock in shocks:
         if shock.factor_id not in {factor.factor_id for factor in registry.factors()}:
@@ -190,6 +192,53 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
             cause_level = _node_baseline(compiled, edge.cause_id, registry, compiled.scenario)
             if cause_level is not None:
                 cause_level += converted_delta
+                empirical_audit = (edge.calculation_audit or {}).get("empirical") if edge.estimation_method.startswith("C_") else None
+                if empirical_audit and abs(converted_delta) > 1e-15:
+                    applicable = empirical_audit.get("applicable_range") or {}
+                    level_min = applicable.get("independent_level_min")
+                    level_max = applicable.get("independent_level_max")
+                    if level_min is not None and level_max is not None:
+                        scope = empirical_audit.get("geographic_scope") or {}
+                        extrapolated = cause_level < float(level_min) - 1e-9 or cause_level > float(level_max) + 1e-9
+                        usage = empirical_model_usage.setdefault(
+                            edge.edge_id,
+                            {
+                                "edge_id": edge.edge_id,
+                                "applicable_range": applicable,
+                                "geographic_scope": scope,
+                                "statistical_limitations": empirical_audit.get("statistical_limitations", []),
+                                "uncertainty_range": {
+                                    "low": edge.sensitivity.get("low"),
+                                    "base": edge.sensitivity.get("base"),
+                                    "high": edge.sensitivity.get("high"),
+                                    "unit": edge.sensitivity.get("unit"),
+                                },
+                                "causal_status": edge.causal_status,
+                                "periods": [],
+                                "extrapolation_flagged": False,
+                            },
+                        )
+                        usage["periods"].append(
+                            {
+                                "period": period,
+                                "cause_level": cause_level,
+                                "observed_range": [level_min, level_max],
+                                "extrapolated": extrapolated,
+                            }
+                        )
+                        if extrapolated:
+                            usage["extrapolation_flagged"] = True
+                            extrapolation_events.append(
+                                {
+                                    "edge_id": edge.edge_id,
+                                    "period": period,
+                                    "factor_id": edge.cause_id,
+                                    "cause_level": cause_level,
+                                    "applicable_range": [level_min, level_max],
+                                    "geographic_scope": scope,
+                                    "warning": "empirical_relationship_used_outside_observed_range",
+                                }
+                            )
                 for threshold in edge.thresholds or []:
                     threshold_value = threshold.get("value")
                     if threshold_value is None:
@@ -375,6 +424,8 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
         "threshold_events": threshold_events,
         "qualitative_impacts": qualitative,
         "break_even": break_even,
+        "extrapolation_events": extrapolation_events,
+        "empirical_model_usage": list(empirical_model_usage.values()),
         "double_counting_controls": {
             "duplicates_removed": compiled.duplicates_removed,
             "overlap_resolutions": compiled.overlap_resolutions,

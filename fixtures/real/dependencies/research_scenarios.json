@@ -246,15 +246,15 @@
         {
           "factor_key": {
             "subject": "company Ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
           "mode": "relative_pct",
           "values": [
             -3,
@@ -506,15 +506,15 @@
         {
           "factor_key": {
             "subject": "company Ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
           "mode": "relative_pct",
           "values": [
             -8,
@@ -766,15 +766,15 @@
         {
           "factor_key": {
             "subject": "company Ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
           "mode": "relative_pct",
           "values": [
             3,

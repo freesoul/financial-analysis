@@ -48,6 +48,7 @@ from ..dependencies.research_workflow import (
 )
 from ..dependencies.scenarios import evaluate_shared_scenarios
 from ..errors import EvidenceError, ValidationError
+from ..valuation.metrics import validate_metric_propagation
 from .conditions_case import build_conditions_case_report
 
 
@@ -416,6 +417,7 @@ def build_dependencies_research_report(  # pylint: disable=too-many-locals,too-m
                     "node_count": len(graph.nodes),
                     "edge_count": len(graph.edges),
                     "rejected_edge_count": len(graph.rejected_edges),
+                    "metric_consistency_issues": validate_metric_propagation(list(graph.edges), companies),
                 },
             },
             "companies": company_views,

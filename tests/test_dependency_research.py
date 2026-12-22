@@ -768,6 +768,7 @@ class RealDependencyResearchReportTests(unittest.TestCase):
             "scenario_consistent_shared_paths",
             "autonomous_research_acquired_additional_evidence",
             "no_look_ahead_in_empirical_estimation",
+            "metric_basis_and_unit_consistency",
         ):
             self.assertIn(required, names)
 
@@ -790,8 +791,11 @@ class RealDependencyResearchReportTests(unittest.TestCase):
         tsmc_profit = next(e for e in companies["tsmc"]["material_dependencies"] if e["edge_id"] == "operating_margin_to_profit")
         self.assertAlmostEqual(tsmc_profit["sensitivity"]["base"], 3809054.3 / 4.0 / 100.0, places=3)
         ferrari_ship = next(e for e in companies["ferrari"]["material_dependencies"] if e["edge_id"] == "ferrari_shipment_volume_to_revenue")
-        self.assertTrue(ferrari_ship["estimation_method"].startswith("B_"))
-        self.assertAlmostEqual(ferrari_ship["sensitivity"]["base"], 6005.0 / 13640.0 / 4.0, places=6)
+        self.assertTrue(ferrari_ship["estimation_method"].startswith("E_"))
+        self.assertAlmostEqual(ferrari_ship["sensitivity"]["base"], 6005.0 * 0.75 / 13640.0, places=6)
+        self.assertAlmostEqual(ferrari_ship["sensitivity"]["low"], 6005.0 * 0.5 / 13640.0, places=6)
+        self.assertAlmostEqual(ferrari_ship["sensitivity"]["high"], 6005.0 * 1.0 / 13640.0, places=6)
+        self.assertNotIn("quarters_per_year", ferrari_ship["calculation_audit"]["formula"])
         self.assertEqual(companies["salesforce"]["dependency_counts"]["quantified_A_B_C"], 0)
         self.assertTrue(companies["salesforce"]["unquantified_dependencies"])
         # Real shared upstream empirical edge appears under Delta and globally.

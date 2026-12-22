@@ -59,6 +59,16 @@ ALLOWED_NUMERIC_LITERALS = {0, 1}
 _FORMULA_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+SERIES_SCOPE = {
+    "DCOILBRENTEU": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+    "DJFUELUSGULF": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+    "DEXUSEU": "U.S. dollars per euro spot exchange rate (FRED series)",
+    "DEXTAUS": "Taiwan dollars per U.S. dollar spot exchange rate (FRED series)",
+    "DTWEXBGS": "Nominal broad U.S. dollar index (FRED series)",
+    "DHHNGSP": "Henry Hub natural gas spot price (FRED series)",
+}
+
+
 @dataclass
 class EstimateOutcome:
     """Result of deterministic estimation for one proposed dependency."""
@@ -617,6 +627,28 @@ def _empirical_statistics(  # pylint: disable=too-many-locals,too-many-branches,
         "seasonality": seasonality,
         "out_of_sample": oos,
         "regime": regime,
+        "applicable_range": {
+            "independent_series_id": prepared["independent_id"],
+            "independent_level_min": min(x_level_sel) if x_level_sel else None,
+            "independent_level_max": max(x_level_sel) if x_level_sel else None,
+            "unit": str(spec.get("independent_unit") or "series_native_unit"),
+            "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation.",
+        },
+        "geographic_scope": {
+            "dependent_series_id": prepared["dependent_id"],
+            "dependent_scope": SERIES_SCOPE.get(prepared["dependent_id"], str(spec.get("dependent_scope") or "series native geographic scope")),
+            "independent_scope": SERIES_SCOPE.get(prepared["independent_id"], str(spec.get("independent_scope") or "series native geographic scope")),
+            "proxy_warning": (
+                "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+                if prepared["dependent_id"] == "DJFUELUSGULF"
+                else ""
+            ),
+        },
+        "statistical_limitations": [
+            "Observational relationship; causality is not established by statistics alone.",
+            "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+            "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample.",
+        ],
         "limits": [
             "Observational relationship; causality is not established by statistics alone.",
             "Structural breaks and changing business/market mix can alter the relationship.",

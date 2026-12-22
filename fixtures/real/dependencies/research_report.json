@@ -1,7 +1,7 @@
 {
   "title": "Real-world quantitative economic dependency research report",
   "milestone": "5.1",
-  "run_id": "m5_1-1175d0c7e0a6",
+  "run_id": "m5_1-b43eb71f1718",
   "as_of": "2026-12-22T12:00:00Z",
   "currency": "EUR",
   "separation": {
@@ -2158,22 +2158,22 @@
           ]
         },
         {
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
           "key": {
             "subject": "company ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
-          "name": "Ferrari annual car shipments",
+          "name": "Ferrari quarterly car shipments (annual/4)",
           "unit": "count",
           "currency": "none",
           "category": "company_operating",
-          "description": "Milestone 5.1 shared factor: Ferrari annual car shipments",
+          "description": "Milestone 5.1 shared factor: Ferrari quarterly car shipments (annual/4)",
           "origin": "m5_1_real_evidence",
           "validation_status": "validated",
           "is_shared": false,
@@ -2183,7 +2183,7 @@
               "available_at": "2026-12-22T12:00:00Z",
               "first_observed_at": "2026-12-22T12:00:00Z",
               "kind": "actual",
-              "value": 13640.0,
+              "value": 3410.0,
               "unit": "count",
               "scenario": "baseline",
               "period": "current",
@@ -2193,12 +2193,12 @@
               ],
               "source": {
                 "provider": "milestone_5_1_research",
-                "note": "Ferrari 20-F 2025 car shipments",
+                "note": "Quarterly equivalent of Ferrari 20-F disclosed 13,640 annual car shipments (13,640 / 4); four modeled quarters reconcile to the disclosed annual total",
                 "period_basis": "quarterly"
               },
               "uncertainty": {},
               "supersedes": null,
-              "notes": "Ferrari 20-F 2025 car shipments"
+              "notes": "Quarterly equivalent of Ferrari 20-F disclosed 13,640 annual car shipments (13,640 / 4); four modeled quarters reconcile to the disclosed annual total"
             }
           ]
         },
@@ -7075,16 +7075,16 @@
         {
           "proposal": {
             "subject": "company Ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
           "status": "new",
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly"
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly"
         },
         {
           "proposal": {
@@ -7378,7 +7378,7 @@
       "twd_usd": "twd_usd_fx.spot_rate.taiwan.standard.twd_per_usd.twd.spot.quarterly",
       "usd_twi": "usd_broad_trade_weighted_index.level.global.broad.index.none.spot.quarterly",
       "tariff": "us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly",
-      "ferrari_shipments": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+      "ferrari_shipments": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
       "semivol": "semiconductor_capacity_utilization.wafer_output_volume_change.global.standard.percent.none.change.quarterly",
       "semcapex": "semiconductor_capex_cycle.capex_change.global.standard.percent.none.change.quarterly",
       "topcust": "top_foundry_customer_demand.demand_change.global.standard.percent.none.change.quarterly",
@@ -7436,12 +7436,12 @@
         "note": "Ferrari 20-F: overall tariff level applicable to imported automobiles 15% from Aug 1 2025"
       },
       "ferrari_shipments": {
-        "value": 13640.0,
+        "value": 3410.0,
         "evidence_ids": [
           "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
           "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
         ],
-        "note": "Ferrari 20-F 2025 car shipments"
+        "note": "Quarterly equivalent of Ferrari 20-F disclosed 13,640 annual car shipments (13,640 / 4); four modeled quarters reconcile to the disclosed annual total"
       },
       "semivol": {
         "value": 0.0,
@@ -7737,15 +7737,15 @@
           {
             "factor_key": {
               "subject": "company Ferrari shipment volume",
-              "metric": "shipments",
+              "metric": "quarterly shipments",
               "geography": "global",
               "grade": "standard",
               "unit": "count",
               "currency": "none",
-              "basis": "annual",
+              "basis": "quarterly",
               "time_bucket": "quarterly"
             },
-            "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+            "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
             "mode": "relative_pct",
             "values": [
               -3,
@@ -7998,15 +7998,15 @@
           {
             "factor_key": {
               "subject": "company Ferrari shipment volume",
-              "metric": "shipments",
+              "metric": "quarterly shipments",
               "geography": "global",
               "grade": "standard",
               "unit": "count",
               "currency": "none",
-              "basis": "annual",
+              "basis": "quarterly",
               "time_bucket": "quarterly"
             },
-            "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+            "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
             "mode": "relative_pct",
             "values": [
               -8,
@@ -8259,15 +8259,15 @@
           {
             "factor_key": {
               "subject": "company Ferrari shipment volume",
-              "metric": "shipments",
+              "metric": "quarterly shipments",
               "geography": "global",
               "grade": "standard",
               "unit": "count",
               "currency": "none",
-              "basis": "annual",
+              "basis": "quarterly",
               "time_bucket": "quarterly"
             },
-            "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+            "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
             "mode": "relative_pct",
             "values": [
               3,
@@ -8522,7 +8522,7 @@
         "accepted_methods": {
           "eur_usd_to_ebit": "F_qualitative_only",
           "us_tariff_to_ebit": "F_qualitative_only",
-          "ferrari_shipment_volume_to_revenue": "B_derived_from_disclosed_operating_data"
+          "ferrari_shipment_volume_to_revenue": "E_explicit_assumption_range"
         },
         "rejected": [],
         "refusals": [
@@ -8552,7 +8552,8 @@
     "graph_compilation": {
       "node_count": 51,
       "edge_count": 18,
-      "rejected_edge_count": 0
+      "rejected_edge_count": 0,
+      "metric_consistency_issues": []
     }
   },
   "companies": {
@@ -14650,6 +14651,24 @@
                 },
                 "caveat": "Regime slope difference is an empirical description; structural breaks/mix changes may explain it and it is not treated as a causal law."
               },
+              "applicable_range": {
+                "independent_series_id": "DCOILBRENTEU",
+                "independent_level_min": 29.69901639344262,
+                "independent_level_max": 113.60491525423728,
+                "unit": "series_native_unit",
+                "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+              },
+              "geographic_scope": {
+                "dependent_series_id": "DJFUELUSGULF",
+                "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+                "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+                "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+              },
+              "statistical_limitations": [
+                "Observational relationship; causality is not established by statistics alone.",
+                "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+                "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+              ],
               "limits": [
                 "Observational relationship; causality is not established by statistics alone.",
                 "Structural breaks and changing business/market mix can alter the relationship.",
@@ -14846,6 +14865,24 @@
             },
             "caveat": "Regime slope difference is an empirical description; structural breaks/mix changes may explain it and it is not treated as a causal law."
           },
+          "applicable_range": {
+            "independent_series_id": "DCOILBRENTEU",
+            "independent_level_min": 29.69901639344262,
+            "independent_level_max": 113.60491525423728,
+            "unit": "series_native_unit",
+            "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+          },
+          "geographic_scope": {
+            "dependent_series_id": "DJFUELUSGULF",
+            "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+            "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+            "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+          },
+          "statistical_limitations": [
+            "Observational relationship; causality is not established by statistics alone.",
+            "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+            "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+          ],
           "limits": [
             "Observational relationship; causality is not established by statistics alone.",
             "Structural breaks and changing business/market mix can alter the relationship.",
@@ -14991,6 +15028,24 @@
                 },
                 "caveat": "Regime slope difference is an empirical description; structural breaks/mix changes may explain it and it is not treated as a causal law."
               },
+              "applicable_range": {
+                "independent_series_id": "DCOILBRENTEU",
+                "independent_level_min": 29.69901639344262,
+                "independent_level_max": 113.60491525423728,
+                "unit": "series_native_unit",
+                "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+              },
+              "geographic_scope": {
+                "dependent_series_id": "DJFUELUSGULF",
+                "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+                "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+                "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+              },
+              "statistical_limitations": [
+                "Observational relationship; causality is not established by statistics alone.",
+                "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+                "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+              ],
               "limits": [
                 "Observational relationship; causality is not established by statistics alone.",
                 "Structural breaks and changing business/market mix can alter the relationship.",
@@ -15313,6 +15368,24 @@
                   },
                   "caveat": "Regime slope difference is an empirical description; structural breaks/mix changes may explain it and it is not treated as a causal law."
                 },
+                "applicable_range": {
+                  "independent_series_id": "DCOILBRENTEU",
+                  "independent_level_min": 29.69901639344262,
+                  "independent_level_max": 113.60491525423728,
+                  "unit": "series_native_unit",
+                  "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+                },
+                "geographic_scope": {
+                  "dependent_series_id": "DJFUELUSGULF",
+                  "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+                  "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+                  "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+                },
+                "statistical_limitations": [
+                  "Observational relationship; causality is not established by statistics alone.",
+                  "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+                  "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+                ],
                 "limits": [
                   "Observational relationship; causality is not established by statistics alone.",
                   "Structural breaks and changing business/market mix can alter the relationship.",
@@ -19191,18 +19264,18 @@
       "material_dependencies": [
         {
           "edge_id": "ferrari_shipment_volume_to_revenue",
-          "cause_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "cause_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
           "effect_id": "ferrari.revenue",
           "company_id": "ferrari",
-          "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
+          "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
           "direction": 1,
           "financial_line": "revenue",
           "factor_unit": "count",
           "effect_unit": "EUR_m",
           "sensitivity": {
-            "low": 0.11006231671554252,
-            "base": 0.11006231671554252,
-            "high": 0.11006231671554252,
+            "low": 0.22012463343108504,
+            "base": 0.3301869501466276,
+            "high": 0.4402492668621701,
             "unit": "EUR_m"
           },
           "relationship": "linear",
@@ -19222,29 +19295,29 @@
             "RES_SEC_RACE_20F_2026-02-19_3_5bee8461"
           ],
           "contradictory_evidence_ids": [],
-          "confidence": "medium",
-          "category": "estimate",
+          "confidence": "low",
+          "category": "assumption",
           "overlap_group": null,
           "reconciliation_role": "component",
-          "status": "validated",
+          "status": "validated_assumption",
           "source": "m5_1_estimation",
-          "basis_label": "B_derived_from_disclosed_operating_data",
+          "basis_label": "E_explicit_assumption_range",
           "falsifier": "",
           "materiality": {
-            "potential_impact_pct_operating_profit": 6.0,
+            "potential_impact_pct_operating_profit": 4.5,
             "criticality": "high",
-            "uncertainty": 0.35
+            "uncertainty": 0.5
           },
           "scenario": "all",
           "route_note": "deterministic_estimation_audited",
-          "estimation_method": "B_derived_from_disclosed_operating_data",
-          "evidence_class": "derived_quantity",
+          "estimation_method": "E_explicit_assumption_range",
+          "evidence_class": "assumption_range",
           "causal_status": "mechanism_linked; quantitative estimate derived from cited evidence/assumptions",
           "calculation_audit": {
-            "method": "B_derived_from_disclosed_operating_data",
-            "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
-            "formula": "cars_spare_revenue_eur_m / shipments_count / quarters_per_year",
-            "substituted_formula": "((cars_spare_revenue_eur_m=6005 / shipments_count=13640) / quarters_per_year=4)",
+            "method": "E_explicit_assumption_range",
+            "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
+            "formula": "cars_spare_revenue_eur_m * shipment_linked_revenue_share / annual_shipments_count",
+            "substituted_formula": "((cars_spare_revenue_eur_m=6005 * shipment_linked_revenue_share=0.75) / annual_shipments_count=13640)",
             "inputs": [
               {
                 "name": "cars_spare_revenue_eur_m",
@@ -19259,7 +19332,7 @@
                 "evidence_quote": ""
               },
               {
-                "name": "shipments_count",
+                "name": "annual_shipments_count",
                 "low": 13640.0,
                 "base": 13640.0,
                 "high": 13640.0,
@@ -19270,44 +19343,74 @@
                   "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
                 ],
                 "evidence_quote": ""
+              },
+              {
+                "name": "shipment_linked_revenue_share",
+                "low": 0.5,
+                "base": 0.75,
+                "high": 1.0,
+                "unit": "fraction",
+                "assumption": true,
+                "evidence_ids": [
+                  "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                  "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                ],
+                "evidence_quote": ""
               }
             ],
             "constants_used": {},
             "computed": {
-              "low": 0.11006231671554252,
-              "base": 0.11006231671554252,
-              "high": 0.11006231671554252
+              "low": 0.22012463343108504,
+              "base": 0.3301869501466276,
+              "high": 0.4402492668621701
             },
             "period_basis": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit",
-            "assumptions": []
+            "assumptions": [
+              {
+                "name": "shipment_linked_revenue_share",
+                "low": 0.5,
+                "base": 0.75,
+                "high": 1.0,
+                "unit": "fraction",
+                "assumption": true,
+                "evidence_ids": [
+                  "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                  "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                ],
+                "evidence_quote": ""
+              },
+              "Cars and spare parts revenue includes spare parts/aftermarket; shipment-linked revenue share is not disclosed and is treated as an explicit 50%-100% assumption range with 75% base.",
+              "Shipment volume factor is quarterly flow (annual 13,640 / 4 = 3,410 per quarter); revenue per shipment is annual revenue / annual shipments and is not divided by four."
+            ]
           },
           "uncertainty": {
-            "low": 0.11006231671554252,
-            "base": 0.11006231671554252,
-            "high": 0.11006231671554252,
-            "basis": "B_derived_from_disclosed_operating_data"
+            "low": 0.22012463343108504,
+            "base": 0.3301869501466276,
+            "high": 0.4402492668621701,
+            "basis": "E_explicit_assumption_range"
           },
           "estimation_limitations": [
-            "Average revenue per shipment is derived from cars and spare parts revenue divided by shipments; excludes sponsorship/commercial/brand revenue and assumes constant model/region mix.",
-            "A shipment change is treated as proportional scaling of cars and spare parts revenue; price/mix and FX are separate."
+            "Cars and spare parts revenue (EUR 6,005m) includes spare parts/aftermarket revenue; dividing total segment revenue by shipments overstates pure new-vehicle revenue per shipment unless adjusted. 100% shipment-linked is an upper bound; base/downside shares are explicit assumptions.",
+            "Annual disclosed revenue and shipments are converted to a quarterly shipment flow (13,640/4 = 3,410 units/quarter) for the quarterly model; revenue per shipment (EUR_m per car) is applied directly to quarterly shipment changes, not divided by four again.",
+            "Excludes sponsorship/commercial/brand revenue and assumes constant model/region/mix; price/mix and FX are separate."
           ],
           "missing_information": [
-            "Mix-adjusted shipment-to-revenue response by model and region"
+            "Disclosed separation of new-car revenue versus spare-parts/aftermarket revenue within the Cars and spare parts segment"
           ],
           "scenario_overrides": {},
           "research_origin": "curated_deterministic_derivation_after_ai_refusal_gap",
-          "factor_name": "Ferrari annual car shipments",
+          "factor_name": "Ferrari quarterly car shipments (annual/4)",
           "factor_key": {
             "subject": "company ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
-          "estimator_method_code": "B",
+          "estimator_method_code": "E",
           "scenario_impacts": {
             "baseline": {
               "total_delta": 0.0,
@@ -19318,28 +19421,28 @@
               "change_pct": 0.0
             },
             "GLOBAL_INFLATION_SHOCK": {
-              "total_delta": -180.15,
-              "total_low": -180.15,
+              "total_delta": -135.1125,
+              "total_low": -90.075,
               "total_high": -180.15,
               "periods": 4,
               "baseline": 7146.0,
-              "change_pct": -2.520990764063812
+              "change_pct": -1.890743073047859
             },
             "GLOBAL_CONTRACTION": {
-              "total_delta": -480.40000000000003,
-              "total_low": -480.40000000000003,
+              "total_delta": -360.3,
+              "total_low": -240.20000000000002,
               "total_high": -480.40000000000003,
               "periods": 4,
               "baseline": 7146.0,
-              "change_pct": -6.7226420375034985
+              "change_pct": -5.041981528127624
             },
             "GLOBAL_STRONGER_GROWTH": {
-              "total_delta": 180.15,
-              "total_low": 180.15,
+              "total_delta": 135.1125,
+              "total_low": 90.075,
               "total_high": 180.15,
               "periods": 4,
               "baseline": 7146.0,
-              "change_pct": 2.520990764063812
+              "change_pct": 1.890743073047859
             },
             "SUPPLY_DISRUPTION": {
               "total_delta": 0.0,
@@ -19367,7 +19470,7 @@
             }
           },
           "materiality_band": "high",
-          "max_scenario_impact_pct": 6.7226420375034985,
+          "max_scenario_impact_pct": 5.041981528127624,
           "sources": [
             {
               "evidence_id": "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
@@ -19645,21 +19748,22 @@
           ]
         }
       ],
-      "quantified_dependencies": [
+      "quantified_dependencies": [],
+      "proxy_or_assumption_dependencies": [
         {
           "edge_id": "ferrari_shipment_volume_to_revenue",
-          "cause_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+          "cause_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
           "effect_id": "ferrari.revenue",
           "company_id": "ferrari",
-          "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
+          "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
           "direction": 1,
           "financial_line": "revenue",
           "factor_unit": "count",
           "effect_unit": "EUR_m",
           "sensitivity": {
-            "low": 0.11006231671554252,
-            "base": 0.11006231671554252,
-            "high": 0.11006231671554252,
+            "low": 0.22012463343108504,
+            "base": 0.3301869501466276,
+            "high": 0.4402492668621701,
             "unit": "EUR_m"
           },
           "relationship": "linear",
@@ -19679,29 +19783,29 @@
             "RES_SEC_RACE_20F_2026-02-19_3_5bee8461"
           ],
           "contradictory_evidence_ids": [],
-          "confidence": "medium",
-          "category": "estimate",
+          "confidence": "low",
+          "category": "assumption",
           "overlap_group": null,
           "reconciliation_role": "component",
-          "status": "validated",
+          "status": "validated_assumption",
           "source": "m5_1_estimation",
-          "basis_label": "B_derived_from_disclosed_operating_data",
+          "basis_label": "E_explicit_assumption_range",
           "falsifier": "",
           "materiality": {
-            "potential_impact_pct_operating_profit": 6.0,
+            "potential_impact_pct_operating_profit": 4.5,
             "criticality": "high",
-            "uncertainty": 0.35
+            "uncertainty": 0.5
           },
           "scenario": "all",
           "route_note": "deterministic_estimation_audited",
-          "estimation_method": "B_derived_from_disclosed_operating_data",
-          "evidence_class": "derived_quantity",
+          "estimation_method": "E_explicit_assumption_range",
+          "evidence_class": "assumption_range",
           "causal_status": "mechanism_linked; quantitative estimate derived from cited evidence/assumptions",
           "calculation_audit": {
-            "method": "B_derived_from_disclosed_operating_data",
-            "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
-            "formula": "cars_spare_revenue_eur_m / shipments_count / quarters_per_year",
-            "substituted_formula": "((cars_spare_revenue_eur_m=6005 / shipments_count=13640) / quarters_per_year=4)",
+            "method": "E_explicit_assumption_range",
+            "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
+            "formula": "cars_spare_revenue_eur_m * shipment_linked_revenue_share / annual_shipments_count",
+            "substituted_formula": "((cars_spare_revenue_eur_m=6005 * shipment_linked_revenue_share=0.75) / annual_shipments_count=13640)",
             "inputs": [
               {
                 "name": "cars_spare_revenue_eur_m",
@@ -19716,7 +19820,7 @@
                 "evidence_quote": ""
               },
               {
-                "name": "shipments_count",
+                "name": "annual_shipments_count",
                 "low": 13640.0,
                 "base": 13640.0,
                 "high": 13640.0,
@@ -19727,44 +19831,74 @@
                   "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
                 ],
                 "evidence_quote": ""
+              },
+              {
+                "name": "shipment_linked_revenue_share",
+                "low": 0.5,
+                "base": 0.75,
+                "high": 1.0,
+                "unit": "fraction",
+                "assumption": true,
+                "evidence_ids": [
+                  "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                  "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                ],
+                "evidence_quote": ""
               }
             ],
             "constants_used": {},
             "computed": {
-              "low": 0.11006231671554252,
-              "base": 0.11006231671554252,
-              "high": 0.11006231671554252
+              "low": 0.22012463343108504,
+              "base": 0.3301869501466276,
+              "high": 0.4402492668621701
             },
             "period_basis": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit",
-            "assumptions": []
+            "assumptions": [
+              {
+                "name": "shipment_linked_revenue_share",
+                "low": 0.5,
+                "base": 0.75,
+                "high": 1.0,
+                "unit": "fraction",
+                "assumption": true,
+                "evidence_ids": [
+                  "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                  "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                ],
+                "evidence_quote": ""
+              },
+              "Cars and spare parts revenue includes spare parts/aftermarket; shipment-linked revenue share is not disclosed and is treated as an explicit 50%-100% assumption range with 75% base.",
+              "Shipment volume factor is quarterly flow (annual 13,640 / 4 = 3,410 per quarter); revenue per shipment is annual revenue / annual shipments and is not divided by four."
+            ]
           },
           "uncertainty": {
-            "low": 0.11006231671554252,
-            "base": 0.11006231671554252,
-            "high": 0.11006231671554252,
-            "basis": "B_derived_from_disclosed_operating_data"
+            "low": 0.22012463343108504,
+            "base": 0.3301869501466276,
+            "high": 0.4402492668621701,
+            "basis": "E_explicit_assumption_range"
           },
           "estimation_limitations": [
-            "Average revenue per shipment is derived from cars and spare parts revenue divided by shipments; excludes sponsorship/commercial/brand revenue and assumes constant model/region mix.",
-            "A shipment change is treated as proportional scaling of cars and spare parts revenue; price/mix and FX are separate."
+            "Cars and spare parts revenue (EUR 6,005m) includes spare parts/aftermarket revenue; dividing total segment revenue by shipments overstates pure new-vehicle revenue per shipment unless adjusted. 100% shipment-linked is an upper bound; base/downside shares are explicit assumptions.",
+            "Annual disclosed revenue and shipments are converted to a quarterly shipment flow (13,640/4 = 3,410 units/quarter) for the quarterly model; revenue per shipment (EUR_m per car) is applied directly to quarterly shipment changes, not divided by four again.",
+            "Excludes sponsorship/commercial/brand revenue and assumes constant model/region/mix; price/mix and FX are separate."
           ],
           "missing_information": [
-            "Mix-adjusted shipment-to-revenue response by model and region"
+            "Disclosed separation of new-car revenue versus spare-parts/aftermarket revenue within the Cars and spare parts segment"
           ],
           "scenario_overrides": {},
           "research_origin": "curated_deterministic_derivation_after_ai_refusal_gap",
-          "factor_name": "Ferrari annual car shipments",
+          "factor_name": "Ferrari quarterly car shipments (annual/4)",
           "factor_key": {
             "subject": "company ferrari shipment volume",
-            "metric": "shipments",
+            "metric": "quarterly shipments",
             "geography": "global",
             "grade": "standard",
             "unit": "count",
             "currency": "none",
-            "basis": "annual",
+            "basis": "quarterly",
             "time_bucket": "quarterly"
           },
-          "estimator_method_code": "B",
+          "estimator_method_code": "E",
           "scenario_impacts": {
             "baseline": {
               "total_delta": 0.0,
@@ -19775,28 +19909,28 @@
               "change_pct": 0.0
             },
             "GLOBAL_INFLATION_SHOCK": {
-              "total_delta": -180.15,
-              "total_low": -180.15,
+              "total_delta": -135.1125,
+              "total_low": -90.075,
               "total_high": -180.15,
               "periods": 4,
               "baseline": 7146.0,
-              "change_pct": -2.520990764063812
+              "change_pct": -1.890743073047859
             },
             "GLOBAL_CONTRACTION": {
-              "total_delta": -480.40000000000003,
-              "total_low": -480.40000000000003,
+              "total_delta": -360.3,
+              "total_low": -240.20000000000002,
               "total_high": -480.40000000000003,
               "periods": 4,
               "baseline": 7146.0,
-              "change_pct": -6.7226420375034985
+              "change_pct": -5.041981528127624
             },
             "GLOBAL_STRONGER_GROWTH": {
-              "total_delta": 180.15,
-              "total_low": 180.15,
+              "total_delta": 135.1125,
+              "total_low": 90.075,
               "total_high": 180.15,
               "periods": 4,
               "baseline": 7146.0,
-              "change_pct": 2.520990764063812
+              "change_pct": 1.890743073047859
             },
             "SUPPLY_DISRUPTION": {
               "total_delta": 0.0,
@@ -19824,7 +19958,7 @@
             }
           },
           "materiality_band": "high",
-          "max_scenario_impact_pct": 6.7226420375034985,
+          "max_scenario_impact_pct": 5.041981528127624,
           "sources": [
             {
               "evidence_id": "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
@@ -19868,7 +20002,6 @@
           ]
         }
       ],
-      "proxy_or_assumption_dependencies": [],
       "unquantified_dependencies": [
         {
           "edge_id": "eur_usd_to_ebit",
@@ -20109,15 +20242,15 @@
         "total_accepted_dependencies": 3,
         "by_method": {
           "A": 0,
-          "B": 1,
+          "B": 0,
           "C": 0,
           "D": 0,
-          "E": 0,
+          "E": 1,
           "F": 2
         },
-        "quantified_A_B_C": 1,
+        "quantified_A_B_C": 0,
         "proxy_D": 0,
-        "assumption_E": 0,
+        "assumption_E": 1,
         "qualitative_F": 2,
         "unresolved_or_rejected": 0,
         "materiality_bands": {
@@ -20130,9 +20263,9 @@
       "materiality_summary": {
         "basis": "four-quarter cumulative impact of shared scenarios divided by baseline line metric; bands: high>=5%, medium>=1%, low<1%, unquantified for qualitative/unsupported",
         "max_scenario_impact_pct_by_line": {
-          "revenue": -6.7226420375034985
+          "revenue": -5.041981528127624
         },
-        "sum_abs_edge_max_impact_pct_indicator": 6.7226420375034985,
+        "sum_abs_edge_max_impact_pct_indicator": 0,
         "material_dependency_count_ge_1pct": 1,
         "note": "Counts and materiality are distinct: edge counts count dependencies, impact percentages show estimated economic materiality; overlapping routes are not additive."
       },
@@ -20247,10 +20380,10 @@
               "assumption_note": "US luxury import tariff +5pp."
             },
             {
-              "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
-              "factor_name": "Ferrari annual car shipments",
+              "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
+              "factor_name": "Ferrari quarterly car shipments (annual/4)",
               "unit": "count",
-              "baseline": 13640.0,
+              "baseline": 3410.0,
               "mode": "relative_pct",
               "input_values": [
                 -3,
@@ -20259,16 +20392,16 @@
                 -3
               ],
               "path_deltas": {
-                "Q1": -409.2,
-                "Q2": -409.2,
-                "Q3": -409.2,
-                "Q4": -409.2
+                "Q1": -102.3,
+                "Q2": -102.3,
+                "Q3": -102.3,
+                "Q4": -102.3
               },
               "path_levels": {
-                "Q1": 13230.8,
-                "Q2": 13230.8,
-                "Q3": 13230.8,
-                "Q4": 13230.8
+                "Q1": 3307.7,
+                "Q2": 3307.7,
+                "Q3": 3307.7,
+                "Q4": 3307.7
               },
               "basis": "explicit_assumption",
               "evidence_ids": [],
@@ -20278,38 +20411,38 @@
           "financial_estimates": {
             "revenue": {
               "baseline": 7146.0,
-              "total_delta": -180.15,
-              "total_low": -180.15,
+              "total_delta": -135.1125,
+              "total_low": -90.075,
               "total_high": -180.15,
-              "total_change_pct": -2.520990764063812,
+              "total_change_pct": -1.890743073047859,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 },
                 {
                   "period": 1,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 },
                 {
                   "period": 2,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 },
                 {
                   "period": 3,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 }
               ]
             }
@@ -20318,30 +20451,30 @@
             "ferrari.revenue": {
               "name": "ferrari.revenue",
               "unit": "EUR_m",
-              "total_delta": -180.15,
+              "total_delta": -135.1125,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 },
                 {
                   "period": 1,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 },
                 {
                   "period": 2,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 },
                 {
                   "period": 3,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 }
               ]
@@ -20400,12 +20533,12 @@
               "financial_line": "revenue",
               "decision_threshold_operating_profit_change": 211.0,
               "threshold_pct_operating_profit": 10.0,
-              "observed_factor_delta": -409.2,
+              "observed_factor_delta": -102.3,
               "factor_unit": "count",
               "coefficient_status": "known",
-              "effective_impact_per_factor_unit": 0.11006231671554252,
-              "required_factor_move_for_threshold": 1917.0957535387176,
-              "gap_factor_move": 1507.8957535387176,
+              "effective_impact_per_factor_unit": 0.3301869501466276,
+              "required_factor_move_for_threshold": 639.0319178462393,
+              "gap_factor_move": 536.7319178462393,
               "gap": "known coefficient; break-even factor move computed and compared with observed shock"
             },
             {
@@ -20484,10 +20617,10 @@
               "assumption_note": "Tariff pressure persists/rises despite contraction."
             },
             {
-              "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
-              "factor_name": "Ferrari annual car shipments",
+              "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
+              "factor_name": "Ferrari quarterly car shipments (annual/4)",
               "unit": "count",
-              "baseline": 13640.0,
+              "baseline": 3410.0,
               "mode": "relative_pct",
               "input_values": [
                 -8,
@@ -20496,16 +20629,16 @@
                 -8
               ],
               "path_deltas": {
-                "Q1": -1091.2,
-                "Q2": -1091.2,
-                "Q3": -1091.2,
-                "Q4": -1091.2
+                "Q1": -272.8,
+                "Q2": -272.8,
+                "Q3": -272.8,
+                "Q4": -272.8
               },
               "path_levels": {
-                "Q1": 12548.8,
-                "Q2": 12548.8,
-                "Q3": 12548.8,
-                "Q4": 12548.8
+                "Q1": 3137.2,
+                "Q2": 3137.2,
+                "Q3": 3137.2,
+                "Q4": 3137.2
               },
               "basis": "explicit_assumption",
               "evidence_ids": [],
@@ -20515,38 +20648,38 @@
           "financial_estimates": {
             "revenue": {
               "baseline": 7146.0,
-              "total_delta": -480.40000000000003,
-              "total_low": -480.40000000000003,
+              "total_delta": -360.3,
+              "total_low": -240.20000000000002,
               "total_high": -480.40000000000003,
-              "total_change_pct": -6.7226420375034985,
+              "total_change_pct": -5.041981528127624,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 },
                 {
                   "period": 1,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 },
                 {
                   "period": 2,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 },
                 {
                   "period": 3,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 }
               ]
             }
@@ -20555,30 +20688,30 @@
             "ferrari.revenue": {
               "name": "ferrari.revenue",
               "unit": "EUR_m",
-              "total_delta": -480.40000000000003,
+              "total_delta": -360.3,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 },
                 {
                   "period": 1,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 },
                 {
                   "period": 2,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 },
                 {
                   "period": 3,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 }
               ]
@@ -20637,12 +20770,12 @@
               "financial_line": "revenue",
               "decision_threshold_operating_profit_change": 211.0,
               "threshold_pct_operating_profit": 10.0,
-              "observed_factor_delta": -1091.2,
+              "observed_factor_delta": -272.8,
               "factor_unit": "count",
               "coefficient_status": "known",
-              "effective_impact_per_factor_unit": 0.11006231671554252,
-              "required_factor_move_for_threshold": 1917.0957535387176,
-              "gap_factor_move": 825.8957535387176,
+              "effective_impact_per_factor_unit": 0.3301869501466276,
+              "required_factor_move_for_threshold": 639.0319178462393,
+              "gap_factor_move": 366.23191784623924,
               "gap": "known coefficient; break-even factor move computed and compared with observed shock"
             },
             {
@@ -20693,10 +20826,10 @@
               "assumption_note": "EUR firmness / softer USD."
             },
             {
-              "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
-              "factor_name": "Ferrari annual car shipments",
+              "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
+              "factor_name": "Ferrari quarterly car shipments (annual/4)",
               "unit": "count",
-              "baseline": 13640.0,
+              "baseline": 3410.0,
               "mode": "relative_pct",
               "input_values": [
                 3,
@@ -20705,16 +20838,16 @@
                 3
               ],
               "path_deltas": {
-                "Q1": 409.2,
-                "Q2": 409.2,
-                "Q3": 409.2,
-                "Q4": 409.2
+                "Q1": 102.3,
+                "Q2": 102.3,
+                "Q3": 102.3,
+                "Q4": 102.3
               },
               "path_levels": {
-                "Q1": 14049.2,
-                "Q2": 14049.2,
-                "Q3": 14049.2,
-                "Q4": 14049.2
+                "Q1": 3512.3,
+                "Q2": 3512.3,
+                "Q3": 3512.3,
+                "Q4": 3512.3
               },
               "basis": "explicit_assumption",
               "evidence_ids": [],
@@ -20724,38 +20857,38 @@
           "financial_estimates": {
             "revenue": {
               "baseline": 7146.0,
-              "total_delta": 180.15,
-              "total_low": 180.15,
+              "total_delta": 135.1125,
+              "total_low": 90.075,
               "total_high": 180.15,
-              "total_change_pct": 2.520990764063812,
+              "total_change_pct": 1.890743073047859,
               "periods": [
                 {
                   "period": 0,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 },
                 {
                   "period": 1,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 },
                 {
                   "period": 2,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 },
                 {
                   "period": 3,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 }
               ]
             }
@@ -20764,30 +20897,30 @@
             "ferrari.revenue": {
               "name": "ferrari.revenue",
               "unit": "EUR_m",
-              "total_delta": 180.15,
+              "total_delta": 135.1125,
               "periods": [
                 {
                   "period": 0,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 },
                 {
                   "period": 1,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 },
                 {
                   "period": 2,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 },
                 {
                   "period": 3,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 }
               ]
@@ -20831,12 +20964,12 @@
               "financial_line": "revenue",
               "decision_threshold_operating_profit_change": 211.0,
               "threshold_pct_operating_profit": 10.0,
-              "observed_factor_delta": 409.2,
+              "observed_factor_delta": 102.3,
               "factor_unit": "count",
               "coefficient_status": "known",
-              "effective_impact_per_factor_unit": 0.11006231671554252,
-              "required_factor_move_for_threshold": 1917.0957535387176,
-              "gap_factor_move": 1507.8957535387176,
+              "effective_impact_per_factor_unit": 0.3301869501466276,
+              "required_factor_move_for_threshold": 639.0319178462393,
+              "gap_factor_move": 536.7319178462393,
               "gap": "known coefficient; break-even factor move computed and compared with observed shock"
             }
           ]
@@ -21048,16 +21181,16 @@
       },
       "confidence_and_uncertainty": {
         "edge_confidence": {
-          "ferrari_shipment_volume_to_revenue": "medium",
+          "ferrari_shipment_volume_to_revenue": "low",
           "eur_usd_to_ebit": "low",
           "us_tariff_to_ebit": "low"
         },
         "uncertainty_ranges": {
           "ferrari_shipment_volume_to_revenue": {
-            "low": 0.11006231671554252,
-            "base": 0.11006231671554252,
-            "high": 0.11006231671554252,
-            "basis": "B_derived_from_disclosed_operating_data"
+            "low": 0.22012463343108504,
+            "base": 0.3301869501466276,
+            "high": 0.4402492668621701,
+            "basis": "E_explicit_assumption_range"
           },
           "eur_usd_to_ebit": {
             "basis": "unquantified; break-even gap required"
@@ -21073,8 +21206,9 @@
         },
         "estimation_limitations": {
           "ferrari_shipment_volume_to_revenue": [
-            "Average revenue per shipment is derived from cars and spare parts revenue divided by shipments; excludes sponsorship/commercial/brand revenue and assumes constant model/region mix.",
-            "A shipment change is treated as proportional scaling of cars and spare parts revenue; price/mix and FX are separate."
+            "Cars and spare parts revenue (EUR 6,005m) includes spare parts/aftermarket revenue; dividing total segment revenue by shipments overstates pure new-vehicle revenue per shipment unless adjusted. 100% shipment-linked is an upper bound; base/downside shares are explicit assumptions.",
+            "Annual disclosed revenue and shipments are converted to a quarterly shipment flow (13,640/4 = 3,410 units/quarter) for the quarterly model; revenue per shipment (EUR_m per car) is applied directly to quarterly shipment changes, not divided by four again.",
+            "Excludes sponsorship/commercial/brand revenue and assumes constant model/region/mix; price/mix and FX are separate."
           ],
           "eur_usd_to_ebit": [
             "The disclosed historical FX EBIT impact does not establish a sensitivity to EUR/USD alone.",
@@ -21439,22 +21573,22 @@
       "graph": {
         "nodes": [
           {
-            "node_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+            "node_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
             "kind": "shared_factor",
-            "name": "Ferrari annual car shipments",
+            "name": "Ferrari quarterly car shipments (annual/4)",
             "unit": "count",
-            "description": "Milestone 5.1 shared factor: Ferrari annual car shipments",
+            "description": "Milestone 5.1 shared factor: Ferrari quarterly car shipments (annual/4)",
             "factor_key": {
               "subject": "company ferrari shipment volume",
-              "metric": "shipments",
+              "metric": "quarterly shipments",
               "geography": "global",
               "grade": "standard",
               "unit": "count",
               "currency": "none",
-              "basis": "annual",
+              "basis": "quarterly",
               "time_bucket": "quarterly"
             },
-            "baseline_value": 13640.0
+            "baseline_value": 3410.0
           },
           {
             "node_id": "eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly",
@@ -21598,18 +21732,18 @@
           },
           {
             "edge_id": "ferrari_shipment_volume_to_revenue",
-            "cause_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+            "cause_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
             "effect_id": "ferrari.revenue",
             "company_id": "ferrari",
-            "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
+            "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
             "direction": 1,
             "financial_line": "revenue",
             "factor_unit": "count",
             "effect_unit": "EUR_m",
             "sensitivity": {
-              "low": 0.11006231671554252,
-              "base": 0.11006231671554252,
-              "high": 0.11006231671554252,
+              "low": 0.22012463343108504,
+              "base": 0.3301869501466276,
+              "high": 0.4402492668621701,
               "unit": "EUR_m"
             },
             "relationship": "linear",
@@ -21629,29 +21763,29 @@
               "RES_SEC_RACE_20F_2026-02-19_3_5bee8461"
             ],
             "contradictory_evidence_ids": [],
-            "confidence": "medium",
-            "category": "estimate",
+            "confidence": "low",
+            "category": "assumption",
             "overlap_group": null,
             "reconciliation_role": "component",
-            "status": "validated",
+            "status": "validated_assumption",
             "source": "m5_1_estimation",
-            "basis_label": "B_derived_from_disclosed_operating_data",
+            "basis_label": "E_explicit_assumption_range",
             "falsifier": "",
             "materiality": {
-              "potential_impact_pct_operating_profit": 6.0,
+              "potential_impact_pct_operating_profit": 4.5,
               "criticality": "high",
-              "uncertainty": 0.35
+              "uncertainty": 0.5
             },
             "scenario": "all",
             "route_note": "deterministic_estimation_audited",
-            "estimation_method": "B_derived_from_disclosed_operating_data",
-            "evidence_class": "derived_quantity",
+            "estimation_method": "E_explicit_assumption_range",
+            "evidence_class": "assumption_range",
             "causal_status": "mechanism_linked; quantitative estimate derived from cited evidence/assumptions",
             "calculation_audit": {
-              "method": "B_derived_from_disclosed_operating_data",
-              "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
-              "formula": "cars_spare_revenue_eur_m / shipments_count / quarters_per_year",
-              "substituted_formula": "((cars_spare_revenue_eur_m=6005 / shipments_count=13640) / quarters_per_year=4)",
+              "method": "E_explicit_assumption_range",
+              "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
+              "formula": "cars_spare_revenue_eur_m * shipment_linked_revenue_share / annual_shipments_count",
+              "substituted_formula": "((cars_spare_revenue_eur_m=6005 * shipment_linked_revenue_share=0.75) / annual_shipments_count=13640)",
               "inputs": [
                 {
                   "name": "cars_spare_revenue_eur_m",
@@ -21666,7 +21800,7 @@
                   "evidence_quote": ""
                 },
                 {
-                  "name": "shipments_count",
+                  "name": "annual_shipments_count",
                   "low": 13640.0,
                   "base": 13640.0,
                   "high": 13640.0,
@@ -21677,29 +21811,59 @@
                     "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
                   ],
                   "evidence_quote": ""
+                },
+                {
+                  "name": "shipment_linked_revenue_share",
+                  "low": 0.5,
+                  "base": 0.75,
+                  "high": 1.0,
+                  "unit": "fraction",
+                  "assumption": true,
+                  "evidence_ids": [
+                    "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                    "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                  ],
+                  "evidence_quote": ""
                 }
               ],
               "constants_used": {},
               "computed": {
-                "low": 0.11006231671554252,
-                "base": 0.11006231671554252,
-                "high": 0.11006231671554252
+                "low": 0.22012463343108504,
+                "base": 0.3301869501466276,
+                "high": 0.4402492668621701
               },
               "period_basis": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit",
-              "assumptions": []
+              "assumptions": [
+                {
+                  "name": "shipment_linked_revenue_share",
+                  "low": 0.5,
+                  "base": 0.75,
+                  "high": 1.0,
+                  "unit": "fraction",
+                  "assumption": true,
+                  "evidence_ids": [
+                    "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                    "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                  ],
+                  "evidence_quote": ""
+                },
+                "Cars and spare parts revenue includes spare parts/aftermarket; shipment-linked revenue share is not disclosed and is treated as an explicit 50%-100% assumption range with 75% base.",
+                "Shipment volume factor is quarterly flow (annual 13,640 / 4 = 3,410 per quarter); revenue per shipment is annual revenue / annual shipments and is not divided by four."
+              ]
             },
             "uncertainty": {
-              "low": 0.11006231671554252,
-              "base": 0.11006231671554252,
-              "high": 0.11006231671554252,
-              "basis": "B_derived_from_disclosed_operating_data"
+              "low": 0.22012463343108504,
+              "base": 0.3301869501466276,
+              "high": 0.4402492668621701,
+              "basis": "E_explicit_assumption_range"
             },
             "estimation_limitations": [
-              "Average revenue per shipment is derived from cars and spare parts revenue divided by shipments; excludes sponsorship/commercial/brand revenue and assumes constant model/region mix.",
-              "A shipment change is treated as proportional scaling of cars and spare parts revenue; price/mix and FX are separate."
+              "Cars and spare parts revenue (EUR 6,005m) includes spare parts/aftermarket revenue; dividing total segment revenue by shipments overstates pure new-vehicle revenue per shipment unless adjusted. 100% shipment-linked is an upper bound; base/downside shares are explicit assumptions.",
+              "Annual disclosed revenue and shipments are converted to a quarterly shipment flow (13,640/4 = 3,410 units/quarter) for the quarterly model; revenue per shipment (EUR_m per car) is applied directly to quarterly shipment changes, not divided by four again.",
+              "Excludes sponsorship/commercial/brand revenue and assumes constant model/region/mix; price/mix and FX are separate."
             ],
             "missing_information": [
-              "Mix-adjusted shipment-to-revenue response by model and region"
+              "Disclosed separation of new-car revenue versus spare-parts/aftermarket revenue within the Cars and spare parts segment"
             ],
             "scenario_overrides": {},
             "research_origin": "curated_deterministic_derivation_after_ai_refusal_gap"
@@ -21780,7 +21944,7 @@
         "company_edge_count": 3,
         "bridge_edge_count": 0
       },
-      "mermaid": "---\ntitle: Ferrari N.V. quantitative dependency graph\n---\nflowchart LR\n  N0[/\"Ferrari annual car shipments<br/>company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly\"/]\n  N1[/\"EUR/USD spot rate<br/>eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly\"/]\n  N2[\"ferrari.operating_profit<br/>ferrari.operating_profit\"]\n  N3[\"ferrari.revenue<br/>ferrari.revenue\"]\n  N4[/\"US tariff on EU luxury automobiles<br/>us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly\"/]\n  N1 -.->|\"- EUR/USD movements affect foreign-currency sales and costs,<br/>qualitative\"| N2\n  N0 -->|\"+ Cars and spare parts revenue scales with car shipments at <br/>+0.110062 EUR_m/count\"| N3\n  N4 -.->|\"- US import tariffs can increase costs, subject to pricing, <br/>qualitative\"| N2",
+      "mermaid": "---\ntitle: Ferrari N.V. quantitative dependency graph\n---\nflowchart LR\n  N0[/\"Ferrari quarterly car shipments (annual/4)<br/>company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly\"/]\n  N1[/\"EUR/USD spot rate<br/>eur_usd_fx.spot_rate.global.standard.usd_per_eur.usd.spot.quarterly\"/]\n  N2[\"ferrari.operating_profit<br/>ferrari.operating_profit\"]\n  N3[\"ferrari.revenue<br/>ferrari.revenue\"]\n  N4[/\"US tariff on EU luxury automobiles<br/>us_import_tariff_on_eu_luxury_goods.tariff_rate.united_states.eu_luxury_goods.percent.none.ad_valorem.quarterly\"/]\n  N1 -.->|\"- EUR/USD movements affect foreign-currency sales and costs,<br/>qualitative\"| N2\n  N0 -->|\"+ Cars and spare parts revenue includes both new-car shipmen<br/>+0.330187 EUR_m/count\"| N3\n  N4 -.->|\"- US import tariffs can increase costs, subject to pricing, <br/>qualitative\"| N2",
       "sources": [
         {
           "evidence_id": "FER_BUSINESS",
@@ -24353,10 +24517,10 @@
           "assumption_note": "Semiconductor capex cycle 8pp lower."
         },
         {
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
-          "factor_name": "Ferrari annual car shipments",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
+          "factor_name": "Ferrari quarterly car shipments (annual/4)",
           "unit": "count",
-          "baseline": 13640.0,
+          "baseline": 3410.0,
           "mode": "relative_pct",
           "input_values": [
             -3,
@@ -24365,16 +24529,16 @@
             -3
           ],
           "path_deltas": {
-            "Q1": -409.2,
-            "Q2": -409.2,
-            "Q3": -409.2,
-            "Q4": -409.2
+            "Q1": -102.3,
+            "Q2": -102.3,
+            "Q3": -102.3,
+            "Q4": -102.3
           },
           "path_levels": {
-            "Q1": 13230.8,
-            "Q2": 13230.8,
-            "Q3": 13230.8,
-            "Q4": 13230.8
+            "Q1": 3307.7,
+            "Q2": 3307.7,
+            "Q3": 3307.7,
+            "Q4": 3307.7
           },
           "basis": "explicit_assumption",
           "evidence_ids": [],
@@ -24941,38 +25105,38 @@
           "financial_estimates": {
             "revenue": {
               "baseline": 7146.0,
-              "total_delta": -180.15,
-              "total_low": -180.15,
+              "total_delta": -135.1125,
+              "total_low": -90.075,
               "total_high": -180.15,
-              "total_change_pct": -2.520990764063812,
+              "total_change_pct": -1.890743073047859,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 },
                 {
                   "period": 1,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 },
                 {
                   "period": 2,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 },
                 {
                   "period": 3,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375,
-                  "baseline_after": 7100.9625
+                  "baseline_after": 7112.221875
                 }
               ]
             }
@@ -24981,30 +25145,30 @@
             "ferrari.revenue": {
               "name": "ferrari.revenue",
               "unit": "EUR_m",
-              "total_delta": -180.15,
+              "total_delta": -135.1125,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 },
                 {
                   "period": 1,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 },
                 {
                   "period": 2,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 },
                 {
                   "period": 3,
-                  "delta": -45.0375,
-                  "low": -45.0375,
+                  "delta": -33.778125,
+                  "low": -22.51875,
                   "high": -45.0375
                 }
               ]
@@ -25063,12 +25227,12 @@
               "financial_line": "revenue",
               "decision_threshold_operating_profit_change": 211.0,
               "threshold_pct_operating_profit": 10.0,
-              "observed_factor_delta": -409.2,
+              "observed_factor_delta": -102.3,
               "factor_unit": "count",
               "coefficient_status": "known",
-              "effective_impact_per_factor_unit": 0.11006231671554252,
-              "required_factor_move_for_threshold": 1917.0957535387176,
-              "gap_factor_move": 1507.8957535387176,
+              "effective_impact_per_factor_unit": 0.3301869501466276,
+              "required_factor_move_for_threshold": 639.0319178462393,
+              "gap_factor_move": 536.7319178462393,
               "gap": "known coefficient; break-even factor move computed and compared with observed shock"
             },
             {
@@ -25732,12 +25896,12 @@
           "financial_line": "revenue",
           "decision_threshold_operating_profit_change": 211.0,
           "threshold_pct_operating_profit": 10.0,
-          "observed_factor_delta": -409.2,
+          "observed_factor_delta": -102.3,
           "factor_unit": "count",
           "coefficient_status": "known",
-          "effective_impact_per_factor_unit": 0.11006231671554252,
-          "required_factor_move_for_threshold": 1917.0957535387176,
-          "gap_factor_move": 1507.8957535387176,
+          "effective_impact_per_factor_unit": 0.3301869501466276,
+          "required_factor_move_for_threshold": 639.0319178462393,
+          "gap_factor_move": 536.7319178462393,
           "gap": "known coefficient; break-even factor move computed and compared with observed shock"
         },
         {
@@ -26110,10 +26274,10 @@
           "assumption_note": "Semiconductor capex cycle 15pp lower."
         },
         {
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
-          "factor_name": "Ferrari annual car shipments",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
+          "factor_name": "Ferrari quarterly car shipments (annual/4)",
           "unit": "count",
-          "baseline": 13640.0,
+          "baseline": 3410.0,
           "mode": "relative_pct",
           "input_values": [
             -8,
@@ -26122,16 +26286,16 @@
             -8
           ],
           "path_deltas": {
-            "Q1": -1091.2,
-            "Q2": -1091.2,
-            "Q3": -1091.2,
-            "Q4": -1091.2
+            "Q1": -272.8,
+            "Q2": -272.8,
+            "Q3": -272.8,
+            "Q4": -272.8
           },
           "path_levels": {
-            "Q1": 12548.8,
-            "Q2": 12548.8,
-            "Q3": 12548.8,
-            "Q4": 12548.8
+            "Q1": 3137.2,
+            "Q2": 3137.2,
+            "Q3": 3137.2,
+            "Q4": 3137.2
           },
           "basis": "explicit_assumption",
           "evidence_ids": [],
@@ -26698,38 +26862,38 @@
           "financial_estimates": {
             "revenue": {
               "baseline": 7146.0,
-              "total_delta": -480.40000000000003,
-              "total_low": -480.40000000000003,
+              "total_delta": -360.3,
+              "total_low": -240.20000000000002,
               "total_high": -480.40000000000003,
-              "total_change_pct": -6.7226420375034985,
+              "total_change_pct": -5.041981528127624,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 },
                 {
                   "period": 1,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 },
                 {
                   "period": 2,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 },
                 {
                   "period": 3,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001,
-                  "baseline_after": 7025.9
+                  "baseline_after": 7055.925
                 }
               ]
             }
@@ -26738,30 +26902,30 @@
             "ferrari.revenue": {
               "name": "ferrari.revenue",
               "unit": "EUR_m",
-              "total_delta": -480.40000000000003,
+              "total_delta": -360.3,
               "periods": [
                 {
                   "period": 0,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 },
                 {
                   "period": 1,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 },
                 {
                   "period": 2,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 },
                 {
                   "period": 3,
-                  "delta": -120.10000000000001,
-                  "low": -120.10000000000001,
+                  "delta": -90.075,
+                  "low": -60.050000000000004,
                   "high": -120.10000000000001
                 }
               ]
@@ -26820,12 +26984,12 @@
               "financial_line": "revenue",
               "decision_threshold_operating_profit_change": 211.0,
               "threshold_pct_operating_profit": 10.0,
-              "observed_factor_delta": -1091.2,
+              "observed_factor_delta": -272.8,
               "factor_unit": "count",
               "coefficient_status": "known",
-              "effective_impact_per_factor_unit": 0.11006231671554252,
-              "required_factor_move_for_threshold": 1917.0957535387176,
-              "gap_factor_move": 825.8957535387176,
+              "effective_impact_per_factor_unit": 0.3301869501466276,
+              "required_factor_move_for_threshold": 639.0319178462393,
+              "gap_factor_move": 366.23191784623924,
               "gap": "known coefficient; break-even factor move computed and compared with observed shock"
             },
             {
@@ -27489,12 +27653,12 @@
           "financial_line": "revenue",
           "decision_threshold_operating_profit_change": 211.0,
           "threshold_pct_operating_profit": 10.0,
-          "observed_factor_delta": -1091.2,
+          "observed_factor_delta": -272.8,
           "factor_unit": "count",
           "coefficient_status": "known",
-          "effective_impact_per_factor_unit": 0.11006231671554252,
-          "required_factor_move_for_threshold": 1917.0957535387176,
-          "gap_factor_move": 825.8957535387176,
+          "effective_impact_per_factor_unit": 0.3301869501466276,
+          "required_factor_move_for_threshold": 639.0319178462393,
+          "gap_factor_move": 366.23191784623924,
           "gap": "known coefficient; break-even factor move computed and compared with observed shock"
         },
         {
@@ -27896,10 +28060,10 @@
           "assumption_note": "Semiconductor capex cycle 10pp higher."
         },
         {
-          "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
-          "factor_name": "Ferrari annual car shipments",
+          "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
+          "factor_name": "Ferrari quarterly car shipments (annual/4)",
           "unit": "count",
-          "baseline": 13640.0,
+          "baseline": 3410.0,
           "mode": "relative_pct",
           "input_values": [
             3,
@@ -27908,16 +28072,16 @@
             3
           ],
           "path_deltas": {
-            "Q1": 409.2,
-            "Q2": 409.2,
-            "Q3": 409.2,
-            "Q4": 409.2
+            "Q1": 102.3,
+            "Q2": 102.3,
+            "Q3": 102.3,
+            "Q4": 102.3
           },
           "path_levels": {
-            "Q1": 14049.2,
-            "Q2": 14049.2,
-            "Q3": 14049.2,
-            "Q4": 14049.2
+            "Q1": 3512.3,
+            "Q2": 3512.3,
+            "Q3": 3512.3,
+            "Q4": 3512.3
           },
           "basis": "explicit_assumption",
           "evidence_ids": [],
@@ -28484,38 +28648,38 @@
           "financial_estimates": {
             "revenue": {
               "baseline": 7146.0,
-              "total_delta": 180.15,
-              "total_low": 180.15,
+              "total_delta": 135.1125,
+              "total_low": 90.075,
               "total_high": 180.15,
-              "total_change_pct": 2.520990764063812,
+              "total_change_pct": 1.890743073047859,
               "periods": [
                 {
                   "period": 0,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 },
                 {
                   "period": 1,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 },
                 {
                   "period": 2,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 },
                 {
                   "period": 3,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375,
-                  "baseline_after": 7191.0375
+                  "baseline_after": 7179.778125
                 }
               ]
             }
@@ -28524,30 +28688,30 @@
             "ferrari.revenue": {
               "name": "ferrari.revenue",
               "unit": "EUR_m",
-              "total_delta": 180.15,
+              "total_delta": 135.1125,
               "periods": [
                 {
                   "period": 0,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 },
                 {
                   "period": 1,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 },
                 {
                   "period": 2,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 },
                 {
                   "period": 3,
-                  "delta": 45.0375,
-                  "low": 45.0375,
+                  "delta": 33.778125,
+                  "low": 22.51875,
                   "high": 45.0375
                 }
               ]
@@ -28591,12 +28755,12 @@
               "financial_line": "revenue",
               "decision_threshold_operating_profit_change": 211.0,
               "threshold_pct_operating_profit": 10.0,
-              "observed_factor_delta": 409.2,
+              "observed_factor_delta": 102.3,
               "factor_unit": "count",
               "coefficient_status": "known",
-              "effective_impact_per_factor_unit": 0.11006231671554252,
-              "required_factor_move_for_threshold": 1917.0957535387176,
-              "gap_factor_move": 1507.8957535387176,
+              "effective_impact_per_factor_unit": 0.3301869501466276,
+              "required_factor_move_for_threshold": 639.0319178462393,
+              "gap_factor_move": 536.7319178462393,
               "gap": "known coefficient; break-even factor move computed and compared with observed shock"
             }
           ]
@@ -29188,12 +29352,12 @@
           "financial_line": "revenue",
           "decision_threshold_operating_profit_change": 211.0,
           "threshold_pct_operating_profit": 10.0,
-          "observed_factor_delta": 409.2,
+          "observed_factor_delta": 102.3,
           "factor_unit": "count",
           "coefficient_status": "known",
-          "effective_impact_per_factor_unit": 0.11006231671554252,
-          "required_factor_move_for_threshold": 1917.0957535387176,
-          "gap_factor_move": 1507.8957535387176,
+          "effective_impact_per_factor_unit": 0.3301869501466276,
+          "required_factor_move_for_threshold": 639.0319178462393,
+          "gap_factor_move": 536.7319178462393,
           "gap": "known coefficient; break-even factor move computed and compared with observed shock"
         },
         {
@@ -31284,6 +31448,24 @@
           },
           "caveat": "Regime slope difference is an empirical description; structural breaks/mix changes may explain it and it is not treated as a causal law."
         },
+        "applicable_range": {
+          "independent_series_id": "DCOILBRENTEU",
+          "independent_level_min": 29.69901639344262,
+          "independent_level_max": 113.60491525423728,
+          "unit": "series_native_unit",
+          "note": "Observed range in the fitted sample; applying the relationship outside this range is extrapolation and flagged in scenario propagation."
+        },
+        "geographic_scope": {
+          "dependent_series_id": "DJFUELUSGULF",
+          "dependent_scope": "U.S. Gulf Coast kerosene-type jet fuel spot price (FRED series; proxy for global jet A1/delivered airline fuel cost)",
+          "independent_scope": "Global dated Brent crude oil price benchmark (FRED series; USD per barrel)",
+          "proxy_warning": "Dependent jet-fuel series is U.S. Gulf Coast spot price, not global delivered jet A1; geographic basis and regional pricing differ."
+        },
+        "statistical_limitations": [
+          "Observational relationship; causality is not established by statistics alone.",
+          "Applicable range and geographic scope must be preserved when propagating into scenarios/valuation.",
+          "Structural breaks/changing market mix or contract structure may change the relationship beyond the sample."
+        ],
         "limits": [
           "Observational relationship; causality is not established by statistics alone.",
           "Structural breaks and changing business/market mix can alter the relationship.",
@@ -31390,15 +31572,15 @@
     "total_accepted_dependencies": 18,
     "dependency_counts_by_method": {
       "A": 4,
-      "B": 3,
+      "B": 2,
       "C": 1,
       "D": 0,
-      "E": 0,
+      "E": 1,
       "F": 10
     },
-    "quantified_A_B_C": 8,
+    "quantified_A_B_C": 7,
     "proxy_D": 0,
-    "assumption_E": 0,
+    "assumption_E": 1,
     "qualitative_F": 10,
     "materiality_bands": {
       "high": 5,
@@ -31443,13 +31625,13 @@
       "ferrari": {
         "method_counts": {
           "A": 0,
-          "B": 1,
+          "B": 0,
           "C": 0,
           "D": 0,
-          "E": 0,
+          "E": 1,
           "F": 2
         },
-        "max_impact_pct": 6.7226420375034985
+        "max_impact_pct": 5.041981528127624
       },
       "salesforce": {
         "method_counts": {
@@ -31533,7 +31715,7 @@
       "name": "shock_propagation_real_evidence",
       "status": "passed",
       "passed": true,
-      "detail": "GLOBAL_INFLATION_SHOCK four-quarter impact: XOM upstream earnings 10736.25 USD_m; Delta fuel expense 2470.642257523621 / operating profit -2470.642257523621 USD_m; TSMC operating profit 36518.43572864031 TWD_m; Ferrari revenue -180.15 EUR_m.",
+      "detail": "GLOBAL_INFLATION_SHOCK four-quarter impact: XOM upstream earnings 10736.25 USD_m; Delta fuel expense 2470.642257523621 / operating profit -2470.642257523621 USD_m; TSMC operating profit 36518.43572864031 TWD_m; Ferrari revenue -135.1125 EUR_m.",
       "evidence_ids": []
     },
     {
@@ -31558,7 +31740,7 @@
       "name": "estimation_hierarchy_coverage",
       "status": "passed",
       "passed": true,
-      "detail": "Accepted method counts: {'A': 4, 'B': 3, 'C': 1, 'D': 0, 'E': 0, 'F': 10}. Method D comparable benchmark check: UAL 4,663m gallons implies 27.76 USD_m per USD/bbl per quarter vs Delta disclosed-converted 23.81; D/E are implemented and unit-tested, benchmark retained as reasonableness check while unsupported net exposures remain F.",
+      "detail": "Accepted method counts: {'A': 4, 'B': 2, 'C': 1, 'D': 0, 'E': 1, 'F': 10}. Method D comparable benchmark check: UAL 4,663m gallons implies 27.76 USD_m per USD/bbl per quarter vs Delta disclosed-converted 23.81; D benchmark is retained as reasonableness check and E explicit assumption range is used for Ferrari shipment sensitivity net of spare-parts contamination; unsupported net exposures remain F.",
       "evidence_ids": [
         "RES_SEC_UAL_10K_2026-02-12_0_43d11602",
         "RES_SEC_UAL_10K_2026-02-12_1_133bda6d",
@@ -31602,6 +31784,13 @@
       "status": "passed",
       "passed": true,
       "detail": "Ferrari tariff scenario retains qualitative impacts 1 and break-even gap rows 1 without an invented net EBIT coefficient.",
+      "evidence_ids": []
+    },
+    {
+      "name": "metric_basis_and_unit_consistency",
+      "status": "passed",
+      "passed": true,
+      "detail": "Metric/tax-basis propagation validation found 0 errors and 0 warnings across 18 edges; pre-tax costs flow to EBIT, margin maps to profit via revenue conversion, and XOM after-tax Upstream earnings is kept as after-tax (not re-taxed).",
       "evidence_ids": []
     },
     {
@@ -35000,24 +35189,24 @@
         "factor_exposures": [
           {
             "edge_id": "ferrari_shipment_volume_to_revenue",
-            "factor_id": "company_ferrari_shipment_volume.shipments.global.standard.count.none.annual.quarterly",
+            "factor_id": "company_ferrari_shipment_volume.quarterly_shipments.global.standard.count.none.quarterly.quarterly",
             "effect_node": "ferrari.revenue",
             "financial_line": "revenue",
             "direction": 1,
             "sensitivity": {
-              "low": 0.11006231671554252,
-              "base": 0.11006231671554252,
-              "high": 0.11006231671554252,
+              "low": 0.22012463343108504,
+              "base": 0.3301869501466276,
+              "high": 0.4402492668621701,
               "unit": "EUR_m"
             },
-            "estimation_method": "B_derived_from_disclosed_operating_data",
-            "evidence_class": "derived_quantity",
+            "estimation_method": "E_explicit_assumption_range",
+            "evidence_class": "assumption_range",
             "causal_status": "mechanism_linked; quantitative estimate derived from cited evidence/assumptions",
             "uncertainty": {
-              "low": 0.11006231671554252,
-              "base": 0.11006231671554252,
-              "high": 0.11006231671554252,
-              "basis": "B_derived_from_disclosed_operating_data"
+              "low": 0.22012463343108504,
+              "base": 0.3301869501466276,
+              "high": 0.4402492668621701,
+              "basis": "E_explicit_assumption_range"
             },
             "supporting_evidence_ids": [
               "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
@@ -35025,10 +35214,10 @@
               "RES_SEC_RACE_20F_2026-02-19_3_5bee8461"
             ],
             "supporting_calculation": {
-              "method": "B_derived_from_disclosed_operating_data",
-              "mechanism": "Cars and spare parts revenue scales with car shipments at disclosed average revenue per shipment; excluding mix effects, a 1% shipment change moves cars/spares revenue by 1%.",
-              "formula": "cars_spare_revenue_eur_m / shipments_count / quarters_per_year",
-              "substituted_formula": "((cars_spare_revenue_eur_m=6005 / shipments_count=13640) / quarters_per_year=4)",
+              "method": "E_explicit_assumption_range",
+              "mechanism": "Cars and spare parts revenue includes both new-car shipment economics and spare-parts/aftermarket revenue; treat only a disclosed-data-anchored share of segment revenue as shipment-linked and convert disclosed annual revenue per car to quarterly revenue sensitivity without dividing the per-shipment ratio by four.",
+              "formula": "cars_spare_revenue_eur_m * shipment_linked_revenue_share / annual_shipments_count",
+              "substituted_formula": "((cars_spare_revenue_eur_m=6005 * shipment_linked_revenue_share=0.75) / annual_shipments_count=13640)",
               "inputs": [
                 {
                   "name": "cars_spare_revenue_eur_m",
@@ -35043,7 +35232,7 @@
                   "evidence_quote": ""
                 },
                 {
-                  "name": "shipments_count",
+                  "name": "annual_shipments_count",
                   "low": 13640.0,
                   "base": 13640.0,
                   "high": 13640.0,
@@ -35054,20 +35243,50 @@
                     "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
                   ],
                   "evidence_quote": ""
+                },
+                {
+                  "name": "shipment_linked_revenue_share",
+                  "low": 0.5,
+                  "base": 0.75,
+                  "high": 1.0,
+                  "unit": "fraction",
+                  "assumption": true,
+                  "evidence_ids": [
+                    "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                    "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                  ],
+                  "evidence_quote": ""
                 }
               ],
               "constants_used": {},
               "computed": {
-                "low": 0.11006231671554252,
-                "base": 0.11006231671554252,
-                "high": 0.11006231671554252
+                "low": 0.22012463343108504,
+                "base": 0.3301869501466276,
+                "high": 0.4402492668621701
               },
               "period_basis": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit",
-              "assumptions": []
+              "assumptions": [
+                {
+                  "name": "shipment_linked_revenue_share",
+                  "low": 0.5,
+                  "base": 0.75,
+                  "high": 1.0,
+                  "unit": "fraction",
+                  "assumption": true,
+                  "evidence_ids": [
+                    "RES_SEC_RACE_20F_2026-02-19_1_806c7152",
+                    "RES_SEC_RACE_20F_2026-02-19_1_bf5dd81b"
+                  ],
+                  "evidence_quote": ""
+                },
+                "Cars and spare parts revenue includes spare parts/aftermarket; shipment-linked revenue share is not disclosed and is treated as an explicit 50%-100% assumption range with 75% base.",
+                "Shipment volume factor is quarterly flow (annual 13,640 / 4 = 3,410 per quarter); revenue per shipment is annual revenue / annual shipments and is not divided by four."
+              ]
             },
             "limitations": [
-              "Average revenue per shipment is derived from cars and spare parts revenue divided by shipments; excludes sponsorship/commercial/brand revenue and assumes constant model/region mix.",
-              "A shipment change is treated as proportional scaling of cars and spare parts revenue; price/mix and FX are separate."
+              "Cars and spare parts revenue (EUR 6,005m) includes spare parts/aftermarket revenue; dividing total segment revenue by shipments overstates pure new-vehicle revenue per shipment unless adjusted. 100% shipment-linked is an upper bound; base/downside shares are explicit assumptions.",
+              "Annual disclosed revenue and shipments are converted to a quarterly shipment flow (13,640/4 = 3,410 units/quarter) for the quarterly model; revenue per shipment (EUR_m per car) is applied directly to quarterly shipment changes, not divided by four again.",
+              "Excludes sponsorship/commercial/brand revenue and assumes constant model/region/mix; price/mix and FX are separate."
             ]
           },
           {
@@ -35196,38 +35415,38 @@
             "financial_estimates": {
               "revenue": {
                 "baseline": 7146.0,
-                "total_delta": -180.15,
-                "total_low": -180.15,
+                "total_delta": -135.1125,
+                "total_low": -90.075,
                 "total_high": -180.15,
-                "total_change_pct": -2.520990764063812,
+                "total_change_pct": -1.890743073047859,
                 "periods": [
                   {
                     "period": 0,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375,
-                    "baseline_after": 7100.9625
+                    "baseline_after": 7112.221875
                   },
                   {
                     "period": 1,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375,
-                    "baseline_after": 7100.9625
+                    "baseline_after": 7112.221875
                   },
                   {
                     "period": 2,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375,
-                    "baseline_after": 7100.9625
+                    "baseline_after": 7112.221875
                   },
                   {
                     "period": 3,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375,
-                    "baseline_after": 7100.9625
+                    "baseline_after": 7112.221875
                   }
                 ]
               }
@@ -35236,30 +35455,30 @@
               "ferrari.revenue": {
                 "name": "ferrari.revenue",
                 "unit": "EUR_m",
-                "total_delta": -180.15,
+                "total_delta": -135.1125,
                 "periods": [
                   {
                     "period": 0,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375
                   },
                   {
                     "period": 1,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375
                   },
                   {
                     "period": 2,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375
                   },
                   {
                     "period": 3,
-                    "delta": -45.0375,
-                    "low": -45.0375,
+                    "delta": -33.778125,
+                    "low": -22.51875,
                     "high": -45.0375
                   }
                 ]
@@ -35270,38 +35489,38 @@
             "financial_estimates": {
               "revenue": {
                 "baseline": 7146.0,
-                "total_delta": -480.40000000000003,
-                "total_low": -480.40000000000003,
+                "total_delta": -360.3,
+                "total_low": -240.20000000000002,
                 "total_high": -480.40000000000003,
-                "total_change_pct": -6.7226420375034985,
+                "total_change_pct": -5.041981528127624,
                 "periods": [
                   {
                     "period": 0,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001,
-                    "baseline_after": 7025.9
+                    "baseline_after": 7055.925
                   },
                   {
                     "period": 1,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001,
-                    "baseline_after": 7025.9
+                    "baseline_after": 7055.925
                   },
                   {
                     "period": 2,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001,
-                    "baseline_after": 7025.9
+                    "baseline_after": 7055.925
                   },
                   {
                     "period": 3,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001,
-                    "baseline_after": 7025.9
+                    "baseline_after": 7055.925
                   }
                 ]
               }
@@ -35310,30 +35529,30 @@
               "ferrari.revenue": {
                 "name": "ferrari.revenue",
                 "unit": "EUR_m",
-                "total_delta": -480.40000000000003,
+                "total_delta": -360.3,
                 "periods": [
                   {
                     "period": 0,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001
                   },
                   {
                     "period": 1,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001
                   },
                   {
                     "period": 2,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001
                   },
                   {
                     "period": 3,
-                    "delta": -120.10000000000001,
-                    "low": -120.10000000000001,
+                    "delta": -90.075,
+                    "low": -60.050000000000004,
                     "high": -120.10000000000001
                   }
                 ]
@@ -35344,38 +35563,38 @@
             "financial_estimates": {
               "revenue": {
                 "baseline": 7146.0,
-                "total_delta": 180.15,
-                "total_low": 180.15,
+                "total_delta": 135.1125,
+                "total_low": 90.075,
                 "total_high": 180.15,
-                "total_change_pct": 2.520990764063812,
+                "total_change_pct": 1.890743073047859,
                 "periods": [
                   {
                     "period": 0,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375,
-                    "baseline_after": 7191.0375
+                    "baseline_after": 7179.778125
                   },
                   {
                     "period": 1,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375,
-                    "baseline_after": 7191.0375
+                    "baseline_after": 7179.778125
                   },
                   {
                     "period": 2,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375,
-                    "baseline_after": 7191.0375
+                    "baseline_after": 7179.778125
                   },
                   {
                     "period": 3,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375,
-                    "baseline_after": 7191.0375
+                    "baseline_after": 7179.778125
                   }
                 ]
               }
@@ -35384,30 +35603,30 @@
               "ferrari.revenue": {
                 "name": "ferrari.revenue",
                 "unit": "EUR_m",
-                "total_delta": 180.15,
+                "total_delta": 135.1125,
                 "periods": [
                   {
                     "period": 0,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375
                   },
                   {
                     "period": 1,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375
                   },
                   {
                     "period": 2,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375
                   },
                   {
                     "period": 3,
-                    "delta": 45.0375,
-                    "low": 45.0375,
+                    "delta": 33.778125,
+                    "low": 22.51875,
                     "high": 45.0375
                   }
                 ]
@@ -40747,8 +40966,8 @@
   "manifest": {
     "manifest_version": 1,
     "milestone": "5.1",
-    "run_id": "m5_1-1175d0c7e0a6",
-    "fingerprint": "1175d0c7e0a62d2f14c85cce00157466cc41a846e9b97aaf3186137c9b22186d",
+    "run_id": "m5_1-b43eb71f1718",
+    "fingerprint": "b43eb71f17186cf16c2523895db863414045f02d1e82a27065f6cb8ae206dd27",
     "as_of": "2026-12-22T12:00:00Z",
     "reporting_currency": "EUR",
     "scenario": "base",
@@ -40859,7 +41078,7 @@
       "dependencies/research_catalog.json": "533ce377de82e428d7d7861416860f48a03f03c0d4e96ed3e59ef7740056d118",
       "dependencies/research_evidence.json": "6699ccfd5f871eb8975b24ab98e249499a3d09707a0d8b9ffa196f94e653dbda",
       "dependencies/research_ai_snapshot.json": "f080a156ea36de2235b50027c10889ddeca62f1248574300f48367372d2c34e9",
-      "dependencies/research_scenarios.json": "fefff183bb17ed037846183a69c0b9ddc3a9cbe93d7a9cc1f71af925edbb3687",
+      "dependencies/research_scenarios.json": "b08181ec4226115f87e86e8f5a26bf75ee7e28529cebc7e9b371a17b7e49f6fb",
       "company_intelligence/companies.json": "e5b5caba7bec062325d496c8f9b91b724133d95c5b235f459c53b59e5de02405",
       "company_intelligence/salesforce_facts.json": "a1aa9b9a6fe0f6972682354b813ee140056b1bda05ac8e8e0b84f82ad38ff390",
       "statements/ferrari_esef_2025.json": "6cd050374b707428b0bae591a70d0c0f85f68902527c67d5ad483480602c75c4",
