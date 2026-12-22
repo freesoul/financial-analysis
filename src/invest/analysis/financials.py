@@ -1,4 +1,4 @@
-# pylint: disable=unsupported-assignment-operation,unsubscriptable-object
+# pylint: disable=too-many-lines,unsupported-assignment-operation,unsubscriptable-object
 """Financial statement acquisition, annual/interim reconciliation, FX/ADR translation and claim completeness."""
 
 # ruff: noqa: E501
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import re
+import urllib.parse
 from datetime import date, datetime
 
 from ..config import env
@@ -301,7 +302,7 @@ def _extract_cover_share_info(sec: SecEdgarClient, cik: str, annual: dict) -> di
 
         text = re.sub(r"<[^>]+>", " ", text)
         text = html.unescape(text).replace("\xa0", " ")
-        text = re.sub(r"\s+", " ", text)[:120000]
+        text = re.sub(r"\s+", " ", text)
         class_values = [float(v.replace(",", "")) for v in re.findall(r"Class\s+(?:[A-Z][A-Za-z0-9-]*\s+)*common stock\s+([\d,]{6,})", text, flags=re.IGNORECASE)]
         class_values = [v for v in class_values if v >= 1_000]
         if class_values:
@@ -314,7 +315,7 @@ def _extract_cover_share_info(sec: SecEdgarClient, cik: str, annual: dict) -> di
                 result["shares_m"] = max(single_vals) / 1_000_000.0
                 result["shares_source"] = "annual filing cover sentence"
         ads_match = re.search(
-            r"(?:ADS|American Depositary Shares?)[^.]{0,140}?(?:represents?|equal to|equals)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)\s+(?:ordinary shares?|shares?)",
+            r"(?:ADS|American Depositary Shares?)[^.]{0,160}?(?:represents?|equal to|equals)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)\s*(?:\(\s*\d+(?:\.\d+)?\s*\)\s*)?(?:ordinary shares?|common shares?|shares?)",
             text,
             flags=re.IGNORECASE,
         )
@@ -477,7 +478,340 @@ def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None,
     return status
 
 
-def acquire_financial_package(
+def _parse_6k_number(token: str) -> float | None:
+    token = token.strip().replace(",", "")
+    if not re.search(r"\d", token):
+        return None
+    try:
+        return float(token)
+    except ValueError:
+        return None
+
+
+def _extract_6k_row(text: str, patterns: list[str]) -> dict | None:
+    """Extract a four-column income statement row and map current/prior quarter and YTD values."""
+    for pattern in patterns:
+        for match in re.finditer(
+            pattern + r"\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)", text, flags=re.IGNORECASE
+        ):
+            raw_values = re.findall(r"\([\d,\.]+\)|[\d][\d,\.]*", match.group(0))[-4:]
+            if len(raw_values) != 4:
+                continue
+            values = []
+            for raw in raw_values:
+                negative = raw.startswith("(")
+                number = _parse_6k_number(raw.strip("()"))
+                if number is None:
+                    values = []
+                    break
+                values.append(-number if negative else number)
+            if len(values) != 4:
+                continue
+            before = text[max(0, match.start() - 4500) : match.start()]
+            years = re.findall(r"\b20\d{2}\b", before)
+            if len(years) < 4:
+                continue
+            years4 = years[-4:]
+            max_year = max(years4)
+            is_ytd = bool(re.search(r"nine months|9m\b|six months|6m\b", before, flags=re.IGNORECASE))
+            quarter_headers = re.findall(r"\b([1-4])Q(\d{2})\b", before[-1200:])
+            if len(quarter_headers) >= 2:
+                q1 = int(quarter_headers[0][1]) * 4 + int(quarter_headers[0][0])
+                q2 = int(quarter_headers[1][1]) * 4 + int(quarter_headers[1][0])
+                if q1 >= q2:
+                    current_q, prior_q = 0, 1
+                else:
+                    current_q, prior_q = 1, 0
+                current_ytd = 2 if is_ytd else None
+                prior_ytd = 3 if is_ytd else None
+            elif years4[0] == max_year and years4[1] != max_year:
+                current_q, prior_q, current_ytd, prior_ytd = 0, 1, 2, 3
+            else:
+                prior_q, current_q, prior_ytd, current_ytd = 0, 1, 2, 3
+            current_q_value = values[current_q]
+            prior_q_value = values[prior_q]
+            current_ytd_value = values[current_ytd] if is_ytd else None
+            prior_ytd_value = values[prior_ytd] if is_ytd else None
+            if current_q_value <= 0 or prior_q_value <= 0:
+                continue
+            if is_ytd and (current_ytd_value is None or prior_ytd_value is None or current_ytd_value <= 0 or prior_ytd_value <= 0):
+                continue
+            return {
+                "values": values,
+                "current_q": current_q_value,
+                "prior_q": prior_q_value,
+                "current_ytd": current_ytd_value,
+                "prior_ytd": prior_ytd_value,
+                "match": match.group(0),
+            }
+    return None
+
+
+def _foreign_6k_interim(  # pylint: disable=too-many-nested-blocks,too-many-locals
+    sec: SecEdgarClient, http: CachedHttpClient, cik: str, annual: dict, actuals: dict, as_of: datetime, reporting_currency: str
+) -> dict:
+    """Search post-annual 6-K exhibits (issuer IR releases/quarterly reports) for interim income statements."""
+    result: dict = {"available": False, "source": "issuer 6-K exhibit financial statements", "latest_quarter": None, "ttm": None, "reconciliation": [], "searched_filings": 0}
+    try:
+        submissions, _ = sec.fetch_submissions(cik)
+        snapshot = SecCompanySnapshot({"cik": cik, "submissions": submissions})
+        annual_date = date.fromisoformat(str(annual.get("report_date")))
+        filings = [f for f in snapshot.filings if f.form == "6-K" and f.filing_date > annual_date and f.accepted_at <= as_of]
+        filings.sort(key=lambda f: (f.filing_date, f.accepted_at), reverse=True)
+        candidates = filings[:30]
+        for filing in candidates:
+            result["searched_filings"] += 1
+            acc = filing.accession.replace("-", "")
+            base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc}/"
+            try:
+                index_resp = http.get(base + "index.json", headers={"Accept": "application/json"})
+                if index_resp.status != 200:
+                    continue
+                items = index_resp.json().get("directory", {}).get("item", [])
+            except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+                continue
+            doc_names = [item["name"] for item in items if str(item.get("name", "")).lower().endswith((".htm", ".html")) and "index" not in str(item.get("name", "")).lower()]
+            # Prefer financial statements/quarterly reports/press releases, then other HTML exhibits.
+            doc_names.sort(key=lambda name: (0 if any(term in name.lower() for term in ("financial", "quarter", "press", "report", "result")) else 1, len(name)))
+            for doc_name in doc_names[:6]:
+                try:
+                    raw, resp = sec.fetch_filing_document(cik, filing.accession, doc_name)
+                except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+                    continue
+                text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+                text = re.sub(r"<[^>]+>", " ", text)
+                text = html.unescape(text).replace("\xa0", " ")
+                text = re.sub(r"\s+", " ", text)
+                if not any(term in text.lower() for term in ("net sales", "operating profit", "income from operations", "net profit")):
+                    continue
+                revenue = _extract_6k_row(text, [r"Total net sales", r"(?<!Adjusted )(?<!Total )Net sales", r"Total net revenue", r"(?<!Adjusted )(?<!Total )Net revenue"])
+                operating = _extract_6k_row(text, [r"Income from operations", r"(?<!Adjusted )Operating profit(?:\s*\(EBIT\))?"])
+                net_income = _extract_6k_row(text, [r"(?<!Adjusted )Net income", r"(?<!Adjusted )NET PROFIT"])
+                if not (revenue and operating and net_income):
+                    continue
+                # Find period end date from filing text; prefer a date in the trailing period statement.
+                period_end = None
+                for date_pattern, fmt in (
+                    (r"(?:ended|to|period\s+[^.]{0,40}?to)\s+([A-Z][a-z]{2,8}\s+\d{1,2},\s+20\d{2})", "%b %d, %Y"),
+                    (r"(?:ended|to|period\s+[^.]{0,40}?to)\s+(\d{1,2}\s+[A-Z][a-z]+\s+20\d{2})", "%d %B %Y"),
+                ):
+                    matches = re.findall(date_pattern, text, flags=re.IGNORECASE)
+                    for value in matches:
+                        try:
+                            parsed = datetime.strptime(value, fmt).date()
+                        except ValueError:
+                            continue
+                        if annual_date < parsed <= filing.filing_date and (period_end is None or parsed > period_end):
+                            period_end = parsed
+                if filing.report_date and filing.report_date > annual_date:
+                    period_end = filing.report_date
+                period_end = period_end or filing.report_date or filing.filing_date
+                if period_end <= annual_date:
+                    continue
+                latest_quarter = {
+                    "date": period_end.isoformat(),
+                    "revenue_m": revenue["current_q"],
+                    "operating_income_m": operating["current_q"],
+                    "net_income_m": net_income["current_q"],
+                    "prior_year_revenue_m": revenue["prior_q"],
+                    "prior_year_operating_income_m": operating["prior_q"],
+                    "prior_year_net_income_m": net_income["prior_q"],
+                    "revenue_yoy": ((revenue["current_q"] - revenue["prior_q"]) / abs(revenue["prior_q"])) if revenue["prior_q"] else None,
+                    "operating_income_yoy": ((operating["current_q"] - operating["prior_q"]) / abs(operating["prior_q"])) if operating["prior_q"] else None,
+                }
+                ttm = None
+                if (
+                    revenue.get("current_ytd") is not None
+                    and revenue.get("prior_ytd") is not None
+                    and operating.get("current_ytd") is not None
+                    and actuals.get("revenue") is not None
+                    and actuals.get("operating_income") is not None
+                ):
+                    ttm = {
+                        "revenue_m": float(actuals["revenue"]) + float(revenue["current_ytd"]) - float(revenue["prior_ytd"]),
+                        "operating_income_m": float(actuals["operating_income"]) + float(operating["current_ytd"]) - float(operating["prior_ytd"]),
+                        "net_income_m": (
+                            float(actuals["net_income"]) + float(net_income["current_ytd"]) - float(net_income["prior_ytd"])
+                            if actuals.get("net_income") is not None and net_income.get("current_ytd") is not None and net_income.get("prior_ytd") is not None
+                            else None
+                        ),
+                        "period_end": period_end.isoformat(),
+                        "bridge_formula": "latest annual FY value + current-year YTD 6-K - prior-year YTD 6-K",
+                        "ytd_current": {"revenue_m": revenue["current_ytd"], "operating_income_m": operating["current_ytd"], "net_income_m": net_income["current_ytd"]},
+                        "ytd_prior": {"revenue_m": revenue["prior_ytd"], "operating_income_m": operating["prior_ytd"], "net_income_m": net_income["prior_ytd"]},
+                    }
+                reconciliation = []
+                if ttm:
+                    for field, ttm_key in (("revenue", "revenue_m"), ("operating_income", "operating_income_m"), ("net_income", "net_income_m")):
+                        if actuals.get(field) is not None and ttm.get(ttm_key) is not None:
+                            reconciliation.append(
+                                {
+                                    "metric": field,
+                                    "annual_anchor_m": actuals[field],
+                                    "ttm_m": ttm[ttm_key],
+                                    "relative_difference": (ttm[ttm_key] - float(actuals[field])) / abs(float(actuals[field])) if actuals[field] else None,
+                                }
+                            )
+                return {
+                    "available": True,
+                    "source": "issuer 6-K exhibit financial statements",
+                    "latest_quarter": latest_quarter,
+                    "ttm": ttm,
+                    "reconciliation": reconciliation,
+                    "ttm_supersedes_annual": bool(ttm),
+                    "ttm_days_after_annual": (period_end - annual_date).days,
+                    "filing": {
+                        "form": filing.form,
+                        "filing_date": filing.filing_date.isoformat(),
+                        "accession": filing.accession,
+                        "document": doc_name,
+                        "source_url": base + doc_name,
+                        "retrieved_at": (resp.retrieved_at.isoformat().replace("+00:00", "Z") if hasattr(getattr(resp, "retrieved_at", ""), "isoformat") else str(getattr(resp, "retrieved_at", ""))),
+                    },
+                    "searched_filings": result["searched_filings"],
+                    "currency": reporting_currency,
+                    "units": f"{reporting_currency}_m",
+                    "note": "Issuer 6-K exhibit (IR release/quarterly report) parsed deterministically for latest quarter and annual+YTD TTM bridge; full balance-sheet/cash-flow interim reconciliation remains limited to disclosed tables.",
+                }
+    except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+    return result
+
+
+def _find_predecessor_annual_filer(sec: SecEdgarClient, http: CachedHttpClient, company_name: str, as_of: datetime, forms: tuple[str, ...]) -> dict | None:
+    """When a ticker resolves to a newly formed holding company without an annual filing, locate a same-name operating filer."""
+
+    split_name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(company_name or ""))
+    tokens = [
+        tok for tok in re.findall(r"[A-Za-z0-9]+", split_name) if tok.lower() not in {"inc", "corp", "corporation", "plc", "ltd", "limited", "holdings", "holding", "company", "nv", "ag", "sa", "se"}
+    ]
+    query = " ".join(tokens[:2]) if tokens else str(company_name or "")
+    if not query:
+        return None
+    candidates = {}
+    for form in forms:
+        url = "https://www.sec.gov/cgi-bin/browse-edgar?" + urllib.parse.urlencode(
+            {"action": "getcompany", "company": query, "type": form, "dateb": "", "owner": "include", "count": "20", "output": "atom"}
+        )
+        try:
+            response = http.get(url, headers={"Accept": "application/atom+xml,application/xml,text/xml"})
+            if response.status != 200:
+                continue
+            body = response.body.decode("utf-8", errors="replace") if isinstance(response.body, bytes) else str(response.body)
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+            continue
+        cik_match = re.search(r"<company-info>.*?<cik>(\d+)</cik>", body, flags=re.DOTALL)
+        name_match = re.search(r"<company-info>.*?<conformed-name>(.*?)</conformed-name>", body, flags=re.DOTALL)
+        if cik_match:
+            candidates[cik_match.group(1)] = name_match.group(1).strip() if name_match else query
+    best = None
+    for cik, name in candidates.items():
+        try:
+            submissions, _ = sec.fetch_submissions(cik)
+            snapshot = SecCompanySnapshot({"cik": cik, "submissions": submissions})
+            filing = snapshot.latest_filing(as_of, forms=forms)
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+            continue
+        if filing is None:
+            continue
+        name_tokens = {tok.lower() for tok in re.findall(r"[A-Za-z0-9]+", name)}
+        overlap = len(name_tokens & {tok.lower() for tok in tokens})
+        key = (overlap, filing.report_date or date.min, filing.filing_date)
+        if best is None or key > best[0]:
+            best = (key, cik, name, submissions, filing)
+    if best is None:
+        return None
+    _, cik, name, submissions, filing = best
+    return {"cik": cik, "name": name, "submissions": submissions, "annual_filing": filing.to_dict(), "query": query}
+
+
+def _foreign_20f_annual_fallback(sec: SecEdgarClient, cik: str, annual: dict) -> dict:
+    """Extract current annual income/balance rows from a 20-F text when SEC companyfacts lags the latest annual filing."""
+    try:
+        raw, response = sec.fetch_filing_document(cik, annual.get("accession") or "", annual.get("primary_document") or "")
+        text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+        text = re.sub(r"<[^>]+>", " ", text)
+        text = html.unescape(text).replace("\xa0", " ")
+        text = re.sub(r"\s+", " ", text)
+        currency_text = text
+        text = re.sub(r"(?:NT|US)?\$|€|£", " ", text)
+
+        def _numbers_after(labels: list[str], *, choose_max: bool = False) -> float | None:
+            candidates = []
+            for label in labels:
+                for match in re.finditer(re.escape(label) + r"\s+((?:\(?[\d,]+(?:\.\d+)?\)?\s*%?\s*){2,})", text, flags=re.IGNORECASE):
+                    tokens = []
+                    for number_match in re.finditer(r"(\(?[\d,]+(?:\.\d+)?\)?)(\s*%?)", match.group(1)):
+                        if number_match.group(2).strip() == "%":
+                            continue
+                        raw_number = number_match.group(1).replace(",", "")
+                        negative = raw_number.startswith("(")
+                        try:
+                            value = float(raw_number.strip("()"))
+                        except ValueError:
+                            continue
+                        tokens.append(-value if negative else value)
+                    if len(tokens) < 2:
+                        continue
+                    if len(tokens) >= 3 and abs(tokens[-1]) < 0.25 * abs(tokens[-2]):
+                        tokens = tokens[:-1]
+                    if tokens:
+                        candidates.append(tokens[-1])
+            if not candidates:
+                return None
+            return max(candidates) if choose_max else candidates[0]
+
+        currency = "USD"
+        if "NT$" in currency_text:
+            currency = "TWD"
+        elif "€" in currency_text:
+            currency = "EUR"
+        revenue = _numbers_after([r"Total net revenue", r"Net revenue", r"Total net sales", r"Net sales"])
+        operating_income = _numbers_after([r"Income from operations", r"Operating income", r"Operating profit"])
+        net_income = _numbers_after([r"Net income attributable to shareholders of the parent", r"Net profit attributable to owners of the parent", r"Net income", r"Net profit"])
+        pretax_income = _numbers_after([r"Income before income tax", r"Profit before tax"])
+        income_tax = _numbers_after([r"Income tax expense", r"Income tax expenses"])
+        cash = _numbers_after([r"Cash and cash equivalents"], choose_max=True)
+        debt = None
+        debt_match = re.search(r"aggregate long-term debts were\s+(?:NT\$|US\$|€|\$)?\s*([\d,]+(?:\.\d+)?)\s*million", text, flags=re.IGNORECASE)
+        if debt_match:
+            debt = float(debt_match.group(1).replace(",", ""))
+        leases = _numbers_after([r"Lease liabilities"], choose_max=True)
+        extracted = {
+            "revenue": revenue,
+            "operating_income": operating_income,
+            "net_income": net_income,
+            "pretax_income": pretax_income,
+            "income_tax_expense": income_tax,
+            "cash_and_equivalents": cash,
+            "total_debt": debt,
+            "lease_liabilities": leases,
+        }
+        extracted = {key: value for key, value in extracted.items() if value is not None}
+        if not extracted.get("revenue") or extracted.get("operating_income") is None:
+            return {"available": False, "reason": "20-F income statement rows not parsed"}
+        if extracted.get("cash_and_equivalents") is not None:
+            extracted["cash_and_investments"] = extracted["cash_and_equivalents"]
+        if extracted.get("pretax_income") and extracted.get("income_tax_expense") is not None:
+            tax_rate = abs(extracted["income_tax_expense"]) / abs(extracted["pretax_income"])
+            if not 0.0 <= tax_rate <= 0.45:
+                tax_rate = 0.17
+            extracted["cash_tax_rate"] = tax_rate
+        extracted["reporting_standard"] = "IFRS"
+        return {
+            "available": True,
+            "currency": currency,
+            "values": extracted,
+            "source_url": annual.get("source_url"),
+            "filing": annual.get("primary_document"),
+            "retrieved_at": (response.retrieved_at.isoformat().replace("+00:00", "Z") if hasattr(getattr(response, "retrieved_at", ""), "isoformat") else str(getattr(response, "retrieved_at", ""))),
+            "note": "Parsed current annual 20-F income/balance rows because SEC companyfacts lagged the latest annual filing; values are in reporting-currency millions from the filing text.",
+        }
+    except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
+        return {"available": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
     *,
     ticker: str,
     cik: str,
@@ -493,14 +827,24 @@ def acquire_financial_package(
     """Acquire annual/interim SEC and FMP financials, reconcile them, translate FX/ADS and assess claim gaps."""
     _ = identity_name
     sec = SecEdgarClient(http)
-    facts, facts_response = sec.fetch_companyfacts(cik)
     submissions, submissions_response = sec.fetch_submissions(cik)
+    filing_snapshot = SecCompanySnapshot({"cik": cik, "submissions": submissions})
+    preliminary_annual = filing_snapshot.latest_filing(as_of, forms=("10-K", "20-F"))
+    filer_fallback = None
+    filing_cik = cik
+    if preliminary_annual is None:
+        filer_fallback = _find_predecessor_annual_filer(sec, http, identity_name, as_of, ("10-K", "20-F"))
+        if filer_fallback is not None:
+            filing_cik = str(filer_fallback["cik"])
+            submissions = filer_fallback["submissions"]
+            _, submissions_response = sec.fetch_submissions(filing_cik)
+    facts, facts_response = sec.fetch_companyfacts(filing_cik)
     inferred_currency = infer_reporting_currency(facts)
     reporting_currency = (reporting_currency_override or inferred_currency or (market.get("currency") or "USD")).upper()
     inputs = extract_sec_company_inputs(
         company_id=ticker.lower(),
         ticker=ticker.upper(),
-        cik=cik,
+        cik=filing_cik,
         reporting_currency=reporting_currency,
         as_of=as_of,
         http=http,
@@ -520,6 +864,35 @@ def acquire_financial_package(
         if raw_row:
             balance = {**balance, "long_term_investments": raw_row.get("long_term_investments")}
     fallback_log = _apply_fmp_fallbacks(actuals, balance, cashflow, income_annual, market)
+    annual_text_fallback = None
+    if str((inputs.get("annual_filing") or {}).get("form") or "") == "20-F" and (actuals.get("revenue") is None or actuals.get("operating_income") is None):
+        annual_text_fallback = _foreign_20f_annual_fallback(sec, filing_cik, inputs.get("annual_filing") or {})
+        if annual_text_fallback.get("available"):
+            vals = annual_text_fallback["values"]
+            fallback_statuses = actuals.setdefault("claim_statuses", {})
+            for key, value in vals.items():
+                if actuals.get(key) is None or key == "reporting_standard":
+                    actuals[key] = value
+                    if key not in {"reporting_standard", "cash_tax_rate"}:
+                        fallback_statuses[key] = "verified_20f_text_fallback"
+            if actuals.get("cash_and_investments") is not None:
+                fallback_statuses["cash_and_investments"] = "verified_20f_text_fallback"
+            if reporting_currency_override is None and annual_text_fallback.get("currency"):
+                reporting_currency = annual_text_fallback["currency"]
+                actuals["unit"] = f"{reporting_currency}_m"
+            fallback_log.append({"field": "annual_20f_text", "source": annual_text_fallback.get("filing"), "status": "parsed_20f_text_fallback"})
+    if actuals.get("operating_income") is None and actuals.get("pretax_income") is not None:
+        interest_for_bridge = float(actuals.get("interest_expense") or 0.0)
+        derived_operating_income = float(actuals["pretax_income"]) + interest_for_bridge
+        actuals["operating_income"] = derived_operating_income
+        fallback_log.append(
+            {
+                "field": "operating_income",
+                "value_m": derived_operating_income,
+                "source": "derived: pretax_income + interest_expense (operating income tag missing in companyfacts)",
+                "status": "derived_operating_income_fallback",
+            }
+        )
     cover_info = {"shares_m": None, "ads_ratio": None}
     if actuals.get("diluted_shares") is None or actuals.get("shares_outstanding") is None or str((inputs.get("annual_filing") or {}).get("form") or "") == "20-F":
         cover_info = _extract_cover_share_info(sec, cik, inputs.get("annual_filing") or {})
@@ -540,6 +913,12 @@ def acquire_financial_package(
         interim["alternative_sec_10q_bridge"] = sec_interim
     else:
         interim["sec_10q_bridge"] = sec_interim
+    if not interim.get("available"):
+        foreign_6k = _foreign_6k_interim(sec, http, filing_cik, inputs.get("annual_filing") or {}, actuals, as_of, reporting_currency)
+        if foreign_6k.get("available"):
+            interim = foreign_6k
+        else:
+            interim["foreign_6k_fallback"] = foreign_6k
     anchor_basis = "latest_annual_sec"
     if interim.get("ttm_supersedes_annual") and interim.get("ttm"):
         ttm = interim["ttm"]
@@ -550,7 +929,13 @@ def acquire_financial_package(
                 actuals["net_income"] = ttm["net_income_m"]
             if ttm.get("pretax_income_m") and ttm.get("income_tax_expense_m") is not None:
                 actuals["cash_tax_rate"] = ttm["income_tax_expense_m"] / ttm["pretax_income_m"]
-            anchor_basis = "ttm_income_from_fmp_quarterly" if str(interim.get("source") or "") != "SEC companyfacts 10-Q bridge" else "ttm_income_from_sec_10q_bridge"
+            source_label = str(interim.get("source") or "")
+            if "6-K" in source_label:
+                anchor_basis = "ttm_income_from_6k_exhibit"
+            elif source_label.startswith("SEC companyfacts"):
+                anchor_basis = "ttm_income_from_sec_10q_bridge"
+            else:
+                anchor_basis = "ttm_income_from_fmp_quarterly"
             interim["valuation_anchor_applied"] = True
             interim["valuation_anchor_note"] = (
                 "TTM revenue/operating income replace stale annual income anchors; annual cash-flow ratios continue to anchor capex/D&A until quarterly cash-flow data are acquired."
@@ -567,16 +952,29 @@ def acquire_financial_package(
     fx = _resolve_fx(reporting_currency, str(market.get("price_currency") or "USD"), http, as_of)
     ads = _resolve_ads_ratio(actuals, market, ads_hint=cover_info.get("ads_ratio"))
     subsequent = _subsequent_filings(submissions, annual_report_date, as_of)
+    if filing_cik != cik:
+        # Prefer newer interim filings from the resolved ticker's holding company facts when available.
+        try:
+            hc_submissions, _ = sec.fetch_submissions(cik)
+            newer = _subsequent_filings(hc_submissions, annual_report_date, as_of)
+            if newer:
+                subsequent = newer
+            if filer_fallback is not None:
+                filer_fallback["resolved_ticker_cik"] = cik
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+            pass
     data_quality = {
         "annual_filing": inputs["annual_filing"],
         "annual_report_date": annual_report_date,
         "reporting_currency": reporting_currency,
         "inferred_reporting_currency": inferred_currency,
+        "filer_fallback": filer_fallback,
         "reporting_currency_override_used": reporting_currency_override is not None,
         "exchange": exchange,
         "anchor_basis": anchor_basis,
         "missing_metric_count": len(inputs.get("missing_metrics", [])),
         "stale_metric_count": len(inputs.get("stale_metrics", {})),
+        "foreign_20f_text_fallback": annual_text_fallback,
         "alternative_sources": {
             "fmp_available": {
                 "income_annual": bool(fmp.get("income_annual")),
@@ -590,6 +988,7 @@ def acquire_financial_package(
         "annual_reconciliation": reconciliations,
         "interim_reconciliation": interim,
         "subsequent_filings": subsequent,
+        "newer_interim_filed": any(str(item.get("form")) in {"10-Q", "6-K"} for item in subsequent),
         "fx_translation": fx,
         "listing_security": {"price_currency": market.get("price_currency"), "ads_ratio_estimate": ads, "filing_cover_extraction": cover_info},
         "claim_statuses": actuals.get("claim_statuses", {}),

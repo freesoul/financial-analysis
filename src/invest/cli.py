@@ -56,6 +56,9 @@ from .data.provider_status import build_provider_status_report
 from .dependencies.model import DiscoveryConfig
 from .errors import EvidenceError, InvestError, ProviderError, ValidationError
 from .market.identity import IdentityRegistry
+from .portfolio.accounting import compute_portfolio, load_analysis_results, load_portfolio, merge_fx_rates, merge_import, new_portfolio, save_portfolio
+from .portfolio.importers import parse_statement
+from .portfolio.reporting import render_portfolio_view
 from .reporting.render import (
     render_company_case_text,
     render_conditions_text,
@@ -282,6 +285,36 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     valuation_case.add_argument("--xlsx", default=None, help="Optional Excel workbook output path")
     valuation_case.add_argument("--as-of", default=None)
     valuation_case.add_argument("--output", default=None)
+    portfolio_parser = subparsers.add_parser("portfolio", help="Read-only portfolio inventory, accounting, validation and exposure views")
+    portfolio_sub = portfolio_parser.add_subparsers(dest="portfolio_command", required=True)
+    p_import = portfolio_sub.add_parser("import", help="Import a broker/generic/manual statement into a canonical portfolio")
+    p_import.add_argument("--broker", required=True, choices=("ibkr", "etoro", "generic", "manual"))
+    p_import.add_argument("--file", required=True, help="Statement/CSV/XLSX? file (CSV/JSON supported)")
+    p_import.add_argument("--portfolio", required=True, help="Canonical portfolio JSON path (created or updated)")
+    p_import.add_argument("--base-currency", default="EUR")
+    p_import.add_argument("--portfolio-id", default="default")
+    p_import.add_argument("--account", default=None, help="Optional account id override")
+    p_import.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file (base currency per unit of foreign currency)")
+    p_import.add_argument("--as-of", default=None)
+    p_import.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
+    p_import.add_argument("--output", default=None)
+    for pname, help_text in (
+        ("validate", "Validate accounting, claims and broker reconciliation"),
+        ("overview", "Consolidated portfolio overview"),
+        ("accounts", "Account breakdown"),
+        ("asset-classes", "Asset-class breakdown"),
+        ("currencies", "Currency exposure"),
+        ("exposures", "Sector and geographical exposure"),
+        ("issuers", "Issuer concentration"),
+        ("data-quality", "Data quality, missing information and provenance"),
+    ):
+        sub = portfolio_sub.add_parser(pname, help=help_text)
+        sub.add_argument("--portfolio", required=True)
+        sub.add_argument("--as-of", default=None)
+        sub.add_argument("--analysis-results", nargs="*", default=None, help="Optional existing company analysis JSON file(s)/directory for enrichment only")
+        sub.add_argument("--tolerance", type=float, default=1.0, help="Broker reconciliation tolerance in base currency")
+        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
+        sub.add_argument("--output", default=None)
     analyze = subparsers.add_parser(
         "analyze",
         help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
@@ -293,6 +326,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     analyze.add_argument("--research-depth", choices=("quick", "standard", "deep"), default="standard")
     analyze.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=5.0, help="Additional live AI budget cap in EUR")
     analyze.add_argument("--refresh", action="store_true", help="Acquire evidence into a new fresh cache rather than reusing existing cache")
+    analyze.add_argument("--refresh-tickers", default=None, help="Comma-separated tickers to selectively invalidate/refresh evidence caches while preserving other ticker caches")
     analyze.add_argument("--cache-dir", default=None, help="Cache directory for cold/warm research")
     analyze.add_argument("--output", default=None, help="Write structured comparison JSON to this path")
     analyze.add_argument("--report", default=None, help="Write complete human-readable Markdown research report to this path")
@@ -530,6 +564,60 @@ def _handle_valuation_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _handle_portfolio(args) -> None:
+    """Read-only portfolio import, validation, overview and exposure/inventory views."""
+    command = args.portfolio_command
+    portfolio_path = Path(args.portfolio)
+    as_of = date.fromisoformat(args.as_of[:10]) if getattr(args, "as_of", None) else None
+    if command == "import":
+        source = Path(args.file)
+        if not source.exists():
+            raise EvidenceError(f"statement file not found: {source}")
+        existing = load_portfolio(portfolio_path) if portfolio_path.exists() else new_portfolio(base_currency=args.base_currency, portfolio_id=args.portfolio_id)
+        parsed = parse_statement(source, broker=args.broker, base_currency=args.base_currency, account_id=args.account)
+        fx_rates = None
+        if args.fx_rates:
+            fx_payload = json.loads(Path(args.fx_rates).read_text(encoding="utf-8"))
+            fx_rates = fx_payload.get("fx_rates", fx_payload.get("rates", fx_payload)) if isinstance(fx_payload, dict) else None
+        merge_fx_rates(existing, fx_rates)
+        merge_result = merge_import(existing, parsed, fx_rates=fx_rates)
+        save_portfolio(existing, portfolio_path)
+        computed = compute_portfolio(existing, as_of=as_of)
+        payload = {
+            "import": merge_result,
+            "portfolio_path": str(portfolio_path),
+            "overview": computed.get("totals"),
+            "broker_reconciliation": computed.get("broker_reconciliation"),
+            "data_quality": computed.get("data_quality"),
+        }
+        if getattr(args, "portfolio_format", "text") == "json":
+            text = report_to_json(payload)
+        else:
+            text = f"Imported {parsed.get('broker')} {source.name}: {merge_result}\nPortfolio saved to {portfolio_path}\n" + render_portfolio_view(computed, "overview")
+        if getattr(args, "output", None):
+            Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.output).write_text(text, encoding="utf-8")
+        print(text)
+        return
+    if not portfolio_path.exists():
+        raise EvidenceError(f"portfolio file not found: {portfolio_path} (run 'invest portfolio import' first)")
+    portfolio = load_portfolio(portfolio_path)
+    analysis_paths = []
+    for item in getattr(args, "analysis_results", None) or []:
+        p = Path(item)
+        if p.is_dir():
+            analysis_paths.extend(sorted(p.glob("*.json")))
+        else:
+            analysis_paths.append(p)
+    analysis = load_analysis_results(analysis_paths)
+    computed = compute_portfolio(portfolio, as_of=as_of, analysis_results=analysis, tolerance=args.tolerance)
+    text = report_to_json(computed) if getattr(args, "portfolio_format", "text") == "json" else render_portfolio_view(computed, command)
+    if getattr(args, "output", None):
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(text, encoding="utf-8")
+    print(text)
+
+
 def _handle_analyze(args) -> None:
     """Run unified generic research and valuation for one or more arbitrary tickers."""
     tickers = []
@@ -545,6 +633,7 @@ def _handle_analyze(args) -> None:
     ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
     ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=args.budget_eur, http=ai_http, cache_dir=ai_cache)
     stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
+    refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
     if args.stability_runs > 1 and not stability_tickers:
         stability_tickers = tickers[:3]
     results = []
@@ -559,7 +648,9 @@ def _handle_analyze(args) -> None:
                 research_depth=args.research_depth,
                 budget_eur=args.budget_eur,
                 refresh=False,
-                cache_dir=base_cache / ticker.lower(),
+                cache_dir=(
+                    Path(tempfile.mkdtemp(prefix=f"invest_refresh_{ticker.lower()}_", dir=str(base_cache))) if (ticker in refresh_tickers and not args.refresh) else base_cache / ticker.lower()
+                ),
                 ai_client=ai_client,
                 stability_runs=args.stability_runs if ticker in stability_tickers else 0,
                 stability_budget_eur=args.stability_budget,
@@ -589,6 +680,7 @@ def _handle_analyze(args) -> None:
         "budget_eur": args.budget_eur,
         "cache_root": str(base_cache),
         "refresh": bool(args.refresh),
+        "refresh_tickers": sorted(refresh_tickers),
         "research_depth": args.research_depth,
     }
     if args.report:
@@ -676,6 +768,7 @@ def main(argv: list[str] | None = None) -> int:
         "drivers-case": lambda: _handle_drivers_case(args),
         "drivers-research": lambda: _handle_drivers_research(args),
         "analyze": lambda: _handle_analyze(args),
+        "portfolio": lambda: _handle_portfolio(args),
         "valuation-case": lambda: _handle_valuation_case(args),
         "valuation-stock": lambda: _handle_valuation_stock(args),
         "valuation-templates": lambda: _handle_valuation_templates(args),

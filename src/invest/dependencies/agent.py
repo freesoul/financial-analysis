@@ -400,7 +400,7 @@ def propose_estimates(  # pylint: disable=unused-argument
             ],
             "additional_research_needed": ["..."],
         }
-        company_evidence = [record for record in evidence if record.get("company_id") in (company_id, "global") or (company_id == "dal" and record.get("company_id") == "ual")]
+        company_evidence = [record for record in evidence if record.get("company_id") in (company_id, "global") or record.get("kind") == "peer_financial_metric"]
         compact_factors = [
             {
                 "factor_id": item.get("factor_id"),
@@ -461,7 +461,13 @@ def propose_estimates(  # pylint: disable=unused-argument
                 "Sensitivity magnitudes must be non-negative; put economic sign ONLY in the direction field (e.g., use formula 'one' with direction 'negative' for cost->profit).",
                 "CHAINING: when a driver node (operating margin, fuel expense, etc.) also flows to a financial-line node in allowed_effect_nodes, include the follow-on edge with cause_node_id equal to the driver node id, factor_unit equal to that driver node's unit, and a positive magnitude (direction negative for cost->profit).",
                 "LEVEL/FLOW: FX->margin percentage-point or price->price pass-through edges are level/rate relationships and must NOT be divided by quarters_per_year. Only annual monetary flow disclosures (annual earnings/expense amounts) are divided by quarters_per_year; a follow-on margin->profit edge uses quarterly revenue (annual revenue / 4 / 100 per percentage point).",
-                "Where a comparable peer operating metric is present (for Delta: UAL gallons consumed), include or evaluate method D benchmark as a reasonableness range if it adds information.",
+                "Where comparable peer operating metrics are present in peer_financial_metric evidence, evaluate method D benchmark as a reasonableness range if it adds information.",
+                (
+                    "ASSESS MULTIPLE MATERIAL DRIVERS: evaluate up to 5 distinct material factor/effect pairs supported by the company's business model, evidence and active factors; "
+                    "do not stop after finding one convenient dependency. Return one entry per assessed driver as a dependency or refusal, and state the method attempted "
+                    "(A direct disclosed sensitivity, B derived from disclosed operating data, C empirical historical relationship, D comparable benchmark, E explicit assumption range, "
+                    "F qualitative only) in priority order. Do not force a quantitative coefficient when evidence is insufficient."
+                ),
                 "Method C empirical transform must be 'differences' or 'levels' (or frequency 'quarterly' with transform containing 'differences'); lag_candidates and sample bounds are deterministic inputs; formula converts regression slope to edge units with allowed constants.",
             ],
             "evidence": _evidence_context(company_evidence, max_chars=1000, max_items=24),
@@ -472,12 +478,12 @@ def propose_estimates(  # pylint: disable=unused-argument
             },
         }
         fallback_instruction = (
-            " This is a method-E explicit-assumption fallback pass: you MUST return at least one quantitative dependency using the exact method E label from METHOD_LABELS "
-            "(estimation_method E_explicit_assumption_range if allowed), assumption=true, wide low/base/high, reason/basis, uncertainty, limitations, missing_information and falsifier. "
-            "First reuse an exact existing_shared_factors ID that is economically relevant to the company's business model (for example FX, interest rates, input prices, tariff, capex cycle or demand); "
-            "create a new company-specific factor only when no existing shared factor is plausibly relevant. Select the most relevant shared-factor -> allowed-effect-node pair and cite company-scale fact evidence "
-            "(revenue, operating income or operating expense fact ID) plus shared-factor/business evidence. Label it explicitly as a wide assumption range, never as a disclosed fact or precise elasticity. "
-            "Do not return only refusals unless no existing_shared_factor/allowed_effect_node pair is economically relevant to the company's business."
+            " This is a method-E explicit-assumption fallback pass. Return wide quantitative dependencies for each distinct material exposure supported by a plausible mechanism and evidence "
+            "(normally 2-3, up to 5; do not stop at one convenient dependency), using the exact method E label from METHOD_LABELS, assumption=true, low/base/high, reason/basis, uncertainty, "
+            "limitations, missing_information and falsifier. First reuse exact existing_shared_factors IDs that are economically relevant (for example commodity/input prices, FX, rates, tariff, "
+            "semiconductor capex/utilization, enterprise demand); create a new factor only when no shared factor is plausibly relevant. Cite company-scale fact evidence (revenue/operating income/operating expense) "
+            "plus shared-factor/business evidence. Label every edge as a wide assumption range, never as a disclosed fact or precise elasticity. Include method-F refusals for drivers that are material but lack a defensible mechanism; "
+            "do not return only refusals when existing shared factors plausibly transmit to the business."
             if assumption_fallback
             else ""
         )

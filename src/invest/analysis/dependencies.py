@@ -1,9 +1,11 @@
-# pylint: disable=duplicate-code
+# ruff: noqa: E501
+# pylint: disable=duplicate-code,line-too-long
 """Generic recursive economic dependency research integrated with shared scenarios and valuation schedules."""
 
 from __future__ import annotations
 
 import contextlib
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -221,6 +223,125 @@ def _model_evidence(evidence: list[dict], company_id: str) -> list[dict]:
     return ordered
 
 
+def _candidate_factor_hints(market: dict, evidence: list[dict], registry: EconomicFactorRegistry) -> list[dict]:
+    """Keyword/relevance scan ranking existing shared factors for the subject's business and evidence."""
+    text = " ".join(str(market.get(k) or "") for k in ("industry", "sector", "description"))
+    text += " " + " ".join(str(record.get("text") or "")[:1200] for record in evidence if record.get("kind") in {"filing_excerpt", "earnings_release_excerpt", "shared_condition"})
+    tokens = set(re.findall(r"[a-z]{4,}", text.lower()))
+    hints = []
+    for factor in registry.factors():
+        name = str(factor.name or "").lower()
+        ftokens = set(re.findall(r"[a-z]{4,}", name + " " + str(factor.key.get("subject") if isinstance(factor.key, dict) else "")))
+        overlap = len(tokens & ftokens)
+        if overlap:
+            hints.append({"factor_id": factor.factor_id, "name": factor.name, "unit": factor.unit, "matched_terms": sorted(tokens & ftokens), "score": overlap})
+    hints.sort(key=lambda row: row["score"], reverse=True)
+    return hints[:10]
+
+
+def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], evidence_by_id: dict, company_id: str) -> list[dict]:
+    """Construct explicitly labelled wide method-E assumption ranges from qualitative directions when AI refuses a coefficient.
+
+    The numerical response is a generic scale-fraction assumption (not a disclosed or empirical coefficient); it is
+    labelled assumption=true with missing-information/falsifier limitations and is intended only to provide a
+    differentiated scenario sensitivity until analyst evidence supports a tighter range.
+    """
+    node_map = {node["node_id"]: node for node in company_nodes}
+    results = []
+    seen = set()
+    for dep in payload.get("dependencies", []) or []:
+        if str(dep.get("estimation_method") or "").upper() not in {"F", "F_QUALITATIVE_ONLY"}:
+            continue
+        effect_node_id = dep.get("effect_node")
+        if effect_node_id not in node_map:
+            continue
+        target = node_map[effect_node_id]
+        direction = str(dep.get("direction") or "positive").lower()
+        mechanism = str(dep.get("mechanism") or "").strip()
+        scale_node = target
+        if effect_node_id.endswith(".operating_expense") and f"{company_id}.operating_profit" in node_map:
+            target = node_map[f"{company_id}.operating_profit"]
+            direction = "negative" if direction == "positive" else "positive"
+            mechanism = mechanism + " Higher expense reduces operating profit."
+        baseline = abs(float(scale_node.get("baseline_value") or target.get("baseline_value") or 0.0))
+        if baseline <= 0:
+            continue
+        key = (target["node_id"], dep.get("existing_factor_id") or str(dep.get("cause_factor_key")))
+        if key in seen:
+            continue
+        seen.add(key)
+        evidence_ids = list(dep.get("evidence_ids") or [])
+        evidence_quote = ""
+        for eid in evidence_ids:
+            record = evidence_by_id.get(eid)
+            if record and record.get("text"):
+                evidence_quote = str(record["text"])[:300]
+                break
+        if not evidence_quote:
+            continue
+        results.append(
+            {
+                "dependency_id": f"{dep.get('dependency_id') or 'driver'}_deterministic_method_e",
+                "existing_factor_id": dep.get("existing_factor_id"),
+                "cause_factor_key": dep.get("cause_factor_key") or {},
+                "factor_name": dep.get("factor_name") or dep.get("dependency_id"),
+                "effect_node": target["node_id"],
+                "effect_unit": target.get("unit") or "USD_m",
+                "financial_line": target.get("financial_line") or "operating_profit",
+                "mechanism": mechanism or "Qualitative economic exposure translated into a wide explicit assumption range.",
+                "direction": direction,
+                "estimation_method": "E_explicit_assumption_range",
+                "assumption": True,
+                "formula": "annual_scale_proxy * assumed_fraction_per_factor_unit / quarters_per_year",
+                "inputs": [
+                    {
+                        "name": "annual_scale_proxy",
+                        "low": baseline,
+                        "base": baseline,
+                        "high": baseline,
+                        "unit": f"{target.get('unit') or 'USD_m'}_per_year",
+                        "evidence_ids": [],
+                        "assumption": True,
+                        "reason": "Uses the supplied company financial estimate as an annual scale proxy, not as a disclosed sensitivity.",
+                        "source": "assumption",
+                    },
+                    {
+                        "name": "assumed_fraction_per_factor_unit",
+                        "low": 0.0,
+                        "base": 0.001,
+                        "high": 0.01,
+                        "unit": "fraction_per_factor_unit",
+                        "evidence_ids": evidence_ids[:3],
+                        "assumption": True,
+                        "reason": "Deterministic method-E fallback after AI refused a disclosed coefficient: wide assumption range of 0-1% of company scale per factor unit, not a fact or precise elasticity.",
+                        "evidence_quote": evidence_quote,
+                        "source": "assumption",
+                    },
+                ],
+                "evidence_ids": evidence_ids[:3],
+                "confidence": "low",
+                "uncertainty": {
+                    "low": 0.0,
+                    "base": 0.001,
+                    "high": 0.01,
+                    "basis": "Wide assumption range anchored to company scale; no disclosed or empirical coefficient; analyst validation required.",
+                },
+                "limitations": [
+                    "Deterministic method-E fallback: sensitivity range is a generic assumption, not a disclosed, derived or empirically estimated coefficient.",
+                    "Only direction/mechanism and company scale evidence are grounded; magnitude requires analyst confirmation.",
+                    "One factor unit may be economically large or small depending on the shared factor definition.",
+                ],
+                "missing_information": ["company-specific quantified coefficient", "factor beta/elasticity calibration", "hedge/pass-through evidence"],
+                "materiality": {"potential_impact_pct_operating_profit": 0.1, "criticality": "medium", "uncertainty": 0.9},
+                "causal_status": "assumed transmission supported by mechanism, magnitude unvalidated",
+                "falsifier": "Evidence showing no economically material transmission between the shared factor and the effect node, or a materially different magnitude.",
+            }
+        )
+        if len(results) >= 3:
+            break
+    return results
+
+
 def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     *,
     company_id: str,
@@ -267,6 +388,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
     )
     company_nodes = _company_nodes(company, company.evidence_ids)
     registry_factor_ids = {factor.factor_id: factor.factor_id for factor in registry.factors()}
+    candidate_factor_hints = _candidate_factor_hints(market, acquisition["evidence"], registry)
 
     # Recursive planner rounds using existing M5.1 planner/executor.
     planned_rounds = []
@@ -314,7 +436,15 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
     try:
         propose_response = propose_estimates(
             ai_client,
-            company={"company_id": company_id, "name": company.name, "reporting_currency": reporting_currency, "unit": unit, "financial_estimates": company.financial_estimates, "segments": []},
+            company={
+                "company_id": company_id,
+                "name": company.name,
+                "reporting_currency": reporting_currency,
+                "unit": unit,
+                "financial_estimates": company.financial_estimates,
+                "segments": [],
+                "material_driver_candidates": candidate_factor_hints,
+            },
             company_id=company_id,
             catalog=acquisition["catalog"],
             evidence=model_evidence,
@@ -350,7 +480,15 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
             # Re-run estimator after recursive evidence acquisition.
             propose_response = propose_estimates(
                 ai_client,
-                company={"company_id": company_id, "name": company.name, "reporting_currency": reporting_currency, "unit": unit, "financial_estimates": company.financial_estimates, "segments": []},
+                company={
+                    "company_id": company_id,
+                    "name": company.name,
+                    "reporting_currency": reporting_currency,
+                    "unit": unit,
+                    "financial_estimates": company.financial_estimates,
+                    "segments": [],
+                    "material_driver_candidates": candidate_factor_hints,
+                },
                 company_id=company_id,
                 catalog=acquisition["catalog"],
                 evidence=model_evidence,
@@ -376,7 +514,15 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         try:
             fallback_response = propose_estimates(
                 ai_client,
-                company={"company_id": company_id, "name": company.name, "reporting_currency": reporting_currency, "unit": unit, "financial_estimates": company.financial_estimates, "segments": []},
+                company={
+                    "company_id": company_id,
+                    "name": company.name,
+                    "reporting_currency": reporting_currency,
+                    "unit": unit,
+                    "financial_estimates": company.financial_estimates,
+                    "segments": [],
+                    "material_driver_candidates": candidate_factor_hints,
+                },
                 company_id=company_id,
                 catalog=acquisition["catalog"],
                 evidence=model_evidence,
@@ -391,12 +537,36 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
             fb_valid, fb_rejected = _normalize_estimation_payload(company_id, {"dependencies": fb_deps}, graph_nodes={company_id: company_nodes}, registry=registry, factor_ids=registry_factor_ids)
             fb_result = estimator.estimate_many(company, fb_valid)
             fb_quant = [item for item in fb_result.get("accepted", []) if item.edge is not None and item.edge.sensitivity and item.edge.sensitivity.get("base") not in (None, 0)]
+            deterministic_used = False
+            if not fb_quant:
+                det_source = {"dependencies": fb_deps or raw_dependencies}
+                det_raw = _deterministic_method_e_fallback(det_source, company_nodes, evidence_by_id, company_id)
+                det_valid, det_rejected = _normalize_estimation_payload(
+                    company_id,
+                    {"dependencies": det_raw},
+                    graph_nodes={company_id: company_nodes},
+                    registry=registry,
+                    factor_ids=registry_factor_ids,
+                )
+                det_result = estimator.estimate_many(company, det_valid)
+                det_quant = [item for item in det_result.get("accepted", []) if item.edge is not None and item.edge.sensitivity and item.edge.sensitivity.get("base") not in (None, 0)]
+                if det_quant:
+                    fb_result = {
+                        "accepted": list(fb_result.get("accepted", [])) + list(det_result.get("accepted", [])),
+                        "rejected": list(fb_result.get("rejected", [])) + list(det_result.get("rejected", [])),
+                        "graph": det_result.get("graph", fb_result.get("graph")),
+                    }
+                    fb_quant = det_quant
+                    deterministic_used = True
+                    fb_valid = list(fb_valid) + list(det_valid)
+                    fb_rejected = list(fb_rejected) + list(det_rejected)
             fallback_attempt = {
                 "call": fallback_response.get("call"),
                 "payload": fb_payload,
                 "normalization_rejected": fb_rejected,
                 "estimator_rejected": fb_result.get("rejected", []),
                 "quantitative_count": len(fb_quant),
+                "deterministic_method_e_used": deterministic_used,
                 "accepted_methods": [item.edge.estimation_method for item in fb_result.get("accepted", []) if item.edge is not None],
             }
             if fb_quant:
@@ -409,6 +579,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                     {
                         "round": len(planned_rounds) + 1,
                         "trigger": "no_quantitative_edges_method_E_assumption_fallback",
+                        "deterministic_method_e_used": deterministic_used,
                         "requests_planned": 0,
                         "requests_executed": 0,
                         "new_evidence_count": 0,
@@ -535,4 +706,5 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         "assumption_fallback_attempt": fallback_attempt,
         "registry_factor_count": len(registry.factors()),
         "shared_factor_keys": shared_factors,
+        "material_driver_candidates": candidate_factor_hints,
     }

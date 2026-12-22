@@ -96,6 +96,11 @@ def _country_from_submissions(submissions: dict) -> str:
     return desc or "United States"
 
 
+def _blume_adjust_beta(raw_beta: float) -> float:
+    """Apply standard Blume mean-reversion shrinkage (0.67 raw + 0.33 market beta 1.0)."""
+    return 0.67 * float(raw_beta) + 0.33 * 1.0
+
+
 def _eodhd_history_price_beta(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
     """Free/paid EODHD fallback for listing price and beta when FMP profile is unavailable."""
     client = EodhdClient(http, env("EODHD_API_KEY"))

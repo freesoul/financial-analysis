@@ -1,10 +1,13 @@
 """Independent repeated AI forecast generation stability tests and deterministic replay contrast."""
 
+# ruff: noqa: E501
 # pylint: disable=line-too-long
 
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import math
 import statistics
 import tempfile
@@ -17,7 +20,7 @@ from ..data.http import CachedHttpClient
 from ..valuation.engine import value_company
 from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
-from .economic_validation import _median
+from .economic_validation import _median, validate_economic_forecast
 
 
 def _mean(values):
@@ -88,12 +91,14 @@ def _run_once(
     run_index: int,
     budget_eur: float,
     cache_root: Path,
+    payload: dict | None = None,
 ) -> dict:
     cache_dir = cache_root / f"run_{run_index}"
     cache_dir.mkdir(parents=True, exist_ok=True)
     http = CachedHttpClient(cache_dir=cache_dir, user_agent=sec_user_agent(), min_interval_seconds=0.0)
     client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_dir)
-    prompt_profile = {
+    payload = payload or {}
+    prompt_profile = payload.get("prompt_profile") or {
         "company_id": company_id,
         "name": profile.get("name"),
         "ticker": profile.get("ticker"),
@@ -103,6 +108,12 @@ def _run_once(
         "shares_m": profile.get("shares"),
         "actuals": profile.get("actuals"),
     }
+    history = payload.get("history") or []
+    peers = payload.get("peers") or {}
+    conditions = payload.get("conditions") or {}
+    dependencies = payload.get("dependencies") or {}
+    prompt_digest = hashlib.sha256(json.dumps(prompt_profile, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    evidence_digest = hashlib.sha256(json.dumps([r.get("evidence_id") for r in evidence], sort_keys=True).encode("utf-8")).hexdigest()
     before = client.usage_summary()
     result = propose_forecast_assumptions(
         client,
@@ -134,6 +145,23 @@ def _run_once(
     )
     accepted = ai_validation.get("accepted", [])
     terminal_fixture, selected_terminal = _terminal_override(fallback, accepted, horizon)
+    economic = validate_economic_forecast(
+        profile=profile,
+        assumptions=base_assumptions,
+        ai_validation=ai_validation,
+        history=history,
+        peers=peers,
+        evidence=evidence,
+        conditions=conditions,
+        dependencies=dependencies,
+        horizon=horizon,
+    )
+    base_assumptions = economic.get("accepted_assumptions", base_assumptions)
+    ai_validation["economic_validation_summary"] = {
+        "material_departures": len(economic.get("material_departures", [])),
+        "revisions": economic.get("revisions", []),
+        "warnings": economic.get("warnings", []),
+    }
     ai_validation["selected_terminal_assumptions"] = selected_terminal
     valuation = value_company(
         profile,
@@ -162,7 +190,13 @@ def _run_once(
         "base_upside_downside_pct": valuation.get("base_upside_downside_pct"),
         "base_forecast": valuation.get("base_forecast"),
         "methods": [{"template_id": m["template_id"], "value_per_share": (m.get("outputs") or {}).get("value_per_share")} for m in valuation.get("methods", []) if m.get("applicable", True)],
-        "economic_validation_live": None,
+        "economic_validation_live": {
+            "material_departures": len(economic.get("material_departures", [])),
+            "revisions": economic.get("revisions", []),
+            "warnings": economic.get("warnings", []),
+        },
+        "prompt_profile_digest": prompt_digest,
+        "evidence_digest": evidence_digest,
     }
 
 
@@ -222,6 +256,7 @@ def run_forecast_stability(
                     run_index=run_index,
                     budget_eur=min(max_per_run, remaining),
                     cache_root=root,
+                    payload=payload,
                 )
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 runs.append({"run": run_index, "error": f"{type(exc).__name__}: {exc}", "call": {"ok": False}, "usage": {}})
@@ -301,7 +336,54 @@ def run_forecast_stability(
         material_unstable = [name for name, row in metrics_dispersion.items() if row.get("relative_range_to_mean") is not None and row["relative_range_to_mean"] > 0.25]
         if value_dispersion.get("relative_range_to_mean") is not None and value_dispersion["relative_range_to_mean"] > 0.15:
             material_unstable.append("base_value_per_share")
+        primary_value = payload.get("primary_value")
+        primary_metrics = payload.get("primary_metrics") or {}
+        primary_outside = False
+        primary_metrics_outside = []
+        z_score = None
+        if primary_value is not None and value_dispersion.get("min") is not None and value_dispersion.get("max") is not None:
+            primary_outside = bool(primary_value < value_dispersion["min"] or primary_value > value_dispersion["max"])
+            if value_dispersion.get("std"):
+                z_score = (primary_value - float(value_dispersion["mean"])) / float(value_dispersion["std"])
+            for name in metric_names:
+                row = metrics_dispersion.get(name) or {}
+                pval = primary_metrics.get(name)
+                if pval is not None and row.get("min") is not None and row.get("max") is not None and (pval < row["min"] or pval > row["max"]):
+                    primary_metrics_outside.append({"metric": name, "primary_value": pval, "stability_min": row["min"], "stability_max": row["max"], "stability_mean": row.get("mean")})
+        evidence_digests = {run.get("evidence_digest") for run in successful if run.get("evidence_digest")}
+        prompt_digests = {run.get("prompt_profile_digest") for run in successful if run.get("prompt_profile_digest")}
         company_results[company_id] = {
+            "config_consistency": {
+                "evidence_digest": next(iter(evidence_digests)) if len(evidence_digests) == 1 else None,
+                "all_runs_same_evidence": len(evidence_digests) <= 1,
+                "prompt_profile_digest": next(iter(prompt_digests)) if len(prompt_digests) == 1 else None,
+                "all_runs_same_prompt_profile": len(prompt_digests) <= 1,
+                "market_price": (payload.get("profile") or {}).get("price"),
+                "as_of": payload.get("as_of"),
+                "horizon": horizon,
+                "wacc": (payload.get("cost_cap") or {}).get("wacc"),
+                "forecast_policy": "same compact proposal path + deterministic validation + economic validation; no price/analyst targets in prompt",
+                "deterministic_inputs": {
+                    "fallback_digest": hashlib.sha256(json.dumps((payload.get("fallback") or {}).get("assumptions", {}), sort_keys=True, default=str).encode("utf-8")).hexdigest(),
+                    "claims_diluted_shares": (payload.get("profile") or {}).get("shares"),
+                },
+            },
+            "primary_comparison": {
+                "primary_value_per_share": primary_value,
+                "stability_mean": value_dispersion.get("mean"),
+                "stability_min": value_dispersion.get("min"),
+                "stability_max": value_dispersion.get("max"),
+                "primary_difference_vs_mean_pct": ((primary_value / value_dispersion["mean"] - 1.0) * 100.0) if primary_value is not None and value_dispersion.get("mean") else None,
+                "primary_z_score": z_score,
+                "within_observed_range": not primary_outside if primary_value is not None else None,
+                "primary_metrics_outside_range": primary_metrics_outside,
+                "requires_review": bool(primary_outside or material_unstable),
+                "explanation": (
+                    "Primary value deviates outside the five independent AI generations despite the same evidence snapshot/profile/cost of capital/valuation date and deterministic engine; this is AI-generation sample variability, not a deterministic arithmetic difference."
+                    if primary_outside
+                    else "Primary value lies inside the observed independent-generation range; residual dispersion still informs uncertainty."
+                ),
+            },
             "runs_requested": runs_per_company,
             "runs_completed": len(successful),
             "runs": runs,

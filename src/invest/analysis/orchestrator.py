@@ -28,12 +28,13 @@ from ..valuation.methods import build_base_assumptions, build_frozen_valuation_p
 from .acquisition import _profile_snapshot
 from .dependencies import run_generic_dependency_research
 from .economic_validation import run_adversarial_review, validate_economic_forecast
+from .eligibility import assess_eligibility
 from .evidence import run_initial_acquisition
 from .financials import acquire_financial_package
 from .peers import discover_peers
 from .reliability import _compute_claim_bounds, _confidence_and_uncertainty
 from .research import build_company_research
-from .stability import run_forecast_stability
+from .stability import _metrics_from_run, run_forecast_stability
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
 
@@ -469,6 +470,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "evidence": evidence,
             "valuation_assumptions_all": {"scenarios": GENERIC_SCENARIOS},
             "peer_metrics": _peer_metrics_for_engine(peers),
+            "prompt_profile": prompt_profile,
+            "history": history_rows,
+            "peers": peers,
+            "conditions": acquisition["conditions_report"],
+            "dependencies": dependencies,
+            "primary_value": valuation.get("base_value_per_share"),
+            "primary_metrics": _metrics_from_run(final_base_assumptions, assumptions_fixture),
+            "as_of": iso_utc(as_of),
         }
         stability = run_forecast_stability(
             companies={company_id: stability_context}, runs_per_company=int(stability_runs), budget_eur=float(stability_budget_eur), horizon=horizon, cache_root=cache_root / "_stability"
@@ -487,6 +496,25 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         claims_bounds=claims_bounds,
         stability=stability,
         market=market,
+    )
+    eligibility = assess_eligibility(
+        evidence_count=len(evidence),
+        research=research,
+        financial_data_quality=financial_package["financial_data_quality"],
+        valuation=valuation,
+        claims_bounds=claims_bounds,
+        economic_validation=economic_validation,
+        adversarial=adversarial,
+        peers=peers,
+        confidence=confidence,
+        stability=stability,
+        provenance={
+            "actuals": profile["actuals"],
+            "claims": profile["claims"],
+            "short_window_beta": (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited",
+            "fx_ads_low_confidence": ads.get("confidence") == "low" or financial_package["fx_translation"].get("status") != "verified",
+            "newer_interim_filed": bool(financial_package["financial_data_quality"].get("newer_interim_filed")),
+        },
     )
     # Scenario-specific forecasts and valuation range.
     scenarios = {}
@@ -631,6 +659,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         },
         "ai_stability": stability,
         "confidence": confidence,
+        "eligibility": eligibility,
         "ai_usage": ai_usage,
         "cache": {
             "cache_root": str(cache_root),

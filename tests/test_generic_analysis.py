@@ -1,4 +1,5 @@
-# pylint: disable=duplicate-code,unsupported-assignment-operation,unsubscriptable-object
+# ruff: noqa: E501, I001
+# pylint: disable=line-too-long,duplicate-code,unsupported-assignment-operation,unsubscriptable-object
 """Tests for the unified generic research integration, financial extraction, economic validation and reporting."""
 
 from __future__ import annotations
@@ -7,11 +8,16 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
+from invest.analysis.dependencies import _deterministic_method_e_fallback
 from invest.analysis.economic_validation import validate_economic_forecast
-from invest.analysis.financials import _extract_cover_share_info, _sec_interim_ttm
+from invest.analysis.acquisition import _blume_adjust_beta
+from invest.analysis.eligibility import assess_eligibility
+from invest.analysis.financials import _extract_6k_row, _extract_cover_share_info, _sec_interim_ttm
 from invest.analysis.orchestrator import _compute_claim_bounds
 from invest.analysis.reporting import render_company_report, render_comparison_table, shared_factor_reuse_summary
 from invest.analysis.stability import _dispersion
+from invest.cli import build_parser
+from invest.data.policies import get_policy
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,6 +82,143 @@ class FilingCoverAndInterimTests(unittest.TestCase):
         self.assertAlmostEqual(interim["ttm"]["revenue_m"], 110_000.0, places=1)
         self.assertAlmostEqual(interim["ttm"]["operating_income_m"], 24_000.0, places=1)
         self.assertTrue(interim["ttm_supersedes_annual"])
+
+
+class BetaAndSixKTests(unittest.TestCase):
+    """Tests for short-window beta shrinkage and 6-K income statement parsing."""
+
+    def test_blume_adjustment_shrinks_noisy_beta_toward_market(self):
+        self.assertAlmostEqual(_blume_adjust_beta(2.130813), 2.130813 * 0.67 + 0.33, places=6)
+        self.assertLess(_blume_adjust_beta(2.13), 2.13)
+        self.assertGreater(_blume_adjust_beta(0.34), 0.34)
+
+    def test_asml_like_6k_row_mapping(self):
+        text = "Three months ended Nine months ended Sep 28, Sep 27, Sep 28, Sep 27, 2025 2026 2025 2026 Net system sales 5,553.8 8,373.2 16,890.3 21,217.3 Total net sales 7,516.0 11,662.0 22,949.2 29,755.4 Total cost of sales"
+        row = _extract_6k_row(text, [r"Total net sales", r"(?<!Adjusted )(?<!Total )Net sales"])
+        self.assertIsNotNone(row)
+        self.assertAlmostEqual(row["current_q"], 11662.0)
+        self.assertAlmostEqual(row["prior_q"], 7516.0)
+        self.assertAlmostEqual(row["current_ytd"], 29755.4)
+        self.assertAlmostEqual(row["prior_ytd"], 22949.2)
+
+    def test_nvo_like_6k_row_skips_invalid_adjustment_table(self):
+        text = (
+            "9M 2026 PROFIT AND LOSS DKK million Reported 340B provision reversal Major impairments Adjusted Growth in DKK Growth at CER "
+            "Net sales 254,506 (26,760) 227,746 0 0% 0% "
+            "APPENDIX 1: CONDENSED INCOME STATEMENT DKK million Q3 2026 Q3 2025 9M 2026 9M 2025 "
+            "Net sales 79,195 74,976 254,506 229,920 Cost of goods sold (18,237) (17,904) (48,935) (43,640) "
+            "Operating profit 23,011 23,682 109,690 95,922"
+        )
+        row = _extract_6k_row(text, [r"(?<!Adjusted )(?<!Total )Net sales"])
+        self.assertIsNotNone(row)
+        self.assertAlmostEqual(row["current_q"], 79195.0)
+        self.assertAlmostEqual(row["prior_q"], 74976.0)
+        self.assertAlmostEqual(row["current_ytd"], 254506.0)
+        self.assertAlmostEqual(row["prior_ytd"], 229920.0)
+
+
+class DependencyFallbackTests(unittest.TestCase):
+    """Tests for labelled deterministic method-E ranges from qualitative exposures."""
+
+    def test_qualitative_expense_exposure_produces_assumption_only_operating_profit_sensitivity(self):
+        nodes = [
+            {"node_id": "test.operating_expense", "unit": "USD_m", "financial_line": "operating_expense", "baseline_value": 1000.0},
+            {"node_id": "test.operating_profit", "unit": "USD_m", "financial_line": "operating_profit", "baseline_value": 200.0},
+        ]
+        payload = {
+            "dependencies": [
+                {
+                    "dependency_id": "fuel",
+                    "estimation_method": "F_qualitative_only",
+                    "effect_node": "test.operating_expense",
+                    "existing_factor_id": "jet_fuel_crack_spread",
+                    "cause_factor_key": {"subject": "jet fuel", "metric": "price"},
+                    "factor_name": "jet fuel",
+                    "direction": "positive",
+                    "mechanism": "Higher jet fuel prices increase fuel expense.",
+                    "evidence_ids": ["E1"],
+                }
+            ]
+        }
+        result = _deterministic_method_e_fallback(payload, nodes, {"E1": {"text": "Fuel prices affect operating expenses."}}, "test")
+        self.assertEqual(len(result), 1)
+        edge = result[0]
+        self.assertEqual(edge["effect_node"], "test.operating_profit")
+        self.assertEqual(edge["direction"], "negative")
+        self.assertEqual(edge["estimation_method"], "E_explicit_assumption_range")
+        self.assertTrue(edge["inputs"][1]["assumption"])
+        self.assertIn("Deterministic method-E fallback", edge["inputs"][1]["reason"])
+        self.assertEqual(edge["evidence_ids"], ["E1"])
+
+
+class EligibilityTests(unittest.TestCase):
+    """Tests for explicit capability and portfolio eligibility gates."""
+
+    def _inputs(self, **overrides):
+        base = {
+            "evidence_count": 20,
+            "research": {"business_model": {"classification": "software"}, "financial_position": {"facts": {"revenue": 100.0}}},
+            "financial_data_quality": {
+                "annual_filing": {"form": "10-K"},
+                "interim_reconciliation": {"available": True, "source": "SEC companyfacts 10-Q bridge"},
+                "annual_reconciliation": {"warnings": []},
+            },
+            "valuation": {"base_value_per_share": 100.0, "methods": [{"template_id": "consolidated_fcff_dcf"}]},
+            "claims_bounds": {"point_estimate_refused": False, "claim_bounds_material": False},
+            "economic_validation": {"revisions": []},
+            "adversarial": {"material_challenges": []},
+            "peers": {"baskets": {"core": {"adequate": True}}},
+            "confidence": {"category_assessment": {"model_uncertainty": {"label": "medium"}, "financial_data_quality": {"label": "medium"}, "company_business_risk": {"label": "medium"}}},
+            "stability": {"material_instability_detected": False, "primary_comparison": {"within_observed_range": True}},
+            "provenance": {
+                "actuals": {
+                    "revenue": 100.0,
+                    "operating_income": 20.0,
+                    "cash_and_equivalents": 10.0,
+                    "total_debt": 5.0,
+                    "diluted_shares": 10.0,
+                    "claim_statuses": {"cash_and_equivalents": "verified", "total_debt": "verified", "diluted_shares": "verified"},
+                },
+                "claims": {"bridge_conditional": False},
+                "short_window_beta": False,
+                "fx_ads_low_confidence": False,
+                "newer_interim_filed": False,
+            },
+        }
+        base.update(overrides)
+        return base
+
+    def test_robust_company_can_be_eligible_without_external_consensus(self):
+        result = assess_eligibility(**self._inputs())
+        self.assertTrue(result["research_available"])
+        self.assertTrue(result["financially_reconciled"])
+        self.assertTrue(result["valuation_available"])
+        self.assertFalse(result["conditional_valuation"])
+        self.assertTrue(result["eligible_for_portfolio_risk_analysis"])
+        self.assertTrue(result["eligible_for_valuation_driven_allocation"])
+        self.assertFalse(result["manual_review_required"])
+        self.assertFalse(result["basis"]["external_analyst_consensus_required"])
+
+    def test_conditional_or_unstable_company_requires_manual_review(self):
+        inputs = self._inputs(
+            claims_bounds={"point_estimate_refused": False, "claim_bounds_material": True},
+            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}, "short_window_beta": True},
+            stability={"material_instability_detected": True, "primary_comparison": {"within_observed_range": False}},
+        )
+        result = assess_eligibility(**inputs)
+        self.assertTrue(result["conditional_valuation"])
+        self.assertTrue(result["eligible_for_portfolio_risk_analysis"])
+        self.assertFalse(result["eligible_for_valuation_driven_allocation"])
+        self.assertTrue(result["manual_review_required"])
+        self.assertIn("short_window_fallback_beta", result["flags"])
+        self.assertIn("primary_outside_stability_range", result["flags"])
+
+    def test_unbounded_claim_refuses_risk_eligibility(self):
+        inputs = self._inputs(claims_bounds={"point_estimate_refused": True, "claim_bounds_material": True})
+        result = assess_eligibility(**inputs)
+        self.assertFalse(result["eligible_for_portfolio_risk_analysis"])
+        self.assertFalse(result["eligible_for_valuation_driven_allocation"])
+        self.assertTrue(result["manual_review_required"])
 
 
 class EconomicValidationTests(unittest.TestCase):
@@ -295,6 +438,48 @@ class StabilityAndReuseTests(unittest.TestCase):
         self.assertEqual(summary["common_shared_registry_factor_count"], 2)
         self.assertEqual(summary["common_scenario_factor_ids"], ["f1"])
         self.assertEqual(summary["quantitative_edges_reused_across_multiple_companies"], {"f1": ["AAA", "BBB"]})
+
+
+class CliAndProviderPolicyTests(unittest.TestCase):
+    """CLI parameter coverage and provider quota negative-cache policy."""
+
+    def test_analyze_cli_supports_required_parameters_and_selective_refresh(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "analyze",
+                "ASML",
+                "NVO",
+                "--exchange",
+                "NASDAQ",
+                "--as-of",
+                "2026-12-22T00:00:00+00:00",
+                "--reporting-currency",
+                "USD",
+                "--research-depth",
+                "deep",
+                "--budget",
+                "4.0",
+                "--refresh",
+                "--refresh-tickers",
+                "ASML",
+                "--output",
+                "out.json",
+                "--report",
+                "out.md",
+                "--format",
+                "json",
+            ]
+        )
+        self.assertEqual(args.ticker, ["ASML", "NVO"])
+        self.assertEqual(args.exchange, "NASDAQ")
+        self.assertEqual(args.research_depth, "deep")
+        self.assertEqual(args.budget_eur, 4.0)
+        self.assertTrue(args.refresh)
+        self.assertEqual(args.refresh_tickers, "ASML")
+
+    def test_fmp_quota_negative_cache_extended(self):
+        self.assertGreaterEqual(get_policy("fmp").negative_ttl_quota_seconds, 1800.0)
 
 
 class GenericAnalysisSourceTests(unittest.TestCase):

@@ -1,0 +1,326 @@
+{
+  "NVDA": {
+    "primary_engine_check": 87.41127625106351,
+    "substitution_contributions": [
+      [
+        "capex_pct_revenue",
+        0.028,
+        0.0212,
+        0.34
+      ],
+      [
+        "cash_tax_rate",
+        0.17,
+        0.164,
+        0.81
+      ],
+      [
+        "dep_amort_pct_revenue",
+        0.013,
+        0.0102,
+        -0.26
+      ],
+      [
+        "ebit_margin",
+        0.6,
+        0.62,
+        2.04
+      ],
+      [
+        "nwc_pct_incremental_revenue",
+        0.26,
+        0.242,
+        0.19
+      ],
+      [
+        "revenue_growth",
+        0.22,
+        0.192,
+        -7.42
+      ],
+      [
+        "sbc_pct_revenue",
+        0.03,
+        0.0242,
+        0.0
+      ],
+      [
+        "share_dilution_pct",
+        0.002,
+        -0.0046,
+        0.0
+      ]
+    ],
+    "terminal_sensitivity": {
+      "tg-0.5%": 86.44,
+      "tg+0.5%": 88.45,
+      "roi-5pt": 85.88,
+      "roi+5pt": 88.43,
+      "margin-2pt": 85.92,
+      "margin+2pt": 88.9
+    },
+    "stable_config": {
+      "evidence_digest": "27b9c02aab579ebd07617c6fb0ed7957c6078ce45fb293eb9eac609c3714d016",
+      "all_runs_same_evidence": true,
+      "prompt_profile_digest": "7cab4fa50c23bafb3653a05f9b41a8688162c9cda002df86816ebf90365fffce",
+      "all_runs_same_prompt_profile": true,
+      "market_price": 141.44,
+      "as_of": "2026-12-22T17:55:40.262372Z",
+      "horizon": 7,
+      "wacc": 0.15449721914732556,
+      "forecast_policy": "same compact proposal path + deterministic validation + economic validation; no price/analyst targets in prompt",
+      "deterministic_inputs": {
+        "fallback_digest": "c75903a51213b9032092843b813bc5c74856d0b7563f2cb99c0b5f2acf9297f7",
+        "claims_diluted_shares": 24514.0
+      }
+    },
+    "primary_comparison": {
+      "primary_value_per_share": 87.41127625106351,
+      "stability_mean": 82.89587706125187,
+      "stability_min": 80.56630487798931,
+      "stability_max": 84.876423484417,
+      "primary_difference_vs_mean_pct": 5.4470733043516795,
+      "primary_z_score": 3.2457262076256788,
+      "within_observed_range": false,
+      "primary_metrics_outside_range": [
+        {
+          "metric": "revenue_growth_start",
+          "primary_value": 0.22,
+          "stability_min": 0.18,
+          "stability_max": 0.2,
+          "stability_mean": 0.192
+        },
+        {
+          "metric": "revenue_growth_end",
+          "primary_value": 0.06,
+          "stability_min": 0.05,
+          "stability_max": 0.05,
+          "stability_mean": 0.05
+        },
+        {
+          "metric": "ebit_margin_start",
+          "primary_value": 0.6,
+          "stability_min": 0.61,
+          "stability_max": 0.63,
+          "stability_mean": 0.62
+        },
+        {
+          "metric": "ebit_margin_end",
+          "primary_value": 0.49,
+          "stability_min": 0.5,
+          "stability_max": 0.55,
+          "stability_mean": 0.51
+        },
+        {
+          "metric": "capex_pct_revenue_mean",
+          "primary_value": 0.025857142857142856,
+          "stability_min": 0.021285714285714286,
+          "stability_max": 0.024,
+          "stability_mean": 0.022714285714285715
+        },
+        {
+          "metric": "dep_amort_pct_revenue_mean",
+          "primary_value": 0.016,
+          "stability_min": 0.011999999999999999,
+          "stability_max": 0.01442857142857143,
+          "stability_mean": 0.013514285714285715
+        }
+      ],
+      "requires_review": true,
+      "explanation": "Primary value deviates outside the five independent AI generations despite the same evidence snapshot/profile/cost of capital/valuation date and deterministic engine; this is AI-generation sample variability, not a deterministic arithmetic difference."
+    }
+  },
+  "V": {
+    "primary_engine_check": 455.7571743583057,
+    "substitution_contributions": [
+      [
+        "capex_pct_revenue",
+        0.037,
+        0.0372,
+        -0.06
+      ],
+      [
+        "cash_tax_rate",
+        0.202,
+        0.2,
+        -4.23
+      ],
+      [
+        "dep_amort_pct_revenue",
+        0.031,
+        0.031,
+        0.03
+      ],
+      [
+        "ebit_margin",
+        0.615,
+        0.612,
+        -1.49
+      ],
+      [
+        "nwc_pct_incremental_revenue",
+        0.1,
+        0.05,
+        0.78
+      ],
+      [
+        "revenue_growth",
+        0.11,
+        0.105,
+        1.56
+      ],
+      [
+        "share_dilution_pct",
+        -0.01,
+        -0.003,
+        0.0
+      ]
+    ],
+    "terminal_sensitivity": {
+      "tg-0.5%": 417.15,
+      "tg+0.5%": 506.68,
+      "roi-5pt": 443.35,
+      "roi+5pt": 464.03,
+      "margin-2pt": 444.07,
+      "margin+2pt": 467.44
+    },
+    "stable_config": {
+      "evidence_digest": "0350b88907ec8699c20d07725be2f64a6ade1b63f4b44222174ae1bfd5188a70",
+      "all_runs_same_evidence": true,
+      "prompt_profile_digest": "dec747466dd85681343f452a9f84fb415231180eedb15282512634a5323f49b7",
+      "all_runs_same_prompt_profile": true,
+      "market_price": 432.7,
+      "as_of": "2026-12-22T17:56:10.474509Z",
+      "horizon": 7,
+      "wacc": 0.06610566045332708,
+      "forecast_policy": "same compact proposal path + deterministic validation + economic validation; no price/analyst targets in prompt",
+      "deterministic_inputs": {
+        "fallback_digest": "1e4782b511e4c85ea37ce35a533d382d68840aaff59c6f4c4e378f609df53302",
+        "claims_diluted_shares": 1796.810123
+      }
+    },
+    "primary_comparison": {
+      "primary_value_per_share": 455.7571743583057,
+      "stability_mean": 452.33646712031293,
+      "stability_min": 448.2747245360182,
+      "stability_max": 455.1088988033476,
+      "primary_difference_vs_mean_pct": 0.7562307014001846,
+      "primary_z_score": 1.4317667124598017,
+      "within_observed_range": false,
+      "primary_metrics_outside_range": [
+        {
+          "metric": "ebit_margin_end",
+          "primary_value": 0.63,
+          "stability_min": 0.605,
+          "stability_max": 0.625,
+          "stability_mean": 0.6194
+        }
+      ],
+      "requires_review": true,
+      "explanation": "Primary value deviates outside the five independent AI generations despite the same evidence snapshot/profile/cost of capital/valuation date and deterministic engine; this is AI-generation sample variability, not a deterministic arithmetic difference."
+    }
+  },
+  "NVO": {
+    "primary_engine_check": 58.87867122503534,
+    "substitution_contributions": [
+      [
+        "capex_pct_revenue",
+        0.3896,
+        0.3896,
+        -0.19
+      ],
+      [
+        "cash_tax_rate",
+        0.245,
+        0.243,
+        -0.36
+      ],
+      [
+        "dep_amort_pct_revenue",
+        0.055,
+        0.054,
+        0.36
+      ],
+      [
+        "ebit_margin",
+        0.395,
+        0.394,
+        -0.09
+      ],
+      [
+        "nwc_pct_incremental_revenue",
+        0.2,
+        0.224,
+        -0.12
+      ],
+      [
+        "revenue_growth",
+        0.04,
+        0.036,
+        -1.54
+      ],
+      [
+        "sbc_pct_revenue",
+        0.005,
+        0.0052,
+        0.0
+      ],
+      [
+        "share_dilution_pct",
+        0.0,
+        -0.0002,
+        0.0
+      ]
+    ],
+    "terminal_sensitivity": {
+      "tg-0.5%": 54.53,
+      "tg+0.5%": 64.21,
+      "roi-5pt": 56.94,
+      "roi+5pt": 60.17,
+      "margin-2pt": 56.25,
+      "margin+2pt": 61.51
+    },
+    "stable_config": {
+      "evidence_digest": "cca4d8ef2aa2025a3a56850685bfb09c4532b420c9ba63c89715c4caf1fe6ba2",
+      "all_runs_same_evidence": true,
+      "prompt_profile_digest": "0cdd75872cb4cd3623b14ef1d461b9c30208bdae7367684ebc8dca9b742ca6d5",
+      "all_runs_same_prompt_profile": true,
+      "market_price": 38.14,
+      "as_of": "2026-12-22T17:56:43.275382Z",
+      "horizon": 7,
+      "wacc": 0.07891686279293414,
+      "forecast_policy": "same compact proposal path + deterministic validation + economic validation; no price/analyst targets in prompt",
+      "deterministic_inputs": {
+        "fallback_digest": "9121a6265c57d75345d5a101fe6f948e184c1f21211397fc131655973664835a",
+        "claims_diluted_shares": 4447.7
+      }
+    },
+    "primary_comparison": {
+      "primary_value_per_share": 58.87867122503534,
+      "stability_mean": 57.02199648658425,
+      "stability_min": 53.801502158633284,
+      "stability_max": 62.033479902314944,
+      "primary_difference_vs_mean_pct": 3.2560675754099933,
+      "primary_z_score": 0.6394999287961766,
+      "within_observed_range": true,
+      "primary_metrics_outside_range": [
+        {
+          "metric": "dep_amort_pct_revenue_mean",
+          "primary_value": 0.05857142857142857,
+          "stability_min": 0.06042857142857143,
+          "stability_max": 0.06785714285714285,
+          "stability_mean": 0.064
+        },
+        {
+          "metric": "nwc_pct_incremental_mean",
+          "primary_value": 0.17714285714285713,
+          "stability_min": 0.18,
+          "stability_max": 0.23285714285714285,
+          "stability_mean": 0.21000000000000002
+        }
+      ],
+      "requires_review": true,
+      "explanation": "Primary value lies inside the observed independent-generation range; residual dispersion still informs uncertainty."
+    }
+  }
+}

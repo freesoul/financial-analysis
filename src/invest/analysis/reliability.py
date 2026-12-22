@@ -182,6 +182,9 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     if stability and stability.get("material_instability_detected"):
         model_score -= 15.0
         model_issues.append(f"AI generation instability: {', '.join(stability.get('material_unstable_metrics', []))}")
+    if stability and (stability.get("primary_comparison") or {}).get("within_observed_range") is False:
+        model_score -= 10.0
+        model_issues.append("primary AI valuation lies outside the five-run independent generation range; evidence-based reconciliation required")
     model_score -= model_score_beta_penalty
     if model_score_beta_penalty:
         model_issues.append("short-window fallback beta used (FMP beta unavailable)")

@@ -316,6 +316,24 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         )
     lines.append("")
 
+    # Eligibility
+    eligibility = result.get("eligibility") or {}
+    if eligibility:
+        lines.append("## Research capability and eligibility statuses")
+        for key in (
+            "research_available",
+            "financially_reconciled",
+            "valuation_available",
+            "conditional_valuation",
+            "eligible_for_portfolio_risk_analysis",
+            "eligible_for_valuation_driven_allocation",
+            "manual_review_required",
+        ):
+            lines.append(f"- {key}: **{eligibility.get(key)}**")
+        lines.append(f"- Flags: {eligibility.get('flags') or []}")
+        lines.append(f"- Basis: {eligibility.get('basis')}")
+        lines.append("")
+
     # Invalidation conditions
     lines.append("## Conditions that would invalidate the thesis")
     if adversarial.get("invalidation_conditions"):
@@ -351,8 +369,8 @@ def render_comparison_table(results: list[dict]) -> str:
     lines = [
         "# Consolidated Investment Research Comparison",
         "",
-        "| Ticker | Company | Price / ccy | Base value | Upside/(downside) | Bear / Base / Bull | WACC / COE (β) | TV % EV | Peer basket count | Quant. dep. edges | External target (internal vs target) | Claim status | Confidence | Data / Model / Business |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|",
+        "| Ticker | Company | Price / ccy | Base value | Upside/(downside) | Bear / Base / Bull | WACC / COE (β) | TV % EV | Peer basket count | Quant. dep. edges | External target (internal vs target) | Claim status | Confidence | Data / Model / Business | Risk eligible | Allocation eligible | Manual review |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|",
     ]
     for r in results:
         ticker = r.get("ticker")
@@ -372,6 +390,7 @@ def render_comparison_table(results: list[dict]) -> str:
         cats = conf.get("category_assessment") or {}
         claims = r.get("claims") or {}
         claim_status = "refused" if r.get("point_estimate_justified") is False else ("conditional" if claims.get("bridge_conditional") else "observed")
+        eligibility = r.get("eligibility") or {}
         lines.append(
             f"| {ticker} | {r.get('identity', {}).get('name')} | {_fmt(market.get('price'), 2)} {market.get('price_currency')} | "
             f"{_fmt(r.get('base_value_per_share_published'), 2)} | {_pct(valuation.get('base_upside_downside_pct'))} | "
@@ -381,7 +400,8 @@ def render_comparison_table(results: list[dict]) -> str:
             f"{', '.join(f'{name}:{peers.get(chr(98) + chr(97) + chr(115) + chr(107) + chr(101) + chr(116) + chr(115)).get(name, {}).get(chr(99) + chr(111) + chr(117) + chr(110) + chr(116))}' for name in adequate) or 'inadequate'} | "
             f"{(r.get('dependencies', {}).get('coverage') or {}).get('quantitative_edges', 0)} | "
             f"{_fmt(ext_target, 2) if ext_target is not None else 'n/a'} ({_pct(ext_pct) if ext_pct is not None else 'n/a'}) | {claim_status} | {conf.get('confidence_label')} | "
-            f"{(cats.get('financial_data_quality') or {}).get('label')} / {(cats.get('model_uncertainty') or {}).get('label')} / {(cats.get('company_business_risk') or {}).get('label')} |"
+            f"{(cats.get('financial_data_quality') or {}).get('label')} / {(cats.get('model_uncertainty') or {}).get('label')} / {(cats.get('company_business_risk') or {}).get('label')} | "
+            f"{eligibility.get('eligible_for_portfolio_risk_analysis')} | {eligibility.get('eligible_for_valuation_driven_allocation')} | {eligibility.get('manual_review_required')} |"
         )
     lines.append("")
     lines.append(

@@ -116,6 +116,7 @@ DEFAULT_PROVIDER_POLICIES = {
         stale_retention_seconds=604800,
         cost_note="existing_configured_plan",
         usage_policy="FMP plan terms; stable endpoints only on current plan.",
+        negative_ttl_quota_seconds=1800.0,
     ),
     "eodhd": ProviderPolicy(
         provider="eodhd",

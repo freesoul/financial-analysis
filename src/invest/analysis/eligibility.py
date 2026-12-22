@@ -1,0 +1,131 @@
+"""Explicit research capability and portfolio eligibility statuses based on evidence and model quality."""
+
+from __future__ import annotations
+
+
+def assess_eligibility(
+    *,
+    evidence_count: int,
+    research: dict,
+    financial_data_quality: dict,
+    valuation: dict,
+    claims_bounds: dict,
+    economic_validation: dict,
+    adversarial: dict,
+    peers: dict,
+    confidence: dict,
+    stability: dict | None,
+    provenance: dict,
+) -> dict:
+    """Compute transparent eligibility flags without requiring optional external consensus."""
+    actuals = provenance.get("actuals") or {}
+    required_actuals_present = all(actuals.get(key) is not None for key in ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares"))
+    unresolved_required = [key for key in ("cash_and_equivalents", "total_debt", "diluted_shares") if (actuals.get("claim_statuses") or {}).get(key) in {"missing_unresolved", "missing_immaterial"}]
+    interim = financial_data_quality.get("interim_reconciliation") or {}
+    annual = financial_data_quality.get("annual_filing") or {}
+    has_annual = bool(annual)
+    interim_gap = (not interim.get("available")) and provenance.get("newer_interim_filed")
+    annual_recon = financial_data_quality.get("annual_reconciliation") or {}
+    reconciliation_warnings = [row for row in (annual_recon.get("warnings") or []) if row.get("status") == "warning"]
+    research_available = evidence_count >= 8 and bool(research.get("business_model") and (research.get("financial_position") or {}).get("facts"))
+    financially_reconciled = bool(has_annual and required_actuals_present and not unresolved_required and not interim_gap)
+    valuation_available = bool(valuation.get("base_value_per_share") is not None and valuation.get("methods"))
+    point_refused = bool(claims_bounds.get("point_estimate_refused"))
+    bridge_conditional = bool((provenance.get("claims") or {}).get("bridge_conditional"))
+    conditional_valuation = bool(bridge_conditional or claims_bounds.get("claim_bounds_material") or provenance.get("fx_ads_low_confidence"))
+    short_window_beta = provenance.get("short_window_beta", False)
+    material_claim = bool(claims_bounds.get("claim_bounds_material"))
+    material_ai_instability = bool(stability and stability.get("material_instability_detected"))
+    primary_outside = bool(stability and (stability.get("primary_comparison") or {}).get("within_observed_range") is False)
+    high_challenges = [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]
+    peer_baskets = peers.get("baskets") or {}
+    adequate_peer = any(row.get("adequate") for row in peer_baskets.values())
+    peer_inadequate = not adequate_peer
+    model_uncertainty = ((confidence.get("category_assessment") or {}).get("model_uncertainty") or {}).get("label")
+    data_quality = ((confidence.get("category_assessment") or {}).get("financial_data_quality") or {}).get("label")
+    business_risk = ((confidence.get("category_assessment") or {}).get("company_business_risk") or {}).get("label")
+    economic_revisions = economic_validation.get("revisions") or []
+    missing_core = not (research_available and financially_reconciled)
+    eligible_risk = bool(valuation_available and financially_reconciled and not point_refused and not missing_core)
+    flags_for_review = []
+    if point_refused:
+        flags_for_review.append("point_estimate_refused_unbounded_claims")
+    if bridge_conditional:
+        flags_for_review.append("conditional_claim_bridge")
+    if material_claim:
+        flags_for_review.append("material_bounded_claim_uncertainty")
+    if interim_gap:
+        flags_for_review.append("newer_interim_filing_missing_from_anchor")
+    if short_window_beta:
+        flags_for_review.append("short_window_fallback_beta")
+    if material_ai_instability:
+        flags_for_review.append("material_ai_instability")
+    if primary_outside:
+        flags_for_review.append("primary_outside_stability_range")
+    if high_challenges:
+        flags_for_review.append(f"adversarial_high_challenges:{len(high_challenges)}")
+    if peer_inadequate:
+        flags_for_review.append("inadequate_peer_sample")
+    if data_quality == "low":
+        flags_for_review.append("low_financial_data_quality")
+    if model_uncertainty == "high":
+        flags_for_review.append("high_model_uncertainty")
+    if reconciliation_warnings:
+        flags_for_review.append("reconciliation_warnings")
+    if economic_revisions:
+        flags_for_review.append("economic_validation_revisions")
+    # External analyst consensus is intentionally NOT required here.
+    eligible_allocation = bool(
+        eligible_risk
+        and not conditional_valuation
+        and not material_claim
+        and not point_refused
+        and not material_ai_instability
+        and not primary_outside
+        and not short_window_beta
+        and not high_challenges
+        and adequate_peer
+        and model_uncertainty != "high"
+        and data_quality != "low"
+        and not reconciliation_warnings
+    )
+    manual_review = bool((not eligible_risk) or flags_for_review or business_risk == "high")
+    return {
+        "research_available": research_available,
+        "financially_reconciled": financially_reconciled,
+        "valuation_available": valuation_available,
+        "conditional_valuation": conditional_valuation,
+        "eligible_for_portfolio_risk_analysis": eligible_risk,
+        "eligible_for_valuation_driven_allocation": eligible_allocation and not manual_review,
+        "manual_review_required": bool(manual_review),
+        "flags": flags_for_review,
+        "basis": {
+            "required_actuals_present": required_actuals_present,
+            "unresolved_required_claims": unresolved_required,
+            "interim_available": bool(interim.get("available")),
+            "interim_source": interim.get("source"),
+            "interim_gap_with_newer_filing": interim_gap,
+            "annual_reconciliation_warnings": len(reconciliation_warnings),
+            "adequate_peer_basket": adequate_peer,
+            "model_uncertainty": model_uncertainty,
+            "financial_data_quality": data_quality,
+            "company_business_risk": business_risk,
+            "external_analyst_consensus_required": False,
+            "external_analyst_consensus_note": "Missing analyst consensus does not invalidate an independent valuation; it only removes an external cross-check.",
+            "material_ai_instability": material_ai_instability,
+            "primary_outside_stability_range": primary_outside,
+            "short_window_beta": short_window_beta,
+            "high_adversarial_challenges": len(high_challenges),
+            "economic_validation_revisions": len(economic_revisions),
+            "provenance": provenance,
+        },
+        "definitions": {
+            "research_available": "Sufficient public evidence and basic financial facts exist to research the company.",
+            "financially_reconciled": "Annual anchor exists, required bridge facts are present, and newer interim disclosures are reconciled into the TTM anchor when available.",
+            "valuation_available": "At least one applicable independent valuation method produced a value.",
+            "conditional_valuation": "Value remains conditional on bounded/unresolved claims or low-confidence FX/ADS translation.",
+            "eligible_for_portfolio_risk_analysis": "Valuation available on reconciled financials without unbounded claim refusal; usable for risk inventory with flags.",
+            "eligible_for_valuation_driven_allocation": "Stricter gate: no material conditional claims, beta/AI/peer/adversarial reliability flags, and clean reconciliation.",
+            "manual_review_required": "An analyst must review flagged limitations before downstream portfolio decisions.",
+        },
+    }
