@@ -50,7 +50,7 @@ class BrokerGatewayCliTests(unittest.TestCase):
         self.assertEqual(resolve_portfolio_path("x.json", "etoro"), cache / "x.json")
         self.assertEqual(resolve_portfolio_path("sub/x.json", "etoro"), Path("sub/x.json"))
         self.assertEqual(resolve_portfolio_path(str(self.root / "abs.json"), "ibkr"), self.root / "abs.json")
-        with self.assertRaises(Exception):
+        with self.assertRaises(BrokerConfigurationError):
             resolve_portfolio_path(None, "ibkr", "bad id!")
 
     def test_disabled_fails_before_constructing_connector(self):

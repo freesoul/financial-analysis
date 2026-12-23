@@ -7,10 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from invest.brokers.base import Acquisition
 from invest.brokers.cli import handle_brokers
 from invest.brokers.config import load_etoro_config
-from invest.brokers.errors import BrokerAuthenticationError, BrokerConfigurationError
+from invest.brokers.errors import BrokerAuthenticationError, BrokerConfigurationError, BrokerReportIncompleteError
 from invest.brokers.etoro_gateway import EToroClient
 from invest.brokers.etoro_normalize import normalize_portfolio
 from invest.brokers.storage import PrivateBrokerStore
@@ -115,7 +114,7 @@ class EToroNormalizeTests(unittest.TestCase):
 
     def test_invalid_account_fails(self):
         raw = b"{}"
-        with self.assertRaises(Exception):
+        with self.assertRaises(BrokerReportIncompleteError):
             normalize_portfolio("bad id!", synthetic_payload(), evidence=raw, fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")
 
 
@@ -136,7 +135,7 @@ class EToroClientTests(unittest.TestCase):
         self.assertEqual(result["status"], "connected")
         self.assertEqual(result["position_count"], 1)
         self.assertNotIn("42", json.dumps(result))
-        method, url, headers = transport.calls[0]
+        _method, url, headers = transport.calls[0]
         self.assertEqual(url, "https://public-api.etoro.com/api/v1/trading/info/portfolio")
         self.assertEqual(headers["x-api-key"], "api-key-value")
         self.assertIn("x-request-id", headers)
@@ -182,8 +181,6 @@ class EToroSyncCliTests(unittest.TestCase):
     def test_sync_then_idempotent(self):
         env = {"ETORO_API_KEY": "k", "ETORO_USER_KEY": "u", "ETORO_SYNC_ENABLED": "true"}
         with patch("invest.brokers.cli.EToroClient") as connector:
-            transport = _Transport(200, synthetic_payload())
-            fake = EToroClient(etoro_config(), store=_Store(), transport=transport)
             connector.side_effect = lambda config, store: EToroClient(config, store=_Store(), transport=_Transport(200, synthetic_payload()))
             first = json.loads(handle_brokers(self._args(), env_map=env, store=self.store))
             self.assertEqual(first["accepted"], 1)

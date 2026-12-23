@@ -50,7 +50,7 @@ def _timestamp(value, label):
     if not isinstance(value, str):
         _invalid()
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError:
         _invalid()
     if parsed.utcoffset() is None:
@@ -107,7 +107,7 @@ def _position_row(account_id: str, record: dict, index: int):
     acquisition_date = None
     if isinstance(opened_at, str) and opened_at:
         try:
-            acquisition_date = datetime.fromisoformat(opened_at.replace("Z", "+00:00")).date().isoformat()
+            acquisition_date = datetime.fromisoformat(opened_at).date().isoformat()
         except ValueError:
             acquisition_date = None
     instrument = {

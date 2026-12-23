@@ -13,8 +13,11 @@ class BrokerContractTests(unittest.TestCase):
         for provider in ("ibkr_flex", "ibkr_gateway", "etoro"):
             rows = matrix(provider)
             self.assertEqual(set(rows), set(CAPABILITIES))
-            self.assertTrue(all(not row["implemented"] and not row["successfully_tested_live"] for row in rows.values()))
+            # Live success is never inferred from code; only a deliberate override sets it.
+            self.assertTrue(all(not row["successfully_tested_live"] for row in rows.values()))
             self.assertTrue(all(row["access"] == "unknown_awaiting_verification" for row in rows.values()))
+            # Implemented capabilities must already be officially documented.
+            self.assertTrue(all(not row["implemented"] or row["officially_documented"] for row in rows.values()))
 
     def test_snapshot_is_incomplete_until_certified(self):
         result = batch("ibkr", "SYNTHETIC", "USD", "2026-01-01", "end_of_day")

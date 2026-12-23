@@ -13,7 +13,8 @@ from .analysis.orchestrator import analyze_ticker
 from .analysis.reporting import render_analysis_markdown, render_comparison_table, shared_factor_reuse_summary
 from .artifacts import iso_utc
 from .artifacts import parse_iso as parse_statements_iso
-from .brokers.cli import add_brokers_parser, handle_brokers
+from .brokers.cli import add_brokers_parser, handle_brokers, resolve_portfolio_path
+from .brokers.consolidate import ConsolidationError, consolidate_paths
 from .brokers.storage import PrivateBrokerStore
 from .cases.conditions_case import (
     DEFAULT_CONDITIONS_AS_OF,
@@ -317,7 +318,9 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("data-quality", "Data quality, missing information and provenance"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
-        sub.add_argument("--portfolio", required=True)
+        sub.add_argument("--portfolio", default=None, help="Portfolio JSON path (omit with --latest)")
+        sub.add_argument("--latest", action="store_true", help="Use the consolidated view of all synced broker portfolios")
+        sub.add_argument("--portfolio-id", default="default", help="Broker portfolio id to consolidate with --latest (default: default)")
         sub.add_argument("--as-of", default=None)
         sub.add_argument("--analysis-results", nargs="*", default=None, help="Optional existing company analysis JSON file(s)/directory for enrichment only")
         sub.add_argument("--tolerance", type=float, default=1.0, help="Broker reconciliation tolerance in base currency")
@@ -333,7 +336,9 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("risk-report", "Consolidated risk report with JSON, Markdown, Excel and SVG visualizations"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
-        sub.add_argument("--portfolio", required=True)
+        sub.add_argument("--portfolio", default=None, help="Portfolio JSON path (omit with --latest)")
+        sub.add_argument("--latest", action="store_true", help="Use the consolidated view of all synced broker portfolios")
+        sub.add_argument("--portfolio-id", default="default", help="Broker portfolio id to consolidate with --latest (default: default)")
         sub.add_argument("--as-of", default=None)
         sub.add_argument("--analysis-results", nargs="*", default=None, help="Company analysis JSON file(s)/directory for research reuse and validated fundamental sensitivities")
         sub.add_argument("--market-data", default=None, help="JSON market price/benchmark/FX/risk-free history file")
@@ -349,6 +354,17 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--report", default=None, help="Markdown report output (risk-report)")
         sub.add_argument("--xlsx", default=None, help="Excel workbook output (risk-report)")
         sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
+    p_refresh = portfolio_sub.add_parser("refresh", help="Sync all configured brokers, then show the consolidated portfolio and data quality")
+    p_refresh.add_argument("--portfolio-id", default="default", help="Broker portfolio id to sync and consolidate (default: default)")
+    p_refresh.add_argument("--profile", default=None)
+    p_refresh.add_argument("--base-currency", default="EUR")
+    p_refresh.add_argument("--as-of", default=None)
+    p_refresh.add_argument("--analysis-results", nargs="*", default=None)
+    p_refresh.add_argument("--tolerance", type=float, default=1.0)
+    p_refresh.add_argument("--brokers", default="ibkr,etoro", help="Comma-separated brokers to sync (default: ibkr,etoro)")
+    p_refresh.add_argument("--skip-sync", action="store_true", help="Do not contact brokers; only show the last consolidated state")
+    p_refresh.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
+    p_refresh.add_argument("--output", default=None)
     analyze = subparsers.add_parser(
         "analyze",
         help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
@@ -606,9 +622,71 @@ def _handle_valuation_case(args) -> None:
     _write_output(payload, args.output)
 
 
+def _broker_portfolio_paths(brokers: list[str], portfolio_id: str) -> list[Path]:
+    return [resolve_portfolio_path(None, broker, portfolio_id) for broker in brokers]
+
+
+def _write_consolidated_temp(args) -> Path:
+    """Consolidate every synced broker file for --latest and return a temporary path."""
+    brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
+    portfolio_id = getattr(args, "portfolio_id", "default") or "default"
+    paths = _broker_portfolio_paths(brokers, portfolio_id)
+    base_currency = getattr(args, "base_currency", "EUR") or "EUR"
+    try:
+        consolidated = consolidate_paths(paths, base_currency=base_currency)
+    except ConsolidationError as exc:
+        raise EvidenceError(str(exc)) from None
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", prefix="invest-consolidated-", delete=False, encoding="utf-8") as handle:
+        json.dump(consolidated, handle, ensure_ascii=False)
+        handle.write("\n")
+        temp_path = handle.name
+    return Path(temp_path)
+
+
+def _handle_portfolio_refresh(args) -> None:
+    """Sync all configured brokers, then render the consolidated portfolio with data quality."""
+    brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
+    sync_status = {}
+    if not getattr(args, "skip_sync", False):
+        for broker in brokers:
+            broker_args = argparse.Namespace(
+                brokers_command="sync",
+                broker=broker,
+                all_brokers=False,
+                profile=getattr(args, "profile", None),
+                output_format="json",
+                output=None,
+                portfolio=None,
+                portfolio_id=getattr(args, "portfolio_id", "default"),
+                base_currency=getattr(args, "base_currency", "EUR"),
+                dry_run=False,
+            )
+            try:
+                payload = json.loads(handle_brokers(broker_args))
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                sync_status[broker] = {"status": "error", "detail": str(exc)}
+                continue
+            sync_status[broker] = {"status": payload.get("status"), "accepted": payload.get("accepted"), "duplicates": payload.get("duplicates")}
+    consolidated_path = _write_consolidated_temp(args)
+    args.portfolio = str(consolidated_path)
+    if getattr(args, "portfolio_format", "text") == "json":
+        view_args = argparse.Namespace(**{**vars(args), "portfolio_command": "overview"})
+        _handle_portfolio(view_args)
+        return
+    view_args = argparse.Namespace(**{**vars(args), "portfolio_command": "overview"})
+    _handle_portfolio(view_args)
+
+
 def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements
     """Read-only portfolio import, validation, overview and exposure/inventory views."""
     command = args.portfolio_command
+    if command == "refresh":
+        return _handle_portfolio_refresh(args)
+    if getattr(args, "latest", False):
+        consolidated_path = _write_consolidated_temp(args)
+        args.portfolio = str(consolidated_path)
+    elif not getattr(args, "portfolio", None):
+        raise EvidenceError("provide --portfolio or --latest")
     portfolio_path = Path(args.portfolio)
     as_of = date.fromisoformat(args.as_of[:10]) if getattr(args, "as_of", None) else None
     if command == "import":

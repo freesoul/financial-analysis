@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
-import socket
 import time
 import uuid
 from datetime import UTC, datetime
@@ -134,7 +133,7 @@ class EToroClient:
         for attempt in range(policy.max_retries + 1):
             try:
                 with self._store.budget_lease("etoro", budget_key, clock=self._clock, sleep=self._sleep):
-                    status, response_headers, raw = self._transport.request("GET", url, headers, None, policy.connect_timeout_seconds, policy.read_timeout_seconds)
+                    status, _response_headers, raw = self._transport.request("GET", url, headers, None, policy.connect_timeout_seconds, policy.read_timeout_seconds)
             except BrokerError:
                 if attempt < policy.max_retries:
                     self._sleep(policy.backoff_base_seconds)

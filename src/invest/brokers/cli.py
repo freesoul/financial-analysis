@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 from ..portfolio.accounting import new_portfolio
+from .capability_matrix import CAPABILITIES, broker_coverage
 from .config import configuration_status, load_etoro_config, load_ibkr_config
 from .errors import BrokerConfigurationError, BrokerError
 from .etoro_gateway import EToroClient
@@ -36,7 +37,7 @@ def default_portfolio_name(broker: str, portfolio_id: str = DEFAULT_PORTFOLIO_ID
 def resolve_portfolio_path(value: str | None, broker: str = "ibkr", portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> Path:
     """Resolve a portfolio path per broker and portfolio id; bare names land in ./.cache/invest/brokers."""
     path = Path(value or default_portfolio_name(broker, portfolio_id)).expanduser()
-    if path.is_absolute() or path.parent != Path("."):
+    if path.is_absolute() or len(path.parts) != 1:
         return path
     return BROKER_CACHE_DIR / path.name
 
@@ -74,8 +75,9 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
     setup.add_argument("broker", choices=("ibkr", "etoro"), help="Broker to configure")
     setup.add_argument("--output", default=None, help="Write output to a file")
     for name in ("test", "sync"):
-        command = brokers_sub.add_parser(name, help=f"{name.title()} the explicitly enabled read-only IBKR Gateway")
-        command.add_argument("broker", choices=("ibkr", "etoro"))
+        command = brokers_sub.add_parser(name, help=f"{name.title()} one or all enabled read-only brokers")
+        command.add_argument("broker", nargs="?", choices=("ibkr", "etoro"), default=None, help="Broker to sync (omit with --all)")
+        command.add_argument("--all", action="store_true", dest="all_brokers", help="Sync every configured broker")
         command.add_argument("--profile", default=None)
         command.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
         command.add_argument("--output", default=None)
@@ -94,6 +96,10 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
     login.add_argument("--wait", type=int, default=600, help="Seconds to wait for the browser login to complete (default: 600)")
     login.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
     login.add_argument("--output", default=None)
+    coverage = brokers_sub.add_parser("coverage", help="Show documented, implemented and live-verified capabilities per broker")
+    coverage.add_argument("broker", nargs="?", choices=("ibkr", "etoro"), default=None, help="Optional single broker (default: all)")
+    coverage.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
+    coverage.add_argument("--output", default=None)
     return brokers
 
 
@@ -301,6 +307,33 @@ def render_setup_text(broker: str) -> str:
     raise ValueError(f"unsupported broker setup target: {broker}")
 
 
+def _render_coverage_text(coverage: dict) -> str:
+    lines = ["Broker capability coverage (documented, implemented, live-verified are distinct)"]
+    for broker, rows in coverage.items():
+        documented = sum(1 for row in rows.values() if row.get("officially_documented"))
+        implemented = sum(1 for row in rows.values() if row.get("implemented"))
+        live = sum(1 for row in rows.values() if row.get("successfully_tested_live"))
+        lines.append(f"{broker}: documented={documented} implemented={implemented} live_verified={live}")
+        for key in CAPABILITIES:
+            row = rows[key]
+            flags = []
+            flags.append("doc" if row.get("officially_documented") else "-")
+            flags.append("impl" if row.get("implemented") else "-")
+            flags.append("live" if row.get("successfully_tested_live") else "-")
+            if row.get("permission_restricted"):
+                flags.append("restricted")
+            lines.append(f"  {'/'.join(flags):<22} {key}")
+    return "\n".join(lines) + "\n"
+
+
+def _run_coverage_command(args) -> str:
+    brokers = [args.broker] if getattr(args, "broker", None) else ["ibkr", "etoro"]
+    coverage = {broker: broker_coverage(broker) for broker in brokers}
+    if args.output_format == "json":
+        return json.dumps(coverage, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+    return _render_coverage_text(coverage)
+
+
 def _atomic_portfolio_write(path: Path, portfolio: dict) -> None:
     """Replace the portfolio only after a fully flushed owner-only write."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -345,7 +378,8 @@ def _save_evidence(store, profile: str, acquisition, accepted_ids: set[str]) -> 
 
 def _sync_gateway(args, connector, store, profile):
     acquisition = connector.fetch()
-    path = resolve_portfolio_path(args.portfolio, getattr(args, "broker", "ibkr"), getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID))
+    broker = getattr(args, "broker", None) or "ibkr"
+    path = resolve_portfolio_path(args.portfolio, broker, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID))
     if args.dry_run:
         result = sync_acquisition(_read_portfolio(path, args.base_currency, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID)), acquisition)
     else:
@@ -416,35 +450,65 @@ def _run_login_command(args, *, env_map=None):
 
 
 def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -> str:
-    """Handle broker diagnostics, setup, and explicitly opted-in gateway reads."""
-    if args.brokers_command == "status":
+    """Handle broker diagnostics, setup, coverage and explicitly opted-in reads."""
+    command = args.brokers_command
+    if command == "status":
         status = configuration_status(profile=args.profile, env_map=env_map, store=store)
-        if args.output_format == "json":
-            return json.dumps(status, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
-        return render_status_text(status)
-    if args.brokers_command == "setup":
+        return _render(status, args.output_format)
+    if command == "setup":
         return render_setup_text(args.broker)
-    if args.brokers_command == "gateway":
+    if command == "coverage":
+        return _run_coverage_command(args)
+    if command == "gateway":
         return _run_gateway_command(args, env_map=env_map)
-    if args.brokers_command == "login":
+    if command == "login":
         return _run_login_command(args, env_map=env_map)
-    if args.brokers_command in {"test", "sync"}:
-        active_store = store if store is not None else PrivateBrokerStore()
-        if args.broker == "etoro":
+    if command in {"test", "sync"}:
+        return _run_test_or_sync(args, env_map=env_map, store=store)
+    raise ValueError(f"unsupported brokers command: {command}")
+
+
+def _run_test_or_sync(args, *, env_map, store) -> str:
+    active_store = store if store is not None else PrivateBrokerStore()
+    if getattr(args, "all_brokers", False):
+        brokers = ["ibkr", "etoro"]
+    elif args.broker:
+        brokers = [args.broker]
+    else:
+        raise BrokerConfigurationError("specify a broker or --all")
+    if len(brokers) == 1:
+        return _render_payload(_run_single_broker(args, brokers[0], active_store, env_map), args.output_format)
+    results = {broker: _run_single_broker(args, broker, active_store, env_map) for broker in brokers}
+    if args.output_format == "json":
+        return json.dumps(results, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+    return "\n".join(f"[{broker}] " + " ".join(f"{key}={value}" for key, value in payload.items()) for broker, payload in results.items()) + "\n"
+
+
+def _render_payload(payload: dict, output_format: str) -> str:
+    if output_format == "json":
+        return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+    return "\n".join(f"{key}={value}" for key, value in payload.items()) + "\n"
+
+
+def _run_single_broker(args, broker: str, active_store, env_map) -> dict:
+    """Run one broker's test/sync and return the safe payload dict."""
+    previous = getattr(args, "broker", None)
+    args.broker = broker
+    try:
+        if broker == "etoro":
             config = load_etoro_config(profile=getattr(args, "profile", None) or "default", env_map=env_map)
             connector = EToroClient(config, store=active_store)
-            payload = connector.test_connection() if args.brokers_command == "test" else _sync_gateway(args, connector, active_store, config["profile"])
-            if args.output_format == "json":
-                return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
-            return "\n".join(f"{key}={value}" for key, value in payload.items()) + "\n"
+            if args.brokers_command == "test":
+                return connector.test_connection()
+            return _sync_gateway(args, connector, active_store, config["profile"])
         config = _gateway_config(args, env_map)
         try:
             prepare_session(config, active_store, open_login=args.brokers_command == "sync")
         except GatewayLauncherError as exc:
             raise BrokerConfigurationError(str(exc)) from None
         connector = IbkrGatewayClient(config, store=active_store)
-        payload = connector.test_connection() if args.brokers_command == "test" else _sync_gateway(args, connector, active_store, config["profile"])
-        if args.output_format == "json":
-            return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
-        return "\n".join(f"{key}={value}" for key, value in payload.items()) + "\n"
-    raise ValueError(f"unsupported brokers command: {args.brokers_command}")
+        if args.brokers_command == "test":
+            return connector.test_connection()
+        return _sync_gateway(args, connector, active_store, config["profile"])
+    finally:
+        args.broker = previous
