@@ -7,10 +7,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from invest.brokers.broker_report import build_identity_coverage
 from invest.brokers.capability_matrix import CAPABILITIES, broker_coverage, matrix
 from invest.brokers.cli import handle_brokers
 from invest.brokers.consolidate import ConsolidationError, consolidate_portfolios
 from invest.brokers.errors import BrokerConfigurationError
+from invest.brokers.sync import _enriches
 from invest.portfolio.accounting import compute_portfolio, merge_fx_rates, new_portfolio
 
 
@@ -88,6 +90,36 @@ class ConsolidationComputeTests(unittest.TestCase):
         merge_fx_rates(merged, {"fx_rates": {"USD": 0.9}, "as_of": "2026-12-23", "source": "test"})
         computed = compute_portfolio(merged, as_of=None)
         self.assertIn("issuer_concentration", computed)
+
+
+class IdentityAndEnrichmentTests(unittest.TestCase):
+    def test_enriches_only_pure_superset(self):
+        old = {"instrument_id": "x", "asset_class": "other", "name": None}
+        self.assertTrue(_enriches(old, {"instrument_id": "x", "asset_class": "other", "name": "N", "symbol": "S"}))
+        self.assertFalse(_enriches(old, {"instrument_id": "x", "asset_class": "equity", "name": "N"}))
+        self.assertFalse(_enriches(old, {"instrument_id": "x"}))
+
+    def test_identity_coverage_counts_and_nav(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        doc = new_portfolio()
+        doc["accounts"]["E1"] = {"account_id": "E1", "broker": "etoro", "base_currency": "USD"}
+        doc["instruments"]["etoro_1_real_asset"] = {"instrument_id": "etoro_1_real_asset", "symbol": "AAPL", "identity_resolved": True}
+        doc["instruments"]["etoro_2_real_asset"] = {"instrument_id": "etoro_2_real_asset", "name": None}
+        doc["lots"] = [
+            {"account_id": "E1", "lot_id": "a", "instrument_id": "etoro_1_real_asset", "market_value": 100.0, "market_value_currency": "USD"},
+            {"account_id": "E1", "lot_id": "b", "instrument_id": "etoro_2_real_asset", "market_value": 50.0, "market_value_currency": "USD"},
+        ]
+        (root / "etoro-default.json").write_text(json.dumps(doc))
+        report = build_identity_coverage([root / "etoro-default.json"])
+        self.assertEqual(report["brokers"]["etoro"]["positions"], 2)
+        self.assertEqual(report["brokers"]["etoro"]["resolved"], 1)
+        self.assertEqual(report["brokers"]["etoro"]["count_pct"], 50.0)
 
 
 class CapabilityTests(unittest.TestCase):

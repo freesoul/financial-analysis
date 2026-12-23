@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 from ..portfolio.accounting import new_portfolio
-from .broker_report import build_diagnostics, build_history, build_reconciliation, render_diagnostics_text, render_history_text, render_reconciliation_text
+from .broker_report import build_diagnostics, build_history, build_identity_coverage, build_reconciliation, render_diagnostics_text, render_history_text, render_reconciliation_text
 from .capability_matrix import CAPABILITIES, broker_coverage
 from .config import configuration_status, load_etoro_config, load_ibkr_config
 from .errors import BrokerConfigurationError, BrokerError
@@ -108,6 +108,7 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
         ("reconcile", "Reconcile broker-reported totals against computed values per account (offline)"),
         ("history", "Summarize synced snapshot coverage and limitations per account (offline)"),
         ("diagnostics", "Show documented vs implemented broker capabilities (offline)"),
+        ("identity", "Report instrument identity coverage by position count and NAV share (offline)"),
     ):
         cmd = brokers_sub.add_parser(name, help=help_text)
         cmd.add_argument("--portfolio-id", default=DEFAULT_PORTFOLIO_ID)
@@ -336,6 +337,15 @@ def _run_report_command(args) -> str:
     if command == "history":
         report = build_history(_report_paths(args))
         return _render(report, args.output_format) if args.output_format == "json" else render_history_text(report)
+    if command == "identity":
+        fx = json.loads(Path(args.fx_rates).read_text(encoding="utf-8")) if getattr(args, "fx_rates", None) else None
+        report = build_identity_coverage(_report_paths(args), base_currency=args.base_currency, fx_rates=fx)
+        if args.output_format == "json":
+            return _render(report, "json")
+        lines = [f"Instrument identity coverage (files: {', '.join(report['files'])})"]
+        for broker, stats in report.get("brokers", {}).items():
+            lines.append(f"- {broker}: {stats['resolved']}/{stats['positions']} resolved ({stats['count_pct']}% by count, {stats['nav_pct']}% by NAV)")
+        return "\n".join(lines) + "\n"
     fx = None
     if getattr(args, "fx_rates", None):
         fx = json.loads(Path(args.fx_rates).read_text(encoding="utf-8"))
@@ -495,7 +505,7 @@ def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -
         return render_setup_text(args.broker)
     if command == "coverage":
         return _run_coverage_command(args)
-    if command in {"reconcile", "history", "diagnostics"}:
+    if command in {"reconcile", "history", "diagnostics", "identity"}:
         return _run_report_command(args)
     if command == "gateway":
         return _run_gateway_command(args, env_map=env_map)

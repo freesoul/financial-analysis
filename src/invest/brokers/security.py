@@ -55,7 +55,7 @@ def safe_error_payload(exc: BaseException) -> dict:
 class EndpointAllowlist:
     """Explicit HTTPS host, port and exact path rules, permitting GET only."""
 
-    def __init__(self, rules: dict[str, list[str]], *, host: str, port: int = 443, query: dict[str, set[str]] | None = None) -> None:
+    def __init__(self, rules: dict[str, list[str]], *, host: str, port: int = 443, query: dict[str, set[str]] | None = None, value_patterns: dict[str, str] | None = None) -> None:
         if not host or not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or not 1 <= port <= 65535:
             raise ValueError("invalid allowlist host or port")
         if set(rules) != {"GET"} or not rules["GET"]:
@@ -68,8 +68,13 @@ class EndpointAllowlist:
         self.query = {path: frozenset(keys) for path, keys in (query or {}).items()}
         if set(self.query) - set(self.rules["GET"]) or any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", key) for keys in self.query.values() for key in keys):
             raise ValueError("invalid allowlist query rules")
+        # Per-path value patterns may relax the default strict charset (e.g. a
+        # comma-separated projection list) while keeping host/path/keys exact.
+        self.value_patterns = {path: re.compile(pattern) for path, pattern in (value_patterns or {}).items()}
+        if set(self.value_patterns) - set(self.rules["GET"]):
+            raise ValueError("invalid allowlist value patterns")
 
-    def is_allowed(self, method: str, url: str) -> bool:
+    def is_allowed(self, method: str, url: str) -> bool:  # pylint: disable=too-many-return-statements
         """Reject ambiguous URL encodings, credentials, fragments and host mismatch."""
         try:
             if any(ord(char) < 33 or ord(char) == 127 for char in url):
@@ -78,7 +83,7 @@ class EndpointAllowlist:
             port = 443 if parts.port is None else parts.port
             pairs = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True) if parts.query else []
             keys = [key for key, _ in pairs]
-            return (
+            if not (
                 method == "GET"
                 and parts.scheme == "https"
                 and parts.hostname == self.host
@@ -89,8 +94,18 @@ class EndpointAllowlist:
                 and parts.path in self.rules["GET"]
                 and len(keys) == len(set(keys))
                 and set(keys) <= self.query.get(parts.path, frozenset())
-                and all(re.fullmatch(r"[A-Za-z0-9._~-]{1,4096}", value) and (key != "v" or value == "3") for key, value in pairs)
-            )
+            ):
+                return False
+            pattern = self.value_patterns.get(parts.path)
+            for key, value in pairs:
+                if pattern is not None:
+                    if pattern.fullmatch(value) is None:
+                        return False
+                elif re.fullmatch(r"[A-Za-z0-9._~-]{1,4096}", value) is None:
+                    return False
+                if key == "v" and value != "3":
+                    return False
+            return True
         except ValueError:
             return False
 

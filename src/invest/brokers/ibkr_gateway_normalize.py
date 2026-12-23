@@ -124,8 +124,21 @@ def _position(account_id, row, index):
         _invalid()
     venue_key = re.sub(r"[^a-z0-9]+", "_", (venue or "").lower()).strip("_")
     listing_id = f"ibkr_{conid}_{venue_key}_{currency.lower()}" if venue_key else None
-    instrument = {"instrument_id": instrument_id, "issuer_id": None, "asset_class": classes.get(raw_type.upper(), "other"), "instrument_type": raw_type, "currency": currency}
-    listing = {"listing_id": listing_id, "instrument_id": instrument_id, "exchange": venue, "currency": currency}
+    ticker = row.get("ticker") or row.get("contractDesc")
+    if ticker is not None and (not isinstance(ticker, str) or len(ticker) > 100):
+        ticker = None
+    instrument = {
+        "instrument_id": instrument_id,
+        "issuer_id": None,
+        "name": row.get("contractDesc") if isinstance(row.get("contractDesc"), str) else None,
+        "symbol": ticker,
+        "exchange": venue,
+        "asset_class": classes.get(raw_type.upper(), "other"),
+        "instrument_type": raw_type,
+        "currency": currency,
+        "identity_resolved": bool(ticker),
+    }
+    listing = {"listing_id": listing_id, "instrument_id": instrument_id, "exchange": venue, "currency": currency, "ticker": ticker}
     preserved = (
         "conid",
         "exchange",

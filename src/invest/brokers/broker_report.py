@@ -100,6 +100,48 @@ def build_diagnostics(providers: tuple[str, ...] = ("ibkr_gateway", "etoro")) ->
     return report
 
 
+def build_identity_coverage(paths: list[Path], *, base_currency: str = "EUR", fx_rates: dict | None = None) -> dict:
+    """Report how many positions (count and NAV share) have resolved instrument identity."""
+    portfolio, existing = _load(paths)
+    if portfolio is None:
+        return {"files": [], "brokers": {}, "note": "no synced broker portfolios"}
+    if fx_rates:
+        merge_fx_rates(portfolio, fx_rates)
+    rates = {}
+    for row in portfolio.get("fx_rates", []) if isinstance(portfolio.get("fx_rates"), list) else []:
+        if isinstance(row, dict) and row.get("currency"):
+            rates[str(row["currency"]).upper()] = row.get("rate")
+    for currency, payload in (portfolio.get("fx_rates") if isinstance(portfolio.get("fx_rates"), dict) else {}).items():
+        if isinstance(payload, dict):
+            rates[str(currency).upper()] = payload.get("rate")
+    instruments = portfolio.get("instruments", {})
+    broker_stats = {}
+    for lot in portfolio.get("lots", []):
+        account_id = lot.get("account_id")
+        account = portfolio.get("accounts", {}).get(account_id, {})
+        broker = account.get("broker") or "unknown"
+        stats = broker_stats.setdefault(broker, {"positions": 0, "resolved": 0, "value_total": 0.0, "value_resolved": 0.0})
+        stats["positions"] += 1
+        inst = instruments.get(lot.get("instrument_id"), {})
+        resolved = bool(inst.get("identity_resolved") or inst.get("isin") or inst.get("symbol"))
+        if resolved:
+            stats["resolved"] += 1
+        value = lot.get("market_value")
+        if isinstance(value, (int, float)):
+            currency = str(lot.get("market_value_currency") or account.get("base_currency") or base_currency).upper()
+            rate = 1.0 if currency == base_currency.upper() else rates.get(currency)
+            if rate:
+                stats["value_total"] += value * rate
+                if resolved:
+                    stats["value_resolved"] += value * rate
+    result = {}
+    for broker, stats in broker_stats.items():
+        count_pct = round(stats["resolved"] / stats["positions"] * 100.0, 2) if stats["positions"] else 0.0
+        nav_pct = round(stats["value_resolved"] / stats["value_total"] * 100.0, 2) if stats["value_total"] else None
+        result[broker] = {"positions": stats["positions"], "resolved": stats["resolved"], "count_pct": count_pct, "nav_pct": nav_pct}
+    return {"files": [p.name for p in existing], "brokers": result}
+
+
 def render_reconciliation_text(report: dict) -> str:
     """Render reconciliation rows as aligned text."""
     lines = [f"Broker reconciliation: {report['status']} (base {report['base_currency']})", f"files: {', '.join(report['files'])}"]

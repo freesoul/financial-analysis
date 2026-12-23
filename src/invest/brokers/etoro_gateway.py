@@ -12,8 +12,8 @@ import http.client
 import json
 import time
 import uuid
-from datetime import UTC, datetime
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from .base import Acquisition
@@ -32,6 +32,8 @@ _BALANCES_HISTORY_PATH = "/api/v1/balances/trading/history"
 _TRADE_HISTORY_PATH = "/api/v1/trading/info/trade/history"
 _TRADE_HISTORY_DEMO_PATH = "/api/v1/trading/info/demo/trade/history"
 _MARKET_SEARCH_PATH = "/api/v1/market-data/search"
+_MARKET_INSTRUMENTS_PATH = "/api/v1/market-data/instruments"
+_MARKET_RATES_PATH = "/api/v1/market-data/instruments/rates"
 _MAX_RESPONSE = 16 * 1024 * 1024
 
 
@@ -53,13 +55,24 @@ class EToroAllowlist:
             _TRADE_HISTORY_PATH,
             _TRADE_HISTORY_DEMO_PATH,
             _MARKET_SEARCH_PATH,
+            _MARKET_INSTRUMENTS_PATH,
+            _MARKET_RATES_PATH,
         ]
         query = {
             _TRADE_HISTORY_PATH: {"minDate", "MinDate", "page", "pageSize"},
             _TRADE_HISTORY_DEMO_PATH: {"minDate", "MinDate", "page", "pageSize"},
-            _MARKET_SEARCH_PATH: {"fields", "internalSymbolFull"},
+            _MARKET_SEARCH_PATH: {"fields", "internalSymbolFull", "instrumentId"},
+            _MARKET_INSTRUMENTS_PATH: {"instrumentIds"},
+            _MARKET_RATES_PATH: {"instrumentIds"},
         }
-        self._fixed = EndpointAllowlist({"GET": paths}, host=parts.hostname, port=parts.port or 443, query=query)
+        # Projection/ID lists contain commas and digits: allow a slightly wider
+        # but still constrained charset only on these exact endpoints.
+        value_patterns = {
+            _MARKET_SEARCH_PATH: r"[A-Za-z0-9,._~-]{1,4096}",
+            _MARKET_INSTRUMENTS_PATH: r"[0-9,]{1,4096}",
+            _MARKET_RATES_PATH: r"[0-9,]{1,4096}",
+        }
+        self._fixed = EndpointAllowlist({"GET": paths}, host=parts.hostname, port=parts.port or 443, query=query, value_patterns=value_patterns)
 
     def origin(self) -> str:
         """Return the fixed HTTPS origin for building allowed URLs."""
@@ -248,19 +261,74 @@ class EToroClient:
         return snapshots if isinstance(snapshots, list) else []
 
     def _resolve_instruments(self, instrument_ids):
-        """Resolve instrument id -> symbol/name via market-data search (best effort)."""
-        mapping = {}
-        for instrument_id in instrument_ids:
+        """Resolve instrument id -> {name, instrument_type_id, exchange_id, symbol, isin} (best effort).
+
+        Display data comes from one batch call; symbol/ISIN from a per-id search.
+        Failures leave an id unresolved rather than fabricating identity.
+        """
+        ids = sorted({int(i) for i in instrument_ids if isinstance(i, int)})
+        if not ids:
+            return {}
+        cache = self._load_instrument_cache()
+        mapping = {i: cache[i] for i in ids if i in cache}
+        missing = [i for i in ids if i not in mapping]
+        if not missing:
+            return mapping
+        ids = missing
+        try:
+            batch = _json(self._request(_MARKET_INSTRUMENTS_PATH, {"instrumentIds": ",".join(str(i) for i in ids)}))
+        except BrokerAuthenticationError:
+            raise
+        except BrokerError:
+            return mapping
+        for item in batch.get("instrumentDisplayDatas", []) if isinstance(batch, dict) else []:
+            if isinstance(item, dict) and isinstance(item.get("instrumentID"), int):
+                mapping[item["instrumentID"]] = {
+                    "name": item.get("instrumentDisplayName"),
+                    "instrument_type_id": item.get("instrumentTypeID"),
+                    "exchange_id": item.get("exchangeID"),
+                }
+        for instrument_id in ids:
             try:
-                payload = _json(self._request(_MARKET_SEARCH_PATH, {"fields": "instrumentId,internalSymbolFull,instrumentDisplayName"}))
+                search = _json(self._request(_MARKET_SEARCH_PATH, {"instrumentId": str(instrument_id), "fields": "instrumentId,internalSymbolFull,isin,internalExchangeName"}))
             except BrokerAuthenticationError:
                 raise
             except BrokerError:
-                return mapping
-            for item in payload.get("items", []) if isinstance(payload, dict) else []:
+                continue
+            for item in search.get("items", []) if isinstance(search, dict) else []:
                 if isinstance(item, dict) and item.get("instrumentId") == instrument_id:
-                    mapping[instrument_id] = item
+                    entry = mapping.setdefault(instrument_id, {})
+                    entry["symbol"] = item.get("internalSymbolFull")
+                    entry["isin"] = item.get("isin")
+                    entry.setdefault("exchange_name", item.get("internalExchangeName"))
+                    break
+        self._save_instrument_cache({**cache, **mapping})
         return mapping
+
+    def _cache_path(self):
+        root = getattr(self._store, "root", None)
+        return Path(root) / "cache" / "etoro-instrument-metadata.json" if root is not None else None
+
+    def _load_instrument_cache(self) -> dict:
+        path = self._cache_path()
+        if path is None:
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {int(k): v for k, v in data.items()} if isinstance(data, dict) else {}
+
+    def _save_instrument_cache(self, mapping: dict) -> None:
+        path = self._cache_path()
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            path.write_text(json.dumps({str(k): v for k, v in mapping.items()}, sort_keys=True), encoding="utf-8")
+            path.chmod(0o600)
+        except OSError:
+            pass
 
     def fetch(self, start=None, end=None):
         """Fetch the current portfolio snapshot (with current values) without persisting evidence."""
@@ -274,8 +342,10 @@ class EToroClient:
         # read used for normalization; the digest is the snapshot identity.
         trade_history = self._fetch_trade_history()
         balance_history = self._fetch_balance_history()
+        position_ids = {p.get("instrumentID") for p in (payload.get("clientPortfolio", {}) or {}).get("positions", []) if isinstance(p, dict)}
+        instrument_metadata = self._resolve_instruments(position_ids)
         evidence = json.dumps(
-            {"portfolio": payload, "pnl": pnl_payload, "broker_equity": broker_equity, "trade_history": trade_history, "balance_history": balance_history},
+            {"portfolio": payload, "pnl": pnl_payload, "broker_equity": broker_equity, "trade_history": trade_history, "balance_history": balance_history, "instruments": instrument_metadata},
             sort_keys=True,
             separators=(",", ":"),
             default=str,
@@ -297,6 +367,7 @@ class EToroClient:
                 broker_equity=broker_equity,
                 trade_history=trade_history,
                 balance_history=balance_history,
+                instrument_metadata=instrument_metadata,
             )
         except BrokerError as exc:
             if isinstance(exc, BrokerAuthenticationError):

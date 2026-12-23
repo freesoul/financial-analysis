@@ -93,6 +93,20 @@ def _valid_batch(batch: dict, account: str, digests: set[str]) -> bool:  # pylin
     return all(isinstance(batch.get(key, {}), dict) for key in _REGISTRIES)
 
 
+def _enriches(old: dict, new: dict) -> bool:
+    """True when `new` only adds/refines fields of `old` (same id), never contradicts it."""
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return False
+    for key, value in old.items():
+        if value in (None, "", [], {}) and key != "account_id":
+            continue
+        if key not in new:
+            return False
+        if new[key] != value:
+            return False
+    return True
+
+
 def _ownership_safe(portfolio: dict, batch: dict, account: str) -> bool:  # pylint: disable=too-many-return-statements
     broker = batch["broker"]
     if batch.get("pending_orders_complete") is False and any(row.get("account_id") == account for row in portfolio.get("pending_orders", [])):
@@ -112,7 +126,7 @@ def _ownership_safe(portfolio: dict, batch: dict, account: str) -> bool:  # pyli
     for key in _REGISTRIES:
         for ident, row in batch.get(key, {}).items():
             old = portfolio.get(key, {}).get(ident)
-            if old is not None and old != row:
+            if old is not None and old != row and not _enriches(old, row):
                 return False
     for key, id_field in (("transactions", "transaction_id"), ("lookthrough_holdings", "lookthrough_id")):
         prior = {row.get(id_field): row for row in portfolio.get(key, []) if row.get(id_field) is not None}

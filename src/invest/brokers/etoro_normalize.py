@@ -110,8 +110,8 @@ def _broker_totals(account_id: str, day: str, currency: str, parsed, lots: list[
     ]
 
 
-def _position_row(account_id: str, record: dict, index: int, *, pnl_by_position: dict | None = None, account_currency: str = "USD"):
-    """Map one parsed position to registry rows, enriching current value from the PnL feed when present."""
+def _position_row(account_id: str, record: dict, index: int, *, pnl_by_position: dict | None = None, account_currency: str = "USD", instrument_metadata: dict | None = None):
+    """Map one parsed position to registry rows, enriching value and identity when available."""
     instrument_id = record.get("instrument_id")
     ownership = _OWNERSHIP_CLASS.get(str(record.get("ownership") or "unknown"), "unknown")
     broker_instrument = f"etoro_{int(instrument_id)}_{ownership}" if ownership != "unknown" else None
@@ -146,13 +146,24 @@ def _position_row(account_id: str, record: dict, index: int, *, pnl_by_position:
             acquisition_date = datetime.fromisoformat(opened_at).date().isoformat()
         except ValueError:
             acquisition_date = None
+    meta = (instrument_metadata or {}).get(instrument_id) or {}
+    name = meta.get("name")
+    symbol = meta.get("symbol")
+    isin = meta.get("isin")
+    exchange = meta.get("exchange_name")
+    asset_class = "cfd" if ownership == "cfd" else "other"
+    resolved = bool(name or symbol or isin)
     instrument = {
         "instrument_id": broker_instrument,
         "issuer_id": None,
-        "name": None,
-        "asset_class": "other",
+        "name": name,
+        "symbol": symbol,
+        "isin": isin,
+        "exchange": exchange,
+        "asset_class": asset_class if ownership != "cfd" else "cfd",
         "instrument_type": ownership,
         "currency": account_currency,
+        "identity_resolved": resolved,
     }
     cost_currency = account_currency
     lot_id = f"etoro_position_{_account_hash(account_id)}_{position_id}"
@@ -183,6 +194,8 @@ def _position_row(account_id: str, record: dict, index: int, *, pnl_by_position:
             "allocated_amount_usd": allocated,
             "market_value_unavailable": market_value is None,
             "market_value_source": "etoro_pnl_exposure" if market_value is not None else None,
+            "instrument_type_id": meta.get("instrument_type_id"),
+            "identity_resolved": resolved,
         },
     }
     return instrument, lot
@@ -264,6 +277,7 @@ def normalize_portfolio(
     broker_equity=None,
     trade_history=None,
     balance_history=None,
+    instrument_metadata=None,
 ) -> dict:
     """Create one scoped snapshot; malformed inputs fail closed."""
     if not isinstance(account_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", account_id):
@@ -297,7 +311,7 @@ def normalize_portfolio(
     result["cash_positions"] = _cash_position(account_id, parsed.available_trading_credit, parsed.bonus_credit, account_currency)
     seen = set()
     for index, record in enumerate(parsed.positions):
-        instrument, lot = _position_row(account_id, record, index, pnl_by_position=pnl_by_position, account_currency=account_currency)
+        instrument, lot = _position_row(account_id, record, index, pnl_by_position=pnl_by_position, account_currency=account_currency, instrument_metadata=instrument_metadata)
         # eToro allows several independent positions on the same instrument;
         # identity is the position, so the instrument is registered once while
         # each position becomes its own lot.
