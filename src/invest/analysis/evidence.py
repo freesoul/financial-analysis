@@ -179,6 +179,21 @@ def iso_today() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
+def _fmt_num(value, spec: str) -> str:
+    """Format an optional number, rendering missing values explicitly rather than crashing."""
+    try:
+        return format(float(value), spec)
+    except (TypeError, ValueError):
+        return "n/a"
+
+
+def _fmt_pct(value) -> str:
+    try:
+        return f"{float(value):.2%}"
+    except (TypeError, ValueError):
+        return "n/a"
+
+
 def _peer_evidence(peers: dict) -> list[dict]:
     records = []
     for ticker, metrics in sorted((peers.get("peer_metrics") or {}).items()):
@@ -187,7 +202,7 @@ def _peer_evidence(peers: dict) -> list[dict]:
         slug = ticker.lower()
         text = (
             f"Peer {ticker} ({metrics.get('name')}): annual period {metrics.get('period_end')}, reporting currency {metrics.get('reporting_currency')}, "
-            f"accounting standard {metrics.get('accounting_standard')}, revenue {metrics.get('revenue_m'):,.1f} USD_m, operating margin {metrics.get('operating_margin'):.2%}, "
+            f"accounting standard {metrics.get('accounting_standard')}, revenue {_fmt_num(metrics.get('revenue_m'), ',.1f')}, operating margin {_fmt_pct(metrics.get('operating_margin'))}, "
             f"revenue CAGR {metrics.get('revenue_cagr') if metrics.get('revenue_cagr') is None else f'{metrics.get(chr(114) + chr(101) + chr(118) + chr(101) + chr(110) + chr(117) + chr(101) + chr(95) + chr(99) + chr(97) + chr(103) + chr(114)):.2%}'}, "
             f"capex/revenue {metrics.get('capex_pct_revenue') if metrics.get('capex_pct_revenue') is None else f'{metrics.get(chr(99) + chr(97) + chr(112) + chr(101) + chr(120) + chr(95) + chr(112) + chr(99) + chr(116) + chr(95) + chr(114) + chr(101) + chr(118) + chr(101) + chr(110) + chr(117) + chr(101)):.2%}'}, "
             f"EV/EBITDA {metrics.get('ev_ebitda') if metrics.get('ev_ebitda') is None else f'{metrics.get(chr(101) + chr(118) + chr(95) + chr(101) + chr(98) + chr(105) + chr(116) + chr(100) + chr(97)):.1f}x'}, EV/EBIT {metrics.get('ev_ebit') if metrics.get('ev_ebit') is None else f'{metrics.get(chr(101) + chr(118) + chr(95) + chr(101) + chr(98) + chr(105) + chr(116)):.1f}x'}, "

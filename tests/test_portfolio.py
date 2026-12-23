@@ -888,3 +888,24 @@ class PortfolioCliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnalysisInjectionTests(unittest.TestCase):
+    def test_analysis_matches_instrument_symbol_without_listing_or_issuer(self):
+        from invest.portfolio.accounting import _match_analysis
+
+        portfolio = {
+            "listings": {},
+            "issuers": {"nvda": {"tickers": ["NVDA"]}},
+            "instruments": {"etoro_1137": {"instrument_id": "etoro_1137", "symbol": "NVDA", "issuer_id": None}},
+        }
+        lot = {"instrument_id": "etoro_1137", "listing_id": None, "issuer_id": None}
+        analysis = {"NVDA": {"valuation_available": True}}
+        self.assertIsNotNone(_match_analysis(portfolio, lot, analysis))
+
+    def test_qualified_etoro_symbol_matches_base_ticker(self):
+        from invest.portfolio.accounting import _match_analysis
+
+        portfolio = {"listings": {}, "issuers": {}, "instruments": {"etoro_14263": {"symbol": "AVGO.EUR", "issuer_id": None}}}
+        lot = {"instrument_id": "etoro_14263", "listing_id": None, "issuer_id": None}
+        self.assertIsNotNone(_match_analysis(portfolio, lot, {"AVGO": {"valuation_available": True}}))

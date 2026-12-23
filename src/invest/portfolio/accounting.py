@@ -706,9 +706,26 @@ def _match_analysis(portfolio: dict, lot: dict, analysis: dict) -> dict | None:
         return None
     listing = portfolio["listings"].get(lot.get("listing_id"), {})
     issuer = portfolio["issuers"].get(lot.get("issuer_id"), {})
-    candidates = {str(listing.get("ticker") or "").upper(), str(lot.get("issuer_id") or "").upper()}
+    instrument = portfolio["instruments"].get(lot.get("instrument_id"), {})
+    candidates = {
+        str(listing.get("ticker") or "").upper(),
+        str(lot.get("issuer_id") or "").upper(),
+        str(instrument.get("symbol") or "").upper(),
+        str(instrument.get("isin") or "").upper(),
+    }
     for tick in issuer.get("tickers", []) or []:
         candidates.add(str(tick).upper())
+    # The broker import stores an issuer record keyed by the instrument symbol for every
+    # held security (even when the lot's issuer_id is null); use those tickers too.
+    instrument_symbol = str(instrument.get("symbol") or "").upper()
+    if instrument_symbol:
+        symbol_issuer = portfolio["issuers"].get(norm_id(instrument_symbol), {})
+        for tick in symbol_issuer.get("tickers", []) or []:
+            candidates.add(str(tick).upper())
+    # eToro-style qualified symbols (e.g. "AVGO.EUR", "MU.RTH") match the base ticker.
+    for key in list(candidates):
+        if "." in key:
+            candidates.add(key.split(".", 1)[0])
     for key in candidates:
         if not key:
             continue
@@ -1064,6 +1081,7 @@ def compute_portfolio(
                 "classification_confidence": classification.get("confidence"),
                 "adr_ratio": listing.get("adr_ratio"),
                 "acquisition_date": lot.get("acquisition_date"),
+                "analysis_record": analysis,
                 "analysis": {
                     "status": "linked" if analysis else "not_available",
                     "valuation_available": analysis.get("valuation_available") if analysis else None,
@@ -1274,7 +1292,9 @@ def compute_portfolio(
             )
     computed_lookthrough = build_lookthrough(fund_positions, cache_dir=(market_data or {}).get("lookthrough_cache_dir") if isinstance(market_data, dict) else None)
     combined_issuer_exposure = aggregate_issuer_exposure(positions, computed_lookthrough)
-    company_envelope = company_analysis_envelope(analysis_results or {}, positions)
+    # Coverage uses each position's resolved analysis record (which includes instrument
+    # symbol matching), not the raw lookup, so it reflects the lots that actually matched.
+    company_envelope = company_analysis_envelope(analysis_results or {}, positions, key_field="instrument_id", positions_hold_record=True)
     lookthrough_rows = []
     for row in portfolio.get("lookthrough_holdings", []):
         value_base = _to_base(row.get("exposure_value"), row.get("currency") or base_currency, portfolio, issues, f"lookthrough {row.get('lookthrough_id')}", as_of)

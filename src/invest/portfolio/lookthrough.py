@@ -198,20 +198,26 @@ def build_lookthrough(funds: list[dict], *, cache_dir: Path | None = None) -> di
     }
 
 
-def company_analysis_envelope(analysis: dict, positions: list[dict]) -> dict:
+def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_field: str = "symbol", positions_hold_record: bool = False) -> dict:
     """Summarise company-research coverage for the real portfolio's equity holdings.
 
     Only positions with an equity-like asset class are expected to have a company
     analysis; funds, cash, commodities and crypto are excluded from the denominator
     so coverage is not diluted by instruments that cannot be analysed.
     """
-    eligible = [p for p in positions if (p.get("asset_class") or "") in {"equity", "adr", "reit"} or p.get("classification_asset_class") == "equity"]
+    # Listed securities the broker labels generically ("other") are still equity-like; include
+    # them so analysed holdings are counted, while funds/cash/commodities/crypto are excluded.
+    eligible = [
+        p
+        for p in positions
+        if (p.get("asset_class") or "") in {"equity", "adr", "reit"} or p.get("classification_asset_class") == "equity" or (p.get("asset_class") in (None, "", "other") and p.get("analysis_record"))
+    ]
     eligible_value = sum(float(p.get("market_value_base") or 0.0) for p in eligible)
     analyzed_value = 0.0
     rows = []
     for position in eligible:
         ticker = str(position.get("symbol") or position.get("listing_ticker") or "").upper()
-        record = (analysis or {}).get(ticker) or {}
+        record = (position.get("analysis_record") or {}) if positions_hold_record else ((analysis or {}).get(position.get(key_field)) or (analysis or {}).get(ticker) or {})
         value = float(position.get("market_value_base") or 0.0)
         analyzed = bool(record)
         if analyzed:
