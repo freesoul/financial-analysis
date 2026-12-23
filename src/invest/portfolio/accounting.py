@@ -1057,10 +1057,13 @@ def compute_portfolio(
         currency = key[1]
         settled = float(cash.get("settled_amount") or 0.0)
         unsettled = float(cash.get("unsettled_amount") or 0.0)
+        unclassified = float(cash.get("unclassified_amount") or 0.0)
         reserved_cash = float(cash.get("reserved_amount") or 0.0)
         locked = float(cash.get("locked_amount") or 0.0)
         reserved = reserved_cash if reserved_cash > 0 else min(settled, order_reserved.get(key, 0.0))
-        available_local = settled - reserved - locked
+        # An unclassified positive cash balance is not verified spendable;
+        # a negative balance still reduces conservatively available cash.
+        available_local = settled - reserved - locked + min(unclassified, 0.0)
         cash_rows.append(
             {
                 "cash_id": cash.get("cash_id"),
@@ -1068,11 +1071,13 @@ def compute_portfolio(
                 "currency": currency,
                 "settled_amount": settled,
                 "unsettled_amount": unsettled,
+                "unclassified_amount": unclassified,
                 "reserved_amount": reserved,
                 "locked_amount": locked,
                 "available_amount": available_local,
                 "settled_base": _to_base(settled, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "unsettled_base": _to_base(unsettled, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
+                "unclassified_base": _to_base(unclassified, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "reserved_base": _to_base(reserved, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "locked_base": _to_base(locked, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "available_base": _to_base(available_local, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
@@ -1099,10 +1104,15 @@ def compute_portfolio(
     locked_positions = invested_value - liquid_positions
     settled_cash = _sum([r for r in cash_rows if r["settled_base"] is not None], "settled_base")
     unsettled_cash = _sum([r for r in cash_rows if r["unsettled_base"] is not None], "unsettled_base")
+    unclassified_cash = _sum([r for r in cash_rows if r["unclassified_base"] is not None], "unclassified_base")
+    if any(r["unclassified_amount"] for r in cash_rows):
+        issues.append(
+            {"severity": "warning", "type": "unclassified_cash_settlement", "message": "Some cash balances have unknown settlement status and positive amounts are not treated as available cash."}
+        )
     reserved_cash = _sum([r for r in cash_rows if r["reserved_base"] is not None], "reserved_base")
     locked_cash = _sum([r for r in cash_rows if r["locked_base"] is not None], "locked_base")
     available_cash = _sum([r for r in cash_rows if r["available_base"] is not None], "available_base")
-    total_cash = settled_cash + unsettled_cash
+    total_cash = settled_cash + unsettled_cash + unclassified_cash
     total_net_assets = invested_value + total_cash
     liquid_value = liquid_positions + available_cash
     illiquid_value = total_net_assets - liquid_value
@@ -1116,6 +1126,7 @@ def compute_portfolio(
         invested = _sum(apos, "market_value_base")
         cash_settled = _sum([r for r in acash if r.get("settled_base") is not None], "settled_base")
         cash_unsettled = _sum([r for r in acash if r.get("unsettled_base") is not None], "unsettled_base")
+        cash_unclassified = _sum([r for r in acash if r.get("unclassified_base") is not None], "unclassified_base")
         cash_reserved = _sum([r for r in acash if r.get("reserved_base") is not None], "reserved_base")
         accounts_summary[aid] = {
             "account_id": aid,
@@ -1128,10 +1139,11 @@ def compute_portfolio(
             "liquid_positions_value": _sum([p for p in apos if not p["nontradable"]], "market_value_base"),
             "settled_cash": cash_settled,
             "unsettled_cash": cash_unsettled,
+            "unclassified_cash": cash_unclassified,
             "reserved_cash": cash_reserved,
             "available_cash": _sum([r for r in acash if r.get("available_base") is not None], "available_base"),
-            "total_cash": cash_settled + cash_unsettled,
-            "total_net_assets": invested + cash_settled + cash_unsettled,
+            "total_cash": cash_settled + cash_unsettled + cash_unclassified,
+            "total_net_assets": invested + cash_settled + cash_unsettled + cash_unclassified,
         }
 
     # Breakdowns helper.
@@ -1151,12 +1163,28 @@ def compute_portfolio(
 
     asset_rows = [
         *positions,
-        *[{"asset_class": "cash", "market_value_base": r["settled_base"] + r["unsettled_base"] if r["settled_base"] is not None and r["unsettled_base"] is not None else None} for r in cash_rows],
+        *[
+            {
+                "asset_class": "cash",
+                "market_value_base": r["settled_base"] + r["unsettled_base"] + r["unclassified_base"]
+                if all(r[k] is not None for k in ("settled_base", "unsettled_base", "unclassified_base"))
+                else None,
+            }
+            for r in cash_rows
+        ],
     ]
     asset_classes = _breakdown(asset_rows, "asset_class")
     currency_rows = [
         *positions,
-        *[{"currency": r["currency"], "market_value_base": r["settled_base"] + r["unsettled_base"] if r["settled_base"] is not None and r["unsettled_base"] is not None else None} for r in cash_rows],
+        *[
+            {
+                "currency": r["currency"],
+                "market_value_base": r["settled_base"] + r["unsettled_base"] + r["unclassified_base"]
+                if all(r[k] is not None for k in ("settled_base", "unsettled_base", "unclassified_base"))
+                else None,
+            }
+            for r in cash_rows
+        ],
     ]
     currency_exposure = _breakdown(currency_rows, "currency")
     sector_exposure = _breakdown([p for p in positions if not p["external_asset"]], "sector")
@@ -1287,6 +1315,7 @@ def compute_portfolio(
             "locked_or_restricted_positions_value": locked_positions,
             "settled_cash": settled_cash,
             "unsettled_cash": unsettled_cash,
+            "unclassified_cash": unclassified_cash,
             "reserved_cash": reserved_cash,
             "locked_cash": locked_cash,
             "available_cash": available_cash,
@@ -1298,7 +1327,7 @@ def compute_portfolio(
                 "invested_value": "Market value in base currency of all non-cash positions/lots including external/physical assets and locked positions.",
                 "liquid_positions_value": "Market value of non-cash positions that are not locked/restricted/nontradable.",
                 "available_cash": "Settled cash minus reserved cash (pending orders) minus locked cash, converted to base currency.",
-                "total_cash": "Settled + unsettled cash including reserved and locked cash; reserved/locked cash is not spendable but is part of net assets.",
+                "total_cash": "Settled + unsettled + unclassified cash including reserved and locked cash; unclassified positive cash is not assumed spendable.",
                 "liquid_value": "Liquid non-cash positions + available cash.",
                 "illiquid_or_restricted_value": "Total net assets minus liquid value (locked/restricted positions, reserved/locked cash, unsettled cash).",
                 "total_net_assets": "Invested value (all non-cash positions) + total cash; fund-lookthrough rows are excluded to avoid double counting.",

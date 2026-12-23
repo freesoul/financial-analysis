@@ -13,6 +13,7 @@ DIGEST = hashlib.sha256(RAW).hexdigest()
 
 
 def make_batch(account="private-account", *, broker="ibkr", day="2026-02-01", import_id="batch-1", raw=RAW):
+    """Construct a complete synthetic snapshot."""
     result = batch(broker, account, "USD", day, "end_of_day")
     result.update(
         complete=True,
@@ -26,6 +27,7 @@ def make_batch(account="private-account", *, broker="ibkr", day="2026-02-01", im
 
 
 def acquire(*batches, raw=RAW):
+    """Attach matching synthetic evidence to batches."""
     return Acquisition(batches=list(batches), evidence=[("private-file", raw, "application/xml")])
 
 
@@ -130,6 +132,18 @@ class BrokerSyncTests(unittest.TestCase):
         self.assertEqual(result.status["accepted"], 1)
         self.assertEqual([row["account_id"] for row in result.portfolio["lots"]], ["independent"])
         self.assertNotIn("private-account", str(result.status))
+
+    def test_unavailable_pending_orders_do_not_erase_existing_orders(self):
+        portfolio = sync_acquisition(new_portfolio(), acquire(make_batch())).portfolio
+        order = {"account_id": "private-account", "order_id": "existing", "status": "pending"}
+        portfolio["pending_orders"].append(order)
+        incoming = make_batch(day="2026-03-01", import_id="next", raw=b"next")
+        incoming["pending_orders_complete"] = False
+        result = sync_acquisition(portfolio, acquire(incoming, raw=b"next"))
+        self.assertEqual(result.status["rejected"], 1)
+        self.assertEqual(result.portfolio, portfolio)
+        incoming["pending_orders"] = [order]
+        self.assertEqual(sync_acquisition(new_portfolio(), acquire(incoming, raw=b"next")).status["rejected"], 1)
 
     def test_late_merge_failure_rolls_back_fx_and_snapshot(self):
         first = make_batch(import_id="a")

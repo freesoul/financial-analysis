@@ -2,7 +2,7 @@
 
 This documentation appendix number does not indicate implementation of project Milestone 7.2.
 
-**In progress; not operational.** No live connector, synchronization, account access or reconciliation is validated yet. Do not rely on this scaffold for investment decisions. Keep credentials and statements on your own machine; never paste them into chat or put them in command arguments. No trading or account-changing operations are in scope.
+**In progress; read-only Gateway path verified locally.** The optional read-only IBKR Gateway login, masked connection test and snapshot synchronization have been exercised against one live account; completeness and reconciliation still need manual review. Do not rely on this integration for investment decisions. Keep credentials and statements on your own machine; never paste them into chat or put them in command arguments. No trading or account-changing operations are in scope.
 
 Before adding credentials to the local `.env`, restrict its containing directory to your account and ensure the file is owner-readable/writable only (for example `chmod 700` on an appropriate private directory and `chmod 600 .env`). Check permissions on an existing `.env` too. Do not replace existing settings. Private financial evidence should remain outside the repository.
 
@@ -20,7 +20,15 @@ IBKR documents Flex v3 report generation (`SendRequest`) followed by report retr
 
 ### Optional Gateway
 
-Leave `IBKR_GATEWAY_ENABLED=false` for unattended Flex-only operation. Gateway support is not implemented. IBKR documents that individual Web API access requires a fully open, funded IBKR Pro account; browser authentication is manual, and a username can have only one brokerage session across platforms. Portfolio endpoints can use a read-only session; `/iserver` endpoints require a brokerage session and may compete with TWS/mobile. Never automate login, scrape browser cookies, or disable TLS verification. See the [official Web API documentation](https://www.interactivebrokers.com/campus/ibkr-api-page/webapi-doc/).
+The Gateway is optional and disabled by default; no Flex queries are needed for this path. IBKR documents account eligibility requirements and limits on concurrent brokerage sessions. See the [official Web API documentation](https://www.interactivebrokers.com/campus/ibkr-api-page/webapi-doc/).
+
+1. Install Java 8u192 or newer. Download and extract IBKR's `clientportal.gw` Gateway zip from the official Web API documentation.
+2. From the extracted Gateway directory run `bin/run.bat root/conf.yaml` on Windows, or `bin/run.sh root/conf.yaml` on Linux. Keep the Gateway process running. The Gateway must run on the same machine and OS environment as the browser used for login and the commands below; IBKR does not support remote-desktop Gateway use, and Windows browsers cannot share a session with a Gateway running inside WSL. In WSL, run the Gateway natively and use a browser installed in WSL.
+3. If necessary, log out of other IBKR sessions, including TWS or mobile. Run `uv run invest brokers login ibkr`; it checks the Gateway, opens the local login page in a same-machine browser profile, and waits until you complete 2FA and **Client login succeeds**. It then verifies the read-only session and records only the UTC date of the verified login. Re-authenticate on the next UTC day; IBKR requires a daily browser login. The application does not automate login, scrape browser cookies, call `/iserver` endpoints or initialize a competing brokerage session.
+4. The connector always validates the HTTPS certificate chain. The Gateway's bundled certificate is self-signed, expired and has no hostname extension, so use a current certificate for `localhost` issued by a CA you trust and point `IBKR_GATEWAY_CA_BUNDLE` in local `.env` at that CA certificate. Because the bundled Gateway cannot serve a hostname extension, the connector disables hostname matching only for the direct, no-proxy connection pinned to loopback (`127.0.0.1`); certificate-chain verification remains mandatory. Do not add permanent per-host exceptions or disable verification in other clients. The URL must be loopback HTTPS, normally `https://localhost:5000/v1/api`. If the Gateway is re-extracted, reimport the certificate into its `root/vertx.jks`.
+5. Set `IBKR_GATEWAY_ENABLED=true` locally only when ready to use the Gateway. After `invest brokers login ibkr`, run `uv run invest brokers test ibkr --profile default`; it re-verifies the session and reports a count, never account IDs. To sync the current snapshot, run `uv run invest brokers sync ibkr --profile default --portfolio <private-portfolio.json>` after a successful `--dry-run` preview. `test` and `sync` reuse a same-day verified login and fail with guidance instead of contacting the broker when the login is missing. Keep the portfolio outside Git with owner-only permissions. Raw responses are kept in the private broker store on a committed sync, not in the public HTTP cache.
+
+Gateway snapshots cover the allowed portfolio account, metadata, summary, ledger and paginated position reads only; they do not establish tax lots, pending orders, transaction history or other capabilities. Missing/incomplete account data must not replace that account's previous valid snapshot. A Gateway snapshot cannot verify previously stored pending orders, so sync rejects that account rather than silently clearing them. Review snapshot coverage and reconciliation manually; no live correctness or access is asserted.
 
 ## eToro
 
@@ -38,19 +46,19 @@ eToro's [account statement guide](https://www.etoro.com/help/my-account/what-is-
 
 ## Capability matrix — preliminary
 
-Documentation is not proof of personal-account access. Every live status below is **not tested**; none of these acquisition capabilities has been implemented in the scaffold.
+Documentation is not proof of personal-account access. Every live status below is **not tested**. The Gateway read-only implementation remains provisional pending live verification.
 
 | Broker / capability | Official documentation | Availability and remaining evidence |
 | --- | --- | --- |
 | IBKR Flex reports, positions, cash, trades and history | Documented through configurable Activity / Trade Confirmation queries | Account, template fields, report completeness and coverage require validation. |
-| IBKR Client Portal portfolio and ledger | Documented | Local Gateway and authenticated session required; session-dependent `/iserver` reads need explicit opt-in and may conflict with an existing session. |
+| IBKR Client Portal portfolio and ledger | Documented and locally verified for one account | Same-machine Gateway and daily browser login required; only allowlisted portfolio reads are used, no `/iserver` calls. Completeness and reconciliation need manual review. |
 | eToro portfolio, P&L, pending orders and closed positions | Documented | Personal-key permission and real/demo response semantics require validation. |
 | eToro historical balance snapshots | Documented | Limited to 12 months; money-balance read scope required. Older evidence may require a manual statement. |
 | eToro cash-account transactions | Documented | Separate cash-transaction read scope; personal-key eligibility and relationship to investment-account cash history unknown. |
 | eToro complete dividends, financing, tax, FX and corporate-action ledger | Not established by reviewed sources | Unknown; an official statement import may be required. |
 | Capabilities unavailable to personal accounts | None established | Do not label an endpoint unavailable merely because eligibility has not been verified. |
 
-The framework's future synchronization, reconciliation and performance integration are not yet implemented. No capability is marked live-tested based on documentation or synthetic tests alone.
+Existing portfolio accounting provides reconciliation; Gateway results and completeness have not been verified live. No capability is marked live-tested based on documentation or synthetic tests alone.
 
 ## Configure locally now
 
@@ -67,6 +75,7 @@ IBKR_FLEX_TOKEN_EXPIRES=
 IBKR_FLEX_TOKEN_CREATED_AT=
 IBKR_GATEWAY_ENABLED=false
 IBKR_GATEWAY_URL=https://localhost:5000/v1/api
+IBKR_GATEWAY_CA_BUNDLE=
 
 # eToro real account, read-only key pair
 ETORO_ENVIRONMENT=real
@@ -83,7 +92,7 @@ INVEST_PRIVATE_DATA_DIR=~/.local/share/invest/private
 INVEST_BROKER_PROFILE=default
 ```
 
-Verify only configuration presence/redaction locally (these commands make no broker calls yet):
+Verify only configuration presence/redaction locally (these commands make no broker calls):
 
 ```bash
 invest brokers status --format text
@@ -91,4 +100,13 @@ invest brokers setup ibkr
 invest brokers setup etoro
 ```
 
-Confirm in your reply once the local `.env` is populated (do not include any key/token/account values). Then live read-only validation can be run. Existing manual CSV imports remain separate and are not evidence of API coverage.
+Then use the explicit read-only flow:
+
+```bash
+uv run invest brokers login ibkr          # once per UTC day, opens a same-machine browser
+uv run invest brokers test ibkr           # masked account count and session state
+uv run invest brokers sync ibkr --portfolio <private-portfolio.json> --dry-run
+uv run invest brokers sync ibkr --portfolio <private-portfolio.json>
+```
+
+Run live commands only after opting in. Do not share keys, tokens, account IDs or statements. Do not share keys, tokens, account IDs or statements. Existing manual CSV imports remain separate and are not evidence of API coverage.

@@ -16,7 +16,7 @@ from ..portfolio.accounting import merge_import
 from .base import Acquisition
 
 _ACTIVE = ("lots", "cash_positions", "pending_orders", "broker_totals")
-_ROWS = _ACTIVE + ("transactions", "corporate_actions", "lookthrough_holdings", "historical_balances")
+_ROWS = (*_ACTIVE, "transactions", "corporate_actions", "lookthrough_holdings", "historical_balances")
 _REGISTRIES = ("issuers", "instruments", "listings")
 
 
@@ -59,7 +59,7 @@ def _account(batch: dict) -> str | None:
     return account if isinstance(account, str) and account.strip() and account == account.strip() else None
 
 
-def _valid_batch(batch: dict, account: str, digests: set[str]) -> bool:
+def _valid_batch(batch: dict, account: str, digests: set[str]) -> bool:  # pylint: disable=too-many-return-statements
     broker = batch.get("broker")
     owner = batch["accounts"][account]
     if not isinstance(broker, str) or broker not in {"ibkr", "etoro"} or not isinstance(owner, dict):
@@ -81,6 +81,10 @@ def _valid_batch(batch: dict, account: str, digests: set[str]) -> bool:
             return False
     if any(key not in batch for key in _ACTIVE):
         return False
+    # Some read-only sources cannot query orders. They must not claim to have
+    # imported any, and the ownership check below protects previously known ones.
+    if batch.get("pending_orders_complete") is False and batch["pending_orders"]:
+        return False
     if not any(batch[key] for key in ("lots", "cash_positions", "pending_orders")) and batch.get("valid_empty") is not True:
         return False
     # Accounting applies actions by instrument across accounts, not by account.
@@ -89,16 +93,16 @@ def _valid_batch(batch: dict, account: str, digests: set[str]) -> bool:
     return all(isinstance(batch.get(key, {}), dict) for key in _REGISTRIES)
 
 
-def _ownership_safe(portfolio: dict, batch: dict, account: str) -> bool:
+def _ownership_safe(portfolio: dict, batch: dict, account: str) -> bool:  # pylint: disable=too-many-return-statements
     broker = batch["broker"]
+    if batch.get("pending_orders_complete") is False and any(row.get("account_id") == account for row in portfolio.get("pending_orders", [])):
+        return False
     existing = portfolio.get("accounts", {}).get(account)
     if existing is not None and (not isinstance(existing, dict) or existing.get("broker") != broker or existing.get("account_id") != account):
         return False
     for key in _ACTIVE:
         for row in portfolio.get(key, []):
-            if row.get("account_id") == account and (
-                existing is None or row.get("broker", broker) != broker or row.get("external_asset") or row.get("manual")
-            ):
+            if row.get("account_id") == account and (existing is None or row.get("broker", broker) != broker or row.get("external_asset") or row.get("manual")):
                 return False
     for snapshot in portfolio.get("snapshots", []):
         if snapshot.get("account_id") == account and (existing is None or snapshot.get("broker") != broker):
@@ -126,9 +130,7 @@ def _duplicate(portfolio: dict, batch: dict, account: str) -> str | None:
         if not same_id and not same_evidence:
             continue
         matching = any(
-            snapshot.get("import_id") == imported.get("import_id")
-            and snapshot.get("account_id") == account
-            and snapshot.get("statement_date") == batch["statement_date"]
+            snapshot.get("import_id") == imported.get("import_id") and snapshot.get("account_id") == account and snapshot.get("statement_date") == batch["statement_date"]
             for snapshot in portfolio.get("snapshots", [])
         )
         if matching and same_evidence:

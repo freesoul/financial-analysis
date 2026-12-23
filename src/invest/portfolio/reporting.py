@@ -25,7 +25,7 @@ def render_portfolio_overview(report: dict) -> str:
     lines = [
         f"Portfolio {report.get('portfolio_id')} overview (base currency {report.get('base_currency')}, as of {report.get('as_of')})",
         f"Total net assets: {_fmt(totals.get('total_net_assets'))} | Invested value: {_fmt(totals.get('invested_value'))} | Liquid value: {_fmt(totals.get('liquid_value'))} | Available cash: {_fmt(totals.get('available_cash'))}",
-        f"Cash: settled {_fmt(totals.get('settled_cash'))}, unsettled {_fmt(totals.get('unsettled_cash'))}, reserved {_fmt(totals.get('reserved_cash'))}, locked {_fmt(totals.get('locked_cash'))}, total {_fmt(totals.get('total_cash'))}",
+        f"Cash: settled {_fmt(totals.get('settled_cash'))}, unsettled {_fmt(totals.get('unsettled_cash'))}, unclassified {_fmt(totals.get('unclassified_cash'))}, reserved {_fmt(totals.get('reserved_cash'))}, locked {_fmt(totals.get('locked_cash'))}, total {_fmt(totals.get('total_cash'))}",
         f"Locked/restricted positions: {_fmt(totals.get('locked_or_restricted_positions_value'))} | Illiquid/restricted total: {_fmt(totals.get('illiquid_or_restricted_value'))}",
         f"Accounts: {len(report.get('accounts') or {})} | Positions/lots: {len(report.get('positions') or [])} | Cash positions: {len(report.get('cash_positions') or [])}",
         f"Broker reconciliation: {((report.get('broker_reconciliation') or {}).get('status'))} | Data quality: {((report.get('data_quality') or {}).get('status'))} | Validation: {((report.get('validation') or {}).get('status'))}",

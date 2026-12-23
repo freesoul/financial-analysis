@@ -238,7 +238,7 @@ class PrivateBrokerStore:
         minute before proceeding. eToro uses a conservative shared 20/minute
         budget across all supported endpoints rather than splitting pools.
         """
-        if provider not in {"ibkr_flex", "etoro"} or not credential:
+        if provider not in {"ibkr_flex", "etoro", "ibkr_gateway"} or not credential:
             raise ValueError("a supported provider and credential are required")
         if boot_id is None:
             boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
@@ -432,7 +432,7 @@ class BudgetLease:
             # A dead holder or clock regression makes its send time unknown.
             self._wait_until(now + 60.0)
             state.update({"events": [], "inflight": False})
-        limit = 10 if self._provider == "ibkr_flex" else 20
+        limit = 10 if self._provider in {"ibkr_flex", "ibkr_gateway"} else 20
         while True:
             now = self._now()
             state["events"] = [event for event in state["events"] if event > now - 60.0]
@@ -441,7 +441,7 @@ class BudgetLease:
             deadline = max(now, state["cooldown_until"])
             if len(state["events"]) >= limit:
                 deadline = max(deadline, state["events"][-limit] + 60.0)
-            if self._provider == "ibkr_flex" and state["events"]:
+            if self._provider in {"ibkr_flex", "ibkr_gateway"} and state["events"]:
                 deadline = max(deadline, state["events"][-1] + 1.0)
             if deadline <= now:
                 break

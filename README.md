@@ -2,7 +2,7 @@
 
 Offline-first Python research engine for auditable fundamental and portfolio analysis: recorded real provider snapshots, deterministic calculations, point-in-time evidence and replayable manifests, with a small CLI.
 
-**Milestone 7.1.2 in progress:** broker API synchronization and live validation are not yet available. The read-only connector scaffold and [broker setup appendix](docs/07_2_broker_integration.md) are preparatory only; existing statement imports remain separate. Do not treat scaffold capability entries as account access or reconciliation.
+**Milestone 7.1.2 in progress:** the optional read-only IBKR Gateway login, masked connection test and snapshot sync have been exercised against one live account; completeness and reconciliation still need manual review. See the [broker setup appendix](docs/07_2_broker_integration.md). Existing statement imports remain separate, and Milestone 7.2 remains out of scope.
 
 ## Capabilities
 
@@ -69,7 +69,7 @@ ruff format --check .
 pylint src tests
 ```
 
-Optional editable install: `python3 -m pip install -e ".[dev]" --no-build-isolation`.
+Development environment uses `uv`: `uv sync --extra dev`, then run commands as `uv run invest ...` or `uv run python -m unittest ...`. The `.venv` and `uv.lock` are local tooling artifacts; commit `uv.lock` and keep `.venv` ignored.
 
 ## Project structure
 
@@ -84,7 +84,7 @@ src/invest/
   conditions/  dated macro, risk, volatility, event and sector models
   dependencies/ shared factors, recursive discovery, research workflow, estimation, scenarios, graph/DAG, transmission, cache, views
   data/        evidence, resilient HTTP/policies, providers, SEC parser, coverage
-  brokers/     read-only broker connector scaffold (Milestone 7.1.2 in progress)
+  brokers/     read-only broker connectors and sync scaffolding (Milestone 7.1.2 in progress)
   cases/       offline, data/identity, statements, conditions, company, dependency and valuation reports
   reporting/   text/JSON renderers
   facts.py, artifacts.py  shared fact fields, hashing, manifests and envelopes

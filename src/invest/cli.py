@@ -507,7 +507,7 @@ def _handle_providers(args) -> None:
 
 
 def _handle_brokers(args) -> None:
-    """Build and write offline broker configuration status or setup guidance."""
+    """Show broker configuration or run an explicitly enabled read-only Gateway operation."""
     store = PrivateBrokerStore(read_only=True) if args.brokers_command == "status" else None
     _write_output(handle_brokers(args, store=store), getattr(args, "output", None))
 

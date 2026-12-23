@@ -162,12 +162,21 @@ def _gateway_url(value: str | None) -> str:
     return url
 
 
+def _gateway_ca_bundle(value: str | None) -> str | None:
+    if value is None or value == "":
+        return None
+    if "\x00" in value or any(ord(char) < 32 for char in value):
+        raise BrokerConfigurationError("gateway CA bundle path is invalid")
+    return value
+
+
 def load_ibkr_config(profile: str | None = None, env_map: dict[str, str] | None = None) -> dict:
     """Resolve one profile without falling back to default credentials."""
     env_map = env_map if env_map is not None else os.environ
     profile = _profile(profile, env_map)
     fields = _fields(IBKR_ENV_VARS, profile, env_map)
-    enabled = (fields["gateway_enabled"].value or "false").lower()
+    fields["gateway_enabled"].value = (fields["gateway_enabled"].value or "false").lower()
+    enabled = fields["gateway_enabled"].value
     if enabled not in {"true", "false"}:
         raise BrokerConfigurationError("gateway enabled must be true or false")
     return {
@@ -176,6 +185,7 @@ def load_ibkr_config(profile: str | None = None, env_map: dict[str, str] | None 
         "ibkr_gateway": BrokerConfig("ibkr_gateway", profile, fields),
         "gateway_enabled": enabled == "true",
         "gateway_url": _gateway_url(fields["gateway_url"].value),
+        "gateway_ca_bundle": _gateway_ca_bundle(fields["gateway_ca_bundle"].value),
         "token_expiration": _expiration_diagnostic(fields["token_expires"].value, fields["token_created_at"].value, label="IBKR token"),
     }
 
@@ -221,7 +231,14 @@ def configuration_status(profile: str | None = None, env_map: dict[str, str] | N
             "flex_requires": sorted(REQUIRED_FIELDS["ibkr_flex"]),
             "query_ids": {f"{name}_configured": flex.fields[f"{name}_query_id"].configured for name in ("activity", "portfolio", "trades")},
             "token_expiration": ibkr["token_expiration"].to_dict(),
-            "gateway": {"enabled": ibkr["gateway_enabled"], "url": ibkr["gateway_url"], "requires_explicit_opt_in": True},
+            "gateway": {
+                "enabled": ibkr["gateway_enabled"],
+                "url": ibkr["gateway_url"],
+                "requires_explicit_opt_in": True,
+                "read_only": True,
+                "ca_bundle_configured": bool(ibkr["gateway_ca_bundle"]),
+                "brokerage_session_read_opt_in": False,
+            },
             "fields": flex.redacted_status()["fields"],
         },
         "etoro": {

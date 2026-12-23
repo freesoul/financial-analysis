@@ -6,8 +6,8 @@ Last updated: 2026-12-23
 
 - **Milestones 0–7.1.1: complete and verified.** The engine covers evidence acquisition and identity, global statements, shared conditions, company intelligence, recursive economic dependencies, deterministic valuation, generic research, read-only portfolio accounting, portfolio risk/stress analysis, and numerical validation.
 - **Milestone 7.1.1: complete.** Corrected performance/risk/stress numerics, added real-market-data reconstruction and independent comparisons, and added machine-readable allocation-readiness gates.
-- **Milestone 7.1.2: in progress, not accepted.** Only offline broker scaffolding/setup guidance exists; no live broker connectivity, synchronization, historical coverage, or reconciliation has been validated. Milestone 7.2 remains out of scope.
-- **Quality:** `PYTHONPATH=src python3 -m unittest discover -s tests -q` passes all 390 offline tests. Ruff/format and Pylint (10.00/10) were clean before the pending broker work; re-run them before acceptance.
+- **Milestone 7.1.2: in progress, not accepted.** Optional read-only IBKR Gateway login, masked connection test and current-snapshot sync were exercised against one live account; completeness, historical coverage and reconciliation still need manual review. eToro live access remains unverified. Milestone 7.2 remains out of scope.
+- **Quality:** `flock .testlock env uv run python -m unittest discover -s tests -q` passes all offline tests. Ruff and formatting are clean; Pylint reports 10.00/10 with only existing duplicate-code notices. The Gateway path is verified read-only for one account; no live trading or account-changing call was made.
 - Milestone 0–7.1.1 live AI spend stayed within the configured budgets; no paid subscriptions were purchased.
 
 ## Milestone summary
@@ -35,10 +35,11 @@ Last updated: 2026-12-23
 ## Commands
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -q
-ruff check .
-ruff format --check .
-pylint src tests
+uv sync --extra dev
+flock .testlock env PYTHONPATH=src uv run python -m unittest discover -s tests -q
+uv run ruff check .
+uv run ruff format --check .
+uv run pylint src tests
 ```
 
 CLI examples are in `README.md`.
