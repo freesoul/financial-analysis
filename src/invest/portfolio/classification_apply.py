@@ -11,9 +11,7 @@ are deterministic and offline.
 
 from __future__ import annotations
 
-from .classification import classification_coverage, classify_instrument
-
-_CACHE_KEY = "economic_classification"
+from .classification import ai_classify, classification_coverage, classify_instrument
 
 
 def _classification_signature(instrument: dict, listing: dict) -> str:
@@ -38,15 +36,21 @@ def provider_metadata_for(instrument: dict, portfolio: dict) -> dict:
     return merged
 
 
-def classify_portfolio(portfolio: dict, *, persist: bool = True) -> dict:
+def classify_portfolio(portfolio: dict, *, persist: bool = True, ai_client=None, ai_budget_state: dict | None = None) -> dict:
     """Classify every instrument in ``portfolio`` and return the summary.
 
     Classification is deterministic and cached: a previously persisted result is
     reused unless the instrument metadata changed (name/symbol/exchange), so
     routine overviews never re-classify or re-query anything.
+
+    When ``ai_client`` is supplied it is used *only* for instruments the deterministic
+    sources leave ``Unknown``; results are budget-guarded, rejected below medium
+    confidence, and stored with ``unverified=True`` so an AI guess is never presented as a
+    provider-verified sector. Without an ``ai_client`` the flow stays fully offline.
     """
     instruments = portfolio.get("instruments") or {}
     listings = portfolio.get("listings") or {}
+    ai_budget_state = ai_budget_state if ai_budget_state is not None else {}
     rows = []
     recomputed = 0
     for instrument_id, instrument in instruments.items():
@@ -55,12 +59,22 @@ def classify_portfolio(portfolio: dict, *, persist: bool = True) -> dict:
         listing = listings.get(listing_id) or {}
         signature = _classification_signature(instrument, listing)
         existing = instrument.get("classification") or {}
-        if existing.get("source") and existing.get("_signature") == signature:
+        # A cached *Unknown* result is reused only when no AI client is available; with an AI
+        # client present we retry so previously-unclassified instruments can be resolved.
+        cache_usable = existing.get("source") and existing.get("_signature") == signature
+        if cache_usable and ai_client is not None and (existing.get("sector") or "Unknown") == "Unknown" and not ai_budget_state.get("exhausted"):
+            cache_usable = False
+        if cache_usable:
             classified = existing
         else:
             provider_meta = provider_metadata_for(instrument, portfolio)
             classification = classify_instrument(instrument, listing, provider_meta)
             classified = classification.as_dict()
+            if ai_client is not None and (classified.get("sector") or "Unknown") == "Unknown" and not ai_budget_state.get("exhausted"):
+                ai_result = ai_classify(ai_client, instrument, listing, budget_state=ai_budget_state)
+                if ai_result:
+                    classified.update({key: value for key, value in ai_result.items() if key != "sector"})
+                    classified["sector"] = ai_result["sector"]
             classified["_signature"] = signature
             recomputed += 1
             if persist:
@@ -71,13 +85,11 @@ def classify_portfolio(portfolio: dict, *, persist: bool = True) -> dict:
     summary["instrument_count"] = len(rows)
     summary["classified_count"] = sum(1 for row in rows if (row.get("sector") or "Unknown") != "Unknown")
     summary["unclassified_instruments"] = [row.get("symbol") for row in rows if (row.get("sector") or "Unknown") == "Unknown"]
-    summary["method"] = "deterministic_first: curated table > persisted provider metadata > structural name inference > SEC SIC > instrument type flags"
+    summary["method"] = (
+        "deterministic_first: curated table > persisted provider metadata > structural name inference > SEC SIC > instrument type flags; optional budgeted AI assist for remaining unknowns"
+    )
+    summary["ai_budget_state"] = ai_budget_state or None
     return summary
-
-
-def instrument_classification(portfolio: dict, instrument_id: str | None) -> dict:
-    """Return the stored classification for an instrument (empty when unknown)."""
-    return ((portfolio.get("instruments") or {}).get(instrument_id) or {}).get("classification") or {}
 
 
 def apply_classification_to_positions(portfolio: dict, positions: list[dict]) -> list[dict]:

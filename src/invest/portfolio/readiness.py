@@ -101,7 +101,8 @@ def assess_allocation_readiness(computed: dict, report: dict, *, config: dict | 
     corr_coverage_ok = bool(corr.get("coverage_requirement_met")) and float(corr.get("excluded_weight") or 0.0) <= (1.0 - min_cov) + 1e-9
     psd_ok = bool(cov.get("covariance_positive_semidefinite")) if cov else False
     corr_obs_ok = int(corr.get("n_obs") or 0) >= cov_min
-    perf_coverage_ok = bool((perf.get("coverage") or {}).get("coverage_requirement_met", True))
+    # Fail-closed: absent coverage evidence must not be treated as full coverage.
+    perf_coverage_ok = bool((perf.get("coverage") or {}).get("coverage_requirement_met", False))
     risk_ok = risk.get("status") == "ok" and bool(risk.get("publishable", risk.get("status") == "ok")) and perf_coverage_ok
     factor_entries = list((factors.get("factor_exposures") or {}).values())
     total_nav = float(computed.get("totals", {}).get("total_net_assets") or report.get("overview", {}).get("totals", {}).get("total_net_assets") or 0.0)

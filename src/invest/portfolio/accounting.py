@@ -1294,7 +1294,7 @@ def compute_portfolio(
     combined_issuer_exposure = aggregate_issuer_exposure(positions, computed_lookthrough)
     # Coverage uses each position's resolved analysis record (which includes instrument
     # symbol matching), not the raw lookup, so it reflects the lots that actually matched.
-    company_envelope = company_analysis_envelope(analysis_results or {}, positions, key_field="instrument_id", positions_hold_record=True)
+    company_envelope = company_analysis_envelope(analysis_results or {}, positions, key_field="instrument_id", positions_hold_record=True, total_nav=total_net_assets)
     lookthrough_rows = []
     for row in portfolio.get("lookthrough_holdings", []):
         value_base = _to_base(row.get("exposure_value"), row.get("currency") or base_currency, portfolio, issues, f"lookthrough {row.get('lookthrough_id')}", as_of)

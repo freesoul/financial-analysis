@@ -89,7 +89,7 @@ The 13 previously unresolved symbols had four distinct causes:
 3. currency-tagged symbols (`AVGO.EUR`) treated literally;
 4. genuine non-tradable/delisted instruments (NOVATEK `NVTKL.L`).
 
-Fixes: venue-suffix map, `.RTH` stripping, currency-suffix resolution to the
+Provider API keys are redacted from the `source_url` provenance stored in market data, so report artifacts never contain credentials. Fixes: venue-suffix map, `.RTH` stripping, currency-suffix resolution to the
 domestic venue, EODHD fallback with venue suffixes, query2 retry, end-of-day
 `period2`. Current coverage is 66/69 distinct holdings (~93% of priceable NAV);
 the three remaining are the delisted NOVATEK stub and two exotic German venues

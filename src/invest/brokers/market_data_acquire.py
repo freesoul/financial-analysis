@@ -130,20 +130,6 @@ def yahoo_symbol(symbol: str | None, currency: str | None = None, exchange: str 
     return f"{text}{suffix}"
 
 
-def eodhd_symbol(symbol: str | None, exchange: str | None, currency: str | None = None) -> str | None:
-    """Map a portfolio symbol to an EODHD symbol using the listing venue."""
-    if not symbol:
-        return None
-    text = str(symbol).strip()
-    if not text or "." in text or text.startswith("^") or text.endswith("=X"):
-        return text or None
-    suffix = _EODHD_SUFFIX.get(str(exchange or "").upper())
-    if suffix:
-        return f"{text}{suffix}"
-    currency_suffix = _CURRENCY_VENUE_SUFFIX.get(str(currency or "").upper())
-    return f"{text}{currency_suffix}" if currency_suffix is not None else text
-
-
 def normalise_symbol(symbol: str | None) -> tuple[str, str | None]:
     """Split a (possibly qualified or bogus-suffixed) symbol into (base, suffix)."""
     text = str(symbol or "").strip()
@@ -295,22 +281,11 @@ def _conversion_rate(levels: dict[str, dict[str, float]], on_date: str, from_cur
         return 1.0
 
     def per_base(currency: str) -> float | None:
+        # Only direct base-per-unit series are used; a missing leg returns None (no implicit
+        # cross-rate) so a conversion is either defensible or reported as unavailable.
         if currency == base:
             return 1.0
-        direct = _level_on(levels.get(currency) or {}, on_date)
-        if direct is not None:
-            return direct
-        base_per_pivot = 1.0 if base == _PIVOT_CURRENCY else _level_on(levels.get(_PIVOT_CURRENCY) or {}, on_date)
-        for pivot in (base, _PIVOT_CURRENCY):
-            if pivot == currency:
-                continue
-            leg = 1.0 if pivot == base else base_per_pivot
-            # Pair map key may be "cur/pivot" (source/pivot, pivot per source) -> base per source = leg * (pivot per source)
-            pair_map = levels.get("__pairs__") or {}
-            pair = _level_on(pair_map.get(f"{currency}/{pivot}") or pair_map.get(f"{pivot}/{currency}") or {}, on_date)
-            if leg and pair:
-                return leg * pair
-        return None
+        return _level_on(levels.get(currency) or {}, on_date)
 
     src = per_base(from_currency)
     dst = per_base(to_currency)
@@ -361,44 +336,11 @@ _NATIVE_EQUIVALENTS = {"GBP": "GBX"}
 _CURRENCY_EQUIVALENTS = {"GBX": "GBP", "GBP": "GBP"}
 
 
-def _normalise_quote_currency(currency: str | None, venue_currency: str | None = None) -> str:
-    """Return a provider quote currency reconciled with the listing's native major unit.
-
-    Yahoo reports UK quotes as ``GBp`` (pence) while others use ``GBX``; the
-    licence/venue convention determines whether the series is already flagged as
-    minor units. ``GBp`` is not treated as an explicit pence marker, so a listed
-    GBP instrument quoted ``GBp`` is normalised to pounds for a GBP holding.
-    """
-    text = str(currency or "").strip()
-    if text == "GBp":
-        return "GBX"
-    return text.upper()
-
-
 def _same_currency(a, b) -> bool:
     """Compare currencies, treating UK pence (GBX, or Yahoo's GBp) as pounds."""
     left = _CURRENCY_EQUIVALENTS.get(str(a or "").upper(), str(a or "").upper())
     right = _CURRENCY_EQUIVALENTS.get(str(b or "").upper(), str(b or "").upper())
     return left == right
-
-
-def _lot_currency(lot: dict, listing: dict, instrument: dict, base: str, provider_currency: str | None) -> str:
-    """Return the holding currency, falling back to a verified provider quote currency.
-
-    The portfolio's recorded currency wins; a provider quote currency is only
-    used when the record has none, never to relabel a recorded currency.
-    """
-    recorded = str(lot.get("market_value_currency") or lot.get("currency") or listing.get("currency") or instrument.get("currency") or "").upper()
-    if recorded:
-        return recorded
-    return str(provider_currency or base).upper()
-
-
-def _series_currency_matches(recorded: str, base: str, provider_currency: str | None) -> bool:
-    """A provider series is acceptable only when it matches the recorded currency (or nothing was recorded)."""
-    if not recorded:
-        return True
-    return str(provider_currency or "").upper() == recorded
 
 
 def _infer_economic_metadata(name: str | None, instrument: dict, instrument_type: str | None, exchange: str | None) -> dict:
@@ -427,11 +369,18 @@ def _infer_economic_metadata(name: str | None, instrument: dict, instrument_type
     return inferred
 
 
-def _lot_value_base(lot: dict) -> float:
+def _lot_value_base(lot: dict, base_currency: str | None) -> float:
+    """Return the lot's value in the portfolio base currency for coverage weighting.
+
+    Only a genuinely base-currency amount is used; a local-currency ``market_value`` is
+    never summed into base-weighted coverage because that mixes currencies. When no base
+    value exists, the lot contributes 0 to the weight and is simply under-represented.
+    """
     for key in ("market_value_base", "cost_basis_base"):
         if lot.get(key) is not None:
             return float(lot[key])
-    if lot.get("market_value") is not None:
+    local_currency = str(lot.get("market_value_currency") or lot.get("currency") or "").upper()
+    if lot.get("market_value") is not None and base_currency and local_currency == str(base_currency).upper():
         return float(lot["market_value"])
     return 0.0
 
@@ -589,7 +538,7 @@ def build_market_data(
         recorded_currency = str(lot.get("market_value_currency") or lot.get("currency") or listing.get("currency") or instrument.get("currency") or "").upper()
         exchange = listing.get("exchange") or instrument.get("exchange")
         sample_currency = recorded_currency or base
-        value_base = _lot_value_base(lot)
+        value_base = _lot_value_base(lot, base)
         coverage["requested"] += 1
         coverage["requested_nav_weight"] += value_base
         coverage["by_currency"].setdefault(sample_currency, {"requested": 0, "fetched": 0})["requested"] += 1
@@ -687,12 +636,13 @@ def build_market_data(
 
         rows = _rows(series["dates"], series["adj_close"], currency=provider_currency or sample_currency, provider=resolved["provider"], source_url=series.get("source_url"))
         unit_convention = "major_units"
-        _pence_pending = entry.get("quote_unit_marker") == "GBp" and _same_currency(provider_currency, exchange_currency)
+        # The "GBp" marker means minor units (pence) regardless of whether the lot recorded a
+        # currency; never emit pence-labelled rows unscaled. Rescale to pounds *before* FX.
+        _pence_pending = entry.get("quote_unit_marker") == "GBp" or str(provider_currency or "").upper() == "GBX"
         if _pence_pending:
-            # GBp prices use minor units without an explicit marker; rescale to pounds
-            # *before* any FX conversion so rates apply to major units.
             rows = [{**r, "close": round(r["close"] * 0.01, 6), "unit_convention": "pence_converted_to_pounds"} for r in rows]
             unit_convention = "major_units_after_pence_conversion"
+            provider_currency = "GBP"
         elif provider_currency and recorded_currency and not _same_currency(provider_currency, recorded_currency):
             unit_convention = "cross_listing_converted"
         conversion = None

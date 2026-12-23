@@ -205,7 +205,7 @@ def build_lookthrough(funds: list[dict], *, cache_dir: Path | None = None) -> di
     }
 
 
-def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_field: str = "symbol", positions_hold_record: bool = False) -> dict:
+def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_field: str = "symbol", positions_hold_record: bool = False, total_nav: float | None = None) -> dict:
     """Summarise company-research coverage for the real portfolio's equity holdings.
 
     Only positions with an equity-like asset class are expected to have a company
@@ -230,7 +230,9 @@ def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_fiel
 
     eligible = [p for p in positions if _eligible(p)]
     eligible_value = sum(float(p.get("market_value_base") or 0.0) for p in eligible)
-    total_nav = sum(float(p.get("market_value_base") or 0.0) for p in positions)
+    # NAV includes cash, so it must come from the portfolio's total net assets, not the sum
+    # of position market values; fall back to invested value only when NAV is unavailable.
+    nav = float(total_nav) if total_nav is not None else sum(float(p.get("market_value_base") or 0.0) for p in positions)
     analyzed_value = 0.0
     rows = []
     for position in eligible:
@@ -256,10 +258,10 @@ def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_fiel
         "analyzed_count": sum(1 for row in rows if row["analyzed"]),
         "count_coverage_pct": round(sum(1 for row in rows if row["analyzed"]) / len(eligible) * 100.0, 4) if eligible else None,
         "eligible_equity_value_covered_pct": round(analyzed_value / eligible_value * 100.0, 4) if eligible_value else None,
-        "nav_weight_coverage_pct": round(analyzed_value / total_nav * 100.0, 4) if total_nav else None,
+        "nav_weight_coverage_pct": round(analyzed_value / nav * 100.0, 4) if nav else None,
         "invested_value_covered_base": round(analyzed_value, 2),
         "invested_value_eligible_base": round(eligible_value, 2),
-        "total_nav_base": round(total_nav, 2),
+        "total_nav_base": round(nav, 2),
         "rows": rows,
         "note": "Coverage denominator is equity-like invested value only; funds, cash, commodities and crypto are reported separately and are not counted as missing company research.",
     }

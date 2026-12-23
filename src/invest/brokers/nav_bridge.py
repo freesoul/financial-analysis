@@ -174,18 +174,21 @@ def build_nav_bridge(
     # Unresolved exposure is the positions' VALUE (the amount whose valuation rests on a
     # stale broker mark), not their market-vs-broker difference, which is zero by construction.
     unresolved_exposure = round(sum(abs(row["broker_market_value_base"]) for row in unresolved), 2)
-    material_unresolved = bool(market_nav and unresolved_exposure / market_nav > _RESIDUAL_ERROR_FRACTION)
+    # The unresolved value rests on a broker mark, so its materiality is measured against the
+    # broker NAV (the base whose valuation is at stake), guarding against market_nav < broker_nav.
+    materiality_denominator = max(broker_nav, market_nav)
+    material_unresolved = bool(materiality_denominator and unresolved_exposure / materiality_denominator > _RESIDUAL_ERROR_FRACTION)
     if unresolved:
         if material_unresolved:
             _raise_status("fail")
             notes.append(
-                f"{len(unresolved)} holding(s) worth {unresolved_exposure} ({unresolved_exposure / market_nav:.2%} of NAV) "
+                f"{len(unresolved)} holding(s) worth {unresolved_exposure} ({unresolved_exposure / materiality_denominator:.2%} of NAV) "
                 "have no independent market series; this exceeds the explanation threshold and must be resolved."
             )
         else:
             _raise_status("warning")
             notes.append(
-                f"{len(unresolved)} holding(s) worth {unresolved_exposure} ({unresolved_exposure / market_nav:.2%} of NAV) "
+                f"{len(unresolved)} holding(s) worth {unresolved_exposure} ({unresolved_exposure / materiality_denominator:.2%} of NAV) "
                 "have no independent market series; broker statement prices are retained (not revalued)."
             )
     if stale:
@@ -222,7 +225,7 @@ def build_nav_bridge(
         "difference_from_broker_accounting": round(market_nav - broker_nav, 2),
         "difference_fraction_of_nav": nav_fraction,
         "unresolved_exposure_base": unresolved_exposure,
-        "unresolved_nav_fraction": (unresolved_exposure / market_nav) if market_nav else None,
+        "unresolved_nav_fraction": (unresolved_exposure / materiality_denominator) if materiality_denominator else None,
         "by_mechanism": by_mechanism,
         "currency_reconciliation": currency_rows,
         "cash_reconciliation": cash_rows,

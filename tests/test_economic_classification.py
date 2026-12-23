@@ -113,3 +113,35 @@ class AIClassificationTests(unittest.TestCase):
 
         result = ai_classify(_BudgetAI({}), {"name": "X", "symbol": "X"}, {}, budget_state={})
         self.assertIsNone(result)
+
+
+class ClassifyPortfolioAITests(unittest.TestCase):
+    class _FakeAI:
+        def __init__(self):
+            self.spent_eur = 0.0
+            self.budget_eur = 3.0
+            self.calls = 0
+
+        def chat_json(self, role, system, user, *, max_output_tokens=200):
+            self.calls += 1
+            return {"sector": "Industrials", "industry": "Aerospace", "country": "France", "asset_class": "equity", "confidence": "high"}
+
+    def test_ai_used_only_for_unknown_and_without_client_stays_offline(self):
+        from invest.portfolio.classification_apply import classify_portfolio
+
+        portfolio = {
+            "instruments": {"z": {"instrument_id": "z", "symbol": "ZZZZ", "name": "ZZZZ"}},
+            "listings": {"l": {"exchange": "GETTEX2", "currency": "EUR"}},
+            "lots": [{"instrument_id": "z", "listing_id": "l", "market_value": 1.0}],
+        }
+        # No AI client -> stays Unknown and no network/closure.
+        summary = classify_portfolio(portfolio)
+        self.assertEqual(portfolio["instruments"]["z"]["classification"]["sector"], "Unknown")
+        self.assertIsNone(summary.get("ai_budget_state"))
+
+        # With an AI client the unknown instrument is classified and flagged unverified.
+        ai = self._FakeAI()
+        summary = classify_portfolio(portfolio, ai_client=ai)
+        self.assertEqual(ai.calls, 1)
+        self.assertEqual(portfolio["instruments"]["z"]["classification"]["sector"], "Industrials")
+        self.assertTrue(portfolio["instruments"]["z"]["classification"].get("unverified"))

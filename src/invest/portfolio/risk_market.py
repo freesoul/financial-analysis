@@ -861,24 +861,6 @@ def calculate_risk_metrics(
     }
 
 
-def _correlation_matrix(asset_ids: list[str], aligned_returns: list[list[float]]) -> list[list[float | None]]:
-    n_assets = len(asset_ids)
-    matrix = [[None] * n_assets for _ in range(n_assets)]
-    for i in range(n_assets):
-        matrix[i][i] = 1.0
-        for j in range(i + 1, n_assets):
-            xs, ys = aligned_returns[i], aligned_returns[j]
-            if len(xs) < 2:
-                continue
-            mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-            cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
-            vx = sum((x - mx) ** 2 for x in xs)
-            vy = sum((y - my) ** 2 for y in ys)
-            value = cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None
-            matrix[i][j] = matrix[j][i] = value
-    return matrix
-
-
 def _symmetric_eigenvalues(matrix: list[list[float]]) -> list[float]:
     """Jacobi eigenvalue iteration for symmetric covariance validation."""
     n = len(matrix)
@@ -991,13 +973,6 @@ def correlation_and_diversification_analysis(
     # Rolling pairwise average correlations (pairwise sample).
     rolling = {}
     window = max(4, int(rolling_window or 12))
-    # Representative aligned panel for portfolio-level returns/rolling/stress windows:
-    # only periods where a majority of included assets report, percentage-renormalised.
-    panel_ids = included
-    representative = []
-    for idx in range(length):
-        vals = {a: returns_by_asset[a][idx] for a in panel_ids if idx < len(returns_by_asset[a]) and returns_by_asset[a][idx] is not None}
-        representative.append(vals)
     rolling = {}
     if n_obs >= window:
         for i, a in enumerate(asset_ids):

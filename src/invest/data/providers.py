@@ -7,7 +7,7 @@ import urllib.parse
 from datetime import UTC, datetime
 
 from ..errors import ProviderError
-from .http import CachedHttpClient, HttpResponse
+from .http import CachedHttpClient, HttpResponse, sanitize_url
 
 GLEIF_BASE = "https://api.gleif.org/api/v1/lei-records"
 OPENFIGI_MAPPING = "https://api.openfigi.com/v3/mapping"
@@ -256,7 +256,7 @@ class MarketstackClient:
             "exchange_acronym": exchange.get("acronym"),
             "country_code": exchange.get("country_code"),
             "exchange_lei": exchange.get("exchange_lei"),
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -285,7 +285,7 @@ class MarketstackClient:
             "country_code": exchange.get("country_code"),
             "has_eod": payload.get("has_eod"),
             "has_intraday": payload.get("has_intraday"),
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -318,7 +318,7 @@ class MarketstackClient:
         return {
             "provider": "Marketstack",
             "rows": rows,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -374,7 +374,7 @@ class MarketstackClient:
         return {
             "provider": "Marketstack",
             "rows": rows,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -419,7 +419,7 @@ class FinnhubClient:
             "share_outstanding_m": payload.get("shareOutstanding"),
             "industry": payload.get("finnhubIndustry"),
             "weburl": payload.get("weburl"),
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -447,7 +447,7 @@ class FinnhubClient:
             "open": payload.get("o"),
             "previous_close": payload.get("pc"),
             "timestamp": payload.get("t"),
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -479,7 +479,7 @@ class FinnhubClient:
             "provider": "Finnhub",
             "query": symbol,
             "items": items,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -512,7 +512,7 @@ class FinnhubClient:
             "provider": "Finnhub",
             "requested_symbol": symbol,
             "rows": rows,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -562,7 +562,7 @@ class FmpClient:
             "employees": item.get("fullTimeEmployees"),
             "beta": item.get("beta"),
             "market_cap": item.get("marketCap"),
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -582,7 +582,7 @@ class FmpClient:
         return {
             "provider": "FMP",
             "rows": payload,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -707,7 +707,7 @@ class FmpClient:
             "symbol": symbol,
             "price": item.get("price"),
             "timestamp": item.get("timestamp"),
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -769,7 +769,7 @@ class EodhdClient:
             "symbol": symbol,
             "rows": rows,
             "latest": rows[-1],
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -803,7 +803,7 @@ class EodhdClient:
                 }
                 for item in items[:limit]
             ],
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -836,7 +836,7 @@ class EodhdClient:
             "provider": "EODHD",
             "exchange": exchange,
             "items": items,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -882,7 +882,7 @@ class EodhdClient:
             "currency_base": currency_base,
             "currency_quote": currency_quote,
             "quote_convention": "units_of_quote_per_one_base",
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
@@ -929,7 +929,7 @@ class EodhdClient:
             "provider": "EODHD",
             "symbol": symbol,
             "points": points,
-            "source_url": response.url,
+            "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
             "http_status": response.status,
