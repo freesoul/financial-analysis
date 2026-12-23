@@ -108,9 +108,11 @@ are never counted as acquisition failures.
 market NAV is zero/absent (reports `accounting_reconciliation=unknown`).
 
 Latest real result: overall **pass**; accounting_reconciliation=pass,
-independent_pricing_coverage=pass, unexplained_residual=pass, price_freshness=pass,
-liquidation_value_verification=pass; unavailable capital €0; acknowledged
-restricted €0.04; accounting discrepancy within threshold.
+independent_pricing_coverage=pass (100% of securities independently priced),
+unexplained_residual=pass, price_freshness=pass, liquidation_value_verification=pass;
+unavailable capital €0; acknowledged restricted €0.04; accounting discrepancy
+within threshold. Coverage is measured over securities (not total NAV, which
+would include non-priceable cash).
 
 ## 4. Credential-exposure verification
 
