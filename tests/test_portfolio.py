@@ -36,7 +36,10 @@ def _build_portfolio() -> dict:
         ("manual_assets.json", "manual", None),
     ):
         parsed = parse_statement(FX_DIR / filename, broker=broker, base_currency="EUR", account_id=account)
-        merge_import(portfolio, parsed, fx_rates=fx)
+        # Manual rows carry no statement date. Fix their synthetic evidence date
+        # so the historical 2026-12-22 assertion does not depend on today's clock.
+        manual_date = "2026-12-22" if broker == "manual" else None
+        merge_import(portfolio, parsed, fx_rates=fx, statement_date=manual_date)
     return portfolio
 
 

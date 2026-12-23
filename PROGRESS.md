@@ -4,6 +4,9 @@ Last updated: 2026-12-22
 
 ## Status
 
+- Milestone 7.1.2: **in progress, not accepted**. Initial read-only broker scaffolding and offline setup work are under development; no live broker connectivity, portfolio synchronization, historical coverage, or reconciliation has been validated. Milestone 7.2 remains out of scope.
+- The pre-existing historical portfolio fixture failure at the current clock was traced to undated synthetic manual assets being assigned the import date after the test cutoff. The test helper now supplies the intended synthetic statement date; this does not validate live broker data.
+
 - Milestone 0: complete and re-verified.
 - Milestone 1: complete.
 - Milestone 2: complete.

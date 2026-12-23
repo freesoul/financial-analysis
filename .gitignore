@@ -8,3 +8,7 @@ __pycache__/
 .venv/
 *.egg-info/
 .pytest_cache/
+.testlock
+# Defense in depth: broker evidence must be outside the repository.
+broker-private/
+private-broker-data/

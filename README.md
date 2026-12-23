@@ -27,6 +27,8 @@ Offline-first Python research engine for auditable fundamental and portfolio ana
 
 Detailed status, decisions, limitations and next tasks are tracked in `PROGRESS.md`.
 
+**Milestone 7.1.2 in progress:** Broker API synchronization and live validation are not yet available. The read-only connector scaffold and [portfolio broker setup appendix](docs/07_2_broker_integration.md) are preparatory only; existing statement imports remain separate. Do not treat scaffold capability entries as evidence of account access or reconciliation.
+
 ## Requirements
 
 - Python 3.11+

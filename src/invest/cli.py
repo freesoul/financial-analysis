@@ -13,6 +13,8 @@ from .analysis.orchestrator import analyze_ticker
 from .analysis.reporting import render_analysis_markdown, render_comparison_table, shared_factor_reuse_summary
 from .artifacts import iso_utc
 from .artifacts import parse_iso as parse_statements_iso
+from .brokers.cli import add_brokers_parser, handle_brokers
+from .brokers.storage import PrivateBrokerStore
 from .cases.conditions_case import (
     DEFAULT_CONDITIONS_AS_OF,
     build_conditions_case_report,
@@ -401,6 +403,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         help="Cache directory containing http/metrics.json and http/quotas.json",
     )
 
+    add_brokers_parser(subparsers)
+
     replay = subparsers.add_parser(
         "replay",
         help="Replay a saved JSON report from its frozen manifest",
@@ -500,6 +504,12 @@ def _handle_providers(args) -> None:
     report = build_provider_status_report(cache_dir=args.cache_dir)
     payload = report_to_json(report) if args.output_format == "json" else render_provider_status_text(report)
     _write_output(payload, args.output)
+
+
+def _handle_brokers(args) -> None:
+    """Build and write offline broker configuration status or setup guidance."""
+    store = PrivateBrokerStore(read_only=True) if args.brokers_command == "status" else None
+    _write_output(handle_brokers(args, store=store), getattr(args, "output", None))
 
 
 def _handle_company_case(args) -> None:
@@ -989,6 +999,7 @@ def main(argv: list[str] | None = None) -> int:
         "valuation-stock": lambda: _handle_valuation_stock(args),
         "valuation-templates": lambda: _handle_valuation_templates(args),
         "providers": lambda: _handle_providers(args),
+        "brokers": lambda: _handle_brokers(args),
         "replay": lambda: _handle_replay(args),
     }
     try:
