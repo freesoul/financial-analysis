@@ -387,6 +387,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         )
         sub.add_argument("--horizon-years", type=int, default=None, help="Allocation CMA horizon in years (1/3/5/10; default 5)")
         sub.add_argument("--method", action="append", default=None, help="Allocation method(s) to compute (7.2 strategic-allocation)")
+        sub.add_argument("--conditions", default=None, help="Optional M3 conditions JSON (else auto-built from fixtures) for tactical signals")
+        sub.add_argument("--no-conditions", dest="use_conditions", action="store_false", default=True, help="Use neutral tactical signals (ignore economic conditions)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
     p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
     p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
@@ -969,6 +971,31 @@ def _allocation_covariance(args, computed: dict | None = None) -> dict | None:
         return None
 
 
+def _tactical_signals(args, cmas: dict, previous_signals: dict | None = None) -> dict:
+    """Build tactical signal readings from M3 conditions (auto from fixtures or a supplied file)."""
+    from .portfolio.tactical import conditions_to_signals  # pylint: disable=import-outside-toplevel
+
+    conditions = {}
+    cond_path = getattr(args, "conditions", None)
+    if cond_path:
+        try:
+            conditions = json.loads(Path(cond_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            conditions = {}
+    if not conditions:
+        try:
+            from datetime import UTC, datetime  # pylint: disable=import-outside-toplevel
+
+            from .cases.conditions_case import build_conditions_case_report  # pylint: disable=import-outside-toplevel
+
+            as_of_raw = getattr(args, "as_of", None)
+            as_of_dt = datetime.fromisoformat(as_of_raw[:10]).replace(tzinfo=UTC) if as_of_raw else datetime.now(UTC)
+            conditions = build_conditions_case_report(as_of=as_of_dt)
+        except Exception:  # pylint: disable=broad-exception-caught
+            conditions = {}
+    return conditions_to_signals(conditions, cmas=cmas, previous_signals=previous_signals)
+
+
 def _handle_allocation(command: str, args, portfolio: dict, computed: dict, market_data: dict, analysis: dict) -> None:  # pylint: disable=unused-argument
     """Dispatch Milestone 7.2 allocation commands."""
     from .portfolio.allocation import strategic_allocation  # pylint: disable=import-outside-toplevel
@@ -1000,7 +1027,8 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
         elif command == "tactical-allocation":
             from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
 
-            payload = tactical_allocation(strategic["recommendation"]["weights"])
+            signals = _tactical_signals(args, cmas).get("signals") if getattr(args, "use_conditions", True) else None
+            payload = tactical_allocation(strategic["recommendation"]["weights"], signals)
             text = report_to_json(payload) if fmt == "json" else _render_tactical_text(payload)
         elif command == "allocation-stress":
             from .portfolio.allocation_sim import allocation_stress, default_stress_scenarios, robustness_tests  # pylint: disable=import-outside-toplevel
@@ -1017,7 +1045,8 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
         elif command == "allocation-report":
             from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
 
-            tactical = tactical_allocation(strategic["recommendation"]["weights"])
+            signals = _tactical_signals(args, cmas).get("signals") if getattr(args, "use_conditions", True) else None
+            tactical = tactical_allocation(strategic["recommendation"]["weights"], signals)
             payload = {"profile": profile, "assumptions": cmas, "strategic": strategic, "tactical": tactical, "current": current}
             text = report_to_json(payload) if fmt == "json" else _render_allocation_report(payload)
         else:  # pragma: no cover
