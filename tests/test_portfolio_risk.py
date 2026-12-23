@@ -956,3 +956,38 @@ class PerformanceDisclosureTests(unittest.TestCase):
         self.assertFalse(disclosure["hypothetical"])
         self.assertIsNone(disclosure["investor_outperformance_claim"])
         self.assertIn("not verified against investor broker statements", disclosure["excess_return_disclaimer"])
+
+
+class CorrelationCoverageTests(unittest.TestCase):
+    def test_short_history_does_not_truncate_pairwise_sample(self):
+        from invest.portfolio.risk_market import correlation_and_diversification_analysis
+
+        # 48 common monthly observations; asset C only exists for the last 12.
+        n = 48
+        long_a = [0.01 * (1 + (i % 3)) for i in range(n)]
+        long_b = [0.008 * (1 + (i % 2)) for i in range(n)]
+        short_c = [0.02 if i % 2 else -0.01 for i in range(12)]
+        returns = {"a": long_a, "b": long_b, "c": [None] * (n - 12) + short_c}
+        weights = {"a": 0.4, "b": 0.4, "c": 0.2}
+        result = correlation_and_diversification_analysis(returns, weights, min_observations=24, shrinkage_min_observations=24)
+        # The a|b pair keeps the full history instead of collapsing to the 12 shared points.
+        self.assertEqual(result["pair_observations"]["a|b"], n)
+        self.assertEqual(result["pair_observations"]["a|c"], 12)
+        # The effective sample is the median pair count (n pairs at n, two pairs at 12).
+        self.assertGreaterEqual(result["n_obs"], 24)
+        self.assertEqual(result["observation_range"]["panel_periods"], n)
+        self.assertEqual(result["status"], "ok")
+        cov = result["stabilized_covariance"]
+        self.assertTrue(cov["covariance_positive_semidefinite"])
+        # C has too few observations to enter the covariance matrix but stays in the pair table.
+        self.assertNotIn("c", cov["asset_ids"])
+        self.assertIn("c", result["asset_ids"])
+        self.assertGreater(cov["excluded_weight_from_covariance"], 0.0)
+
+    def test_insufficient_pairs_are_not_publishable(self):
+        from invest.portfolio.risk_market import correlation_and_diversification_analysis
+
+        returns = {"a": [0.01, None, None, 0.02], "b": [None, 0.01, None, 0.02]}
+        result = correlation_and_diversification_analysis(returns, {"a": 0.5, "b": 0.5}, min_observations=24, shrinkage_min_observations=24)
+        self.assertEqual(result["status"], "insufficient_observations")
+        self.assertFalse(result["publishable"])

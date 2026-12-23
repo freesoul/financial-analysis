@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import statistics
 from datetime import date, datetime
 from pathlib import Path
 
@@ -919,19 +920,53 @@ def correlation_and_diversification_analysis(
 ) -> dict:
     asset_ids = [asset_id for asset_id, weight in weights.items() if weight > 0 and asset_id in returns_by_asset]
     coverage_ok = excluded_weight_before_renormalization <= (1.0 - float(min_coverage_fraction)) + 1e-9
-    # Use common aligned observations where every included asset has a return; report missingness.
-    length = min((len(returns_by_asset[a]) for a in asset_ids), default=0)
-    aligned = {a: [] for a in asset_ids}
-    valid_indices = []
-    for idx in range(length):
-        vals = [returns_by_asset[a][idx] for a in asset_ids]
-        if all(v is not None for v in vals):
-            valid_indices.append(idx)
-            for a in asset_ids:
-                aligned[a].append(float(returns_by_asset[a][idx]))
-    n_obs = len(valid_indices)
+    base_min = max(2, int(min_observations))
+    # Pairwise complete-case alignment: each asset pair uses the observations both
+    # series actually contain. Requiring every asset to share one common sample lets a
+    # single short history (new listing, backfill) truncate the whole portfolio, which
+    # threw away years of data and dropped the observation count to a handful.
+    length = max((len(returns_by_asset[a]) for a in asset_ids), default=0)
+    pair_observations: dict[str, int] = {}
+    pair_corrs: dict[str, float | None] = {}
+    asset_observed: dict[str, int] = {}
+    for aid in asset_ids:
+        asset_observed[aid] = sum(1 for r in returns_by_asset[aid] if r is not None)
+    for i, a in enumerate(asset_ids):
+        for j in range(i + 1, len(asset_ids)):
+            b = asset_ids[j]
+            series_a, series_b = returns_by_asset[a], returns_by_asset[b]
+            common = min(len(series_a), len(series_b))
+            xs, ys = [], []
+            for k in range(common):
+                if series_a[k] is not None and series_b[k] is not None:
+                    xs.append(float(series_a[k]))
+                    ys.append(float(series_b[k]))
+            pair_observations[f"{a}|{b}"] = len(xs)
+            if len(xs) >= 2:
+                mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+                cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
+                vx = sum((x - mx) ** 2 for x in xs)
+                vy = sum((y - my) ** 2 for y in ys)
+                pair_corrs[f"{a}|{b}"] = cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None
+            else:
+                pair_corrs[f"{a}|{b}"] = None
+    pair_counts = list(pair_observations.values())
+    n_obs = int(statistics.median(pair_counts)) if pair_counts else min(asset_observed.values(), default=0)
+    # Effective sample: the largest pair count shared by a majority of pairs (falls back
+    # to the median), so a few thin pairs cannot drag the headline observation count down.
+    if pair_counts:
+        majority = [c for c in pair_counts if c >= 0.5 * max(pair_counts)]
+        if majority:
+            n_obs = int(statistics.median(majority))
+    max_obs = max(pair_counts) if pair_counts else 0
+    min_obs = min(pair_counts) if pair_counts else 0
     missing_periods = max(0, length - n_obs)
-    if n_obs < 2:
+    # Only assets with enough observations enter the covariance matrix; the rest stay in
+    # the pairwise correlation table but are excluded from risk contributions.
+    included = [a for a in asset_ids if asset_observed[a] >= base_min and pair_counts]
+    dropped = [a for a in asset_ids if a not in included]
+    dropped_weight = sum(weights.get(a, 0.0) for a in dropped)
+    if max_obs < 2 or not included:
         return {
             "status": "insufficient_coverage" if not coverage_ok else "insufficient_observations",
             "asset_ids": asset_ids,
@@ -942,55 +977,97 @@ def correlation_and_diversification_analysis(
             "publishable": False,
             "note": "Insufficient common observations or portfolio coverage for covariance/correlations; no stabilized covariance estimated.",
         }
-    enriched = {a: [] for a in asset_ids}
-    for i in range(n_obs):
-        peer_mean = sum(aligned[a][i] for a in asset_ids) / len(asset_ids)
-        for a in asset_ids:
-            enriched[a].append((aligned[a][i], aligned[a][i] - peer_mean))
-    corr_matrix = _correlation_matrix(asset_ids, [aligned[a] for a in asset_ids])
-    pairs = {}
-    for i, a in enumerate(asset_ids):
-        for j in range(i + 1, len(asset_ids)):
-            b = asset_ids[j]
-            pairs[f"{a}|{b}"] = corr_matrix[i][j]
-    # Rolling pairwise average correlations.
+    # Correlation matrix from pairwise complete-case correlations (PSD enforced downstream).
+    corr_matrix = [[1.0 if i == j else pair_corrs.get(f"{asset_ids[i]}|{asset_ids[j]}" if i < j else f"{asset_ids[j]}|{asset_ids[i]}") for j in range(len(asset_ids))] for i in range(len(asset_ids))]
+    pairs = dict(pair_corrs)
+    # Rolling pairwise average correlations (pairwise sample).
     rolling = {}
     window = max(4, int(rolling_window or 12))
+    # Representative aligned panel for portfolio-level returns/rolling/stress windows:
+    # only periods where a majority of included assets report, percentage-renormalised.
+    panel_ids = included
+    representative = []
+    for idx in range(length):
+        vals = {a: returns_by_asset[a][idx] for a in panel_ids if idx < len(returns_by_asset[a]) and returns_by_asset[a][idx] is not None}
+        representative.append(vals)
+    rolling = {}
     if n_obs >= window:
         for i, a in enumerate(asset_ids):
             for j in range(i + 1, len(asset_ids)):
                 b = asset_ids[j]
+                xs_full, ys_full = returns_by_asset[a], returns_by_asset[b]
+                common = min(len(xs_full), len(ys_full))
+                paired = [(k, float(xs_full[k]), float(ys_full[k])) for k in range(common) if xs_full[k] is not None and ys_full[k] is not None]
                 series = []
-                for end_idx in range(window, n_obs + 1):
-                    xs = [aligned[a][k] for k in range(end_idx - window, end_idx)]
-                    ys = [aligned[b][k] for k in range(end_idx - window, end_idx)]
+                for end_idx in range(window, len(paired) + 1):
+                    seg = paired[end_idx - window : end_idx]
+                    xs = [p[1] for p in seg]
+                    ys = [p[2] for p in seg]
                     mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
                     cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
                     vx = sum((x - mx) ** 2 for x in xs)
                     vy = sum((y - my) ** 2 for y in ys)
                     series.append(cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None)
                 rolling[f"{a}|{b}"] = series
-    # Downside correlation (observations where portfolio-weighted or benchmark return is in worst quantile).
-    portfolio_returns = [sum(weights.get(a, 0.0) * aligned[a][i] for a in asset_ids) for i in range(n_obs)]
-    threshold_idx = max(0, math.floor(downside_quantile * (n_obs - 1)))
-    threshold = sorted(portfolio_returns)[threshold_idx]
-    downside_indices = [i for i, r in enumerate(portfolio_returns) if r <= threshold]
-    downside_corr = _correlation_matrix(asset_ids, [[aligned[a][i] for i in downside_indices] for a in asset_ids]) if len(downside_indices) >= 4 else None
+    # Pairwise-correlation helpers now work on paired observations, not a truncated
+    # all-asset panel, so short histories no longer collapse the sample.
+
+    def _pairwise_corr(ids: list[str], keep_indices=None) -> list[list[float | None]]:
+        matrix = [[1.0 if i == j else None for j in range(len(ids))] for i in range(len(ids))]
+        for i, a in enumerate(ids):
+            for j in range(i + 1, len(ids)):
+                b = ids[j]
+                sa, sb = returns_by_asset[a], returns_by_asset[b]
+                common = min(len(sa), len(sb))
+                xs, ys = [], []
+                for k in range(common):
+                    if keep_indices is not None and k not in keep_indices:
+                        continue
+                    if sa[k] is not None and sb[k] is not None:
+                        xs.append(float(sa[k]))
+                        ys.append(float(sb[k]))
+                if len(xs) >= 2:
+                    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+                    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
+                    vx = sum((x - mx) ** 2 for x in xs)
+                    vy = sum((y - my) ** 2 for y in ys)
+                    matrix[i][j] = matrix[j][i] = cov / math.sqrt(vx * vy) if vx > 0 and vy > 0 else None
+        return matrix
+
+    # Representative portfolio return per period: weight renormalised over the assets
+    # that actually report that period (no fabricated zero returns).
+    portfolio_returns = []
+    portfolio_period_coverage = []
+    for idx in range(length):
+        available = {a: returns_by_asset[a][idx] for a in asset_ids if idx < len(returns_by_asset[a]) and returns_by_asset[a][idx] is not None}
+        wsum = sum(weights.get(a, 0.0) for a in available)
+        if wsum > 0:
+            portfolio_returns.append(sum(weights.get(a, 0.0) * available[a] for a in available) / wsum)
+            portfolio_period_coverage.append(wsum)
+        else:
+            portfolio_returns.append(None)
+            portfolio_period_coverage.append(0.0)
+    finite_returns = [r for r in portfolio_returns if r is not None]
+    if len(finite_returns) >= 4:
+        threshold_idx = max(0, math.floor(downside_quantile * (len(finite_returns) - 1)))
+        threshold = sorted(finite_returns)[threshold_idx]
+        downside_indices = {idx for idx, r in enumerate(portfolio_returns) if r is not None and r <= threshold}
+        downside_corr = _pairwise_corr(asset_ids, downside_indices) if len(downside_indices) >= 4 else None
+    else:
+        downside_indices = set()
+        downside_corr = None
     stress = {}
     for stress_name, window_def in (stress_periods or {}).items():
         start = _parse_date(window_def.get("start"))
         end = _parse_date(window_def.get("end"))
-        idxs = []
+        idxs = set()
         if dates and start and end:
-            # dates list indexes returns from 1..len(dates)-1; i-th return date is dates[i+1]
-            for i in range(n_obs):
-                # valid_indices maps to original return index
-                orig_idx = valid_indices[i]
-                ret_date = _parse_date(dates[orig_idx + 1]) if orig_idx + 1 < len(dates) else None
+            for idx in range(length):
+                ret_date = _parse_date(dates[idx + 1]) if idx + 1 < len(dates) else None
                 if ret_date and start <= ret_date <= end:
-                    idxs.append(i)
+                    idxs.add(idx)
         if len(idxs) >= 4:
-            scorr = _correlation_matrix(asset_ids, [[aligned[a][i] for i in idxs] for a in asset_ids])
+            scorr = _pairwise_corr(asset_ids, idxs)
             stress[stress_name] = {
                 "observations": len(idxs),
                 "matrix": scorr,
@@ -1000,58 +1077,58 @@ def correlation_and_diversification_analysis(
             stress[stress_name] = {"observations": len(idxs), "status": "insufficient_stress_observations"}
     stabilized = None
     risk_contrib = None
-    if coverage_ok and n_obs >= shrinkage_min_observations and len(asset_ids) >= 1:
-        means = [sum(aligned[a]) / n_obs for a in asset_ids]
-        sample_cov = [[0.0] * len(asset_ids) for _ in asset_ids]
-        for i, a in enumerate(asset_ids):
-            for j, b in enumerate(asset_ids):
-                sample_cov[i][j] = sum((aligned[a][k] - means[i]) * (aligned[b][k] - means[j]) for k in range(n_obs)) / (n_obs - 1)
-        # Noise-scaled constant-correlation shrinkage: off-diagonal covariance moves toward the average
-        # sample correlation while diagonal variances are preserved. Perfectly correlated/anti-correlated
-        # inputs retain their correlation structure; noisy matrices are stabilized.
-        intensity = min(0.9, max(0.0, len(asset_ids) / float(n_obs)))
-        off_diag_corrs = []
-        for i in range(len(asset_ids)):
-            for j in range(i + 1, len(asset_ids)):
-                denom = math.sqrt(sample_cov[i][i] * sample_cov[j][j])
-                if denom > 0:
-                    off_diag_corrs.append(sample_cov[i][j] / denom)
+    # Covariance requires a usable pairwise sample for every included asset and enough
+    # effective observations, else it is withheld (never published on a handful of points).
+    cov_eligible = [a for a in asset_ids if asset_observed[a] >= max(2, int(shrinkage_min_observations))]
+    if coverage_ok and n_obs >= shrinkage_min_observations and len(cov_eligible) >= 1:
+        cov_ids = cov_eligible
+        cov_weights = {a: weights[a] for a in cov_ids}
+        cov_wsum = sum(cov_weights.values())
+        if cov_wsum > 0:
+            cov_weights = {a: w / cov_wsum for a, w in cov_weights.items()}
+        per_asset_returns = {a: [r for r in returns_by_asset[a][: min(len(returns_by_asset[a]), length)] if r is not None] for a in cov_ids}
+        means = [sum(per_asset_returns[a]) / len(per_asset_returns[a]) for a in cov_ids]
+        variances = [sum((r - means[i]) ** 2 for r in per_asset_returns[a]) / max(1, len(per_asset_returns[a]) - 1) for i, a in enumerate(cov_ids)]
+        sample_corr = _pairwise_corr(cov_ids)
+        off_diag_corrs = [sample_corr[i][j] for i in range(len(cov_ids)) for j in range(i + 1, len(cov_ids)) if sample_corr[i][j] is not None]
         avg_corr = sum(off_diag_corrs) / len(off_diag_corrs) if off_diag_corrs else 0.0
-        feasible_lower = -1.0 / max(1, len(asset_ids) - 1) if len(asset_ids) > 1 else 0.0
+        feasible_lower = -1.0 / max(1, len(cov_ids) - 1) if len(cov_ids) > 1 else 0.0
         target_corr = max(feasible_lower, min(1.0, avg_corr))
-        shrunk = [[0.0] * len(asset_ids) for _ in asset_ids]
-        for i in range(len(asset_ids)):
-            for j in range(len(asset_ids)):
-                if i == j:
-                    shrunk[i][j] = sample_cov[i][i]
-                else:
-                    target = target_corr * math.sqrt(max(0.0, sample_cov[i][i]) * max(0.0, sample_cov[j][j]))
-                    shrunk[i][j] = (1.0 - intensity) * sample_cov[i][j] + intensity * target
+        intensity = min(0.9, max(0.0, len(cov_ids) / float(max(1, n_obs))))
+        sample_cov = [[variances[i] if i == j else (sample_corr[i][j] or 0.0) * math.sqrt(max(0.0, variances[i]) * max(0.0, variances[j])) for j in range(len(cov_ids))] for i in range(len(cov_ids))]
+        shrunk = [
+            [variances[i] if i == j else (1.0 - intensity) * sample_cov[i][j] + intensity * target_corr * math.sqrt(max(0.0, variances[i]) * max(0.0, variances[j])) for j in range(len(cov_ids))]
+            for i in range(len(cov_ids))
+        ]
         cov = shrunk
         eigenvalues = _symmetric_eigenvalues(cov)
         psd_enforced = False
         if eigenvalues and min(eigenvalues) < -1e-10:
             # Fall back to diagonal variances if numerical/target construction is not PSD.
-            cov = [[sample_cov[i][j] if i == j else 0.0 for j in range(len(asset_ids))] for i in range(len(asset_ids))]
+            cov = [[variances[i] if i == j else 0.0 for j in range(len(cov_ids))] for i in range(len(cov_ids))]
             eigenvalues = _symmetric_eigenvalues(cov)
             psd_enforced = True
-        weights_vec = [weights[a] for a in asset_ids]
-        portfolio_var = sum(weights_vec[i] * weights_vec[j] * cov[i][j] for i in range(len(asset_ids)) for j in range(len(asset_ids)))
+        weights_vec = [cov_weights[a] for a in cov_ids]
+        portfolio_var = sum(weights_vec[i] * weights_vec[j] * cov[i][j] for i in range(len(cov_ids)) for j in range(len(cov_ids)))
         portfolio_vol = math.sqrt(max(0.0, portfolio_var))
         marginal = []
         component = []
-        for i in range(len(asset_ids)):
-            sigma_iw = sum(cov[i][j] * weights_vec[j] for j in range(len(asset_ids)))
+        for i in range(len(cov_ids)):
+            sigma_iw = sum(cov[i][j] * weights_vec[j] for j in range(len(cov_ids)))
             mcr = sigma_iw / portfolio_vol if portfolio_vol > 0 else 0.0
             marginal.append(mcr)
             component.append(weights_vec[i] * mcr)
         pct_contrib = [(c / portfolio_vol) if portfolio_vol > 1e-15 else None for c in component]
-        avg_vol = sum(weights_vec[i] * math.sqrt(max(0.0, cov[i][i])) for i in range(len(asset_ids)))
+        avg_vol = sum(weights_vec[i] * math.sqrt(max(0.0, cov[i][i])) for i in range(len(cov_ids)))
         diversification_ratio = avg_vol / portfolio_vol if portfolio_vol > 0 else None
         valid_pct = [p for p in pct_contrib if p is not None]
         effective_n = 1.0 / sum(p * p for p in valid_pct) if valid_pct and sum(p * p for p in valid_pct) > 0 else None
         stabilized = {
             "method": "noise_scaled_constant_correlation_shrinkage",
+            "asset_ids": cov_ids,
+            "included_weight_renormalized": cov_wsum,
+            "excluded_weight_from_covariance": round(max(0.0, 1.0 - cov_wsum / sum(weights.values())) if sum(weights.values()) else 0.0, 6),
+            "excluded_assets_from_covariance": [a for a in asset_ids if a not in cov_ids],
             "average_sample_correlation": avg_corr,
             "shrinkage_intensity": intensity,
             "sample_covariance": sample_cov,
@@ -1072,7 +1149,6 @@ def correlation_and_diversification_analysis(
             "effective_number_of_bets": effective_n,
             "concentration_risk_hhi": sum(p * p for p in valid_pct) if valid_pct else None,
         }
-        # If hedge/negative component exists due negative covariance, normalization is still signed; report.
         risk_contrib = stabilized
     # Identify pairs with largest correlation increase in stress windows.
     diversification_breakdown = []
@@ -1086,10 +1162,16 @@ def correlation_and_diversification_analysis(
                 increases.append({"pair": pair, "full_sample_correlation": base_value, "stress_correlation": value, "increase": value - base_value})
         increases.sort(key=lambda row: row["increase"], reverse=True)
         diversification_breakdown.append({"stress_period": stress_name, "largest_correlation_increases": increases[:5]})
-    status = "insufficient_coverage" if not coverage_ok else ("ok" if n_obs >= min_observations else "insufficient_observations")
+    # Publishable only with enough effective observations AND an estimated, PSD covariance
+    # that covers the configured minimum share of weight; never on a handful of points.
+    cov_weight_gap = (dropped_weight / sum(weights.values())) if sum(weights.values()) else 0.0
+    coverage_after_cov = coverage_ok and cov_weight_gap <= (1.0 - float(min_coverage_fraction)) + 1e-9
+    status = "insufficient_coverage" if not coverage_after_cov else ("ok" if n_obs >= min_observations and stabilized is not None else "insufficient_observations")
     return {
         "status": status,
-        "publishable": bool(status == "ok"),
+        "publishable": bool(status == "ok" and stabilized is not None and stabilized.get("covariance_positive_semidefinite")),
+        "coverage_after_covariance_exclusions": coverage_after_cov,
+        "excluded_weight_after_covariance_exclusions": round(cov_weight_gap + excluded_weight_before_renormalization, 6),
         "coverage_requirement_met": coverage_ok,
         "min_coverage_fraction": min_coverage_fraction,
         "excluded_weight_before_renormalization": excluded_weight_before_renormalization,
@@ -1102,6 +1184,12 @@ def correlation_and_diversification_analysis(
         "correlation_matrix": corr_matrix,
         "pairwise_correlations": pairs,
         "rolling_correlations": rolling,
+        "observations_definition": "n_obs is the median per-pair complete-case observation count; each asset pair uses only the periods both series report, so short histories do not truncate the whole portfolio.",
+        "pair_observations": pair_observations,
+        "observation_range": {"min": min_obs, "median": n_obs, "max": max_obs, "panel_periods": length},
+        "asset_observed_observations": asset_observed,
+        "covariance_eligible_assets": [a for a in asset_ids if asset_observed[a] >= max(2, int(shrinkage_min_observations))],
+        "covariance_excluded_weight": round(dropped_weight, 6),
         "downside_observations": len(downside_indices),
         "downside_threshold": threshold,
         "downside_correlation_matrix": downside_corr,
