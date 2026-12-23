@@ -9,6 +9,7 @@ import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from .classification_apply import classify_portfolio
 from .importers import empty_collections, norm_id, parse_date_value
 
 SCHEMA_VERSION = "7.0"
@@ -936,6 +937,9 @@ def compute_portfolio(
 ) -> dict:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     """Compute read-only inventory totals, exposures, reconciliation and validation issues."""
     as_of = as_of or datetime.now(UTC).date()
+    # Deterministic economic classification is applied once, persisted on the
+    # instruments, and reused by sector/geography exposure and risk factors.
+    classify_portfolio(portfolio)
     issues = list(portfolio.get("import_issues", []))
     base_currency = portfolio.get("base_currency", "EUR")
     state = _state_as_of(portfolio, as_of)
@@ -1017,9 +1021,12 @@ def compute_portfolio(
             )
         mv_base = _to_base(market_value, currency, portfolio, issues, f"lot {lot.get('lot_id')} market value", as_of)
         cost_base = _to_base(lot.get("cost_basis"), str(lot.get("cost_currency") or currency), portfolio, issues, f"lot {lot.get('lot_id')} cost basis", as_of)
-        sector = issuer.get("sector") or instrument.get("sector") or (analysis or {}).get("sector") or "Unknown"
-        country = issuer.get("country") or instrument.get("country") or (analysis or {}).get("country") or "Unknown"
-        asset_class = instrument.get("asset_class") or "other"
+        classification = instrument.get("classification") or {}
+        sector = issuer.get("sector") or instrument.get("sector") or classification.get("sector") or (analysis or {}).get("sector") or "Unknown"
+        country = issuer.get("country") or instrument.get("country") or classification.get("country") or (analysis or {}).get("country") or "Unknown"
+        # Deterministic classification refines the broker's coarse asset class (e.g. listed
+        # funds and ETCs arrive as generic equities) without changing identity.
+        asset_class = instrument.get("asset_class") or classification.get("asset_class") or "other"
         locked = bool(lot.get("locked"))
         restricted = bool(lot.get("restricted"))
         nontradable = bool(lot.get("nontradable") or locked or restricted or instrument.get("tradable") is False or listing.get("tradable") is False)
@@ -1052,6 +1059,8 @@ def compute_portfolio(
                 "external_asset": bool(lot.get("external_asset")),
                 "sector": sector,
                 "country": country,
+                "classification_source": classification.get("source"),
+                "classification_confidence": classification.get("confidence"),
                 "adr_ratio": listing.get("adr_ratio"),
                 "acquisition_date": lot.get("acquisition_date"),
                 "analysis": {

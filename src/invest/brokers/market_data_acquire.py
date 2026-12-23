@@ -450,6 +450,29 @@ def eodhd_fx(eodhd, base: str, currency: str, as_of: date, *, days: int = 30, lo
     return out
 
 
+def _provider_instrument_name(eodhd, symbol: str | None, binding_symbol: str | None = None) -> str | None:
+    """Look up a provider instrument name from a cached exchange symbol list (no extra calls when cached).
+
+    ``symbol`` is the provider price symbol (e.g. ``XEON.DE``); ``binding_symbol`` is
+    the provider-venue binding (e.g. ``XEON.XETRA``) when different, since the price
+    provider and the name binding can be different providers.
+    """
+    if eodhd is None:
+        return None
+    for candidate in (binding_symbol, symbol):
+        if not candidate or "." not in candidate:
+            continue
+        code, exchange = candidate.rsplit(".", 1)
+        try:
+            payload = eodhd.symbol_list(exchange)
+        except Exception:  # pylint: disable=broad-exception-caught
+            continue
+        for item in payload.get("items") or []:
+            if str(item.get("code") or "").upper() == code.upper():
+                return item.get("name")
+    return None
+
+
 def build_market_data(
     portfolio: dict,
     http_get,
@@ -656,6 +679,14 @@ def build_market_data(
             entry["holding_currency"] = recorded_currency
         entry["unit_convention"] = unit_convention
         inferred = _infer_economic_metadata(instrument.get("name"), instrument, lot.get("metadata", {}).get("instrument_type"), exchange)
+        # Provider instrument names (e.g. EODHD exchange symbol lists) are deterministic
+        # identity evidence; record them so classification is not left guessing.
+        provider_name = _provider_instrument_name(eodhd, resolved.get("symbol"), eodhd_custom)
+        if provider_name:
+            inferred["provider_name"] = provider_name
+            provider_facts = _infer_economic_metadata(provider_name, {"name": provider_name}, lot.get("metadata", {}).get("instrument_type"), exchange)
+            if provider_facts.get("fund_like"):
+                inferred.update({key: provider_facts[key] for key in ("risk_asset_class", "fund_like", "fund_structure", "confidence")})
         meta = {
             "currency": recorded_currency,
             "provider": resolved["provider"],

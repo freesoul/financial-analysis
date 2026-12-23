@@ -410,8 +410,12 @@ def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: 
     assets = []
     meta_map = market_data.get("instrument_metadata") or {}
     for key, row in sorted(holdings.items()):
-        meta = meta_map.get(row.get("listing_id")) or meta_map.get(row.get("instrument_id")) or meta_map.get(row.get("symbol")) or {}
-        meta = meta or {}
+        base_meta = meta_map.get(row.get("listing_id")) or meta_map.get(row.get("instrument_id")) or meta_map.get(row.get("symbol")) or {}
+        # Deterministic economic classification refines the risk asset class of listed
+        # funds/ETCs that the broker reports as generic equities.
+        meta = {**(base_meta or {})}
+        if row.get("classification_asset_class"):
+            meta.setdefault("risk_asset_class", row.get("classification_asset_class"))
         asset_class = normalize_asset_class(row.get("asset_class"), meta)
         series = _price_series_for_asset(market_data, row, meta)
         assets.append(

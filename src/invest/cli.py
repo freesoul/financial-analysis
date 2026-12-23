@@ -786,6 +786,33 @@ def _handle_asset(args) -> None:
     _write_output(text, getattr(args, "output", None))
 
 
+def _apply_classification_inputs(portfolio: dict, market_data: dict, analysis: dict) -> None:
+    """Attach deterministic classification inputs (provider names, company sectors).
+
+    Instruments are matched to market-data metadata by listing/instrument id (the
+    keys the acquisition layer writes), and to company analyses by ticker/symbol.
+    Company analyses are the most authoritative deterministic sector evidence
+    available offline; provider names fill fund structure.
+    """
+    from .portfolio.classification import classification_from_provider_metadata  # pylint: disable=import-outside-toplevel
+    from .portfolio.classification_apply import classify_portfolio  # pylint: disable=import-outside-toplevel
+
+    company_markets = {}
+    for instrument_id, instrument in (portfolio.get("instruments") or {}).items():
+        ticker = str(instrument.get("symbol") or "").upper()
+        analysis_row = analysis.get(ticker) if isinstance(analysis, dict) else None
+        market = (analysis_row or {}).get("market") or (analysis_row or {}).get("profile") or {}
+        if isinstance(market, dict) and (market.get("sector") or market.get("industry")):
+            company_markets[instrument_id] = {"sector": market.get("sector"), "industry": market.get("industry"), "country": market.get("country")}
+    metadata = classification_from_provider_metadata(market_data, company_markets)
+    for instrument_id, inputs in metadata.items():
+        instrument = (portfolio.get("instruments") or {}).get(instrument_id)
+        if instrument:
+            instrument["provider_name"] = inputs.get("provider_name") or inputs.get("name")
+            instrument["classification_inputs"] = inputs
+    classify_portfolio(portfolio)
+
+
 def _handle_portfolio_refresh(args) -> None:
     """Sync all configured brokers, then render the consolidated portfolio with data quality."""
     brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
@@ -888,6 +915,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     analysis = load_analysis_results(analysis_paths)
     risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness", "nav-bridge"}
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
+    _apply_classification_inputs(portfolio, market_data, analysis)
     config = {}
     if getattr(args, "config", None):
         config = load_stress_config(args.config)
