@@ -26,6 +26,7 @@ from .security import assert_tls_verification_enabled, configured_tls_context
 
 _ACCOUNT = r"[A-Za-z0-9_-]{1,64}"
 _PATH = re.compile(rf"/v1/api/portfolio/{_ACCOUNT}/(?:meta|summary|ledger|positions/(?:0|[1-9][0-9]{{0,5}}))\Z")
+_HISTORY_PATH = re.compile(r"/v1/api/iserver/account/(?:trades|orders)\Z")
 _TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,1024}\Z")
 _SESSION_GUIDANCE = "IBKR Gateway session is unavailable or expired; log in manually at the configured localhost Gateway page until 'Client login succeeds', then retry."
 _MAX_RESPONSE = 16 * 1024 * 1024
@@ -58,7 +59,7 @@ class GatewayAllowlist:
                 return False
             if method == "POST":
                 return parts.path == "/v1/api/tickle"
-            return method == "GET" and (parts.path == "/v1/api/portfolio/accounts" or bool(_PATH.fullmatch(parts.path)))
+            return method == "GET" and (parts.path == "/v1/api/portfolio/accounts" or bool(_PATH.fullmatch(parts.path)) or bool(_HISTORY_PATH.fullmatch(parts.path)))
         except ValueError:
             return False
 
@@ -329,6 +330,18 @@ class IbkrGatewayClient:
                 break
         else:
             raise BrokerReportIncompleteError("IBKR Gateway position pagination limit reached")
+        orders = []
+        try:
+            orders_payload, _, raw = self._request("GET", "/v1/api/iserver/account/orders")
+            evidence["orders"] = base64.b64encode(raw).decode("ascii")
+            if isinstance(orders_payload, dict) and isinstance(orders_payload.get("orders"), list):
+                orders = [row for row in orders_payload["orders"] if isinstance(row, dict) and str(row.get("account", account_id)) == account_id]
+            elif isinstance(orders_payload, list):
+                orders = [row for row in orders_payload if isinstance(row, dict)]
+        except BrokerAuthenticationError:
+            raise
+        except BrokerError:
+            orders = None  # orders unavailable; do not claim completeness
         # Never persist the tickle response, cookies, or a token echoed by a
         # portfolio endpoint. Evidence otherwise contains exact response bytes.
         if self._token and any(self._token.encode() in base64.b64decode(raw) or _contains_token(_json(base64.b64decode(raw)), self._token) for raw in evidence.values()):
@@ -338,7 +351,7 @@ class IbkrGatewayClient:
         if not isinstance(now, datetime) or now.utcoffset() is None:
             raise BrokerConfigurationError("IBKR Gateway clock must be timezone-aware")
         timestamp = now.astimezone(UTC).isoformat()
-        result = normalize_account(account_id, payloads["meta"], payloads["summary"], payloads["ledger"], positions, evidence=raw_evidence, fetched_at=timestamp, imported_at=timestamp)
+        result = normalize_account(account_id, payloads["meta"], payloads["summary"], payloads["ledger"], positions, evidence=raw_evidence, fetched_at=timestamp, imported_at=timestamp, orders=orders)
         name = "gateway_" + hashlib.sha256(account_id.encode()).hexdigest()[:24]
         return result, (name, raw_evidence, "application/json")
 

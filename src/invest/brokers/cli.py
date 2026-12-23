@@ -210,53 +210,35 @@ IBKR_SETUP_TEXT = """IBKR setup guidance (offline)
 Complete official setup guide: docs/07_2_broker_integration.md
 
 Read-only scope
-  - Explicitly opt in to a local Client Portal Gateway session. No trading or
+  - The primary IBKR source is the local Client Portal Gateway. No trading or
     account-changing access is requested.
   - This command makes no broker network calls and does not test credentials.
-  - Gateway test and sync use only read-only endpoints; live validation is pending.
   - Run the Gateway locally, log in manually in your browser and complete 2FA.
 
-Flex Web Service configuration (set locally; never commit or share values):
-  IBKR_FLEX_TOKEN=<Flex Web Service token>
-  IBKR_FLEX_ACTIVITY_QUERY_ID=<Activity Flex query ID>
-Optional query IDs for later statements and history:
-  IBKR_FLEX_PORTFOLIO_QUERY_ID=<Portfolio Flex query ID>
-  IBKR_FLEX_TRADES_QUERY_ID=<Trades Flex query ID>
-Optional credential-age metadata (recommended):
-  IBKR_FLEX_TOKEN_EXPIRES=<YYYY-MM-DD or ISO-8601 UTC>
-  IBKR_FLEX_TOKEN_CREATED_AT=<YYYY-MM-DD or ISO-8601 UTC>
-Optional local Client Portal Gateway (disabled by default; explicit opt-in required):
+Client Portal Gateway (recommended; explicit opt-in required):
   IBKR_GATEWAY_ENABLED=true
   IBKR_GATEWAY_URL=https://localhost:5000/v1/api
-  IBKR_GATEWAY_CA_BUNDLE=<optional trusted CA file>
-  Certificate-chain verification is mandatory. For the bundled Gateway
-  certificate, use a localhost certificate from a CA you trust and import it
-  into root/vertx.jks; hostname matching applies to loopback only.
-  Keep the Gateway running and authenticate again daily.
+  IBKR_GATEWAY_CA_BUNDLE=<path to the CA you trust for the localhost cert>
+  Certificate-chain verification is mandatory. Import a trusted localhost cert
+  into root/vertx.jks. Keep the Gateway running and re-authenticate once per UTC day.
+  Reads: accounts, meta, summary, ledger, positions, pending orders.
+
+Optional Flex Web Service (advanced; only if you want unattended end-of-day
+reports without a running Gateway; requires Client Portal configuration):
+  IBKR_FLEX_TOKEN=<Flex Web Service token>
+  IBKR_FLEX_ACTIVITY_QUERY_ID=<Activity Flex query ID>
+  IBKR_FLEX_TOKEN_EXPIRES=<YYYY-MM-DD or ISO-8601 UTC>
 
 Profiles
-  Append __<PROFILE> to variable names (for example IBKR_FLEX_TOKEN__PERSONAL) or set
-  INVEST_BROKER_PROFILE / pass --profile to `invest brokers status`.
+  Append __<PROFILE> to variable names or set INVEST_BROKER_PROFILE / pass --profile.
 
-Portal steps
-  Follow docs/07_2_broker_integration.md for exact IBKR portal navigation: enabling the
-  Flex Web Service, token expiry and IP restrictions, Activity/Portfolio/Trades query
-  templates (sections, columns, periods and XML detail), and mapping each query ID to
-  the matching environment variable above.
-  Official references:
-    https://www.interactivebrokers.com/docs/web-api/flex-web-service/introduction
-    https://www.interactivebrokers.com/docs/web-api/flex-web-service/using-flex-web-service/generate-the-report
-    https://www.interactivebrokers.com/campus/ibkr-api-page/webapi-doc/
-
-Check configuration presence only (offline):
-  invest brokers status --format text
-Start the local Gateway on the same machine and OS environment as the browser.
-Once per UTC day, verify the read-only session:
-  invest brokers login ibkr
-Live read-only commands (reuse today's verified login):
+Commands
+  invest brokers status --format text      # config presence only (offline)
+  invest brokers gateway                    # open same-machine login browser
+  invest brokers login ibkr                 # once per UTC day, verify session
   invest brokers test ibkr --profile default
-  invest brokers sync ibkr --profile default --portfolio <private-portfolio.json> --dry-run
-  invest brokers sync ibkr --profile default --portfolio <private-portfolio.json>
+  invest brokers sync ibkr --profile default --dry-run
+  invest brokers sync ibkr --profile default
 """
 
 ETORO_SETUP_TEXT = """eToro setup guidance (offline)

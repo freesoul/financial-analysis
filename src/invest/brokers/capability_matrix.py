@@ -72,7 +72,7 @@ _IMPLEMENTED = {
     # eToro live connector currently fetches the portfolio snapshot only.
     "etoro": {"authentication_diagnostics", "account_discovery", "current_portfolio_snapshot", "open_positions", "cash_balances"},
     # IBKR Client Portal Gateway fetches current account snapshots.
-    "ibkr_gateway": {"authentication_diagnostics", "account_discovery", "account_metadata", "current_portfolio_snapshot", "open_positions", "cash_balances"},
+    "ibkr_gateway": {"authentication_diagnostics", "account_discovery", "account_metadata", "current_portfolio_snapshot", "open_positions", "cash_balances", "pending_orders"},
     # IBKR Flex client exists but is not wired to a live transport/normalizer yet.
     "ibkr_flex": set(),
 }

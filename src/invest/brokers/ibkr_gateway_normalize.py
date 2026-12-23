@@ -48,7 +48,7 @@ def _account_id(account_id, payload):
         _invalid()
 
 
-def _base_currency(meta, summary, ledger):
+def _base_currency(meta, summary):
     # The Gateway labels the aggregate ledger row "BASE"; the actual base
     # currency comes from account metadata or the summary metric.
     metric = summary.get("netliquidation")
@@ -175,7 +175,39 @@ def _position(account_id, row, index):
     return instrument, listing, lot
 
 
-def normalize_account(account_id, meta, summary, ledger, positions, *, evidence: bytes, fetched_at: str, imported_at: str) -> dict:
+def _pending_orders(account_id, orders, default_currency):
+    """Map Gateway order rows to pending-order records; reserved cash is left conservative (0)."""
+    if not isinstance(orders, list):
+        _invalid()
+    mapped = []
+    for index, row in enumerate(orders):
+        if not isinstance(row, dict):
+            _invalid()
+        order_id = row.get("orderId") or row.get("order_id")
+        if order_id is None or isinstance(order_id, bool):
+            _invalid()
+        currency = default_currency
+        raw_currency = row.get("currency") or (row.get("orderDesc") or "")[:3]
+        if isinstance(raw_currency, str) and re.fullmatch(r"[A-Za-z]{3}", raw_currency):
+            currency = raw_currency.upper()
+        status = str(row.get("status") or row.get("order_status") or "pending")
+        mapped.append(
+            {
+                "account_id": account_id,
+                "order_id": str(order_id),
+                "currency": currency,
+                "status": status,
+                "side": row.get("side"),
+                "quantity": row.get("totalSize") or row.get("remainingQuantity"),
+                "reserved_cash": 0.0,
+                "raw_row_index": index,
+                "metadata": {k: row.get(k) for k in ("orderType", "price", "tif", "remainingQuantity", "filledQuantity") if row.get(k) is not None},
+            }
+        )
+    return mapped
+
+
+def normalize_account(account_id, meta, summary, ledger, positions, *, evidence: bytes, fetched_at: str, imported_at: str, orders: list | None = None) -> dict:
     """Create one scoped snapshot; malformed or incomplete inputs fail closed."""
     _account_id(account_id, meta)
     _account_id(account_id, summary)
@@ -189,7 +221,7 @@ def normalize_account(account_id, meta, summary, ledger, positions, *, evidence:
             _invalid()
     except (TypeError, ValueError):
         _invalid()
-    currency = _base_currency(meta, summary, ledger)
+    currency = _base_currency(meta, summary)
     net = _metric(summary, "netliquidation", currency)
     total_cash = _metric(summary, "totalcashvalue", currency)
     gross = _metric(summary, "grosspositionvalue", currency)
@@ -202,9 +234,11 @@ def normalize_account(account_id, meta, summary, ledger, positions, *, evidence:
     account_hash = hashlib.sha256(account_id.encode()).hexdigest()[:16]
     day = fetched.astimezone(UTC).date().isoformat()
     result = batch("ibkr", account_id, currency, day, "snapshot")
+    pending_orders = _pending_orders(account_id, orders or [], currency)
+    orders_complete = orders is not None
     result.update(
         complete=True,
-        pending_orders_complete=False,
+        pending_orders_complete=orders_complete,
         statement_date_source="explicit",
         fetched_at=fetched_at,
         imported_at=imported_at,
@@ -214,6 +248,7 @@ def normalize_account(account_id, meta, summary, ledger, positions, *, evidence:
         row_count=len(positions) + len(cash),
     )
     result["cash_positions"] = cash
+    result["pending_orders"] = pending_orders
     result["broker_totals"] = [{"account_id": account_id, "as_of": day, "currency": currency, "total_net_assets": net, "cash": total_cash, "positions_market_value": gross}]
     seen = set()
     for index, row in enumerate(positions):
