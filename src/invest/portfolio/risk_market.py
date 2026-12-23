@@ -1444,6 +1444,39 @@ def _twr_modified_dietz(nav_dates: list[date], navs: list[float], external_flows
     }
 
 
+HYPOTHETICAL_PERFORMANCE_DISCLOSURES = [
+    "Selection bias: today's holdings are assumed held for the entire window; instruments purchased after the window start are still included for the full period, and holdings since sold are excluded.",
+    "Survivorship bias: delisted, acquired or written-off instruments absent from the current portfolio are not represented, so historical returns are upward biased.",
+    "Weighting methodology: current portfolio weights are held constant for every period (no history of actual position changes).",
+    "Rebalancing assumption: weights are implicitly rebalanced monthly to the current mix with no trading costs, taxes or slippage.",
+    "No investor cash flows: the series is a pure asset-mix simulation, not a money-weighted investor experience and not an XIRR.",
+    "Look-ahead/in-sample bias: instrument selection and data acquisition happened with knowledge of recent performance.",
+]
+
+
+def _performance_disclosure(actual: bool, performance_classification: str) -> dict:
+    """Make the basis of any performance figure explicit and machine-readable.
+
+    Hypothetical and reconstructed histories must never be presented as realized
+    investor outperformance; only a real investor history may claim it.
+    """
+    basis = "actual_investor_history" if performance_classification == "actual_investor_history" else performance_classification
+    hypothetical = not actual
+    return {
+        "basis": basis,
+        "hypothetical": hypothetical,
+        "investor_outperformance_claim": (None if hypothetical or performance_classification != "actual_investor_history" else "eligible_from_actual_history"),
+        "hypothetical_performance_disclosures": HYPOTHETICAL_PERFORMANCE_DISCLOSURES if hypothetical else [],
+        "excess_return_disclaimer": (
+            "Excess return is a hypothetical model result for today's holdings, not realized investor outperformance."
+            if hypothetical
+            else "Excess return is computed from a reconstructed portfolio with real market data and is not verified against investor broker statements."
+            if performance_classification == "reconstructed_portfolio_real_market_data"
+            else "Excess return is computed from actual investor history."
+        ),
+    }
+
+
 def performance_analysis(
     portfolio: dict,
     computed: dict,
@@ -1822,6 +1855,7 @@ def performance_analysis(
         },
         "benchmark_total_return": benchmark_total_return,
         "excess_return_vs_benchmark": (twr_value - benchmark_total_return) if benchmark_total_return is not None else None,
+        "performance_disclosure": _performance_disclosure(actual, performance_classification),
         "risk": risk,
         "coverage": {
             "snapshot_dates": [d.isoformat() for d in snapshot_dates],

@@ -432,6 +432,13 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
     lines.append(
         f"- Basis: **{perf.get('performance_basis')}**; classification: **{perf.get('performance_classification')}**; actual_history={perf.get('actual_history')}; actual_investor_history={perf.get('actual_investor_history')}; hypothetical_current_holdings={perf.get('hypothetical_current_holdings')}; data_classification={perf.get('data_classification')}."
     )
+    disclosure = perf.get("performance_disclosure") or {}
+    if disclosure.get("hypothetical"):
+        lines.append(f"- **NOT REALIZED INVESTOR PERFORMANCE.** {disclosure.get('excess_return_disclaimer')}")
+        for note in disclosure.get("hypothetical_performance_disclosures") or []:
+            lines.append(f"  - {note}")
+    elif disclosure.get("excess_return_disclaimer"):
+        lines.append(f"- Classified result: {disclosure.get('excess_return_disclaimer')}")
     lines.append(f"- Limitation: {perf.get('limitation')}")
     xirr_solution = perf.get("xirr_solution") or {}
     lines.append(

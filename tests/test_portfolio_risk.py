@@ -935,3 +935,24 @@ class RiskCoverageAndStressCorrectnessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PerformanceDisclosureTests(unittest.TestCase):
+    def test_hypothetical_disclosure_never_claims_outperformance(self):
+        from invest.portfolio.risk_market import _performance_disclosure
+
+        disclosure = _performance_disclosure(False, "hypothetical_current_holdings")
+        self.assertTrue(disclosure["hypothetical"])
+        self.assertIsNone(disclosure["investor_outperformance_claim"])
+        joined = " ".join(disclosure["hypothetical_performance_disclosures"]).lower()
+        for phrase in ("selection bias", "survivorship bias", "weighting", "rebalancing"):
+            self.assertIn(phrase, joined)
+        self.assertIn("not realized investor outperformance", disclosure["excess_return_disclaimer"])
+
+    def test_reconstructed_history_does_not_claim_investor_outperformance(self):
+        from invest.portfolio.risk_market import _performance_disclosure
+
+        disclosure = _performance_disclosure(True, "reconstructed_portfolio_real_market_data")
+        self.assertFalse(disclosure["hypothetical"])
+        self.assertIsNone(disclosure["investor_outperformance_claim"])
+        self.assertIn("not verified against investor broker statements", disclosure["excess_return_disclaimer"])
