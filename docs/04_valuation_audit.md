@@ -1,204 +1,41 @@
 # Milestone 6 Independent Valuation Audit
 
-**Audit date:** 2026-12-22  
-**Scope:** critical review of the completed Milestone 6 valuation framework before considering Milestone 7  
-**Frozen originals preserved:** `fixtures/real/valuation/live_valuation_report_frozen_m6.json`, `fixtures/real/valuation/live_valuation_report_frozen_m6.xlsx`, `fixtures/real/valuation/company_inputs_frozen_m6.json`, `fixtures/real/valuation/valuation_assumptions_frozen_m6.json`, `fixtures/real/valuation/external_crosschecks_frozen_m6.json`  
-**Corrected report:** `fixtures/real/valuation/live_valuation_report.json` and `.xlsx`  
-**Corrected report fingerprint:** `52476631885fc837df4844ba62cbc4dd87fb42ae9bdb97fc108b51ff6c6ea8bc`  
-**Original frozen M6 fingerprint:** `1a39ed973b9e37943625de168f723e76c4f40f438e43133303926986b375c9f3`
+**Audit date:** 2026-12-22
+**Scope:** review of the Milestone 6 valuation framework before portfolio construction.
+**Corrected report:** `fixtures/real/valuation/live_valuation_report.json` / `.xlsx` (fingerprint `52476631885fc837df4844ba62cbc4dd87fb42ae9bdb97fc108b51ff6c6ea8bc`)
+**Frozen M6 report:** `fixtures/real/valuation/live_valuation_report_frozen_m6.json` / `.xlsx` (fingerprint `1a39ed973b9e37943625de168f723e76c4f40f438e43133303926986b375c9f3`)
 
-## Executive verdict
+## Verdict
 
-**Milestone 6 is not yet ready to be used as the sole decision basis for portfolio construction / Milestone 7.**  
-The framework is executable, versioned, transparent, and substantially improved by this audit, but several inputs remain conditional or incomplete (claim bridges, bank capital/asset-quality data, REIT property-level NOI/tenant data, commodity through-cycle evidence, and terminal-value dependence). The corrected valuations are explicitly **post-reveal corrections**, not pre-reveal independent estimates, because external analyst data were already present during the audit.
+Milestone 6 is **not ready as the sole basis for portfolio construction / Milestone 7**. Outputs are transparent, versioned research prototypes with conditional/low-confidence disclosures. Corrected values are explicitly post-reveal corrections because external analyst data were present during the audit.
 
-The original frozen M6 protocol (internal freeze before external reveal) is preserved and verified in the archived original report. The corrected report retains the original external raw data but compares them with corrected valuations only as **post-reveal corrected valuation vs external** comparisons. No corrections were calibrated to market prices or analyst targets.
+## Key results (previous → corrected base value/share)
 
-**Software quality:** 259 tests pass; Ruff passes; Pylint is 10.00/10. Passing tests establish implementation consistency, not financial correctness; the financial findings below are independent of test outcomes.
+- Microsoft $297.43 → $284.98; Ferrari €399.11 → €294.02; XOM $126.29 → $122.59; Delta $84.61 → $64.30; TSMC ADR $128.04 → $125.34; Salesforce $169.25 → $167.36; JPMorgan $302.91 → $183.53; VICI $28.37 → $28.37 (NAV $28.68 → $27.50); Caterpillar $264.17 → $183.49.
+- Independent simplified reconstructions reproduce all corrected base values to the cent; no assumptions were fitted to market/analyst targets.
+- External consensus was available for Microsoft, XOM, Delta, TSMC and JPMorgan and unavailable for Ferrari, Salesforce, VICI and Caterpillar (FMP HTTP 402 / Finnhub HTTP 403 recorded as warnings).
 
----
+## Material corrections
 
-## 1. Consolidated valuation table (corrected, audited)
+- Freshness-anchored XBRL selection rejects stale facts (JPM 2013 debt, XOM 2013 shares, VICI 2019/2020 capex/income); current lower-priority tags win; missing debt/cash/shares refuse the bridge.
+- Capex includes capitalised intangibles/software where material; operating leases remain operating expense; finance leases are debt-like only when not already in total debt; verified minority/preferred claims are deducted.
+- Bank beta uses own equity beta (JPM 1.043) rather than industrial Hamada; noisy/mismatched peer sets use disclosed credibility-weighted blends.
+- Normalized terminal FCFF applies one growth step; reverse DCF/break-even solve the full model; SBC is treated as a cash-equivalent expense with current shares held constant.
+- Claims carry explicit statuses; missing optional claims produce `conditional_on_unresolved_claims` and low confidence rather than a bounded range.
+- REIT NAV cap-rate and AFFO multiple sensitivities are separate; issuer-reported AFFO is not an independent reconciliation.
+- Generic cold-cache `valuation-stock` produced ADBE/KO/NVS valuations from fresh caches with no ticker-specific logic; bank/REIT/insurer/loss-making issuers are refused.
 
-Reference prices were retrieved on **2026-12-22 at 14:02Z** (FMP profile snapshots already recorded in the M6 fixtures). The preserved original report used a nominal `12:00Z` cutoff even though market snapshots were retrieved at `14:02Z`; the corrected report uses `15:00Z` as the analysis timestamp and records market observation timestamps separately. Corrected valuations are post-reveal relative to external analyst data retrieved earlier in the audit.
+## Remaining limitations
 
-| Company (ticker) | Reference price / currency (observation) | Selected methodology | Bear / Base / Bull per share | Base vs price (bear / base / bull) | Revenue growth assumptions Y1→Y5 | Operating margin assumptions Y1→Y5 | WACC or cost of equity | Terminal g / ROIC | TV % of EV | External consensus (corrected vs target) | Confidence & material limitations |
-|---|---:|---|---:|---:|---|---|---:|---:|---:|---|---|
-| Microsoft (MSFT) | $458.76 USD (2026-12-22 14:02Z) | Consolidated FCFF DCF (fade/peer/reverse frameworks; peer refused: <3 peers) | 271.71 / **284.98** / 293.11 | -40.8% / **-37.9%** / -36.1% | 14.0% → 9.0% | 46.0% → 47.0% | WACC 9.84% (COE 9.99%) | 3.0% / 20.0% | 80.0% | $617.97; **-53.9%** (target available) | Low; conditional claim bridge (minority/preferred unresolved assumed zero); 80% terminal dependence; no segment/AI capex detail; lease/debt corrected. |
-| Ferrari (RACE) | €378.26 EUR (USD 404.47 converted at 1.0693; 14:02Z) | Consolidated FCFF DCF (fade/peer refused: <3 peers) | 293.48 / **294.02** / 294.35 | -22.4% / **-22.3%** / -22.2% | 7.0% → 5.0% | 29.5% → 29.8% | WACC 6.27% (COE 6.40%) | 3.0% / 18.0% | 87.2% | Unavailable (FMP 402 / Finnhub 403) | Low; 87% terminal dependence; WACC β credibility blend; total capex incl. €458m intangibles; conditional claims/preferred/lease; scenarios nearly flat due to isolated factor schedules; FX/tariff qualitative. |
-| ExxonMobil (XOM) | $155.90 USD (14:02Z) | Consolidated FCFF DCF (fade/peer refused: <3 peers) | 119.05 / **122.59** / 124.87 | -23.6% / **-21.4%** / -19.9% | 1.0% → 2.0% | 12.5% → 12.5% | WACC 6.97% (COE 7.13%) | 2.5% / 12.0% | 78.4% | $173.55; **-29.4%** | Low; through-cycle commodity price/cost model not built; 78% TV; conditional preferred claim; M5.1 after-tax upstream schedule integrated; minority $7.24B deducted; finance leases embedded in debt. |
-| Delta Air Lines (DAL) | $82.21 USD (14:02Z) | Consolidated FCFF DCF (fade/peer refused: <3 peers) | 66.90 / **64.30** / 62.64 | -18.6% / **-21.8%** / -23.8% | 3.5% → 3.0% | 9.0% → 9.0% | WACC 9.83% (COE 10.76%) | 2.5% / 11.0% | 77.7% | $103.50; **-37.9%** | Low; conditional claims; missing current interest → conservative 250bp spread; bear > base and bull < base because named oil/fuel schedule is not a full demand/macro scenario; capacity/unit revenue missing; operating lease not EV debt. |
-| TSMC (TSM, ADR) | $358.04 USD per ADR (14:02Z) | Consolidated FCFF DCF (fade/peer refused: <3 peers); 1 ADR = 5 ordinary shares | 125.50 / **125.34** / 125.08 | -65.0% / **-65.0%** / -65.1% | 15.0% → 8.0% | 49.0% → 47.0% | WACC 12.36% (COE 12.50%) | 3.0% / 20.0% | 74.2% | $565.57; **-77.8%** | Low; 2025 20-F excerpt input because companyfacts lagged; country exposure weights approximate (0.34% CRP); capacity utilization only qualitative; named factor scenarios invert bear/bull; external gap disclosed, not suppressed. |
-| Salesforce (CRM) | $155.35 USD (14:02Z) | Consolidated FCFF DCF (fade; high-growth skipped—no verified gross-margin input; peer refused) | 158.62 / **167.36** / 172.72 | +2.1% / **+7.7%** / +11.2% | 9.0% → 6.5% | 20.0% → 22.0% | WACC 9.74% (COE 10.23%) | 3.0% / 22.0% | 76.4% | Unavailable (FMP 402 / Finnhub 403) | Low; conditional claim bridge (minority); SBC treated as cash expense/no dilution roll-forward; no verified gross margin for high-growth template; 76% TV; external target gap unavailable. |
-| JPMorgan (JPM) | $305.93 USD (14:02Z) | Bank residual income / justified P/B; **cost of equity 9.90%**; ROE path 15.0%→13.0%, terminal ROE 12.0%, payout 50%; TV continuing RI = 18.4% of equity value | 162.29 / **183.53** / 198.31 | -47.0% / **-40.0%** / -35.2% | n/a (ROE path 15.0%→13.0%) | n/a (terminal ROE 12.0%) | COE 9.90%; WACC 8.32% not primary | terminal g 3.0%; terminal ROE 12.0% | 18.4% of equity value (residual-income continuing value) | $371.42; **-50.6%** | Low; own equity β 1.043 replaces invalid industrial Hamada 0.487; preferred $20.045B deducted; break-even terminal ROE 19.60% solved on five-year model; missing CET1/RWA, NPL/coverage, NIM, reserve development; lease/optional claim status conditional. |
-| VICI Properties (VICI) | $23.52 USD (14:02Z) | REIT NAV/AFFO: **12.0× issuer-reported AFFO** primary; NAV cross-check €/$27.50 at 7.0% proxy NOI cap rate on Adjusted EBITDA | 26.66 / **28.37** / 29.50 (AFFO basis) | +13.4% / **+20.6%** / +25.4% | n/a (AFFO/NOI overlays; NOI growth 2% in fixture) | n/a (Adjusted EBITDA as NOI proxy) | WACC 7.52% / COE 8.48% (AFFO multiple/cap rate drive value) | cap rate 7.0%; AFFO multiple 12×; terminal fixture g 2%, ROI 8% not used for AFFO value | n/a (NAV/AFFO) | Unavailable (FMP 402 / Finnhub 403) | Low; reported AFFO is an issuer input; implied reconciliation adjustment is not independently verified (marked warning, not passed); property NOI, occupancy, tenant concentration, escalators, debt maturities/rates missing; minority $424.947m and finance lease $862.845m deducted; NAV cap-rate sensitivity 6.5–7.5%: $30.87/$27.50/$24.57. |
-| Caterpillar (CAT) | $581.44 USD (14:02Z) | Consolidated FCFF DCF (fade/peer refused: <3 peers) | 170.38 / **183.49** / 191.59 | -70.7% / **-68.4%** / -67.0% | 3.0% → 3.0% | 16.5% → 16.8% | WACC 10.17% (COE 10.72%) | 3.0% / 15.0% | 68.9% | Unavailable (FMP 402 / Finnhub 403) | Low; β credibility blend (own 1.641 / bottom-up 0.668 → 1.154); missing current interest → 250bp fallback; manufacturing vs Cat Financial segment separation missing; conditional optional claims; current shares 465.287m; 69% TV. |
+- Conditional claims affect eight of nine cases; no bounded range is published for unresolved claims.
+- Missing bank capital/asset-quality/NIM data and REIT property/tenant/lease data; incomplete commodity cycle and segment/capacity/customer data.
+- Terminal-value dependence remains high (69–87% for DCF cases); TSMC 2025 inputs remain filing excerpts because SEC companyfacts lagged.
+- Country exposure is a sales/domicile approximation; live market snapshots are not historical point-in-time backtests.
 
-**External cross-checks:** Targets available for Microsoft, ExxonMobil, Delta, TSMC and JPMorgan; Ferrari, Salesforce, VICI and Caterpillar targets/grades/estimates were refused by FMP HTTP 402 (Finnhub HTTP 403) and recorded as explicit warnings rather than fabricated. All corrected internal values are far below available analyst consensus (range −29.4% to −77.8%), most severely TSMC. These gaps are disclosed and are not evidence by themselves that either side is correct; they indicate large methodology/assumption disagreements (especially discount rate, terminal economics and cycle normalization) requiring resolution before portfolio construction.
+## Artifacts and reproduction
 
----
-
-## 2. Financial correctness audit
-
-### 2.1 Material corrections and previous vs corrected valuations
-
-| Company | Previous frozen M6 (2026-12-22 12:00Z nominal) | Corrected audited (post-reveal) | Change | Principal reasons for change |
-|---|---:|---:|---:|---|
-| Microsoft | $297.43 | **$284.98** | -4.2% | Single growth step in normalized terminal FCFF (previous double-applied g); US GAAP operating lease no longer EV debt but finance lease $66.594B now deducted; WACC debt mix updated. |
-| Ferrari | €399.11 | **€294.02** | -26.3% | Total capex €943.186m = tangible €485.210m + capitalised intangibles €457.976m (previous forgot intangibles while adding back amortisation); credibility-weighted β 0.636 vs 0.445; current diluted shares 178.321m; SBC cash-expense policy; stale lease removed. |
-| ExxonMobil | $126.29 | **$122.59** | -2.9% | Stale 2010/2011/2013 facts removed; total debt $37.300B includes commercial paper; minority interest $7.240B deducted; operating lease not EV debt (finance lease already embedded); single terminal growth step. |
-| Delta | $84.61 | **$64.30** | -24.0% | Stale 2017 interest removed → missing-interest 250bp cost-of-debt fallback; β credibility blend 1.256 vs 0.914; operating lease no longer EV debt (finance lease embedded); SBC expense policy; single terminal growth step. |
-| TSMC | $128.04 | **$125.34** | -2.1% | Single terminal growth step; SBC expense policy/no separate dilution denominator; corrected share/claim compatibility; 2025 excerpt metadata aligned. (Large gap to price/external target remains.) |
-| Salesforce | $169.25 | **$167.36** | -1.1% | Finance lease $535m added as debt-like claim while operating lease $2.737B remains operating cost; single terminal growth step; SBC cash-expense/no dilution denominator; no high-growth model without verified gross margin. |
-| JPMorgan | $302.91 | **$183.53** | -39.4% | Financial-institution beta policy: own equity β 1.043 instead of industrial Hamada 0.487; preferred stock $20.045B deducted from common book equity; current debt $499.982B and interest $20.192B replace stale facts; break-even ROE solved on five-year model (19.60% vs shortcut 19.62%). |
-| VICI | $28.37 (NAV $28.68) | **$28.37** (NAV **$27.50**) | 0.0% base; NAV -4.1% | AFFO multiple base unchanged; NAV deducts verified minority interest $424.947m and finance lease $862.845m; stale 2019/2020 capex/operating income removed; AFFO check downgraded to unverified-input warning; AFFO multiple and NAV cap-rate sensitivities separated. |
-| Caterpillar | $264.17 | **$183.49** | -30.5% | Credibility-weighted β 1.154 vs 0.668; current shares outstanding 465.287m vs diluted weighted-average 472.3m; operating lease no longer EV debt; current shares basis; single terminal growth step; conditional claims. |
-
-### 2.2 Historical XBRL fact selection
-
-- **Defect found:** `select_valuation_metrics` selected the latest period across tags, but accepted any old period when only an obsolete tag existed: JPMorgan total debt came from 2013, ExxonMobil diluted-share evidence from 2013, VICI capex from 2019 and operating income from 2020. Preferred tags could therefore beat current lower-priority tags or remain as stale evidence.
-- **Correction:** Freshness is anchored to the latest annual filing's `report_date` (current flow/instant within ±14 days; share-cover facts −14/+120 days). Stale observations are rejected and recorded in `stale_metrics`; a lower-priority current tag wins over a stale preferred tag. Missing metrics are no longer backfilled from old facts. Debt extraction adds the current portion when the selected total is noncurrent, and adds separately reported short-term borrowings/commercial paper without double-counting current maturities. Share selection falls back to current shares outstanding when diluted weighted-average shares are stale.
-- **Audit result for the nine fixtures:** JPMorgan now uses total debt $499.982B, cash $343.338B, interest $20.192B, preferred $20.045B; ExxonMobil uses current shares outstanding 4,166.763m, total debt $37.300B and minority interest $7.240B; VICI stale operating income/capex removed; Microsoft current debt $40.294B reconciles to $31.067B noncurrent + $9.227B current and is not double-counted. TSMC's 2025 figures remain an explicit 20-F excerpt input because the SEC companyfacts cache lagged at FY2024; metadata is aligned and the limitation is disclosed.
-
-### 2.3 Ferrari capex and accounting consistency across companies/templates
-
-- Ferrari reports €943.186m total capex: tangible €485.210m plus €457.976m capitalised intangibles/development. Because D&A adds back amortisation of both tangible and intangible assets, deducting only tangible capex overstates FCFF. The corrected actuals and generic extraction sum both components; deterministic assumption validation detected that the AI forecast's 7.0% capex ratio matched tangible-only capex and rescaled it by 1.9439× to 13.61% of revenue (explicit `accounting_correction` recorded).
-- Capex-like tag audit: Microsoft uses PP&E $115.948B; Delta's $4.499B `PaymentsToAcquireProductiveAssets` already equals flight equipment + other productive assets and is not double-counted; Salesforce PP&E $594m; XOM PP&E $28.358B; Caterpillar PP&E $2.821B (financial-segment lease equipment and segment separation remain a limitation); VICI has no current operating capex in the AFFO/NAV model (stale 2019 capex dropped). TSMC 2025 capex is the 20-F excerpt value. Generic extraction now always adds separate capitalised intangible/software outflows when material.
-- Other accounting fixes: US GAAP operating leases remain in EBIT and are not EV debt; finance-lease liabilities are debt-like only when not already embedded in reported total debt (Microsoft/CRM added; Delta/XOM embedded; IFRS 16 TSMC lease liability kept). Preferred stock is now deducted in the equity bridge and in bank common equity. Minority interests are deducted where verified (XOM, Ferrari, VICI). Missing material debt/cash/shares refuse the bridge rather than defaulting to zero.
-
-### 2.4 Discount rates and financial-institution beta
-
-- Risk-free rates are currency-matched (USD 4.98%, EUR 3.2955%); mature-market ERP is 4.23%; country risk premia are exposure-weighted and published with country weights. The country exposure weights are approximations, not revenue/asset maps; TSMC's 0.34% weighted CRP likely understates Taiwan concentration risk because its weights are sales-geography based (e.g., 70% US) rather than production/asset domicile.
-- **JPMorgan finding:** the previous bottom-up beta of 0.487 resulted from industrial Hamada unlevering/relevering of bank peers whose debt/equity includes regulatory financing and deposits; this is not economically appropriate for a bank. The corrected policy uses the company equity beta (1.0429) for financial institutions, reports the peer levered median and the industrial-Hamada result only as cross-checks, and does not use the distorted relevered beta for cost of equity. This raises JPM COE from 7.55% to 9.90% and lowers the residual-income value from $302.91 to $183.53, before the separate $20.045B preferred-stock deduction.
-- **Other beta finding:** blindly using bottom-up peer betas for small/noisy or economically mismatched peer sets (Ferrari mass-market auto peers, Delta two peers, Caterpillar diversified industrials) produced implausible discount rates. The corrected generic policy uses a credibility-weighted blend when peer count <3 or bottom-up differs >35% from the company beta (e.g., Ferrari 50/50 → 0.636; Delta 67/33 → 1.256; Caterpillar 50/50 → 1.154). This rule is judgmental and transparently disclosed, not empirically calibrated; it should be sensitivity-tested in Milestone 7.
-- Capital structure uses current market equity and debt, so WACC and leverage are partly market-price dependent. That is a conventional current-structure assumption, but it is not a price-independent intrinsic-value construction; target-structure sensitivity is a remaining requirement.
-
-### 2.5 Terminal value, reverse DCF and break-even
-
-- **Double growth bug fixed:** `normalized_terminal_fcff` previously applied `(1+g)` to revenue and the DCF then applied `(1+g)` again to the override. Normalized FCFF is now the year-N normalized cash flow and the Gordon terminal value applies exactly one growth step. Impact on corrected values in isolated variants: MSFT +$6.94/share, Ferrari +€7.90, Delta +$1.51, TSMC +$2.58, XOM +$2.56, Salesforce +$3.97, Caterpillar +$4.96 before other corrections.
-- **Reverse DCF/break-even fixed:** the previous solver grew each row from unadjusted prior revenue and did not recompute capex/D&A/NWC/SBC or shift terminal margin, so implied growth/margin answers were not solutions of the base model. The solver now accepts a full-model valuation callback and rebuilds the complete forecast and terminal value for each candidate. Microsoft's implied margin shift required widening bounds to (−35%, +50%) and now solves; zero shift reproduces base value; solutions reprice to market in regression tests. Ferrari/Delta/Microsoft growth and margin solutions were independently checked.
-- **Terminal dependence:** corrected DCF terminal-value shares remain high: Ferrari 87.2%, Salesforce 76.4%, TSMC 74.2%, Delta 77.7%, XOM 78.4%, Microsoft 80.0%, Caterpillar 68.9%. These are economically fragile and appropriately lower confidence.
-- **Bank break-even:** the reported break-even terminal ROE (19.60%) is now solved by bisection on the same five-year residual-income model; the 19.62% constant-growth P/B shortcut is shown separately and labeled as a shortcut.
-- **REIT:** cap-rate sensitivity previously returned only AFFO value (which is mathematically independent of cap rate). It is replaced by separate one-way NAV cap-rate sensitivity (6.5%/7.0%/7.5% → $30.87/$27.50/$24.57) and AFFO multiple sensitivity (10×/12×/14× → $23.64/$28.37/$33.09). The AFFO "reconciliation" was a plug equal to reported AFFO; it is now marked `warning/passed=false` and labeled as issuer-reported input, not an independent check. The 12× multiple, 7% cap rate and Adjusted EBITDA-as-NOI proxy remain unsupported assumptions requiring property/tenant evidence.
-
-### 2.6 SBC, dilution and share counts
-
-- **Defect:** previous SBC treatment added SBC back when dilution was positive, did not adjust per-share value for timing of future issuance, ignored negative dilution/buybacks, and could use stale share counts.
-- **Correction:** production policy now treats SBC as a cash-equivalent compensation expense (no FCFF addback) and holds the current observed share count constant; share issuance/buyback financing is not modeled and `sbc_treatment` metadata says so. No separate dilution denominator is applied in this policy. Generic cold-cache cases prefer current shares outstanding over lagging weighted-average diluted shares and warn on material divergence and provider market-cap mismatch. Ferrari uses 178.321m current diluted weighted-average shares (no current cover share fact) with the mismatch to FMP-implied ~175m disclosed.
-- **Remaining limitation:** this is a consistent simplifying policy, not a full claim/valuation of employee awards or buyback financing; `share_dilution_pct` remains an input and is reported but not applied when SBC is expensed.
-
-### 2.7 Missing values, fallback-to-zero audit and conditional claim bridges
-
-- **Statuses now explicit:** cash, short-term investments, total debt, operating leases, finance leases, lease liabilities, minority interest, preferred stock, non-operating assets and other claims each carry `verified`, `verified_zero`, `missing_unresolved`, `missing_immaterial`, `unavailable_assumed_zero`, or `verified_embedded_in_total_debt` statuses. Missing cash/debt/shares refuse the bridge.
-- **Conditional bridges:** missing optional/senior claims (e.g., preferred/minority/lease tags absent) are still assumed zero in the point estimate, but the valuation is explicitly marked `conditional_on_unresolved_claims`, confidence is forced to low, unresolved claims are listed, and a report-level disclosure check records the affected cases. Eight of nine cases are conditional; VICI has a complete observed claim bridge. This is **not** a bounded range for unknown claim size; it is an unresolved material limitation and one reason the report is not fully decision-ready. Generation of a bounded conditional range or refusal path remains required before treating point estimates as complete.
-- **Fallback-to-zero audit:** legacy defaults to zero for debt/cash/leases/minority/non-operating assets were removed or converted to explicit statuses. Non-operating assets and other claims remain `unavailable_assumed_zero` for all nine (they are not extracted); this is disclosed.
-- **Other fallback corrections:** generic extraction requires exact compatible XBRL units (no silent scaling of wrong-unit facts); loss-making operating companies are refused rather than assigned a positive 10% margin turnaround; missing cash tax is explicitly set to 21% in actuals so declared fallback and forecast behavior agree; debt current-maturity components are reconciled.
-
-### 2.8 Independent reconstruction (separate simplified calculations)
-
-A separate script (not importing the valuation engine) rebuilt Microsoft, Ferrari, Delta, TSMC, XOM, Salesforce, Caterpillar, JPMorgan and VICI from raw profile actuals, reported assumptions, claims and WACC/cost-of-equity inputs using direct FCFF/DCF and residual-income/NAV/AFFO formulas. It reproduced every corrected base value to the reported cent (for example MSFT $284.98, Ferrari €294.02, Delta $64.30, TSMC $125.34, JPM $183.53). Key decomposition results:
-
-| Company | Report corrected | Independent reconstruction | Key error variants (isolated, corrected inputs) |
-|---|---:|---:|---|
-| Microsoft | $284.98 | $284.98 | double-growth terminal $291.92 (+$6.94); old lease claim $293.95 (+$8.97); old frozen $297.43 |
-| Ferrari | €294.02 | €294.02 | double-growth €301.92 (+€7.90); tangible-only capex €307.36 (+€13.34); old β 0.445 WACC €389.17 (+€95.15); old frozen €399.11 |
-| Delta | $64.30 | $64.30 | double-growth $65.81 (+$1.51); old frozen $84.61 (driven by lower β, lower cost of debt from stale interest, lease deduction, terminal double growth) |
-| TSMC | $125.34 | $125.34 | double-growth $127.92 (+$2.58); old frozen $128.04; gap to price/external target remains |
-| JPMorgan | $183.53 | $183.53 | old β 0.487 COE $286.16 (+$102.63); preferred ignored $194.28 (+$10.75); 2,781.5m diluted shares $177.96 (-$5.57); old frozen $302.91 |
-
-Material differences from the old report are therefore explained by identified accounting/model errors and assumptions, not by fitting to market prices. Remaining major gaps to market/external consensus (especially TSMC −65% vs price and −77.8% vs target) remain genuine model disagreement or input limitation, not a proven mispricing.
-
-### 2.9 Remaining financial limitations
-
-- **Conditional claims:** unresolved optional/senior claim zero-assumption affects eight of nine cases; no bounded range is currently published.
-- **Bank:** no CET1/RWA, NPL/coverage, reserve development, NIM, deposit/loan mix; terminal ROE 12%, payout 50%, explicit ROE path 15→13% are assumptions; residual-income value depends on them.
-- **REIT:** property-level NOI/cap rates, occupancy, tenant concentration, lease escalators and debt maturities/rates absent; AFFO is issuer input; EBITDA-as-NOI proxy and 12× multiple are assumptions.
-- **Commodity/industrial/tech:** no through-cycle commodity model for XOM; Caterpillar manufacturing vs financial segment not separated; Microsoft/TSMC capex and AI/semiconductor cycle cannot be independently verified from segment disclosures; TSMC 2025 inputs are filing excerpts because SEC companyfacts lagged.
-- **Macro/geopolitical:** country exposure weights are approximations; TSMC production/asset geography not captured by sales weights; FX and tariff exposures for Ferrari/Delta/TSMC are largely qualitative or schedule-level.
-- **Market-price linkage:** WACC leverage and current market-cap comparisons use live market prices; AI prompts were sanitized of price/market cap, but forecast proposals remain structurally validated, not economically verified.
-- **Point-in-time:** original M6 report had nominal 12:00Z cutoff with 14:02Z prices; corrected report uses 15:00Z analysis timestamp after price retrieval, but corrected comparisons are post-reveal. Generic cold-cache runs are live current-date snapshots (quote retrieved seconds after requested cutoff, flagged), not historical point-in-time backtests.
-
----
-
-## 3. Economic dependency integration
-
-Five most influential valuation assumptions and economic dependencies per company (from deterministic driver contributions/sensitivities and M5.1 integration):
-
-| Company | Five most influential modeled assumptions (corrected sensitivity/driver evidence) | Economic dependencies and integration quality |
-|---|---|---|
-| Microsoft | WACC +1pp −$40.11 (-14.1%); terminal g +50bp +$12.09; revenue growth +1pp +$12.07; EBIT margin +1pp +$7.18; capex −1pp revenue +$2.40 | Demand/AI cloud capex, pricing/competition, enterprise IT spend, USD rates, supply chain/regulation. **Qualitative only in M6**: no company-specific M5.1 quantitative schedule; scenarios are generic overlays. |
-| Ferrari | WACC +1pp −€71.95 (-24.5%); terminal g +50bp +€38.62; revenue growth +1pp +€13.64; EBIT margin +1pp +€10.13; capex −1pp revenue +€2.02 | EUR/USD and hedging, US luxury tariffs, China/Europe demand, pricing/waiting lists, shipments and spare-parts mix. **Quantitatively integrated:** M5.1 `revenue` schedule for GLOBAL_INFLATION_SHOCK (−€135.1m yr1, −€67.6m yr2), GLOBAL_CONTRACTION and GLOBAL_STRONGER_GROWTH; EUR/USD/tariff channels remain qualitative. Scenario impact is small/narrow (~−0.2% to +0.1%). |
-| ExxonMobil | WACC +1pp −$23.31 (-19.0%); EBIT margin +1pp +$10.61; terminal g +50bp +$7.38; revenue growth +1pp +$5.78; capex −1pp revenue +$3.43 | Brent/upstream price, refining/chemical margins, demand, OPEC/geopolitics, FX. **Quantitatively integrated:** M5.1 after-tax upstream earnings schedule (+$10.736B yr1, +$5.368B yr2 in GLOBAL_INFLATION_SHOCK; opposite in contraction/growth); shared Brent factor also moves Delta with opposite sign. Other channels qualitative; no full commodity cycle model. |
-| Delta Air Lines | WACC +1pp −$10.11 (-15.7%); EBIT margin +1pp +$9.30; capex −1pp revenue +$4.05; revenue growth +1pp +$3.42; terminal g +50bp +$0.91 | Jet fuel/Brent crack, passenger demand, capacity/pricing, labor, FX. **Quantitatively integrated:** M5.1 operating-profit schedule (−$2.471B yr1, −$1.235B yr2 in GLOBAL_INFLATION_SHOCK after dropping overlapping flight-fuel line); shared Brent factor positive for XOM and negative for Delta. EU FX/crack direct channels qualitative; named shock not comprehensive bear/bull (bear value can exceed base). |
-| TSMC | WACC +1pp −$12.47 (-10.0%); revenue growth +1pp +$4.67; EBIT margin +1pp +$2.75; terminal g +50bp +$2.61; capex −1pp revenue +$1.18 | AI/smartphone/PC semiconductor demand, wafer utilization, TWD/USD FX, tariffs/export controls, Taiwan geopolitical concentration, customer capex. **Quantitatively integrated:** M5.1 operating-profit schedule (+$1.174B yr1, +$0.587B yr2 in inflation shock; contraction/growth inverse); capacity utilization and FX/tariff channels qualitative only. Country CRP 0.34% likely underweights Taiwan asset/production exposure. |
-| Salesforce | WACC +1pp −$23.29 (-13.9%); terminal g +50bp +$7.52; revenue growth +1pp +$7.50; EBIT margin +1pp +$6.20; capex −1pp revenue +$2.15 | Enterprise software demand, AI product monetization, renewals/pricing, SBC/dilution economics, USD rates. **Qualitative only / generic overlays**; no M5.1 quantitative schedule. SBC treated as expense. |
-| JPMorgan | COE 9.90% (β 1.043) dominates; terminal ROE 12%; ROE path 15→13%; payout 50% (book growth); preferred $20.045B / terminal g 3%; sensitivity: ROE ±2pp / COE ±1pp moves value $121–$273 | Fed policy/rates, net interest margin/deposit beta, credit losses/reserve cycle, capital regulation (CET1/RWA), investment banking/trading, liquidity. **Generic ROE scenario overlays only**; no M5.1 quantitative schedule. Missing NIM/credit/capital data is material. |
-| VICI | AFFO multiple 12× (±2× → $23.64–$33.09); NAV cap rate 7% (±50bp → $24.57–$30.87); reported AFFO input/reconciliation adjustment; EBITDA-as-NOI proxy; debt/finance lease $17.636B + minority $424.9m | Tenant credit (gaming/hospitality/experiential), occupancy/rent escalators, cap rates/interest rates, acquisition pipeline, refinancing. **Generic scenario overlays** on AFFO/cap rate; no M5.1 quantitative schedule. Property-level data missing. |
-| Caterpillar | WACC +1pp −$28.57 (-15.6%); EBIT margin +1pp +$14.56; revenue growth +1pp +$9.69; capex −1pp revenue +$6.04; terminal g +50bp +$5.82 | Construction/mining cycle, commodity capex, dealer inventory, tariffs, Cat Financial credit/financing. **Qualitative/generic overlays only**; no M5.1 quantitative schedule; manufacturing/financial segment separation missing. |
-
-**Quantitative vs qualitative summary:** Quantitative M5.1 scenario schedules are integrated only for ExxonMobil (after-tax upstream earnings), Delta (operating profit after removing overlapping fuel line), TSMC (operating profit after removing overlapping margin line) and Ferrari (revenue schedule). No quantitative M5.1 dependency schedule is integrated for Microsoft, Salesforce, JPMorgan, VICI or Caterpillar; those companies receive generic assumption overlays (revenue/margin/ROE/AFFO/cap-rate shifts) that are illustrative, not company-specific transmission estimates. Scenario labels were corrected to distinguish named factor shocks from comprehensive bear/bull cases; omitted demand, competitive, management and balance-sheet feedback channels are now recorded. Inversions (Delta bear > base > bull; TSMC similar; Ferrari nearly flat) reflect isolated factor mappings and are disclosed rather than forced into monotonic ordering.
-
----
-
-## 4. Generalization test (genuine cold cache)
-
-**Implemented general-purpose entry point:** `PYTHONPATH=src python3 -m invest valuation-stock --ticker ADBE,KO,NVS --format json --cache-dir <fresh_empty_dir> --budget-eur 3.0` (`src/invest/cases/stock_valuation.py`, generic engine in `src/invest/valuation/engine.py`). It resolves ticker identity from SEC, fetches SEC company facts/submissions and FMP profile into a fresh cache, extracts current annual inputs with freshness/unit checks, builds deterministic fallback assumptions anchored to reported annual history, validates AI proposals (without price/market cap in the prompt), runs the generic engine and freezes the result. No ticker-specific code, manually prepared evidence, predefined valuation assumptions or company-specific fixtures were introduced. Bank/REIT/insurer archetypes and loss-making issuers are refused in this generic path because specialized forecast/turnaround inputs are not automatically available; it is not arbitrary worldwide coverage.
-
-**Final cold-cache run** (`docs/audit/generalization_cold_cache_results.json`): fresh empty cache root `/tmp/kilo/generic_cold_audit_final2`; each ticker had `pre_existing_files=[]`, 10 cache files created, 4 external HTTP calls (SEC registry, SEC companyfacts, SEC submissions, FMP profile) plus one AI call. Prices retrieved 2026-12-22 ~15:04–15:05Z after requested cutoff by seconds, flagged as live current-date snapshots rather than historical point-in-time reconstructions.
-
-| Ticker / company / business model | Price (retrieval) | Bear / Base / Bull | Base vs price | Revenue growth / EBIT margin Y1→Y5 | WACC (COE), β | Terminal g / ROIC / TV share | AI accepted assumptions | Manual/deterministic interventions, unavailable inputs & flags |
-|---|---:|---:|---:|---|---:|---|---|---|
-| **ADBE** Adobe Inc. — US software | $205.63 (2026-12-22 15:04:10Z) | 236.66 / **248.45** / 255.69 | +20.8% | 10%→6%; 36%→37% | 10.64% (11.11%), β 1.394 | 3% / 25% / 67.5% | All 8 operating assumptions, provenance `independent_forecast`/`scenario_assumption` | AI used after structural validation; share basis current 410.5m vs diluted weighted 427.0m; revenue start anchored to 1y CAGR 10.53%; margins to last 3y; NWC fallback 2% (working-capital components unavailable); terminal ROIC anchored to current NOPAT/invested 25%; conditional claim bridge (lease_claim, minority unresolved); 17 missing metric tags; quote-after-cutoff flag; low confidence. |
-| **KO** Coca-Cola — US consumer staples | $93.37 (15:04:55Z) | 48.51 / **51.54** / 53.40 | -44.8% | 3% flat; 28% flat | 6.41% (6.56%), β 0.318 | 2.5% / 16.8% / 82.7% | 6 assumptions; SBC and dilution not AI-proposed → fallback 0 | AI used after validation; revenue start 1y CAGR 1.87%; margins last 3y; NWC fallback 2%; terminal ROIC anchored to NOPAT/invested 16.8%; SBC/dilution fallback 0; conditional claims (short-term investments, lease_claim, preferred unresolved); 16 missing metrics; quote-after-cutoff; low confidence; large gap to market is a model/assumption disagreement requiring more evidence. |
-| **NVS** Novartis AG — Swiss pharma (20-F, USD reporting, non-US) | $149.46 (15:05:28Z) | 167.41 / **176.35** / 181.84 | +18.0% | 7%→4%; 32% flat | 6.59% (6.78%), β 0.426 | 3% / 23.2% / 82.7% | 6 assumptions; SBC/dilution fallback 0 | AI used after validation; current shares 1908.152m vs diluted weighted 1955.0m; revenue start 4y CAGR 6.26%; margins last 3y; NWC fallback 2%; terminal ROIC anchored 23.2%; conditional claims (short-term investments, operating lease, preferred unresolved); 18 missing metrics; country exposure mapped CH→Switzerland; quote-after-cutoff; low confidence. |
-
-**Cold-cache input/fallback details:** All three are operating companies with positive historical margins; no manual edits were needed. Deterministic fallbacks were used for terminal growth, terminal ROIC, terminal margin (for ADBE inferred from AI margin), NWC (2% where components missing), and SBC/dilution when AI did not propose them. AI calls are structurally validated only; economic verification remains analyst work, and a diagnostic ADBE rerun produced a different AI proposal/base value, so live generic outputs are stochastic unless frozen or replaced by analyst-reviewed deterministic assumptions. The generic path has no automated peer discovery, no company-specific M5.1 dependency research, domicile-only country exposure, and refuses bank/REIT/insurer/loss-making issuers. All unavailable metrics and interventions are enumerated in each result and in the JSON artifact.
-
-**Additional live AI budget:** Final cold-cache run: 3 calls, 19,097 input + 6,617 output tokens, estimated **$0.052182 / €0.048736** (remaining of €3 cap: €2.951264). Including exploratory audit iterations that were discarded (1 + 2 + 3 + 3 = 9 calls total), cumulative additional live AI spend was **$0.160605 / €0.149999**. A post-run diagnostic re-run for ADBE (using cached market/SEC evidence but a new live AI proposal) cost an additional estimated **€0.016964** and produced a different base value of $244.88 vs $248.45, illustrating that structurally validated AI forecast proposals are stochastic and require analyst review/freezing. Cumulative additional live AI spend including that diagnostic call is approximately **€0.166963**, still far below the €3 maximum. No new subscriptions were purchased.
-
----
-
-## 5. External and independent review
-
-An independent AI reviewer was asked to challenge the economic assumptions, look for valuation errors, preserve frozen originals and not tune to market/analyst targets. It returned **CHANGES REQUESTED** and identified: invalid pre-reveal freeze claiming after corrections; point-in-time price controls; approximate reverse DCF/break-even; unresolved claim zeroing; inconsistent SBC/dilution; generic extraction/fallback scale and loss issues; scenario labeling; REIT sensitivity/reconciliation; bank shortcut break-even; AI prompt price leakage; and residual cost-of-capital/terminal limitations.
-
-Actions taken in response are the corrections above: original freeze preserved and corrected report labeled post-reveal; observation timestamps separated from analysis timestamp and live-snapshot flags; full-model reverse solver; explicit claim statuses and conditional valuation flags; SBC-as-expense policy; strict XBRL units, debt current maturities, loss refusal, cash-tax consistency; scenario scope labels; REIT cap-rate/AFFO sensitivities and unverified AFFO input status; five-year-model bank break-even; sanitized AI prompts. The reviewer's remaining limitations are retained below and are material to the readiness verdict.
-
----
-
-## 6. Architectural review and corrections
-
-- `cases/valuation_case.py` reduced from ~2,195 lines to **350 lines** of fixture orchestration/integration; reusable logic moved to `valuation/engine.py` (949 lines), `valuation/methods.py` (317), `valuation/inputs.py` (495), `valuation/data.py` (764), `valuation/forecasting.py`, `valuation/cost_of_capital.py`; report assembly/workbook/replay separated into `cases/valuation_report.py` (508) and `valuation/workbook.py`; generic cold-cache pipeline in `cases/stock_valuation.py` (530).
-- No company-id model routing remains in the generic engine; template/archetype selection uses economic characteristics and verified inputs; demonstration validation checks remain fixture-level integration checks, not production routing.
-- Removed unused company sets/constants and duplicated frozen-payload construction (now one helper with explicit refused-method flag).
-- Removed hardcoded 85% gross-margin high-growth branch; high-growth requires verified gross-margin inputs.
-- Removed blanket too-many-lines/duplication lint disables from case/report modules; Ruff clean and Pylint 10.00/10. Complexity disables remain only where orchestration genuinely has many local outputs/statements (operating valuation, report assembly, generic stock pipeline) and are explicitly limited rather than global module disables.
-- Remaining architectural debt: `valuation/cost_of_capital.py` existing formulas plus `inputs.build_cost_of_capital` overlap in places; scenario/M5.1 fixture wiring lives in case orchestration; report validation checks encode the nine-company demonstration; generic path duplicates some report/format assumptions. These are maintainability concerns, not blocking financial corrections, and should be consolidated before scaling to a broad universe.
-
----
-
-## 7. Readiness for portfolio construction / Milestone 7
-
-**Not ready to start Milestone 7 as a production decision engine.** Recommended preconditions before portfolio construction:
-
-1. Resolve or bound conditional claim bridges (preferred/minority/finance lease/unresolved optional claims) and require verified or explicitly bounded ranges rather than zero assumptions for material cases.
-2. Add point-in-time market/rate/FX observation controls for historical backtests; separate live snapshots from as-of reconstructions in all outputs.
-3. Substantiate cost-of-capital choices with sensitivity ranges: country exposure based on production/assets as well as sales, target capital structure, beta shrinkage/credibility calibration, and financial-institution cost of equity without industrial Hamada.
-4. Add through-cycle commodity normalization (XOM), capacity/unit-revenue/cost-kill assumptions (Delta), segment/AI capex decomposition (MSFT/TSMC), manufacturing vs financial separation (CAT), bank capital/asset-quality/NIM inputs (JPM), and property/tenant/lease/debt data plus independent AFFO reconciliation (VICI).
-5. Add comprehensive integrated adverse/base/favorable scenarios with demand, competitive response, management and balance-sheet feedback rather than isolated factor schedules; report inversions and omitted channels.
-6. Decide and document the SBC/share-count policy with full dilution/repurchase timing or consistently treat SBC as cash expense and disclose the simplification; align share counts with current vs diluted claims.
-7. Extend generic cold-cache coverage to peers, segment/geographic/currency data, bank/REIT/insurer archetypes and loss-making/turnaround cases; benchmark more unseen non-US issuers; preserve no-ticker-specific-code rule.
-8. Complete the external freeze protocol with separately timestamped corrected valuations and no reuse of the original pre-reveal assertion.
-
-**What is usable now:** transparent, reproducible, independently reconstructed valuation outputs for the nine companies as **research prototypes with conditional/low-confidence disclosures**, not as a validated portfolio-construction input. Milestone 7 should wait until the above preconditions and a second independent review of the corrected implementation are complete.
-
----
-
-### Audit artifacts and reproduction
-
-- `docs/audit/consolidated_valuation_table.json` — consolidated table data.
-- `docs/audit/independent_reconstruction.py` / `independent_reconstruction_results.json` — separate simplified calculation script and decomposition outputs.
-- `docs/audit/generalization_cold_cache_results.json` — final fresh-cache ADBE/KO/NVS run with full inputs, fallbacks, AI usage, cache metadata and frozen payloads.
-- `fixtures/real/valuation/live_valuation_report_frozen_m6.json` / `.xlsx` — preserved original M6 outputs.
-- `fixtures/real/valuation/live_valuation_report.json` / `.xlsx` — corrected post-reveal report/workbook.
-- `tests/test_valuation_audit_corrections.py`, `tests/test_valuation_data.py`, `tests/test_valuation_generic_pipeline.py` — regression tests for corrections and generic path.
+- `docs/audit/consolidated_valuation_table.json` — consolidated audited table.
+- `docs/audit/independent_reconstruction.py` / `independent_reconstruction_results.json` — independent decomposition.
+- `docs/audit/generalization_cold_cache_results.json` — fresh-cache ADBE/KO/NVS run.
+- `fixtures/real/valuation/live_valuation_report.json` / `.xlsx` — corrected report/workbook; frozen originals preserved under `*_frozen_m6.*`.
+- Regression tests: `tests/test_valuation_audit_corrections.py`, `test_valuation_data.py`, `test_valuation_generic_pipeline.py`.

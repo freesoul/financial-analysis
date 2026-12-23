@@ -1,6 +1,9 @@
 # Large generated/raw data files: excluded from repository-wide search.
 # Query them explicitly (for example with Python) only when strictly required.
 docs/audit/*.json
+docs/audit/*_report*.md
+docs/audit/*.xlsx
+docs/audit/**/*.svg
 fixtures/real/portfolio/*.json
 fixtures/real/conditions/*.json
 fixtures/real/valuation/live_valuation_report*.json
