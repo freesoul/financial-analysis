@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 from ..portfolio.accounting import new_portfolio
+from .broker_report import build_diagnostics, build_history, build_reconciliation, render_diagnostics_text, render_history_text, render_reconciliation_text
 from .capability_matrix import CAPABILITIES, broker_coverage
 from .config import configuration_status, load_etoro_config, load_ibkr_config
 from .errors import BrokerConfigurationError, BrokerError
@@ -103,6 +104,18 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
     coverage.add_argument("broker", nargs="?", choices=("ibkr", "etoro"), default=None, help="Optional single broker (default: all)")
     coverage.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
     coverage.add_argument("--output", default=None)
+    for name, help_text in (
+        ("reconcile", "Reconcile broker-reported totals against computed values per account (offline)"),
+        ("history", "Summarize synced snapshot coverage and limitations per account (offline)"),
+        ("diagnostics", "Show documented vs implemented broker capabilities (offline)"),
+    ):
+        cmd = brokers_sub.add_parser(name, help=help_text)
+        cmd.add_argument("--portfolio-id", default=DEFAULT_PORTFOLIO_ID)
+        cmd.add_argument("--base-currency", default="EUR")
+        cmd.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file for cross-currency reconciliation")
+        cmd.add_argument("--tolerance", type=float, default=1.0)
+        cmd.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
+        cmd.add_argument("--output", default=None)
     return brokers
 
 
@@ -311,6 +324,25 @@ def _render_coverage_text(coverage: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _report_paths(args) -> list:
+    return [resolve_portfolio_path(None, broker, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID)) for broker in ("ibkr", "etoro")]
+
+
+def _run_report_command(args) -> str:
+    command = args.brokers_command
+    if command == "diagnostics":
+        report = build_diagnostics()
+        return _render(report, args.output_format) if args.output_format == "json" else render_diagnostics_text(report)
+    if command == "history":
+        report = build_history(_report_paths(args))
+        return _render(report, args.output_format) if args.output_format == "json" else render_history_text(report)
+    fx = None
+    if getattr(args, "fx_rates", None):
+        fx = json.loads(Path(args.fx_rates).read_text(encoding="utf-8"))
+    report = build_reconciliation(_report_paths(args), base_currency=args.base_currency, fx_rates=fx, tolerance=args.tolerance)
+    return _render(report, args.output_format) if args.output_format == "json" else render_reconciliation_text(report)
+
+
 def _run_coverage_command(args) -> str:
     brokers = [args.broker] if getattr(args, "broker", None) else ["ibkr", "etoro"]
     coverage = {broker: broker_coverage(broker) for broker in brokers}
@@ -463,6 +495,8 @@ def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -
         return render_setup_text(args.broker)
     if command == "coverage":
         return _run_coverage_command(args)
+    if command in {"reconcile", "history", "diagnostics"}:
+        return _run_report_command(args)
     if command == "gateway":
         return _run_gateway_command(args, env_map=env_map)
     if command == "login":

@@ -110,6 +110,30 @@ class EToroNormalizeTests(unittest.TestCase):
         self.assertEqual(totals["source"], "etoro_balances_total")
         self.assertEqual(totals["positions_market_value"], 150.0)
 
+    def test_closed_trades_become_transactions(self):
+        payload = synthetic_payload()
+        trades = [
+            {
+                "positionId": 99,
+                "instrumentId": 1002,
+                "netProfit": 12.5,
+                "closeRate": 70.0,
+                "closeTimestamp": "2026-12-14T08:00:00Z",
+                "units": 0.1,
+                "fees": 1.0,
+                "openRate": 65.0,
+                "leverage": 1,
+                "isBuy": True,
+            }
+        ]
+        result = normalize_portfolio("etoro_real", payload, evidence=b"z", fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00", trade_history=trades)
+        self.assertEqual(len(result["transactions"]), 1)
+        tx = result["transactions"][0]
+        self.assertEqual(tx["type"], "close")
+        self.assertEqual(tx["account_id"], "etoro_real")
+        self.assertEqual(tx["amount"], 12.5)
+        self.assertEqual(tx["trade_date"], "2026-12-14")
+
     def test_without_pnl_totals_computed_from_cash_only_when_values_unknown(self):
         payload = synthetic_payload()
         result = normalize_portfolio("etoro_real", payload, evidence=b"y", fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")

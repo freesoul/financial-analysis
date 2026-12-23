@@ -1,0 +1,131 @@
+"""Offline audit views over synced broker portfolios: reconcile, history, diagnostics.
+
+These commands never contact a broker. They read the private per-broker portfolio
+documents, reuse the accounting reconciliation, and summarize snapshot ages and
+configured capabilities so a human can review the sync state.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..portfolio.accounting import compute_portfolio, merge_fx_rates
+from .capability_matrix import matrix
+from .consolidate import ConsolidationError, consolidate_paths
+
+
+def _load(paths: list[Path]) -> tuple[dict | None, list[Path]]:
+    """Return a consolidated portfolio and the list of files that existed."""
+    existing = [path for path in paths if Path(path).is_file()]
+    if not existing:
+        return None, []
+    portfolio = consolidate_paths(existing)
+    return portfolio, existing
+
+
+def _reconcile_rows(computed: dict) -> list[dict]:
+    rows = []
+    for row in (computed.get("broker_reconciliation") or {}).get("accounts", []):
+        net = row.get("broker_total_net_assets")
+        computed_base = row.get("computed_total_base")
+        diff = row.get("difference_base")
+        pct = None
+        if isinstance(diff, (int, float)) and isinstance(computed_base, (int, float)) and computed_base:
+            pct = round(abs(diff) / abs(computed_base) * 100.0, 4)
+        rows.append(
+            {
+                "account_id": row.get("account_id"),
+                "currency": row.get("currency"),
+                "broker_total": net,
+                "computed_total_base": computed_base,
+                "difference_base": diff,
+                "difference_pct": pct,
+                "tolerance_base": row.get("tolerance_base"),
+                "status": row.get("status"),
+                "evidence": row.get("source_batch_id"),
+            }
+        )
+    return rows
+
+
+def build_reconciliation(paths: list[Path], *, base_currency: str = "EUR", fx_rates: dict | None = None, tolerance: float = 1.0) -> dict:
+    """Reconcile broker-reported totals against computed values for every account."""
+    portfolio, existing = _load(paths)
+    if portfolio is None:
+        raise ConsolidationError("no synced broker portfolios are available to reconcile")
+    if fx_rates:
+        merge_fx_rates(portfolio, fx_rates)
+    computed = compute_portfolio(portfolio, tolerance=tolerance)
+    rows = _reconcile_rows(computed)
+    return {
+        "status": (computed.get("broker_reconciliation") or {}).get("status"),
+        "base_currency": base_currency,
+        "files": [path.name for path in existing],
+        "accounts": rows,
+    }
+
+
+def build_history(paths: list[Path]) -> dict:
+    """Summarize snapshot coverage and effective dates per broker/account."""
+    portfolio, existing = _load(paths)
+    snapshots = (portfolio or {}).get("snapshots", [])
+    by_account: dict[str, list[dict]] = {}
+    for snapshot in snapshots:
+        key = f"{snapshot.get('broker')}/{snapshot.get('account_id')}"
+        by_account.setdefault(key, []).append(snapshot)
+    accounts = []
+    for key, rows in sorted(by_account.items()):
+        dates = sorted(row.get("statement_date") for row in rows if row.get("statement_date"))
+        accounts.append(
+            {
+                "account": key,
+                "snapshots": len(rows),
+                "first_statement_date": dates[0] if dates else None,
+                "latest_statement_date": dates[-1] if dates else None,
+                "limitations": ["Gateway provides current snapshots; deep historical transaction ledger is not exposed read-only."],
+            }
+        )
+    return {"files": [path.name for path in existing], "accounts": accounts}
+
+
+def build_diagnostics(providers: tuple[str, ...] = ("ibkr_gateway", "etoro")) -> dict:
+    """Report configured capabilities and what is not yet implemented."""
+    report = {}
+    for provider in providers:
+        rows = matrix(provider)
+        documented = [name for name, row in rows.items() if row.get("officially_documented")]
+        implemented = [name for name, row in rows.items() if row.get("implemented")]
+        missing = [name for name, row in rows.items() if row.get("officially_documented") and not row.get("implemented")]
+        report[provider] = {"documented": documented, "implemented": implemented, "documented_not_implemented": missing}
+    return report
+
+
+def render_reconciliation_text(report: dict) -> str:
+    """Render reconciliation rows as aligned text."""
+    lines = [f"Broker reconciliation: {report['status']} (base {report['base_currency']})", f"files: {', '.join(report['files'])}"]
+    for row in report["accounts"]:
+        lines.append(
+            f"- {row['account_id']} [{row['currency']}]: broker={row['broker_total']} computed_base={row['computed_total_base']} "
+            f"diff={row['difference_base']} pct={row['difference_pct']} status={row['status']}"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def render_history_text(report: dict) -> str:
+    """Render history coverage as text."""
+    lines = [f"Broker history coverage (files: {', '.join(report['files'])})"]
+    for row in report["accounts"]:
+        lines.append(f"- {row['account']}: snapshots={row['snapshots']} first={row['first_statement_date']} latest={row['latest_statement_date']}")
+        for note in row["limitations"]:
+            lines.append(f"    note: {note}")
+    return "\n".join(lines) + "\n"
+
+
+def render_diagnostics_text(report: dict) -> str:
+    """Render capability diagnostics as text."""
+    lines = ["Broker diagnostics (documented vs implemented)"]
+    for provider, item in report.items():
+        lines.append(f"{provider}: implemented {len(item['implemented'])}/{len(item['documented'])} documented")
+        if item["documented_not_implemented"]:
+            lines.append(f"  documented_not_implemented: {', '.join(item['documented_not_implemented'])}")
+    return "\n".join(lines) + "\n"

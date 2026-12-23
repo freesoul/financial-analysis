@@ -13,7 +13,8 @@ import json
 import time
 import uuid
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from datetime import timedelta
+from urllib.parse import urlencode, urlsplit
 
 from .base import Acquisition
 from .config import load_etoro_config
@@ -26,7 +27,11 @@ _REAL_PATH = "/api/v1/trading/info/portfolio"
 _DEMO_PATH = "/api/v1/trading/info/demo/portfolio"
 _REAL_PNL_PATH = "/api/v1/trading/info/real/pnl"
 _DEMO_PNL_PATH = "/api/v1/trading/info/demo/pnl"
-_BALANCES_PATHS = ("/api/v1/balances/trading",)
+_BALANCES_PATH = "/api/v1/balances/trading"
+_BALANCES_HISTORY_PATH = "/api/v1/balances/trading/history"
+_TRADE_HISTORY_PATH = "/api/v1/trading/info/trade/history"
+_TRADE_HISTORY_DEMO_PATH = "/api/v1/trading/info/demo/trade/history"
+_MARKET_SEARCH_PATH = "/api/v1/market-data/search"
 _MAX_RESPONSE = 16 * 1024 * 1024
 
 
@@ -38,8 +43,23 @@ class EToroAllowlist:
         if parts.scheme != "https" or not parts.hostname:
             raise BrokerConfigurationError("eToro base URL must be HTTPS")
         self.base_url = base_url.rstrip("/")
-        paths = [_REAL_PATH, _DEMO_PATH, _REAL_PNL_PATH, _DEMO_PNL_PATH, *_BALANCES_PATHS]
-        self._fixed = EndpointAllowlist({"GET": paths}, host=parts.hostname, port=parts.port or 443)
+        paths = [
+            _REAL_PATH,
+            _DEMO_PATH,
+            _REAL_PNL_PATH,
+            _DEMO_PNL_PATH,
+            _BALANCES_PATH,
+            _BALANCES_HISTORY_PATH,
+            _TRADE_HISTORY_PATH,
+            _TRADE_HISTORY_DEMO_PATH,
+            _MARKET_SEARCH_PATH,
+        ]
+        query = {
+            _TRADE_HISTORY_PATH: {"minDate", "MinDate", "page", "pageSize"},
+            _TRADE_HISTORY_DEMO_PATH: {"minDate", "MinDate", "page", "pageSize"},
+            _MARKET_SEARCH_PATH: {"fields", "internalSymbolFull"},
+        }
+        self._fixed = EndpointAllowlist({"GET": paths}, host=parts.hostname, port=parts.port or 443, query=query)
 
     def origin(self) -> str:
         """Return the fixed HTTPS origin for building allowed URLs."""
@@ -73,7 +93,8 @@ class VerifiedEToroTransport:
             connection.connect()
             if connection.sock is not None:
                 connection.sock.settimeout(read_timeout)
-            connection.request(method, parts.path, body=body, headers=headers)
+            target = parts.path + (f"?{parts.query}" if parts.query else "")
+            connection.request(method, target, body=body, headers=headers)
             response = connection.getresponse()
             raw = response.read(_MAX_RESPONSE + 1)
             if len(raw) > _MAX_RESPONSE:
@@ -124,8 +145,10 @@ class EToroClient:
     def __repr__(self):
         return "<EToroClient private>"
 
-    def _request(self, path: str):
+    def _request(self, path: str, params: dict | None = None):
         url = self._allowlist.origin() + path
+        if params:
+            url = url + "?" + urlencode(params)
         self._allowlist.require_allowed("GET", url)
         headers = {"Accept": "application/json", "User-Agent": "invest-etoro/1", "x-request-id": str(uuid.uuid4())}
         if self._api_key:
@@ -189,13 +212,55 @@ class EToroClient:
     def _fetch_equity(self):
         """Return the broker-reported total trading balance, or None when unavailable."""
         try:
-            payload = _json(self._request(_BALANCES_PATHS[0]))
+            payload = _json(self._request(_BALANCES_PATH))
         except BrokerAuthenticationError:
             raise
         except BrokerError:
             return None
         value = payload.get("totalBalance") if isinstance(payload, dict) else None
         return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    def _fetch_trade_history(self, days: int = 364):
+        """Return closed-trade history rows (list) or [] when unavailable (max < 1 year)."""
+        min_date = (self._now().astimezone(UTC) - timedelta(days=max(1, min(days, 364)))).date().isoformat()
+        path = _TRADE_HISTORY_DEMO_PATH if self._demo else _TRADE_HISTORY_PATH
+        try:
+            payload = json.loads(self._request(path, {"MinDate": min_date}))
+        except BrokerAuthenticationError:
+            raise
+        except BrokerError:
+            return []
+        except (ValueError, TypeError):
+            return []
+        return payload if isinstance(payload, list) else []
+
+    def _fetch_balance_history(self):
+        """Return end-of-day balance snapshots (best effort; 12-month limit)."""
+        # The balances/{type} family is not environment-prefixed; use trading.
+        path = _BALANCES_HISTORY_PATH
+        try:
+            payload = _json(self._request(path))
+        except BrokerAuthenticationError:
+            raise
+        except BrokerError:
+            return []
+        snapshots = payload.get("snapshots") if isinstance(payload, dict) else None
+        return snapshots if isinstance(snapshots, list) else []
+
+    def _resolve_instruments(self, instrument_ids):
+        """Resolve instrument id -> symbol/name via market-data search (best effort)."""
+        mapping = {}
+        for instrument_id in instrument_ids:
+            try:
+                payload = _json(self._request(_MARKET_SEARCH_PATH, {"fields": "instrumentId,internalSymbolFull,instrumentDisplayName"}))
+            except BrokerAuthenticationError:
+                raise
+            except BrokerError:
+                return mapping
+            for item in payload.get("items", []) if isinstance(payload, dict) else []:
+                if isinstance(item, dict) and item.get("instrumentId") == instrument_id:
+                    mapping[instrument_id] = item
+        return mapping
 
     def fetch(self, start=None, end=None):
         """Fetch the current portfolio snapshot (with current values) without persisting evidence."""
@@ -207,8 +272,10 @@ class EToroClient:
         broker_equity = self._fetch_equity()
         # Evidence must change when current-value inputs change, so bundle every
         # read used for normalization; the digest is the snapshot identity.
+        trade_history = self._fetch_trade_history()
+        balance_history = self._fetch_balance_history()
         evidence = json.dumps(
-            {"portfolio": payload, "pnl": pnl_payload, "broker_equity": broker_equity},
+            {"portfolio": payload, "pnl": pnl_payload, "broker_equity": broker_equity, "trade_history": trade_history, "balance_history": balance_history},
             sort_keys=True,
             separators=(",", ":"),
             default=str,
@@ -220,7 +287,16 @@ class EToroClient:
         acquisition = Acquisition()
         try:
             result = normalize_portfolio(
-                self._account_id, payload, evidence=evidence, fetched_at=timestamp, imported_at=timestamp, demo=self._demo, pnl_payload=pnl_payload, broker_equity=broker_equity
+                self._account_id,
+                payload,
+                evidence=evidence,
+                fetched_at=timestamp,
+                imported_at=timestamp,
+                demo=self._demo,
+                pnl_payload=pnl_payload,
+                broker_equity=broker_equity,
+                trade_history=trade_history,
+                balance_history=balance_history,
             )
         except BrokerError as exc:
             if isinstance(exc, BrokerAuthenticationError):

@@ -208,7 +208,63 @@ def _pnl_index(pnl_payload: dict | None) -> dict:
     return index
 
 
-def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetched_at: str, imported_at: str, demo: bool = False, pnl_payload: dict | None = None, broker_equity=None) -> dict:
+def _closed_transactions(account_id, trade_history):
+    rows = []
+    for index, trade in enumerate(trade_history or []):
+        if not isinstance(trade, dict):
+            continue
+        position_id = trade.get("positionId")
+        instrument_id = trade.get("instrumentId")
+        if position_id is None or instrument_id is None:
+            continue
+        net = _optional_number(trade.get("netProfit"))
+        rows.append(
+            {
+                "transaction_id": f"etoro_closed_{_account_hash(account_id)}_{position_id}",
+                "account_id": account_id,
+                "listing_id": None,
+                "symbol": None,
+                "type": "close",
+                "trade_date": (str(trade.get("closeTimestamp") or ""))[:10] or None,
+                "quantity": _optional_number(trade.get("units")),
+                "price": _optional_number(trade.get("closeRate")),
+                "amount": net,
+                "currency": "USD",
+                "commission": _optional_number(trade.get("fees")),
+                "source_batch_id": None,
+                "raw_row_index": index,
+                "metadata": {"instrument_id": instrument_id, "open_rate": trade.get("openRate"), "leverage": trade.get("leverage"), "is_buy": trade.get("isBuy")},
+            }
+        )
+    return rows
+
+
+def _historical_balances(account_id, balance_history):
+    rows = []
+    for snap in balance_history or []:
+        if not isinstance(snap, dict):
+            continue
+        date = snap.get("date")
+        total = snap.get("totalBalance") or snap.get("balance")
+        if date is None or total is None:
+            continue
+        rows.append({"account_id": account_id, "as_of": str(date)[:10], "currency": snap.get("displayCurrency") or "USD", "total_value": _optional_number(total)})
+    return rows
+
+
+def normalize_portfolio(
+    account_id: str,
+    payload: dict,
+    *,
+    evidence: bytes,
+    fetched_at: str,
+    imported_at: str,
+    demo: bool = False,
+    pnl_payload: dict | None = None,
+    broker_equity=None,
+    trade_history=None,
+    balance_history=None,
+) -> dict:
     """Create one scoped snapshot; malformed inputs fail closed."""
     if not isinstance(account_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", account_id):
         _invalid()
@@ -251,6 +307,8 @@ def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetc
         result["instruments"].setdefault(instrument["instrument_id"], instrument)
         result["lots"].append(lot)
     result["broker_totals"] = _broker_totals(account_id, day, account_currency, parsed, result["lots"], broker_equity)
+    result["transactions"] = _closed_transactions(account_id, trade_history)
+    result["historical_balances"] = _historical_balances(account_id, balance_history)
     result["valid_empty"] = not parsed.positions and all(not row["settled_amount"] for row in result["cash_positions"])
     del imported
     return result
