@@ -7,6 +7,7 @@ configured capabilities so a human can review the sync state.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..portfolio.accounting import compute_portfolio, merge_fx_rates
@@ -93,15 +94,27 @@ def build_history(paths: list[Path]) -> dict:
     for snapshot in snapshots:
         key = f"{snapshot.get('broker')}/{snapshot.get('account_id')}"
         by_account.setdefault(key, []).append(snapshot)
+    now = datetime.now(UTC)
     accounts = []
     for key, rows in sorted(by_account.items()):
         dates = sorted(row.get("statement_date") for row in rows if row.get("statement_date"))
+        latest = max(rows, key=lambda row: str(row.get("imported_at") or "")) if rows else None
+        age_hours = None
+        if latest and latest.get("imported_at"):
+            try:
+                age_hours = round((now - datetime.fromisoformat(str(latest["imported_at"]))).total_seconds() / 3600.0, 2)
+            except ValueError:
+                age_hours = None
         accounts.append(
             {
                 "account": key,
                 "snapshots": len(rows),
                 "first_statement_date": dates[0] if dates else None,
                 "latest_statement_date": dates[-1] if dates else None,
+                "latest_retrieved_at": latest.get("imported_at") if latest else None,
+                "age_hours": age_hours,
+                "stale": (age_hours is not None and age_hours > 24.0),
+                "eod_snapshot_id": latest.get("snapshot_id") if latest else None,
                 "limitations": ["Gateway provides current snapshots; deep historical transaction ledger is not exposed read-only."],
             }
         )
@@ -181,7 +194,9 @@ def render_history_text(report: dict) -> str:
     """Render history coverage as text."""
     lines = [f"Broker history coverage (files: {', '.join(report['files'])})"]
     for row in report["accounts"]:
-        lines.append(f"- {row['account']}: snapshots={row['snapshots']} first={row['first_statement_date']} latest={row['latest_statement_date']}")
+        lines.append(
+            f"- {row['account']}: snapshots={row['snapshots']} first={row['first_statement_date']} latest={row['latest_statement_date']} age_hours={row.get('age_hours')} stale={row.get('stale')}"
+        )
         for note in row["limitations"]:
             lines.append(f"    note: {note}")
     return "\n".join(lines) + "\n"

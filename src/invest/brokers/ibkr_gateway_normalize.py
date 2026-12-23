@@ -124,7 +124,7 @@ def _position(account_id, row, index):
         _invalid()
     venue_key = re.sub(r"[^a-z0-9]+", "_", (venue or "").lower()).strip("_")
     listing_id = f"ibkr_{conid}_{venue_key}_{currency.lower()}" if venue_key else None
-    ticker = row.get("ticker") or row.get("contractDesc")
+    ticker = row.get("contractDesc") or row.get("ticker")
     if ticker is not None and (not isinstance(ticker, str) or len(ticker) > 100):
         ticker = None
     instrument = {

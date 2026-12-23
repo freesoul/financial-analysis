@@ -104,6 +104,11 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
     coverage.add_argument("broker", nargs="?", choices=("ibkr", "etoro"), default=None, help="Optional single broker (default: all)")
     coverage.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
     coverage.add_argument("--output", default=None)
+    snap = brokers_sub.add_parser("snapshot", help="Idempotent daily snapshot: sync all brokers then record dated snapshots")
+    snap.add_argument("--profile", default=None)
+    snap.add_argument("--portfolio-id", default=DEFAULT_PORTFOLIO_ID)
+    snap.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
+    snap.add_argument("--output", default=None)
     for name, help_text in (
         ("reconcile", "Reconcile broker-reported totals against computed values per account (offline)"),
         ("history", "Summarize synced snapshot coverage and limitations per account (offline)"),
@@ -495,7 +500,7 @@ def _run_login_command(args, *, env_map=None):
     return _render(state, args.output_format)
 
 
-def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -> str:
+def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -> str:  # pylint: disable=too-many-return-statements
     """Handle broker diagnostics, setup, coverage and explicitly opted-in reads."""
     command = args.brokers_command
     if command == "status":
@@ -503,6 +508,13 @@ def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -
         return _render(status, args.output_format)
     if command == "setup":
         return render_setup_text(args.broker)
+    if command == "snapshot":
+        args.brokers_command = "sync"
+        args.all_brokers = True
+        args.dry_run = False
+        args.portfolio = None
+        args.base_currency = "EUR"
+        return _run_test_or_sync(args, env_map=env_map, store=store)
     if command == "coverage":
         return _run_coverage_command(args)
     if command in {"reconcile", "history", "diagnostics", "identity"}:
