@@ -256,7 +256,16 @@ _CURATED = {
         "fund_structure": "etf",
         "isin": "IE000K1VI152",
     },
-    "OM3G": {"name": "OM3G", "sector": "Unknown", "industry": "Unknown", "country": "Unknown", "asset_class": "equity", "tradability_note": "Gettex-only listing; verify identity"},
+    "OM3G": {
+        "name": "iShares $ Ultrashort Bond UCITS ETF (OM3G)",
+        "sector": "Funds & ETFs",
+        "industry": "USD Ultra-Short Credit ETF",
+        "country": "Ireland",
+        "asset_class": "corporate_bond",
+        "fund_structure": "etf",
+        "isin": "IE00BGCSB447",
+        "tradability_note": "Gettex/Munich distribution line; verified ISIN IE00BGCSB447",
+    },
     "BTC": {"name": "Bitcoin", "sector": "Digital Assets", "industry": "Cryptoasset", "country": "Unknown", "asset_class": "crypto"},
     "ETH": {"name": "Ethereum", "sector": "Digital Assets", "industry": "Cryptoasset", "country": "Unknown", "asset_class": "crypto"},
 }

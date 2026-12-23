@@ -874,40 +874,22 @@ def _apply_classification_inputs(portfolio: dict, market_data: dict, analysis: d
         return summary
 
 
-def _asset_class_weights(computed: dict) -> dict:
-    """Map current positions+cash into the 7.2 asset-class buckets (investable NAV basis)."""
-    from .portfolio.allocation import ASSET_ORDER  # pylint: disable=import-outside-toplevel
+def _asset_class_weights(computed: dict, portfolio: dict | None = None) -> dict:
+    """Map current positions into 7.2 coarse asset-class buckets via the canonical mapper.
 
-    buckets = {a: 0.0 for a in ASSET_ORDER}
-    total = float((computed.get("totals") or {}).get("total_net_assets") or 0.0)
-    restricted_ids = {row.get("instrument_id") for row in ((computed.get("restricted_assets") or {}).get("restricted_positions") or [])}
-    for position in computed.get("positions", []):
-        if position.get("instrument_id") in restricted_ids:
-            continue
-        value = float(position.get("market_value_base") or 0.0)
-        risk_class = position.get("classification_asset_class") or position.get("asset_class") or "other"
-        if risk_class == "government_bond":
-            buckets["government_bonds"] += value
-        elif risk_class == "corporate_bond":
-            buckets["corporate_bonds"] += value
-        elif risk_class in {"cash", "overnight_rate_etf"}:
-            buckets["cash"] += value
-        elif risk_class == "listed_precious_metal":
-            buckets["gold"] += value
-        elif risk_class == "reit":
-            buckets["real_estate"] += value
-        elif risk_class == "crypto":
-            buckets["crypto"] += value
-        elif risk_class in {"equity", "equity_etf"}:
-            buckets["equities"] += value
-        else:
-            buckets["equities"] += value
-    cash = float((computed.get("totals") or {}).get("total_cash") or 0.0)
-    buckets["cash"] += cash
-    total = sum(buckets.values()) or total
-    if total <= 0:
-        return {a: 0.0 for a in ASSET_ORDER}
-    return {a: round(v / total, 6) for a, v in buckets.items()}
+    Uses classification + currency model; unrecognised/restricted weight is reported
+    separately (see _asset_class_classification) and is not silently folded into equities.
+    """
+    from .portfolio.allocation_mapping import classify_positions_for_allocation, optimisable_weights  # pylint: disable=import-outside-toplevel
+
+    classification = classify_positions_for_allocation(computed, portfolio)
+    return optimisable_weights(classification)
+
+
+def _asset_class_classification(computed: dict, portfolio: dict | None = None) -> dict:
+    from .portfolio.allocation_mapping import classify_positions_for_allocation  # pylint: disable=import-outside-toplevel
+
+    return classify_positions_for_allocation(computed, portfolio)
 
 
 def _allocation_profile(args) -> dict:
@@ -971,8 +953,10 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
         payload = cmas
         text = report_to_json(payload) if fmt == "json" else _render_assumptions_text(cmas)
     else:
-        current = _asset_class_weights(computed)
+        current = _asset_class_weights(computed, portfolio)
+        current_classification = _asset_class_classification(computed, portfolio)
         strategic = strategic_allocation(cmas, profile, current_weights=current, horizon=horizon, methods=getattr(args, "method", None))
+        strategic["current_classification"] = current_classification
         if command == "strategic-allocation":
             payload = strategic
             text = report_to_json(payload) if fmt == "json" else _render_strategic_text(strategic)
@@ -1054,6 +1038,9 @@ def _render_assumptions_text(cmas: dict) -> str:
 def _render_strategic_text(result: dict) -> str:
     rec = result.get("recommendation") or {}
     lines = [f"Strategic allocation (horizon {result.get('horizon_years')}y, method {result.get('recommendation_method')})"]
+    cls = result.get("current_classification") or {}
+    if cls:
+        lines.append(f"- Current unresolved/restricted weight: {_fmt_pct(cls.get('unresolved_weight'))} (not redistributed); restricted {_fmt_pct(cls.get('restricted_weight'))}.")
     lines.append("Recommended weights and risk contribution:")
     for asset, weight in (rec.get("weights") or {}).items():
         rc = (rec.get("risk_contribution") or {}).get(asset, 0.0)
