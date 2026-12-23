@@ -378,6 +378,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--profile", default=None, help="Investor profile JSON path (7.2 allocation commands)")
         sub.add_argument("--preset", choices=("capital_preservation", "balanced", "growth", "aggressive_growth"), default=None, help="Investor profile preset (7.2)")
         sub.add_argument("--cmas", default=None, help="Capital market assumptions JSON path (7.2); defaults to anchored assumptions")
+        sub.add_argument("--cmas-source", choices=("auto", "default"), default="auto", help="CMA source: auto (live FRED-observed anchors) or default (static, labelled)")
         sub.add_argument("--horizon-years", type=int, default=None, help="Allocation CMA horizon in years (1/3/5/10; default 5)")
         sub.add_argument("--method", action="append", default=None, help="Allocation method(s) to compute (7.2 strategic-allocation)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
@@ -925,10 +926,32 @@ def _allocation_cmas(args, computed: dict | None = None) -> dict:
 
     if getattr(args, "cmas", None):
         return json.loads(Path(args.cmas).read_text(encoding="utf-8"))
-    anchors = None
-    # Reuse portfolio base currency and (if available) a naive inflation anchor.
     base = (computed or {}).get("base_currency") or getattr(args, "base_currency", "EUR") or "EUR"
-    return build_capital_market_assumptions(anchors, base_currency=base, as_of=(computed or {}).get("as_of"))
+    as_of_raw = (computed or {}).get("as_of") or getattr(args, "as_of", None)
+    as_of = date.fromisoformat(as_of_raw[:10]) if as_of_raw else date.today()
+    source = getattr(args, "cmas_source", "auto") or "auto"
+    if source == "default":
+        cmas = build_capital_market_assumptions(None, base_currency=base, as_of=as_of.isoformat())
+        cmas["data_quality"] = {"sources_complete": False, "all_observed": False, "current_market_informed": False, "note": "explicit default-only assumption set (--cmas-source default)"}
+        cmas["current_market_informed"] = False
+        return cmas
+    if source == "auto" and env("FRED_API_KEY"):
+        try:
+            from .data.fred import FredClient  # pylint: disable=import-outside-toplevel
+            from .portfolio.cma_acquisition import build_anchored_cmas  # pylint: disable=import-outside-toplevel
+
+            client = CachedHttpClient(cache_dir=Path(".cache/invest/http"), user_agent="invest/0.1", min_interval_seconds=0.2)
+            cmas = build_anchored_cmas(FredClient(client, env("FRED_API_KEY")), as_of=as_of, base_currency=base)
+            return cmas
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            import sys as _sys  # pylint: disable=import-outside-toplevel
+
+            print(f"CMA acquisition failed, using labelled defaults: {type(exc).__name__}: {exc}", file=_sys.stderr)
+    # Offline / no FRED key: clearly-labelled default set.
+    cmas = build_capital_market_assumptions(None, base_currency=base, as_of=as_of.isoformat())
+    cmas["data_quality"] = {"sources_complete": False, "all_observed": False, "current_market_informed": False, "note": "no live macro provider available; labelled default assumptions"}
+    cmas["current_market_informed"] = False
+    return cmas
 
 
 def _handle_allocation(command: str, args, portfolio: dict, computed: dict, market_data: dict, analysis: dict) -> None:  # pylint: disable=unused-argument
@@ -1005,13 +1028,25 @@ def _render_policy_text(profile: dict) -> str:
 
 
 def _render_assumptions_text(cmas: dict) -> str:
-    lines = [f"Capital market assumptions (base {cmas.get('base_currency')}, inflation {_fmt_pct(cmas.get('inflation_assumption'))})"]
+    informed = cmas.get("current_market_informed")
+    label = "CURRENT-MARKET-INFORMED (auto)" if informed else "DEFAULT / NOT market-informed"
+    lines = [f"Capital market assumptions [{label}] (base {cmas.get('base_currency')}, inflation {_fmt_pct(cmas.get('inflation_assumption'))})"]
+    dq = ((cmas.get("acquisition") or {}).get("data_quality")) or cmas.get("data_quality") or {}
+    if dq:
+        lines.append(f"- Data quality: material inputs observed {dq.get('material_inputs_observed')}; fallbacks {dq.get('fallback_default_count')}; stale {dq.get('stale_inputs')}")
     for asset, data in (cmas.get("assumptions") or {}).items():
         h5 = data["horizons"].get(5) or {}
         lines.append(
             f"- {asset}: 5y central {_fmt_pct(h5.get('nominal_annual_central'))} (down {_fmt_pct(h5.get('nominal_annual_downside'))} "
             f"/ up {_fmt_pct(h5.get('nominal_annual_upside'))}), vol {_fmt_pct(data.get('volatility_annual'))}, confidence {h5.get('confidence')}"
         )
+    acq_inputs = ((cmas.get("acquisition") or {}).get("inputs")) or {}
+    for key in ("policy_rate", "inflation", "govt_bond_yield", "credit_spread_ig", "equity_earnings_yield", "real_yield_10y"):
+        row = acq_inputs.get(key)
+        if row:
+            lines.append(
+                f"  · anchor {key} = {row.get('value')} [{row.get('data_class')}, {row.get('freshness')}, conf {row.get('confidence')}, obs {row.get('observation_date')}] {row.get('rationale')}"
+            )
     lines.append(f"- Method: {cmas.get('method')}")
     return "\n".join(lines) + "\n"
 
