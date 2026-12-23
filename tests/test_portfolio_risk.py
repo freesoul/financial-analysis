@@ -916,6 +916,22 @@ class RiskCoverageAndStressCorrectnessTests(unittest.TestCase):
         self.assertEqual(real_like["statuses"]["valuation_driven_optimization"]["status"], "ineligible")
         self.assertTrue(any("validated_analysis_nav_share" in r for r in real_like["statuses"]["valuation_driven_optimization"]["blocking_reasons"]))
 
+    def test_strategic_permission_inherits_covariance(self):
+        """SAA must not permit decision use when the covariance model is only conditional."""
+        report = {"performance": {}, "correlations": {}, "factors": {}, "stress": {}, "liquidity": {}, "data_quality": {"issues": [], "counts": {}}}
+        report["performance"]["coverage"] = {"coverage_requirement_met": False}
+        report["correlations"] = {"status": "ok", "n_obs": 0, "coverage_requirement_met": False, "stabilized_covariance": {}}
+        computed = {"totals": {"total_net_assets": 100.0}}
+        result = assess_allocation_readiness(computed, report)
+        cov = result["statuses"]["covariance_based_allocation"]
+        saa = result["statuses"]["strategic_asset_allocation"]
+        # If covariance cannot permit decision use, neither can strategic allocation.
+        if not cov["eligible_for_decision_use"]:
+            self.assertFalse(saa["eligible_for_decision_use"])
+        # Structured codes are exposed, not just free-text conditions.
+        self.assertIn("blocking_codes", cov)
+        self.assertIn("condition_codes", saa)
+
 
 if __name__ == "__main__":
     unittest.main()

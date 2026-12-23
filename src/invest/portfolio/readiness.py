@@ -5,7 +5,18 @@
 from __future__ import annotations
 
 
-def _status(blocking: list[str], conditions: list[str], evidence: dict | None = None) -> dict:
+def _code(reason: str) -> str:
+    """Return the explicit structured code prefix of a reason/condition string."""
+    return reason.split(":", 1)[0].strip()
+
+
+def _status(blocking: list[str], conditions: list[str], evidence: dict | None = None, *, dependency_permitted: bool = True) -> dict:
+    """Build a readiness status using explicit dependency inheritance, not text matching.
+
+    ``dependency_permitted`` is False when a prerequisite capability is only
+    eligible-with-conditions (or ineligible); a dependent capability must then
+    never permit decision use, even if its own checks pass.
+    """
     if blocking:
         status = "ineligible"
     elif conditions:
@@ -15,10 +26,14 @@ def _status(blocking: list[str], conditions: list[str], evidence: dict | None = 
     return {
         "status": status,
         "eligible": status != "ineligible",
-        "eligible_for_decision_use": status == "eligible"
-        or (status == "eligible_with_conditions" and not any("synthetic" in reason or "hypothetical" in reason or "reconstructed" in reason for reason in conditions)),
+        # Explicit permission inheritance: a condition-only prerequisite forbids
+        # decision use of anything that depends on it.
+        "eligible_for_decision_use": status == "eligible" and dependency_permitted,
         "blocking_reasons": blocking,
         "conditions": conditions,
+        "blocking_codes": [_code(reason) for reason in blocking],
+        "condition_codes": [_code(reason) for reason in conditions],
+        "dependency_permitted": dependency_permitted,
         "evidence": evidence or {},
     }
 
@@ -242,6 +257,7 @@ def assess_allocation_readiness(computed: dict, report: dict, *, config: dict | 
             "forced_sale_exposure": forced_sale,
             "unresolved_factor_fraction": unresolved_factor_fraction,
         },
+        dependency_permitted=covariance_based["eligible_for_decision_use"],
     )
 
     # Valuation-driven optimization
@@ -271,6 +287,7 @@ def assess_allocation_readiness(computed: dict, report: dict, *, config: dict | 
             "rejected_valuation_inputs": analysis_cov.get("rejected_valuation_inputs_count", 0),
             "stress_scenarios_available": len(stress.get("scenarios") or {}),
         },
+        dependency_permitted=fundamental_scenarios["eligible_for_decision_use"] and covariance_based["eligible_for_decision_use"],
     )
 
     statuses = {

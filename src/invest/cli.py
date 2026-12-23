@@ -337,6 +337,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("liquidity", "Liquidity horizons, forced-sale exposure and survivability under stress"),
         ("performance", "Historical portfolio performance (TWR, XIRR, FX, benchmark, gains and flows)"),
         ("risk-report", "Consolidated risk report with JSON, Markdown, Excel and SVG visualizations"),
+        ("readiness", "Allocation-readiness audit with structured condition codes and NAV coverage"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
         sub.add_argument("--portfolio", default=None, help="Portfolio JSON path (omit with --latest)")
@@ -819,7 +820,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         else:
             analysis_paths.append(p)
     analysis = load_analysis_results(analysis_paths)
-    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report"}
+    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness"}
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     config = {}
     if getattr(args, "config", None):
@@ -975,7 +976,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
                     }
                 )
             )
-        else:  # risk-report
+        else:  # risk-report or readiness
             report = build_full_risk_report(portfolio_for_compute, computed, market_data, analysis, config=config, as_of=as_of_date, stress_scenarios=scenario_list)
             if getattr(args, "visualizations_dir", None):
                 vis_dir = Path(args.visualizations_dir)
@@ -988,7 +989,29 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
                 Path(args.report).parent.mkdir(parents=True, exist_ok=True)
                 Path(args.report).write_text(render_risk_markdown(report, visualizations_dir=args.visualizations_dir), encoding="utf-8")
             payload = report
-            text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else render_risk_markdown(report, visualizations_dir=getattr(args, "visualizations_dir", None))
+            if command == "readiness":
+                readiness = report.get("allocation_readiness") or {}
+                payload = readiness
+                if getattr(args, "portfolio_format", "text") == "json":
+                    text = report_to_json(readiness)
+                else:
+                    lines = ["Allocation readiness audit"]
+                    lines.append(f"data: {readiness.get('data_quality')}")
+                    acov = (report.get("factors") or {}).get("analysis_coverage") or {}
+                    lines.append(
+                        "nav_coverage: validated_analysis_nav_share="
+                        f"{acov.get('validated_analysis_nav_share')} market_data_real="
+                        f"{readiness.get('data_quality', {}).get('data_is_real_observed')} "
+                        f"observations={(report.get('performance') or {}).get('coverage', {}).get('observations')}"
+                    )
+                    for name, entry in (readiness.get("statuses") or {}).items():
+                        lines.append(
+                            f"- {name}: status={entry.get('status')} decision_use={entry.get('eligible_for_decision_use')} "
+                            f"blocking={entry.get('blocking_codes')} conditions={entry.get('condition_codes')}"
+                        )
+                    text = "\n".join(lines) + "\n"
+            else:
+                text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else render_risk_markdown(report, visualizations_dir=getattr(args, "visualizations_dir", None))
         if getattr(args, "output", None):
             Path(args.output).parent.mkdir(parents=True, exist_ok=True)
             if getattr(args, "portfolio_format", "text") == "json" or command == "risk-report":
