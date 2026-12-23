@@ -227,11 +227,9 @@ def _instrument_record(
     return {"issuer": issuer, "instrument": instrument, "listing": listing, "lot": lot}
 
 
-def _empty_normalized(broker: str, account_id: str | None, base_currency: str, raw_rows: list[dict], import_id: str) -> dict:  # pylint: disable=unused-argument
+def empty_collections() -> dict:
+    """Return fresh empty portfolio collections."""
     return {
-        "broker": broker,
-        "account_ids": [account_id] if account_id else [],
-        "base_currency": base_currency.upper(),
         "accounts": {},
         "issuers": {},
         "instruments": {},
@@ -244,6 +242,15 @@ def _empty_normalized(broker: str, account_id: str | None, base_currency: str, r
         "broker_totals": [],
         "lookthrough_holdings": [],
         "fx_rates": {},
+    }
+
+
+def _empty_normalized(broker: str, account_id: str | None, base_currency: str, raw_rows: list[dict], import_id: str) -> dict:  # pylint: disable=unused-argument
+    return {
+        "broker": broker,
+        "account_ids": [account_id] if account_id else [],
+        "base_currency": base_currency.upper(),
+        **empty_collections(),
         "raw_rows": raw_rows,
         "issues": [],
         "source_kind": "statement",

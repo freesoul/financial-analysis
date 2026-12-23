@@ -9,7 +9,7 @@ import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from .importers import norm_id, parse_date_value
+from .importers import empty_collections, norm_id, parse_date_value
 
 SCHEMA_VERSION = "7.0"
 _TERMINAL_ORDER_STATUSES = {"filled", "cancelled", "canceled", "rejected"}
@@ -23,19 +23,8 @@ def new_portfolio(base_currency: str = "EUR", portfolio_id: str = "default") -> 
         "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "updated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "imports": [],
-        "accounts": {},
-        "issuers": {},
-        "instruments": {},
-        "listings": {},
-        "lots": [],
-        "transactions": [],
-        "cash_positions": [],
-        "pending_orders": [],
-        "corporate_actions": [],
-        "broker_totals": [],
-        "lookthrough_holdings": [],
+        **empty_collections(),
         "snapshots": [],
-        "fx_rates": {},
         "fx_rate_history": [],
         "market_price_history": [],
         "import_issues": [],

@@ -10,18 +10,9 @@ import statistics
 from collections.abc import Callable
 
 from ..errors import ModelValidationError
+from .common import finite_float as _finite
 from .dcf import validate_discount_rates
 from .forecasting import build_fcff_forecast
-
-
-def _finite(value, name: str) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ModelValidationError(f"{name} must be numeric") from exc
-    if not math.isfinite(number):
-        raise ModelValidationError(f"{name} must be finite")
-    return number
 
 
 def _discount_cash_flows(fcff_forecast: list[float], wacc: float, terminal_growth: float) -> dict:

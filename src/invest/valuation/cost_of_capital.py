@@ -4,21 +4,11 @@
 
 from __future__ import annotations
 
-import math
 import statistics
 from dataclasses import dataclass
 
 from ..errors import ModelValidationError
-
-
-def _finite(value, name: str) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ModelValidationError(f"{name} must be numeric") from exc
-    if not math.isfinite(number):
-        raise ModelValidationError(f"{name} must be finite")
-    return number
+from .common import finite_float as _finite
 
 
 def unlever_beta(levered_beta: float, tax_rate: float, debt_to_equity: float, debt_beta: float = 0.0) -> float:

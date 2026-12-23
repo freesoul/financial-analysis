@@ -15,7 +15,7 @@ from ..dependencies.agent import propose_estimates
 from ..dependencies.direction import direction_components, infer_economic_direction, operating_profit_effect
 from ..dependencies.estimation import DeterministicEstimator
 from ..dependencies.factors import EconomicFactorRegistry, FactorKey
-from ..dependencies.graph import GraphCompiler, ResearchGraph
+from ..dependencies.graph import GraphCompiler, ResearchGraph, add_registry_factor_nodes
 from ..dependencies.model import CompanyBusinessMap, DiscoveryConfig
 from ..dependencies.research_workflow import _normalize_estimation_payload
 from ..dependencies.scenarios import evaluate_shared_scenarios
@@ -527,18 +527,7 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
     series = acquisition.get("series", {})
     # Build graph nodes for all registry factors and company nodes.
     graph = ResearchGraph()
-    for factor in registry.factors():
-        graph.add_node(
-            {
-                "node_id": factor.factor_id,
-                "kind": "shared_factor",
-                "name": factor.name,
-                "unit": factor.unit,
-                "description": factor.description,
-                "factor_key": factor.key,
-                "baseline_value": registry.latest_value(factor.factor_id),
-            }
-        )
+    add_registry_factor_nodes(graph, registry)
     for node in company_nodes:
         graph.add_node(node)
     estimator = DeterministicEstimator(registry, evidence_by_id, series, companies={company_id: company}, as_of=as_of)

@@ -810,15 +810,6 @@ def render_dependencies_mermaid(report: dict, company_id: str | None = None) -> 
     return companies[company_id]["mermaid"] + "\n"
 
 
-def _fmt_num(value, digits: int = 3) -> str:
-    if value is None:
-        return "n/a"
-    try:
-        return f"{float(value):+.{digits}f}"
-    except (TypeError, ValueError):
-        return str(value)
-
-
 def render_dependencies_research_text(report: dict) -> str:  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
     """Render company-level Milestone 5.1 research reports for CLI inspection."""
     lines = [

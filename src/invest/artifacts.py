@@ -14,6 +14,13 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def load_json(path: Path, *, missing: str = "fixture") -> Any:
+    """Load a JSON fixture, raising EvidenceError when the file is absent."""
+    if not path.exists():
+        raise EvidenceError(f"missing {missing}: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def canonical_json(payload: Any) -> str:
     """Serialize a payload as deterministic compact JSON."""
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)

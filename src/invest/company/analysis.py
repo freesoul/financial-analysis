@@ -20,6 +20,7 @@ from ..artifacts import (
     sha256_file,
 )
 from ..artifacts import cost_summary as build_cost_summary
+from ..artifacts import load_json as _load_fixture
 from ..cases.conditions_case import build_conditions_case_report
 from ..config import fixtures_dir
 from ..data.sec import SecCompanySnapshot
@@ -927,12 +928,6 @@ SYSTEM_PROMPT = (
     "Distinguish facts, estimates, assumptions, hypotheses and unknowns. Return only valid JSON. "
     "If evidence is insufficient, return an explicit unknown rather than guessing."
 )
-
-
-def _load_fixture(path: Path) -> dict:
-    if not path.exists():
-        raise EvidenceError(f"missing fixture: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _load_facts(company: dict, fixtures: Path) -> tuple[dict, dict, list[dict]]:

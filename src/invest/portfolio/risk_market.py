@@ -284,22 +284,6 @@ def _price_series_for_asset(market_data: dict, position: dict, instrument_metada
     return []
 
 
-def _series_value_on_or_before(rows: list[dict], on_date: date, *, max_stale_days: int = 45) -> tuple[float | None, str | None, int | None]:
-    best = None
-    for row in rows:
-        row_date = _parse_date(row.get("date"))
-        if row_date is None or row_date > on_date:
-            continue
-        best = row
-    if not best:
-        return None, None, None
-    row_date = _parse_date(best.get("date"))
-    age = (on_date - row_date).days if row_date else None
-    if age is not None and age > max_stale_days:
-        return None, best.get("date"), age
-    return float(best["close"]), best.get("date"), age
-
-
 def _benchmark_dates(market_data: dict, start: date, end: date, frequency: str = "monthly") -> list[date]:
     benchmark_obj = market_data.get("benchmark") or {}
     benchmark_rows = (benchmark_obj.get("daily_series") if frequency == "daily" and benchmark_obj.get("daily_series") else benchmark_obj.get("series")) or []
@@ -604,24 +588,6 @@ def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: 
     }
 
 
-def _weighted_return(returns_by_asset: dict, weights: dict, index: int) -> tuple[float | None, float, list[str]]:
-    total_weight = 0.0
-    weighted = 0.0
-    missing_assets = []
-    for asset_id, weight in weights.items():
-        if weight <= 0:
-            continue
-        series = returns_by_asset.get(asset_id) or []
-        if index >= len(series) or series[index] is None:
-            missing_assets.append(asset_id)
-            continue
-        weighted += weight * float(series[index])
-        total_weight += weight
-    if total_weight <= 0:
-        return None, 0.0, missing_assets
-    return weighted / total_weight, total_weight, missing_assets
-
-
 def _benchmark_returns(market_data: dict, dates: list[str], base_currency: str) -> list[float | None]:
     benchmark_obj = market_data.get("benchmark") or {}
     rows = benchmark_obj.get("daily_series") if benchmark_obj.get("daily_series") and len(dates) > 100 else benchmark_obj.get("series") or []
@@ -672,11 +638,6 @@ def _risk_free_returns(market_data: dict, dates: list[str], config: dict, base_c
     annual = float(config.get("risk_free_annual") if config.get("risk_free_annual") is not None else 0.02)
     period_rate = (1.0 + annual) ** (1.0 / periods) - 1.0
     return [period_rate] * max(0, len(dates) - 1)
-
-
-def _risk_free_monthly(market_data: dict, dates: list[str], config: dict, base_currency: str) -> list[float]:
-    """Backward-compatible monthly wrapper for risk-free period returns."""
-    return _risk_free_returns(market_data, dates, config, base_currency, periods_per_year=12)
 
 
 def calculate_risk_metrics(
@@ -1298,10 +1259,6 @@ def xirr_solution(cashflows: list[tuple[date, float]]) -> dict:
         "npv_at_rate": npv(rate),
         "note": "Unique root found; investor cash-flow convention: contributions negative, withdrawals positive, initial NAV negative, final NAV positive.",
     }
-
-
-def _xirr(cashflows: list[tuple[date, float]]) -> float | None:
-    return xirr_solution(cashflows).get("rate")
 
 
 def _weights_from_computed(state_computed: dict) -> dict[str, float]:

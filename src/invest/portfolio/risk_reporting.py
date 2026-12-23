@@ -4,10 +4,10 @@
 
 from __future__ import annotations
 
-import math
 from datetime import date
 from pathlib import Path
 
+from ..valuation.workbook import write_xlsx
 from .factors import economic_factor_exposure_analysis
 from .readiness import assess_allocation_readiness
 from .risk_market import (
@@ -18,13 +18,6 @@ from .risk_market import (
     performance_analysis,
 )
 from .stress import default_stress_scenarios, liquidity_analysis, stress_test
-
-
-def _safe_float(value, default=0.0):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
 
 
 def _fmt(value, precision=2, suffix=""):
@@ -147,9 +140,6 @@ def visualizations_svg(report: dict) -> dict:
 
 def _write_minimal_xlsx(report: dict, path: Path) -> None:
     """Write a valid XLSX workbook using only the standard library when openpyxl is unavailable."""
-    import zipfile  # pylint: disable=import-outside-toplevel
-    from xml.sax.saxutils import escape  # pylint: disable=import-outside-toplevel
-
     sheets: list[tuple[str, list[list]]] = []
     totals = report.get("overview", {}).get("totals", {})
     sheets.append(
@@ -253,72 +243,7 @@ def _write_minimal_xlsx(report: dict, path: Path) -> None:
     for name, entry in ((report.get("allocation_readiness") or {}).get("statuses") or {}).items():
         ar.append([name, entry.get("status"), entry.get("eligible"), entry.get("eligible_for_decision_use"), "; ".join(entry.get("blocking_reasons") or []), "; ".join(entry.get("conditions") or [])])
     sheets.append(("AllocationReadiness", ar))
-
-    def _cell_xml(value) -> str:
-        if value is None:
-            return "<c/>"
-        if isinstance(value, bool):
-            return f'<c t="b"><v>{1 if value else 0}</v></c>'
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
-                return "<c/>"
-            return f"<v>{value}</v>"
-        text = escape(str(value))
-        return f'<c t="inlineStr"><is><t>{text}</t></is></c>'
-
-    def _col_name(idx: int) -> str:
-        name = ""
-        idx += 1
-        while idx:
-            idx, rem = divmod(idx - 1, 26)
-            name = chr(65 + rem) + name
-        return name
-
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        content_types = [
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
-            '<Default Extension="xml" ContentType="application/xml"/>',
-            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
-        ]
-        rels = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">']
-        workbook_sheets = []
-        workbook_rels = []
-        for idx, (name, rows) in enumerate(sheets, start=1):
-            content_types.append(f'<Override PartName="/xl/worksheets/sheet{idx}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>')
-            workbook_sheets.append(f'<sheet name="{escape(name)}" sheetId="{idx}" r:id="rId{idx}"/>')
-            workbook_rels.append(f'<Relationship Id="rId{idx}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{idx}.xml"/>')
-            xml_rows = []
-            for r_idx, row in enumerate(rows, start=1):
-                cells = "".join(
-                    f'<c r="{_col_name(c_idx)}{r_idx}"' + _cell_xml(val)[2:] if _cell_xml(val).startswith("<c/>") else _cell_xml(val).replace("<c", f'<c r="{_col_name(c_idx)}{r_idx}"', 1)
-                    for c_idx, val in enumerate(row)
-                )
-                xml_rows.append(f'<row r="{r_idx}">{cells}</row>')
-            sheet_xml = (
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
-                + "".join(xml_rows)
-                + "</sheetData></worksheet>"
-            )
-            zf.writestr(f"xl/worksheets/sheet{idx}.xml", sheet_xml)
-        content_types.append("</Types>")
-        zf.writestr("[Content_Types].xml", "".join(content_types))
-        rels.append("</Relationships>")
-        zf.writestr(
-            "_rels/.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-        )
-        workbook_xml = (
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
-            + "".join(workbook_sheets)
-            + "</sheets></workbook>"
-        )
-        zf.writestr("xl/workbook.xml", workbook_xml)
-        zf.writestr(
-            "xl/_rels/workbook.xml.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + "".join(workbook_rels) + "</Relationships>",
-        )
+    write_xlsx([{"name": name, "rows": rows} for name, rows in sheets], path)
 
 
 def write_risk_excel(report: dict, path: Path) -> None:  # pylint: disable=too-many-branches,protected-access

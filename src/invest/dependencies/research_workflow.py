@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import iso_utc, sha256_file
+from ..artifacts import load_json as _load_json
 from ..cases.conditions_case import build_conditions_case_report
 from ..company.ai import OpenAIClient
 from ..config import env, sec_user_agent
@@ -20,7 +21,7 @@ from ..dependencies.estimation import normalize_method
 from ..dependencies.factors import EconomicFactorRegistry, FactorKey
 from ..dependencies.model import CompanyBusinessMap
 from ..dependencies.research import ResearchConfig, ResearchExecutor, load_research_catalog
-from ..errors import EvidenceError, ValidationError
+from ..errors import ValidationError
 
 DEFAULT_M5_1_AS_OF = datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC)
 
@@ -249,12 +250,6 @@ COMPANY_DEFS = {
 }
 
 PEER_IDS = {"dal": "ual"}
-
-
-def _load_json(path: Path) -> dict:
-    if not path.exists():
-        raise EvidenceError(f"missing fixture: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _fixture_digests(fixtures: Path) -> dict:

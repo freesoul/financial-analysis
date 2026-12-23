@@ -324,13 +324,6 @@ def _select_factor_sensitivity(position: dict, factor: str, factor_metadata: lis
     return (eligible[0] if eligible else None), candidates
 
 
-def _factor_sensitivity(position: dict, factor: str, factor_metadata: list[dict], market_data: dict) -> tuple[float | None, str | None]:
-    chosen, _candidates = _select_factor_sensitivity(position, factor, factor_metadata, market_data, purpose="fundamental")
-    if chosen is None:
-        return None, None
-    return float(chosen["sensitivity_pct_per_1pct_factor"]), chosen.get("source")
-
-
 def _equity_like(asset_class: str) -> bool:
     return asset_class in {"equity", "equity_etf", "fund", "reit", "default"}
 

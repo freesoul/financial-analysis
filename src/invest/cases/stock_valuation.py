@@ -87,13 +87,6 @@ def _load_cap_data(fixtures: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _safe_float(value, default=0.0):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def _clip(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 

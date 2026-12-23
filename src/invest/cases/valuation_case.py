@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import functools
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..artifacts import sha256_file
-from ..errors import EvidenceError
+from ..artifacts import load_json, sha256_file
 from ..valuation.decision import (
     freeze_valuation,
 )
@@ -37,10 +35,7 @@ MODEL_IDENTIFIERS = {
 }
 
 
-def _load_json(path: Path) -> dict:
-    if not path.exists():
-        raise EvidenceError(f"missing valuation fixture: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
+_load_json = functools.partial(load_json, missing="valuation fixture")
 
 
 def _fixture_digests(fixtures: Path) -> dict:

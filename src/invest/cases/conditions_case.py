@@ -1,6 +1,6 @@
 """Shared conditions report: macro, risk, volatility, event duration and sectors."""
 
-import json
+import functools
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -8,6 +8,7 @@ from ..artifacts import (
     attach_replay_verification,
     build_core_payload,
     iso_utc,
+    load_json,
     manifest_from_core,
     prepare_replay,
     report_envelope,
@@ -55,10 +56,7 @@ MODEL_IDENTIFIERS = {
 }
 
 
-def _load_json(path: Path) -> dict:
-    if not path.exists():
-        raise EvidenceError(f"missing conditions fixture: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
+_load_json = functools.partial(load_json, missing="conditions fixture")
 
 
 def _condition_files(fixtures: Path) -> dict:

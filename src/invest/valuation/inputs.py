@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import copy
-import math
-from typing import Any
 
-from ..errors import ModelValidationError, ValidationError
+from ..errors import ValidationError
+from .common import finite_float as _finite
 from .cost_of_capital import WaccInputs, bottom_up_beta, calculate_wacc, cost_of_equity
 
 MONETARY_KEYS = {
@@ -55,16 +54,6 @@ CLAIM_STATUS_VALUES = {
     "immaterial_assumed_zero",
 }
 FINANCIAL_ARCHETYPE_TOKENS = ("bank", "insurer", "insurance", "financial")
-
-
-def _finite(value: Any, name: str) -> float:
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ModelValidationError(f"{name} must be numeric") from exc
-    if not math.isfinite(number):
-        raise ModelValidationError(f"{name} must be finite")
-    return number
 
 
 def _status(actuals: dict, key: str) -> str:

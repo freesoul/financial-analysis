@@ -18,6 +18,7 @@ from ..artifacts import (
     sha256_file,
 )
 from ..artifacts import cost_summary as build_cost_summary
+from ..artifacts import load_json as _load_json
 from ..company.ai import OpenAIClient
 from ..company.analysis import build_company_case_report
 from ..config import fixtures_dir
@@ -81,12 +82,6 @@ REAL_SEEDS = {
         }
     ],
 }
-
-
-def _load_json(path: Path) -> dict:
-    if not path.exists():
-        raise EvidenceError(f"missing fixture: {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _synthetic_fixture_path(fixtures: Path) -> Path:
@@ -290,32 +285,6 @@ def _extract_change(simulation: dict, company_id: str, line: str, period: int) -
         if row["period"] == period:
             return float(row["delta"])
     return None
-
-
-def _shock_scenarios(fixture: dict, registry: EconomicFactorRegistry, companies: dict[str, CompanyBusinessMap], config: DiscoveryConfig) -> tuple[GraphCompiler, object, dict]:
-    graph = _build_synthetic_graph(fixture, registry)
-    compiler = GraphCompiler(registry, companies, config)
-    compiled = compiler.compile(graph, scenario="baseline", horizon=4)
-    scenario_results = {}
-    for scenario in fixture.get("shock_scenarios", []):
-        shocks = [
-            parse_shock(
-                item["factor_id"],
-                item["spec"],
-                registry,
-                duration_periods=item.get("duration_periods", 1),
-            )
-            for item in scenario["shocks"]
-        ]
-        simulation = simulate_shock(compiled, registry, companies, shocks)
-        scenario_results[scenario["scenario_id"]] = {
-            "scenario_id": scenario["scenario_id"],
-            "description": scenario.get("description", ""),
-            "companies": scenario.get("companies", []),
-            "shock_inputs": [{"factor_id": shock.factor_id, "spec": item["spec"], "duration_periods": item.get("duration_periods", 1)} for item, shock in zip(scenario["shocks"], shocks, strict=True)],
-            "simulation": simulation,
-        }
-    return compiler, compiled, scenario_results
 
 
 def _cache_demo(conditions: dict, fixture: dict, as_of: datetime) -> dict:

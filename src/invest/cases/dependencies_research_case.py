@@ -22,7 +22,7 @@ from ..company.ai import OpenAIClient
 from ..config import fixtures_dir
 from ..data.http import CachedHttpClient
 from ..dependencies.estimation import METHOD_LABELS, DeterministicEstimator
-from ..dependencies.graph import GraphCompiler, ResearchGraph
+from ..dependencies.graph import GraphCompiler, ResearchGraph, add_registry_factor_nodes
 from ..dependencies.model import DiscoveryConfig
 from ..dependencies.research import ResearchConfig
 from ..dependencies.research_evaluation import (
@@ -101,18 +101,7 @@ def build_dependencies_research_report(  # pylint: disable=too-many-locals,too-m
     registry, companies, nodes, entity_meta = _build_entities(fixtures, conditions, evidence, series, as_of)
     factor_ids = entity_meta["factor_ids"]
     graph = ResearchGraph()
-    for factor in registry.factors():
-        graph.add_node(
-            {
-                "node_id": factor.factor_id,
-                "kind": "shared_factor",
-                "name": factor.name,
-                "unit": factor.unit,
-                "description": factor.description,
-                "factor_key": factor.key,
-                "baseline_value": registry.latest_value(factor.factor_id),
-            }
-        )
+    add_registry_factor_nodes(graph, registry)
     for node_list in nodes.values():
         for node in node_list:
             graph.add_node(node)

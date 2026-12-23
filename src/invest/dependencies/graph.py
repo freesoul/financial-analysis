@@ -90,6 +90,26 @@ class ResearchGraph:
         return cycles
 
 
+def add_registry_factor_nodes(graph: ResearchGraph, registry: EconomicFactorRegistry, *, include_metadata: bool = True) -> None:
+    """Add every factor in the registry to a research graph as a shared factor node."""
+    for factor in registry.factors():
+        node = {
+            "node_id": factor.factor_id,
+            "kind": "shared_factor",
+            "name": factor.name,
+            "unit": factor.unit,
+        }
+        if include_metadata:
+            node.update(
+                {
+                    "description": factor.description,
+                    "factor_key": factor.key,
+                    "baseline_value": registry.latest_value(factor.factor_id),
+                }
+            )
+        graph.add_node(node)
+
+
 @dataclass
 class CompiledGraph:
     """Deterministic calculation DAG for one scenario and horizon."""

@@ -28,11 +28,6 @@ def _mean(values):
     return sum(clean) / len(clean) if clean else None
 
 
-def _std(values):
-    clean = [float(v) for v in values if v is not None]
-    return statistics.pstdev(clean) if len(clean) > 1 else 0.0 if clean else None
-
-
 def _correlation(xs, ys):
     pairs = [(float(x), float(y)) for x, y in zip(xs, ys, strict=True) if x is not None and y is not None]
     if len(pairs) < 2:
