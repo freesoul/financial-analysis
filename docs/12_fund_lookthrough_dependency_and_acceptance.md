@@ -34,10 +34,10 @@ All figures are real public-provider market data + persisted broker snapshot.
 | Engine | Status | Key coverage evidence |
 | --- | --- | --- |
 | Market-data series | 67 / 69 holdings (~93% priceable NAV) | currency-matched provider series; 2 unresolved (OM3G, delisted NOVATEK) |
-| NAV reconciliation bridge | residual ~€0 on ~€152.5k NAV | broker-accounted vs independent revaluation, position + currency level |
+| NAV reconciliation bridge | `fail` (honest) — residual ~€0, but ~5.6% NAV unresolved | position/currency revaluation; unresolved exposure measured by value, not difference |
 | Historical performance | `eligible_with_conditions` | hypothetical current-holdings basis, 59 monthly periods, priceable-weight coverage 85% |
 | Portfolio risk | `eligible_with_conditions` | monthly VaR/CVaR, n_obs 59, coverage 85% of priceable weight |
-| Covariance-based allocation | `eligible_with_conditions` | 120 effective monthly observations, PSD covariance, 58 assets ~93% weight |
+| Covariance-based allocation | `eligible_with_conditions` | 120 effective monthly observations (pairwise), PSD covariance, ~91% combined weight coverage |
 | Strategic asset allocation | `eligible_with_conditions` | ≥4 asset classes, real observed data, risk model eligible |
 | Fundamental scenario analysis | `ineligible` | validated company-analysis NAV share 2% (< 80%) — the real constraint |
 | Valuation-driven optimization | `ineligible` | depends on the above two |
@@ -53,12 +53,18 @@ qualitative factor exposures).
 
 ### Correctness fixes that unblocked readiness (without loosening gates)
 
-- **Coverage basis:** risk coverage is now measured against the *priceable*
-  portfolio weight. Permanently unpriceable holdings (unresolved/delisted) are
-  excluded from the per-period coverage denominator and disclosed separately
-  (`priceable_weight`, `unpriceable_assets`) rather than counted as "missing
-  every period", which had kept coverage just below 80% for a legitimate data
-  gap. The 80% threshold itself is unchanged.
+- **Coverage basis:** risk coverage is measured against the *priceable* weight of
+  the holdings actually in each period. Permanently unpriceable holdings
+  (unresolved/delisted) are excluded from the per-period denominator and
+  disclosed separately (`priceable_weight`, `unpriceable_assets`) rather than
+  counted as "missing every period"; the 80% threshold itself is unchanged.
+  Hypothetical returns are renormalised over the covered weight each period so
+  unpriceable holdings are not silently treated as zero-return, and the original
+  NAV coverage is reported alongside. The NAV bridge is not downgraded to pass
+  while material exposure is unresolved: unresolved holdings are valued at
+  their position value, so ~5.6% NAV unresolved keeps the bridge at `fail`.
+  Company-analysis coverage reports count, eligible-equity-value and total-NAV
+  percentages distinctly, with eligibility independent of whether a record exists.
 - **Performance disclosure:** hypothetical results explicitly state they are
   **not realized investor outperformance** and enumerate selection bias,
   survivorship bias, constant current weights, monthly rebalancing without

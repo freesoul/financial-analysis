@@ -554,10 +554,16 @@ def build_market_data(
             return level_cache[currency]
         return {}
 
-    def _levels_for(currency: str) -> dict[str, dict[str, float]]:
-        """Assemble base-per-unit level maps and a pivot cross-rate for triangulation."""
-        currencies = {cur for cur in (currency, _PIVOT_CURRENCY, base) if cur}
-        if (currency == "GBP" or _PIVOT_CURRENCY) and currency != "GBP" and base != "GBP":
+    def _levels_for(destination_currency: str, source_currency: str | None = None) -> dict[str, dict[str, float]]:
+        """Assemble base-per-unit level maps for the destination and source currencies.
+
+        Both legs are fetched so a foreign->base (e.g. USD->EUR) or foreign->foreign
+        (USD->GBP) conversion always has the FX it needs; only the destination was
+        previously assembled, silently rejecting USD->EUR crosses when USD was not a
+        cash/FX-pair currency.
+        """
+        currencies = {cur for cur in (destination_currency, source_currency, _PIVOT_CURRENCY, base) if cur}
+        if "GBP" in (destination_currency, source_currency) and base != "GBP":
             currencies.add("GBP")
         maps = {cur: _fx_units_per_base(cur) for cur in currencies}
         maps["__pairs__"] = {}
@@ -619,23 +625,31 @@ def build_market_data(
             candidate = _fetch_yahoo(ysym)
             _attempts(entry).append({"provider": "yahoo", "symbol": ysym, "status": candidate["status"], "currency": candidate.get("currency")})
             if candidate["status"] == "ok" and candidate["dates"]:
-                series, provider_currency = candidate, str(candidate.get("currency") or "").upper()
+                candidate_series = candidate
+                raw_currency = str(candidate.get("currency") or "")
+                provider_currency = raw_currency.upper()
                 _hint = str(quote_hint or exchange_currency or "").upper()
-                # Yahoo reports UK quotes as "GBP" strings that are actually pence; that is
-                # the native unit for a GBP venue, so it is not a currency mismatch and the
-                # series stays in its provider units (pence scale applied downstream).
-                handles_pence = provider_currency == "GBP" and _hint == "GBX"
+                # Yahoo reports UK quotes as the EXACT string "GBp" (lower-case p) for pence.
+                # Only that exact marker means minor units; "GBP" is major-unit pounds and must
+                # never be divided by 100. The raw marker is preserved for the certificate.
+                handles_pence = raw_currency == "GBp" and _hint in {"GBX", "GBP"}
                 native_match = provider_currency == _hint or handles_pence
                 if not native_match and recorded_currency:
-                    entry["attempts"][-1]["rejected"] = f"currency_mismatch:{candidate.get('currency')}"
-                if recorded_currency and native_match and provider_currency != str(exchange_currency or "").upper() and not handles_pence:
-                    # The recorded holding currency for a domestic listing is authoritative
-                    # over a generic provider cross-listing symbol; this is disclosed, not a
-                    # silent relabelling.
-                    entry["provider_quote_corroborated"] = False
-                    entry["quote_normalised_from"] = candidate.get("currency")
-                    provider_currency = str(exchange_currency or "").upper()
-                resolved = {"provider": "yahoo", "symbol": ysym}
+                    # Do NOT use a mismatched-currency series; fall through to EODHD/next venue.
+                    entry["attempts"][-1]["rejected"] = f"currency_mismatch:{raw_currency}"
+                    provider_currency = None
+                else:
+                    if recorded_currency and provider_currency != str(exchange_currency or "").upper() and not handles_pence:
+                        # The recorded holding currency for a domestic listing is authoritative
+                        # over a generic provider cross-listing symbol; this is disclosed, not a
+                        # silent relabelling.
+                        entry["provider_quote_corroborated"] = False
+                        entry["quote_normalised_from"] = raw_currency
+                        provider_currency = str(exchange_currency or "").upper()
+                    entry["quote_unit_marker"] = raw_currency
+                    entry.setdefault("provider_quote_corroborated", True)
+                    series = candidate_series
+                    resolved = {"provider": "yahoo", "symbol": ysym}
         if resolved is None and eodhd is not None:
             # Try the venue's EODHD suffix first, then other venue suffixes for the same
             # currency: a line may only carry a feed on one exchange (AVGO.EUR exists on
@@ -652,7 +666,15 @@ def build_market_data(
                     ]
                     _attempts(entry).append({"provider": "eodhd", "symbol": esym, "status": "ok" if rounds else "empty"})
                     if rounds:
-                        series = {"status": "ok", "dates": [r["date"] for r in rounds], "adj_close": [r["close"] for r in rounds], "currency": None, "source_url": payload.get("source_url")}
+                        series = {
+                            "status": "ok",
+                            "dates": [r["date"] for r in rounds],
+                            "adj_close": [r["close"] for r in rounds],
+                            "currency": exchange_currency or sample_currency,
+                            "source_url": payload.get("source_url"),
+                        }
+                        provider_currency = str(exchange_currency or sample_currency).upper()
+                        entry["quote_unit_marker"] = provider_currency
                         resolved = {"provider": "eodhd", "symbol": esym}
                         break
                 except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -665,7 +687,7 @@ def build_market_data(
 
         rows = _rows(series["dates"], series["adj_close"], currency=provider_currency or sample_currency, provider=resolved["provider"], source_url=series.get("source_url"))
         unit_convention = "major_units"
-        _pence_pending = str(provider_currency or "").upper() in {"GBX", "GBP"} and _same_currency(provider_currency, exchange_currency)
+        _pence_pending = entry.get("quote_unit_marker") == "GBp" and _same_currency(provider_currency, exchange_currency)
         if _pence_pending:
             # GBp prices use minor units without an explicit marker; rescale to pounds
             # *before* any FX conversion so rates apply to major units.
@@ -678,7 +700,7 @@ def build_market_data(
         source_currency = "GBP" if provider_upper == "GBX" else provider_upper or sample_currency.upper()
         if recorded_currency and not _same_currency(source_currency, recorded_currency):
             _conversion_currencies.update({source_currency, recorded_currency} - {base})
-            levels = _levels_for(recorded_currency)
+            levels = _levels_for(recorded_currency, source_currency)
             converted = _convert_rows_to_currency(rows, source_currency, recorded_currency, levels, base)
             if converted:
                 first_rate = converted[-1].get("fx_rate_used")

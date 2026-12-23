@@ -1056,6 +1056,7 @@ def correlation_and_diversification_analysis(
             portfolio_returns.append(None)
             portfolio_period_coverage.append(0.0)
     finite_returns = [r for r in portfolio_returns if r is not None]
+    threshold = None
     if len(finite_returns) >= 4:
         threshold_idx = max(0, math.floor(downside_quantile * (len(finite_returns) - 1)))
         threshold = sorted(finite_returns)[threshold_idx]
@@ -1085,10 +1086,34 @@ def correlation_and_diversification_analysis(
             stress[stress_name] = {"observations": len(idxs), "status": "insufficient_stress_observations"}
     stabilized = None
     risk_contrib = None
+    cov_ids: list[str] = []
     # Covariance requires a usable pairwise sample for every included asset and enough
     # effective observations, else it is withheld (never published on a handful of points).
-    cov_eligible = [a for a in asset_ids if asset_observed[a] >= max(2, int(shrinkage_min_observations))]
-    if coverage_ok and n_obs >= shrinkage_min_observations and len(cov_eligible) >= 1:
+    cov_min = max(2, int(shrinkage_min_observations))
+    # Every asset must have at least the minimum observations of its own history AND share
+    # at least that many observations with a majority of its peers, so a new/lagging history
+    # cannot enter the covariance on a handful of points.
+    pair_min_obs = max(2, min(cov_min, int(min_observations)))
+    cov_eligible = []
+    excluded_for_thin_overlap = []
+    for a in asset_ids:
+        if asset_observed[a] < cov_min:
+            continue
+        overlaps = [count for key, count in pair_observations.items() if (key.split("|")[0] == a or key.split("|")[1] == a)]
+        if overlaps:
+            peers = len(overlaps)
+            adequate = sum(1 for c in overlaps if c >= pair_min_obs)
+            if adequate < max(1, int(0.5 * peers)):
+                excluded_for_thin_overlap.append(a)
+                continue
+        cov_eligible.append(a)
+    # Combined coverage must be measured on the ORIGINAL weight basis: pre-existing
+    # exclusions and covariance exclusions are not independent 80% tests of the remainder.
+    total_weight = sum(w for w in weights.values() if w > 0)
+    cov_weight_original = sum(weights.get(a, 0.0) for a in cov_eligible)
+    combined_covered_fraction = (cov_weight_original / total_weight) if total_weight > 0 else 0.0
+    combined_coverage_ok = combined_covered_fraction >= float(min_coverage_fraction) - 1e-9
+    if combined_coverage_ok and n_obs >= shrinkage_min_observations and len(cov_eligible) >= 1:
         cov_ids = cov_eligible
         cov_weights = {a: weights[a] for a in cov_ids}
         cov_wsum = sum(cov_weights.values())
@@ -1098,6 +1123,30 @@ def correlation_and_diversification_analysis(
         means = [sum(per_asset_returns[a]) / len(per_asset_returns[a]) for a in cov_ids]
         variances = [sum((r - means[i]) ** 2 for r in per_asset_returns[a]) / max(1, len(per_asset_returns[a]) - 1) for i, a in enumerate(cov_ids)]
         sample_corr = _pairwise_corr(cov_ids)
+        # A missing correlation is caused by a zero-variance (e.g. constant nominal cash)
+        # series, not by its well-behaved peers. Exclude only the zero-variance assets and
+        # recompute, rather than dropping every asset that happened to correlate with them.
+        zero_variance = {asset for idx, asset in enumerate(cov_ids) if not variances[idx] > 0.0}
+        null_assets = set(zero_variance)
+        if not null_assets:
+            for i in range(len(cov_ids)):
+                for j in range(i + 1, len(cov_ids)):
+                    if sample_corr[i][j] is None:
+                        null_assets.add(cov_ids[i])
+                        null_assets.add(cov_ids[j])
+        if null_assets:
+            excluded_for_thin_overlap = sorted(set(excluded_for_thin_overlap) | null_assets)
+            cov_ids = [a for a in cov_ids if a not in null_assets]
+            if cov_ids:
+                cov_weights = {a: weights[a] for a in cov_ids}
+                cov_wsum = sum(cov_weights.values())
+                if cov_wsum > 0:
+                    cov_weights = {a: w / cov_wsum for a, w in cov_weights.items()}
+                per_asset_returns = {a: [r for r in returns_by_asset[a][: min(len(returns_by_asset[a]), length)] if r is not None] for a in cov_ids}
+                means = [sum(per_asset_returns[a]) / len(per_asset_returns[a]) for a in cov_ids]
+                variances = [sum((r - means[i]) ** 2 for r in per_asset_returns[a]) / max(1, len(per_asset_returns[a]) - 1) for i, a in enumerate(cov_ids)]
+                sample_corr = _pairwise_corr(cov_ids)
+    if len(cov_eligible) >= 1 and combined_coverage_ok and n_obs >= shrinkage_min_observations and cov_ids:
         off_diag_corrs = [sample_corr[i][j] for i in range(len(cov_ids)) for j in range(i + 1, len(cov_ids)) if sample_corr[i][j] is not None]
         avg_corr = sum(off_diag_corrs) / len(off_diag_corrs) if off_diag_corrs else 0.0
         feasible_lower = -1.0 / max(1, len(cov_ids) - 1) if len(cov_ids) > 1 else 0.0
@@ -1179,7 +1228,10 @@ def correlation_and_diversification_analysis(
         "status": status,
         "publishable": bool(status == "ok" and stabilized is not None and stabilized.get("covariance_positive_semidefinite")),
         "coverage_after_covariance_exclusions": coverage_after_cov,
-        "excluded_weight_after_covariance_exclusions": round(cov_weight_gap + excluded_weight_before_renormalization, 6),
+        "excluded_weight_after_covariance_exclusions": round(max(0.0, 1.0 - combined_covered_fraction), 6),
+        "covariance_combined_covered_fraction": round(combined_covered_fraction, 6),
+        "covariance_excluded_for_thin_overlap": excluded_for_thin_overlap,
+        "effective_observation_definition": "n_obs is the median count over the majority-overlapping pairs; it is not an all-asset common sample. See observation_range and pair_observations for the full distribution.",
         "coverage_requirement_met": coverage_ok,
         "min_coverage_fraction": min_coverage_fraction,
         "excluded_weight_before_renormalization": excluded_weight_before_renormalization,
@@ -1658,13 +1710,18 @@ def performance_analysis(
         period_returns_hyp = []
         for ret_idx in return_indices:
             weighted = 0.0
+            covered_weight_hyp = 0.0
             for asset_id, weight in weights.items():
                 if weight <= 0:
                     continue
                 series = panel["base_returns"].get(asset_id) or []
                 if ret_idx < len(series) and series[ret_idx] is not None:
                     weighted += weight * float(series[ret_idx])
-            period_returns_hyp.append(weighted)
+                    covered_weight_hyp += weight
+            # Renormalise over the period's covered weight so unpriceable holdings are not
+            # silently treated as zero-return; this is a priceable-subportfolio return, and
+            # its original-NAV coverage is reported separately (see period weight_coverage last).
+            period_returns_hyp.append((weighted / covered_weight_hyp) if covered_weight_hyp > 0 else 0.0)
         period_returns = period_returns_hyp
         twr = 1.0
         for r in period_returns:
@@ -1749,13 +1806,18 @@ def performance_analysis(
     # usable series at all (unresolved/delisted) cannot be covered in any period and are
     # disclosed separately instead of being counted as missing every period.
     unpriceable_ids = {asset_id for asset_id, series in (panel["local_returns"] or {}).items() if not any(v is not None for v in series)}
-    priceable_weight = sum(weight for asset_id, weight in (panel["weights"] or {}).items() if weight > 0 and asset_id not in unpriceable_ids)
+    priceable_weight_current = sum(weight for asset_id, weight in (panel["weights"] or {}).items() if weight > 0 and asset_id not in unpriceable_ids)
+    period_priceable_weights: list[float] = []
     for idx in range(len(period_returns)):
         start_date, end_date = aligned_dates[idx], aligned_dates[idx + 1]
         start_nav = navs[idx] if actual else nav_start_base
         ret_idx = panel_index.get(end_date)
         ret_idx = ret_idx - 1 if ret_idx is not None else None
         weights = (weights_by_date.get(start_date) or {}) if actual else panel["weights"]
+        # Coverage must use the priceable weight on the SAME (period) holdings basis as the
+        # covered weight, not today's holdings, or a changed allocation can pass a stale gate.
+        period_priceable_weight = sum(weight for asset_id, weight in weights.items() if weight > 0 and asset_id not in unpriceable_ids)
+        period_priceable_weights.append(period_priceable_weight)
         local_c = fx_c = inter_c = base_c = covered_weight = 0.0
         priced_weight = adjusted_weight = 0.0
         any_adjusted = False
@@ -1839,7 +1901,8 @@ def performance_analysis(
             component_sums[key] += value
     arithmetic_sum = sum(period_returns)
     local_compounded = math.prod(1.0 + r for r in local_portfolio_returns) - 1.0 if local_portfolio_returns else None
-    coverage_ratios = [(weight / priceable_weight) if priceable_weight > 0 else weight for weight in coverage_weights]
+    coverage_ratios = [(weight / period_priceable_weights[i]) if i < len(period_priceable_weights) and period_priceable_weights[i] > 0 else weight for i, weight in enumerate(coverage_weights)]
+    priceable_weight = priceable_weight_current
     coverage_min = min(coverage_ratios) if coverage_ratios else 1.0
     coverage_ok = bool(coverage_min >= min_coverage_fraction - 1e-9)
     if not coverage_ok:

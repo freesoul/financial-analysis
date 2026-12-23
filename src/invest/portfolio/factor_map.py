@@ -83,7 +83,8 @@ def seed_factor_map(portfolio: dict, analysis_results: dict | None = None, lookt
                 buckets[factor] = buckets.get(factor, 0.0) + float(holding.get("weight") or 0.0)
         if buckets:
             dominant = max(buckets.items(), key=lambda item: item[1])
-            lookthrough_exposure[str(fund.get("ticker") or "").upper()] = {"factor": dominant[0], "weight": dominant[1]}
+            coverage_complete = (fund.get("coverage") or {}).get("status") == "complete"
+            lookthrough_exposure[str(fund.get("ticker") or "").upper()] = {"factor": dominant[0], "weight": dominant[1], "coverage_complete": coverage_complete}
 
     mapping: dict[str, dict] = {}
     unmapped: list[str] = []
@@ -99,7 +100,11 @@ def seed_factor_map(portfolio: dict, analysis_results: dict | None = None, lookt
         # 2. Fund -> dominant looked-through factor.
         fund = lookthrough_exposure.get(symbol.split(".")[0]) if symbol else None
         if fund:
-            mapping[str(instrument_id)] = {"factor": fund["factor"], "source": "fund_lookthrough_dominant_weight", "lookthrough_weight": round(fund["weight"], 4)}
+            # A partial top-holdings look-through can only justify a disclosed *assumption*
+            # for the whole fund, not evidence-backed full coverage; record the looked-through
+            # weight so the residual is visible rather than silently mapped.
+            source = "fund_lookthrough_dominant_weight" if fund.get("coverage_complete") else "fund_lookthrough_dominant_weight_assumption"
+            mapping[str(instrument_id)] = {"factor": fund["factor"], "source": source, "lookthrough_weight": round(fund["weight"], 4), "lookthrough_complete": bool(fund.get("coverage_complete"))}
             continue
         # 3. Deterministic classification.
         factor, source = factor_from_classification(classification)

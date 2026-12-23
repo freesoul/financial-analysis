@@ -21,10 +21,17 @@ class FactorMapTests(unittest.TestCase):
 
     def test_fund_inherits_looked_through_factor(self):
         portfolio = {"instruments": {"f": {"instrument_id": "f", "symbol": "SPYL", "classification": {"fund_structure": "etf"}}}}
-        lookthrough = {"funds": [{"ticker": "SPYL", "holdings": [{"ticker": "NVDA", "weight": 0.6}, {"ticker": "JPM", "weight": 0.4}]}]}
+        lookthrough = {"funds": [{"ticker": "SPYL", "coverage": {"status": "complete"}, "holdings": [{"ticker": "NVDA", "weight": 0.6}, {"ticker": "JPM", "weight": 0.4}]}]}
         seeded = seed_factor_map(portfolio, {}, lookthrough)
         self.assertEqual(seeded["map"]["f"]["factor"], "semiconductor_demand_capacity")
         self.assertEqual(seeded["map"]["f"]["source"], "fund_lookthrough_dominant_weight")
+
+    def test_partial_lookthrough_is_labelled_assumption(self):
+        portfolio = {"instruments": {"f": {"instrument_id": "f", "symbol": "SPYL", "classification": {"fund_structure": "etf"}}}}
+        lookthrough = {"funds": [{"ticker": "SPYL", "coverage": {"status": "partial_top_holdings"}, "holdings": [{"ticker": "NVDA", "weight": 0.6}]}]}
+        seeded = seed_factor_map(portfolio, {}, lookthrough)
+        self.assertEqual(seeded["map"]["f"]["source"], "fund_lookthrough_dominant_weight_assumption")
+        self.assertFalse(seeded["map"]["f"]["lookthrough_complete"])
 
     def test_unmapped_is_reported_not_zeroed(self):
         portfolio = {"instruments": {"x": {"instrument_id": "x", "symbol": "ZZZZ", "classification": {"sector": "Unknown"}}}}

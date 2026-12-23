@@ -161,27 +161,41 @@ def build_nav_bridge(
     unresolved = [row for row in rows if row["mechanism"] == "unresolved"]
     magnitude = abs(market_nav - broker_nav)
     nav_fraction = magnitude / market_nav if market_nav else None
+    # Status is the WORST finding: a later check may never downgrade an earlier failure.
+    rank = {"pass": 0, "warning": 1, "fail": 2}
     status = "pass"
     notes = []
-    unresolved_base = round(sum(abs(row["difference_base"]) for row in unresolved), 2)
+
+    def _raise_status(candidate: str) -> None:
+        nonlocal status
+        if rank[candidate] > rank[status]:
+            status = candidate
+
+    # Unresolved exposure is the positions' VALUE (the amount whose valuation rests on a
+    # stale broker mark), not their market-vs-broker difference, which is zero by construction.
+    unresolved_exposure = round(sum(abs(row["broker_market_value_base"]) for row in unresolved), 2)
+    material_unresolved = bool(market_nav and unresolved_exposure / market_nav > _RESIDUAL_ERROR_FRACTION)
     if unresolved:
-        # Immaterial unresolved holdings are disclosed but do not block the bridge;
-        # material unresolved exposure is a hard failure, not a widened tolerance.
-        material_unresolved = bool(market_nav and unresolved_base / market_nav > _RESIDUAL_ERROR_FRACTION)
         if material_unresolved:
-            status = "fail"
-            notes.append(f"{len(unresolved)} holding(s) worth {unresolved_base} have no independent market series; this exceeds the explanation threshold and must be resolved.")
+            _raise_status("fail")
+            notes.append(
+                f"{len(unresolved)} holding(s) worth {unresolved_exposure} ({unresolved_exposure / market_nav:.2%} of NAV) "
+                "have no independent market series; this exceeds the explanation threshold and must be resolved."
+            )
         else:
-            status = "warning"
-            notes.append(f"{len(unresolved)} holding(s) worth {unresolved_base} have no independent market series; broker statement prices are retained (not revalued).")
+            _raise_status("warning")
+            notes.append(
+                f"{len(unresolved)} holding(s) worth {unresolved_exposure} ({unresolved_exposure / market_nav:.2%} of NAV) "
+                "have no independent market series; broker statement prices are retained (not revalued)."
+            )
     if stale:
-        status = "warning"
+        _raise_status("warning")
         notes.append(f"{len(stale)} holding(s) use prices older than {_MAX_PRICE_AGE_DAYS} days.")
     if nav_fraction is None or nav_fraction > _RESIDUAL_ERROR_FRACTION:
-        status = "fail"
+        _raise_status("fail")
         notes.append(f"Independent revaluation differs from broker accounting by {nav_fraction:.4%} of NAV, above the {_RESIDUAL_ERROR_FRACTION:.2%} explanation threshold.")
     if abs(residual) > 1.0:
-        status = "fail"
+        _raise_status("fail")
         notes.append(f"Bridge residual of {residual:.2f} base is unexplained; it is not masked by any balancing entry.")
     fx_evidence = (market_data or {}).get("fx_evidence") or {}
     for row in currency_rows:
@@ -207,6 +221,8 @@ def build_nav_bridge(
         },
         "difference_from_broker_accounting": round(market_nav - broker_nav, 2),
         "difference_fraction_of_nav": nav_fraction,
+        "unresolved_exposure_base": unresolved_exposure,
+        "unresolved_nav_fraction": (unresolved_exposure / market_nav) if market_nav else None,
         "by_mechanism": by_mechanism,
         "currency_reconciliation": currency_rows,
         "cash_reconciliation": cash_rows,

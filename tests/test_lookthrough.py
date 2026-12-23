@@ -86,7 +86,10 @@ class LookthroughTests(unittest.TestCase):
         envelope = company_analysis_envelope(analysis, positions)
         self.assertEqual(envelope["equity_positions"], 1)
         self.assertEqual(envelope["analyzed_positions"], 1)
-        self.assertAlmostEqual(envelope["nav_weight_coverage_pct"], 100.0)
+        # Eligible-equity coverage is 100% of equity; total-NAV coverage is 100/1600.
+        self.assertAlmostEqual(envelope["eligible_equity_value_covered_pct"], 100.0)
+        self.assertAlmostEqual(envelope["nav_weight_coverage_pct"], 6.25)
+        self.assertAlmostEqual(envelope["count_coverage_pct"], 100.0)
 
 
 if __name__ == "__main__":

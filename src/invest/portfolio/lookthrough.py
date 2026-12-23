@@ -95,11 +95,17 @@ NON_EQUITY_FUND_STRUCTURES = {"etc", "overnight_rate_etf"}
 
 
 def _normalise_weights(holdings: list[dict]) -> list[dict]:
+    """Convert percentage-unit weights to fractions; never renormalise a partial fund.
+
+    If a provider returns weights summing to ~100 (percent units) they are rescaled to
+    fractions. Partial/top-holdings sets (any other total) are left as reported so the
+    unlisted remainder stays a disclosed residual rather than being invented as coverage.
+    """
     total = sum(float(row.get("weight") or 0.0) for row in holdings)
     if total <= 0:
         return []
-    if abs(total - 1.0) > 0.02:
-        return [{**row, "weight": round(float(row.get("weight") or 0.0) / total, 6)} for row in holdings]
+    if abs(total - 100.0) <= 1.0:  # clearly percentage units
+        return [{**row, "weight": round(float(row.get("weight") or 0.0) / 100.0, 6)} for row in holdings]
     return holdings
 
 
@@ -141,7 +147,8 @@ def resolve_fund_holdings(fund: dict, *, cache_dir: Path | None = None) -> dict:
     provider = load_provider_holdings(cache_dir, fund.get("isin"), ticker)
     if provider and provider.get("holdings"):
         holdings = _normalise_weights(provider["holdings"])
-        result.update({"holdings": holdings, "source": provider.get("source", "provider_holdings"), "as_of": provider.get("as_of")})
+        is_partial = bool(provider.get("is_top_holdings_only") or (holdings and sum(float(h.get("weight") or 0.0) for h in holdings) < 0.98))
+        result.update({"holdings": holdings, "source": provider.get("source", "provider_holdings"), "as_of": provider.get("as_of"), "is_top_holdings_only": is_partial})
     elif base_ticker in CURATED_FUND_HOLDINGS:
         row = CURATED_FUND_HOLDINGS[base_ticker]
         # Keep the published top-holding weights as reported; the unlisted remainder of
@@ -205,14 +212,25 @@ def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_fiel
     analysis; funds, cash, commodities and crypto are excluded from the denominator
     so coverage is not diluted by instruments that cannot be analysed.
     """
-    # Listed securities the broker labels generically ("other") are still equity-like; include
-    # them so analysed holdings are counted, while funds/cash/commodities/crypto are excluded.
-    eligible = [
-        p
-        for p in positions
-        if (p.get("asset_class") or "") in {"equity", "adr", "reit"} or p.get("classification_asset_class") == "equity" or (p.get("asset_class") in (None, "", "other") and p.get("analysis_record"))
-    ]
+
+    # Eligibility is determined independently of whether an analysis exists, so holdings
+    # lacking research are counted as missing rather than being dropped from the denominator.
+    # Equity-like = broker equity/adr/reit, deterministic classification equity, or a
+    # broker "other" listing that is not a fund/cash/commodity/crypto.
+    def _eligible(position: dict) -> bool:
+        asset_class = (position.get("asset_class") or "").lower()
+        classification = (position.get("classification_asset_class") or "").lower()
+        if asset_class in {"equity", "adr", "reit"} or classification == "equity":
+            return True
+        if asset_class in ("", "other"):
+            structure = (position.get("fund_structure") or (position.get("classification") or {}).get("fund_structure") or "").lower()
+            non_equity = {"equity_etf", "government_bond", "corporate_bond", "overnight_rate_etf", "listed_precious_metal", "crypto", "fund", "cash"}
+            return not (structure or classification in non_equity)
+        return False
+
+    eligible = [p for p in positions if _eligible(p)]
     eligible_value = sum(float(p.get("market_value_base") or 0.0) for p in eligible)
+    total_nav = sum(float(p.get("market_value_base") or 0.0) for p in positions)
     analyzed_value = 0.0
     rows = []
     for position in eligible:
@@ -235,10 +253,13 @@ def company_analysis_envelope(analysis: dict, positions: list[dict], *, key_fiel
         "equity_positions": len(eligible),
         "analyzed_positions": sum(1 for row in rows if row["analyzed"]),
         "valuation_available_positions": sum(1 for row in rows if row["valuation_available"]),
-        "count_coverage_pct": round(analyzed_value / eligible_value * 100.0, 4) if eligible_value else None,
-        "nav_weight_coverage_pct": round(analyzed_value / eligible_value * 100.0, 4) if eligible_value else None,
+        "analyzed_count": sum(1 for row in rows if row["analyzed"]),
+        "count_coverage_pct": round(sum(1 for row in rows if row["analyzed"]) / len(eligible) * 100.0, 4) if eligible else None,
+        "eligible_equity_value_covered_pct": round(analyzed_value / eligible_value * 100.0, 4) if eligible_value else None,
+        "nav_weight_coverage_pct": round(analyzed_value / total_nav * 100.0, 4) if total_nav else None,
         "invested_value_covered_base": round(analyzed_value, 2),
         "invested_value_eligible_base": round(eligible_value, 2),
+        "total_nav_base": round(total_nav, 2),
         "rows": rows,
         "note": "Coverage denominator is equity-like invested value only; funds, cash, commodities and crypto are reported separately and are not counted as missing company research.",
     }

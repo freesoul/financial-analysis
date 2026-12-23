@@ -122,8 +122,9 @@ class MarketDataUnitsTests(unittest.TestCase):
             "listings": {},
             "cash_positions": [{"currency": "GBP"}],
         }
-        # EURGBP=X gives GBP per EUR (0.5 here -> 1 GBP = 2 EUR), the inverse of the base-per-unit level.
-        series = {"RR.L": chart_payload([0, 1], [1000.0, 1010.0], "GBP"), "EURGBP=X": chart_payload([0, 1], [0.5, 0.5], "GBP")}
+        # Yahoo reports UK pence quotes with the exact marker "GBp" (minor units);
+        # EURGBP=X gives GBP per EUR (0.5 here -> 1 GBP = 2 EUR), the inverse of base-per-unit.
+        series = {"RR.L": chart_payload([0, 1], [1000.0, 1010.0], "GBp"), "EURGBP=X": chart_payload([0, 1], [0.5, 0.5], "GBP")}
         market = build_market_data(portfolio, fake_provider(series), as_of=PORTFOLIO_AS_OF)
         meta = market["instrument_metadata"]["g1"]
         self.assertEqual(meta["unit_convention"], "major_units_after_pence_conversion")

@@ -69,9 +69,14 @@ FX direction and cross-check (Yahoo vs EODHD), adjusted-vs-unadjusted closes,
 splits/corporate actions, listing/currency mismatches, ADR usage, cash and
 pending orders, duplicates/collisions and broker pricing conventions.
 
-Current result on the real portfolio: residual ~EUR 0.05 on ~EUR 152.5k NAV
+Current result on the real portfolio: residual ~EUR 0 on ~EUR 152.5k NAV
 (price-timestamp noise between broker intraday marks and provider daily
-closes); the residual and unresolved holdings are disclosed.
+closes). The bridge is **not** downgraded to "pass" while material exposure is
+unresolved: unresolved holdings are measured by their value (not their zero
+market-vs-broker difference), and ~5.6% of NAV (the delisted NOVATEK plus one
+German OTC-only line) has no independent series, so the bridge status is
+honestly `fail` until that exposure is repriced or written down. The residual
+and unresolved exposure are disclosed side by side rather than masked.
 
 ## 3. Market-data coverage and covariance quality
 
@@ -92,11 +97,16 @@ without a fetchable series, reported per instrument with attempts.
 
 The 14-observation correlation coverage was **not** a complete-case bug in the
 correlation code: the panel already forward-fills per asset. It was caused by
-wrong-currency/failed series and short backfilled histories entering the
-common-observation calculation. With currency-correct series the sample now
-spans the multi-year provider window; short-history instruments are listed in
-coverage rather than truncating the panel, and gating still uses
-`min_observations` and weight coverage.
+requiring every asset to share one common sample, so wrong-currency/failed or
+short backfilled series truncated the whole portfolio. Correlation and
+covariance now use **pairwise** complete-case samples: each asset pair uses only
+the periods both series report, short-history instruments stay in the
+pairwise table without entering the covariance on a handful of points, the
+effective sample is reported as a pair-count distribution rather than a single
+all-asset number, and covariance publication requires combined coverage on the
+original weight basis (pre-existing and covariance exclusions are not tested
+independently). Real portfolio: 120 effective monthly observations (vs 14),
+PSD covariance over the eligible assets with ~91% combined weight coverage.
 
 ## Limitations
 
