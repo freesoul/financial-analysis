@@ -69,7 +69,7 @@ FX direction and cross-check (Yahoo vs EODHD), adjusted-vs-unadjusted closes,
 splits/corporate actions, listing/currency mismatches, ADR usage, cash and
 pending orders, duplicates/collisions and broker pricing conventions.
 
-Current result on the real portfolio: residual ~EUR 0 on ~EUR 152.5k NAV
+Current result on the real portfolio: residual ~EUR 0 against total NAV (exact figure not disclosed)
 (price-timestamp noise between broker intraday marks and provider daily
 closes). The bridge is **not** downgraded to "pass" while material exposure is
 unresolved: unresolved holdings are measured by their value (not their zero

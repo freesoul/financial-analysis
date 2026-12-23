@@ -17,9 +17,9 @@ Last updated: 2026-12-23
 Goal: connect existing market-data / company research / dependency / readiness engines to the real synchronized portfolio. IBKR Flex parked; no new subscriptions; read-only.
 
 ### Completed
-- 7.1.3B (1/2) currency-correct market data + NAV bridge (commits `28611c3`, `159dcd7`, `dcd3921`): FX direction bug (base-per-unit map used as currency-per-base) removed; the EUR 152.5k overview vs EUR 159.2k risk-report gap is explained and closed. Provider series accepted only when the quote currency matches the holding; eToro pseudo-suffixes / currency-tagged tickers resolved to the domestic venue and FX-converted; GBp rescaled; bare-symbol collisions not written; Yahoo query2 retry + end-of-day period2; EODHD fallback with venue suffixes; risk-free decimal conversion; NAV-weighted coverage and collision disclosure. New `portfolio nav-bridge` (position/currency reconciliation with explicit residual, fails rather than masking). `performance_disclosure` block prevents hypothetical/reconstructed results being read as realized outperformance. Coverage now 66/69 holdings (~93% of priceable NAV; NOVATEK delisted, two exotic German venues). Record: `docs/11_economic_classification_and_market_data_coverage.md`.
+- 7.1.3B (1/2) currency-correct market data + NAV bridge (commits `28611c3`, `159dcd7`, `dcd3921`): FX direction bug (base-per-unit map used as currency-per-base) removed; the overview-vs-risk-report NAV gap (a ~4% overstatement, exact figures not disclosed) is explained and closed. Provider series accepted only when the quote currency matches the holding; eToro pseudo-suffixes / currency-tagged tickers resolved to the domestic venue and FX-converted; GBp rescaled; bare-symbol collisions not written; Yahoo query2 retry + end-of-day period2; EODHD fallback with venue suffixes; risk-free decimal conversion; NAV-weighted coverage and collision disclosure. New `portfolio nav-bridge` (position/currency reconciliation with explicit residual, fails rather than masking). `performance_disclosure` block prevents hypothetical/reconstructed results being read as realized outperformance. Coverage now 66/69 holdings (~93% of priceable NAV; NOVATEK delisted, two exotic German venues). Record: `docs/11_economic_classification_and_market_data_coverage.md`.
 - 7.1.2 accepted and pushed (`83a963e`). Full-history privacy audit clean.
-- Item 1 (NAV bridge): EUR 152k->167k jump was entirely three example manual assets (gold/cash/crypto ~EUR 15.4k); removed; real consolidated NAV ~EUR 152k; no duplicate accounts/lots; no example assets in any stored snapshot.
+- Item 1 (NAV bridge): the example manual assets (gold/cash/crypto) inflated NAV; removed; real consolidated NAV restored (exact figure not disclosed); no duplicate accounts/lots; no example assets in any stored snapshot.
 - Item 2: `src/invest/brokers/fx_acquire.py` — automatic ECB FX (required-pair detection, inverse + EUR triangulation, as-of/staleness, market-vs-broker labels); portfolio views auto-acquire FX when none supplied. Commit `83a963e`.
 - Item 5: demonstration isolation — live namespace mutations require `--real`; demo assets use separate `--portfolio-id`; regression tests. Commit `66a8e12`.
 - 7.1.3B market data: `src/invest/brokers/market_data_acquire.py` builds the risk engine `market_data` dict (prices/fx/benchmark/risk_free) from real holdings via the keyless Yahoo chart route, with instrument/listing symbol resolution + exchange suffixes; live 55/68 symbols (~84% NAV price coverage). Commit `35bd576`. The existing risk engine then computes historical performance + risk on the real portfolio (TWR/benchmark/excess, correlations).
@@ -32,10 +32,10 @@ Goal: connect existing market-data / company research / dependency / readiness e
 - **7.1.3E:** run market-only then standard-depth analysis on the real portfolio; private consolidated report; NAV-weighted coverage table; independent checks; docs; acceptance.
 
 ### Open issue to investigate
-- Risk report NAV (EUR 159,220) vs overview NAV (EUR 152,477): likely market-data FX vs broker FX / applied prices. Reconcile in 7.1.3D/E (broker vs independent valuation must be distinct, not masked).
+- Risk report NAV vs overview NAV (a ~4% gap, exact figures not disclosed): market-data FX vs broker FX / applied prices. Resolved in 7.1.3D/E by an inverted-FX-direction fix; broker vs independent valuation kept distinct, not masked.
 
 ### Budget
-- OpenAI: 0 of EUR 3 spent so far in 7.1.3.
+- OpenAI: 7.1.3 research spent ~EUR 0.49 of the EUR 3 cumulative budget.
 
 ### Relevant modules
 - `src/invest/brokers/{fx_acquire,market_data_acquire,manual_assets,broker_report}.py`, `src/invest/portfolio/{risk_market,readiness,accounting}.py`, `src/invest/data/providers.py`, `scripts/fetch_real_portfolio_data.py`.

@@ -18,9 +18,9 @@ without substituting economically different instruments.
 | Identified instrument | **iShares $ Ultrashort Bond UCITS ETF, USD (Acc), ISIN IE00BGCSB447** |
 | Symbol / ISIN / exchange | OM3G / IE00BGCSB447 / Gettex (also Xetra, Munich, Frankfurt, Düsseldorf, Hamburg, Hanover, Tradegate per FIRDS) |
 | Quantity | 1,410 |
-| Broker price / date | €6.0961 (2026-12-23, IBKR statement) |
-| EUR market value | €8,595.47 |
-| Share of NAV | 5.62% |
+| Broker price / date | latest broker mark (2026-12-23, IBKR statement); value omitted per privacy policy |
+| EUR market value | omitted per privacy policy (material: ~5.6% of NAV) |
+| Share of NAV | ~5.6% |
 
 **Why independent pricing failed initially:** the acquisition tried Yahoo
 `OM3G.DE`/`OM3G.F` and EODHD `OM3G.F/.XETRA/.DE/.PA/.AS/.US`, all 404. The
@@ -29,8 +29,8 @@ symbols.
 
 **Sources investigated (no substitution):** Yahoo's Munich feed `OM3G.MU`
 resolves to "iShares IV … iShares $ Ultrashort Bond UCITS ETF" (short name
-"iShsIV-DL Ultrashort Bd U.ETF R"), EUR, priced €6.078 — matching the broker's
-€6.096 to within intraday/EOD timing. ISIN confirmed via issuer (iShares/BlackRock
+"iShsIV-DL Ultrashort Bd U.ETF R"), EUR, with an independently observed price
+matching the broker mark to within intraday/EOD timing. ISIN confirmed via issuer (iShares/BlackRock
 product page, IE00BGCSB447) and ESMA FIRDS listings (Düsseldorf/Hamburg/Hanover/
 Munich-Gettex/Tradegate). The EODHD Xetra/LSE lines (IS3L €92.9, ERND $99.4) are
 **different share classes** and were correctly not used.
@@ -48,7 +48,7 @@ EUR lines. OM3G now prices from the independent Yahoo feed. Coverage is 68/69.
 | Symbol / ISIN / exchange | NVTKL.L / US6698881090 / LSE (GDR) |
 | Quantity | three fractional lots totalling ≈0.059 DR |
 | Broker price / date | $0.64 per DR (2026-12-23, eToro statement) |
-| EUR market value | ≈€0.04 |
+| EUR market value | ≈€0.04 (immaterial; <0.01% of NAV) |
 | Share of NAV | ≈0.00% |
 
 The user confirmed this is a **known stranded Russian investment** inaccessible
