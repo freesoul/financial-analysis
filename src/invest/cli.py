@@ -344,6 +344,13 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("readiness", "Allocation-readiness audit with structured condition codes and NAV coverage"),
         ("nav-bridge", "NAV reconciliation bridge: broker-accounted vs independent market revaluation"),
         ("lookthrough", "Fund look-through, combined issuer exposure and company-research coverage"),
+        ("policy", "Investor profile policy (horizon, objectives, risk, liquidity, leverage) with presets"),
+        ("assumptions", "Capital market assumptions per asset class and horizon (scenarios, uncertainty, provenance)"),
+        ("strategic-allocation", "Strategic asset allocation across methodologies with capital and risk contribution"),
+        ("tactical-allocation", "Tactical overrides, dynamic cash reserves and sector/geographic positioning"),
+        ("allocation-compare", "Compare allocation methodologies side by side"),
+        ("allocation-stress", "Stress and robustness of a proposed allocation"),
+        ("allocation-report", "Consolidated strategic+tactical allocation report"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
         sub.add_argument("--portfolio", default=None, help="Portfolio JSON path (omit with --latest)")
@@ -367,6 +374,12 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
         sub.add_argument("--fx-provider", choices=("yahoo", "eodhd"), default=None, help="Primary FX source for nav-bridge auto market data (default yahoo; the other provider cross-checks)")
         sub.add_argument("--restricted-assets", default=None, help="Path to a restricted/frozen asset declarations JSON (default .cache/invest/brokers/restricted-assets-<portfolio>.json)")
+        # Allocation-specific options (7.2); ignored by non-allocation commands.
+        sub.add_argument("--profile", default=None, help="Investor profile JSON path (7.2 allocation commands)")
+        sub.add_argument("--preset", choices=("capital_preservation", "balanced", "growth", "aggressive_growth"), default=None, help="Investor profile preset (7.2)")
+        sub.add_argument("--cmas", default=None, help="Capital market assumptions JSON path (7.2); defaults to anchored assumptions")
+        sub.add_argument("--horizon-years", type=int, default=None, help="Allocation CMA horizon in years (1/3/5/10; default 5)")
+        sub.add_argument("--method", action="append", default=None, help="Allocation method(s) to compute (7.2 strategic-allocation)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
     p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
     p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
@@ -860,6 +873,205 @@ def _apply_classification_inputs(portfolio: dict, market_data: dict, analysis: d
         return summary
 
 
+def _asset_class_weights(computed: dict) -> dict:
+    """Map current positions+cash into the 7.2 asset-class buckets (investable NAV basis)."""
+    from .portfolio.allocation import ASSET_ORDER  # pylint: disable=import-outside-toplevel
+
+    buckets = {a: 0.0 for a in ASSET_ORDER}
+    total = float((computed.get("totals") or {}).get("total_net_assets") or 0.0)
+    restricted_ids = {row.get("instrument_id") for row in ((computed.get("restricted_assets") or {}).get("restricted_positions") or [])}
+    for position in computed.get("positions", []):
+        if position.get("instrument_id") in restricted_ids:
+            continue
+        value = float(position.get("market_value_base") or 0.0)
+        risk_class = position.get("classification_asset_class") or position.get("asset_class") or "other"
+        if risk_class == "government_bond":
+            buckets["government_bonds"] += value
+        elif risk_class == "corporate_bond":
+            buckets["corporate_bonds"] += value
+        elif risk_class in {"cash", "overnight_rate_etf"}:
+            buckets["cash"] += value
+        elif risk_class == "listed_precious_metal":
+            buckets["gold"] += value
+        elif risk_class == "reit":
+            buckets["real_estate"] += value
+        elif risk_class == "crypto":
+            buckets["crypto"] += value
+        elif risk_class in {"equity", "equity_etf"}:
+            buckets["equities"] += value
+        else:
+            buckets["equities"] += value
+    cash = float((computed.get("totals") or {}).get("total_cash") or 0.0)
+    buckets["cash"] += cash
+    total = sum(buckets.values()) or total
+    if total <= 0:
+        return {a: 0.0 for a in ASSET_ORDER}
+    return {a: round(v / total, 6) for a, v in buckets.items()}
+
+
+def _allocation_profile(args) -> dict:
+    from .portfolio.assumptions import USER_PROFILE, build_investor_profile  # pylint: disable=import-outside-toplevel
+
+    if getattr(args, "profile", None):
+        payload = json.loads(Path(args.profile).read_text(encoding="utf-8"))
+        return build_investor_profile(payload)
+    if getattr(args, "preset", None):
+        return build_investor_profile(preset=args.preset)
+    return build_investor_profile(USER_PROFILE)
+
+
+def _allocation_cmas(args, computed: dict | None = None) -> dict:
+    from .portfolio.assumptions import build_capital_market_assumptions  # pylint: disable=import-outside-toplevel
+
+    if getattr(args, "cmas", None):
+        return json.loads(Path(args.cmas).read_text(encoding="utf-8"))
+    anchors = None
+    # Reuse portfolio base currency and (if available) a naive inflation anchor.
+    base = (computed or {}).get("base_currency") or getattr(args, "base_currency", "EUR") or "EUR"
+    return build_capital_market_assumptions(anchors, base_currency=base, as_of=(computed or {}).get("as_of"))
+
+
+def _handle_allocation(command: str, args, portfolio: dict, computed: dict, market_data: dict, analysis: dict) -> None:  # pylint: disable=unused-argument
+    """Dispatch Milestone 7.2 allocation commands."""
+    from .portfolio.allocation import strategic_allocation  # pylint: disable=import-outside-toplevel
+    from .portfolio.assumptions import cma_annual_returns  # pylint: disable=import-outside-toplevel
+
+    fmt = getattr(args, "portfolio_format", "text")
+    profile = _allocation_profile(args)
+    cmas = _allocation_cmas(args, computed)
+    horizon = int(getattr(args, "horizon_years", None) or 5)
+
+    if command == "policy":
+        payload = {"profile": profile}
+        text = report_to_json(payload) if fmt == "json" else _render_policy_text(profile)
+    elif command == "assumptions":
+        payload = cmas
+        text = report_to_json(payload) if fmt == "json" else _render_assumptions_text(cmas)
+    else:
+        current = _asset_class_weights(computed)
+        strategic = strategic_allocation(cmas, profile, current_weights=current, horizon=horizon, methods=getattr(args, "method", None))
+        if command == "strategic-allocation":
+            payload = strategic
+            text = report_to_json(payload) if fmt == "json" else _render_strategic_text(strategic)
+        elif command == "allocation-compare":
+            payload = {"comparison": strategic["comparison"], "horizon_years": horizon}
+            text = report_to_json(payload) if fmt == "json" else _render_compare_text(strategic)
+        elif command == "tactical-allocation":
+            from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
+
+            payload = tactical_allocation(strategic["recommendation"]["weights"])
+            text = report_to_json(payload) if fmt == "json" else _render_tactical_text(payload)
+        elif command == "allocation-stress":
+            from .portfolio.allocation_sim import allocation_stress, default_stress_scenarios, robustness_tests  # pylint: disable=import-outside-toplevel
+
+            weights = strategic["recommendation"]["weights"]
+            vols = {a: float((cmas["assumptions"].get(a) or {}).get("volatility_annual", 0.1)) for a in weights}
+            mu = cma_annual_returns(cmas, f"central_{horizon}y")
+            payload = {
+                "weights": weights,
+                "stress": allocation_stress(weights, default_stress_scenarios()),
+                "robustness": robustness_tests(mu, vols, weights),
+            }
+            text = report_to_json(payload) if fmt == "json" else _render_stress_text(payload)
+        elif command == "allocation-report":
+            from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
+
+            tactical = tactical_allocation(strategic["recommendation"]["weights"])
+            payload = {"profile": profile, "assumptions": cmas, "strategic": strategic, "tactical": tactical, "current": current}
+            text = report_to_json(payload) if fmt == "json" else _render_allocation_report(payload)
+        else:  # pragma: no cover
+            raise EvidenceError(f"unknown allocation command {command}")
+    _write_output(text, getattr(args, "output", None))
+
+
+def _fmt_pct(value) -> str:
+    try:
+        return f"{float(value):.1%}"
+    except (TypeError, ValueError):
+        return "n/a"
+
+
+def _render_policy_text(profile: dict) -> str:
+    lines = [f"Investor profile: {profile.get('name')}", f"- Horizon: {profile.get('horizon_years')} years; objective: {profile.get('objective')}"]
+    lines.append(
+        f"- Risk tolerance {_fmt_pct(profile.get('risk_tolerance'))}, capacity {_fmt_pct(profile.get('risk_capacity'))}; max acceptable drawdown {_fmt_pct(profile.get('max_acceptable_drawdown'))}."
+    )
+    lines.append(
+        f"- Min cash {_fmt_pct(profile.get('min_cash_fraction'))}; min liquidity {profile.get('min_liquidity_base')} "
+        f"({profile.get('min_liquidity_months')} months); leverage allowed: {profile.get('leverage_allowed')}."
+    )
+    lines.append(f"- Currency preference: {profile.get('currency_preference')}; geography: {profile.get('geographic_preference')}; tax: {profile.get('tax_preference')}.")
+    return "\n".join(lines) + "\n"
+
+
+def _render_assumptions_text(cmas: dict) -> str:
+    lines = [f"Capital market assumptions (base {cmas.get('base_currency')}, inflation {_fmt_pct(cmas.get('inflation_assumption'))})"]
+    for asset, data in (cmas.get("assumptions") or {}).items():
+        h5 = data["horizons"].get(5) or {}
+        lines.append(
+            f"- {asset}: 5y central {_fmt_pct(h5.get('nominal_annual_central'))} (down {_fmt_pct(h5.get('nominal_annual_downside'))} "
+            f"/ up {_fmt_pct(h5.get('nominal_annual_upside'))}), vol {_fmt_pct(data.get('volatility_annual'))}, confidence {h5.get('confidence')}"
+        )
+    lines.append(f"- Method: {cmas.get('method')}")
+    return "\n".join(lines) + "\n"
+
+
+def _render_strategic_text(result: dict) -> str:
+    rec = result.get("recommendation") or {}
+    lines = [f"Strategic allocation (horizon {result.get('horizon_years')}y, method {result.get('recommendation_method')})"]
+    lines.append("Recommended weights and risk contribution:")
+    for asset, weight in (rec.get("weights") or {}).items():
+        rc = (rec.get("risk_contribution") or {}).get(asset, 0.0)
+        lines.append(f"  - {asset}: {_fmt_pct(weight)} capital, {_fmt_pct(rc)} of risk")
+    fit = result.get("profile_fit") or {}
+    lines.append(
+        f"- Expected return {_fmt_pct(rec.get('expected_return_annual'))}, volatility {_fmt_pct(rec.get('volatility_annual'))}; "
+        f"approx drawdown {_fmt_pct(fit.get('approx_drawdown_horizon'))} vs tolerance {_fmt_pct(fit.get('max_acceptable_drawdown'))}."
+    )
+    if result.get("incompatibility"):
+        lines.append(f"- INCOMPATIBILITY: {result.get('incompatibility')}")
+    return "\n".join(lines) + "\n"
+
+
+def _render_compare_text(result: dict) -> str:
+    lines = [f"Allocation methodology comparison (horizon {result.get('horizon_years')}y)"]
+    for row in result.get("comparison") or []:
+        lines.append(
+            f"- {row['method']}: ret {_fmt_pct(row['expected_return_annual'])}, vol {_fmt_pct(row['volatility_annual'])}, "
+            f"equities {_fmt_pct(row['equities'])}, cash {_fmt_pct(row['cash'])}, top risk {row['top_risk_class']}"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _render_tactical_text(result: dict) -> str:
+    lines = [(f"Tactical overlay (tracking error {_fmt_pct(result.get('tracking_error_vs_strategic'))} vs strategic, capped={result.get('tracking_error_capped')})")]
+    for adj in result.get("adjustments") or []:
+        lines.append(f"  - {adj['asset_class']} {adj['tilt']:+.2%} via {adj['signal']} (conf {adj['confidence']:.2f}, duration {adj['expected_duration_months']}m): {adj['evidence']}")
+    cash = result.get("dynamic_cash_reserve") or {}
+    lines.append(f"- Cash reserve target {_fmt_pct(cash.get('tactical_cash_target'))} (strategic {_fmt_pct(cash.get('strategic_cash'))}).")
+    if not result.get("adjustments"):
+        lines.append("- No tactical adjustments (neutral signals).")
+    return "\n".join(lines) + "\n"
+
+
+def _render_stress_text(result: dict) -> str:
+    lines = ["Allocation stress and robustness"]
+    for name, data in (result.get("stress") or {}).items():
+        flag = " [incomplete]" if data.get("incomplete_scenario") else ""
+        lines.append(f"  - {name}: portfolio {_fmt_pct(data.get('portfolio_return'))}{flag}")
+    return "\n".join(lines) + "\n"
+
+
+def _render_allocation_report(payload: dict) -> str:
+    lines = ["Allocation report"]
+    lines.append(_render_policy_text(payload.get("profile") or {}).rstrip())
+    strategic = payload.get("strategic") or {}
+    lines.append(_render_strategic_text(strategic).rstrip())
+    lines.append(_render_tactical_text(payload.get("tactical") or {}).rstrip())
+    lines.append("- Not an allocation or trade recommendation; review before acting.")
+    return "\n".join(lines) + "\n"
+
+
 def _lookthrough_payload(computed: dict, portfolio: dict) -> dict:
     """Assemble the look-through/report payload from a computed portfolio."""
     exposure = computed.get("lookthrough_exposure") or {}
@@ -1033,6 +1245,10 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         market_data=market_data or None,
         tolerance=getattr(args, "tolerance", 1.0),
     )
+    allocation_commands = {"policy", "assumptions", "strategic-allocation", "tactical-allocation", "allocation-compare", "allocation-stress", "allocation-report"}
+    if command in allocation_commands:
+        _handle_allocation(command, args, portfolio, computed, market_data, analysis)
+        return
     if command == "lookthrough":
         as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
         if market_data:
