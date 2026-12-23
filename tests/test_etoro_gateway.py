@@ -80,7 +80,43 @@ def etoro_config(*, sync_enabled=True, environment="real"):
     )
 
 
+def _pnl_payload(positions):
+    return {"clientPortfolio": {"credit": 2312.68, "bonusCredit": 0.0, "unrealizedPnL": 100.0, "positions": positions}}
+
+
 class EToroNormalizeTests(unittest.TestCase):
+    def test_pnl_enriches_market_value_and_broker_totals(self):
+        payload = {
+            "clientPortfolio": {
+                "positions": [{"positionID": 42, "instrumentID": 1002, "isBuy": True, "units": 0.05, "leverage": 1, "amount": 100.0, "settlementTypeID": 1}],
+                "mirrors": [],
+                "orders": [],
+                "credit": 2312.68,
+                "bonusCredit": 0.0,
+            }
+        }
+        pnl = _pnl_payload(
+            [
+                {"positionID": 42, "unrealizedPnL": {"pnL": 50.0, "exposureInAccountCurrency": 150.0, "closeRate": 3000.0, "closeConversionRate": 1.0}},
+            ]
+        )
+        result = normalize_portfolio("etoro_real", payload, evidence=b"x", fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00", pnl_payload=pnl, broker_equity=2462.68)
+        lot = result["lots"][0]
+        self.assertEqual(lot["market_value"], 150.0)
+        self.assertEqual(lot["metadata"]["unrealized_pnl_usd"], 50.0)
+        self.assertFalse(lot["metadata"]["market_value_unavailable"])
+        totals = result["broker_totals"][0]
+        self.assertEqual(totals["total_net_assets"], 2462.68)
+        self.assertEqual(totals["source"], "etoro_balances_total")
+        self.assertEqual(totals["positions_market_value"], 150.0)
+
+    def test_without_pnl_totals_computed_from_cash_only_when_values_unknown(self):
+        payload = synthetic_payload()
+        result = normalize_portfolio("etoro_real", payload, evidence=b"y", fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")
+        self.assertIsNone(result["lots"][0]["market_value"])
+        # Position value unknown and no equity -> no reconciled total row is fabricated.
+        self.assertEqual(result["broker_totals"], [])
+
     def test_positions_and_credit_without_fabricated_market_value(self):
         raw = json.dumps(synthetic_payload()).encode()
         result = normalize_portfolio("etoro_real", synthetic_payload(), evidence=raw, fetched_at="2026-12-23T10:00:00+00:00", imported_at="2026-12-23T10:00:00+00:00")

@@ -1198,7 +1198,7 @@ def compute_portfolio(
         row["listing_ids"].add(p["listing_id"])
         row["lots"].append(p["lot_id"])
     for row in issuer_detail.values():
-        row["listing_ids"] = sorted(row["listing_ids"])
+        row["listing_ids"] = sorted(row["listing_ids"], key=lambda value: (value is None, value or ""))
         row["weight_pct"] = (row["value"] / total_net_assets * 100.0) if total_net_assets else 0.0
         row["weight_of_invested_pct"] = (row["value"] / invested_value * 100.0) if invested_value else 0.0
     issuer_concentration = sorted(issuer_detail.values(), key=lambda row: row["value"], reverse=True)

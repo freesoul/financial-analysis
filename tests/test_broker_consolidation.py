@@ -11,7 +11,7 @@ from invest.brokers.capability_matrix import CAPABILITIES, broker_coverage, matr
 from invest.brokers.cli import handle_brokers
 from invest.brokers.consolidate import ConsolidationError, consolidate_portfolios
 from invest.brokers.errors import BrokerConfigurationError
-from invest.portfolio.accounting import new_portfolio
+from invest.portfolio.accounting import compute_portfolio, merge_fx_rates, new_portfolio
 
 
 def _doc(broker, account, lots):
@@ -47,6 +47,47 @@ class ConsolidateTests(unittest.TestCase):
         b["accounts"]["E1"] = {"account_id": "E1", "broker": "etoro"}
         merged = consolidate_portfolios([("a", a), ("b", b)])
         self.assertEqual(len(merged["fx_rate_history"]), 1)
+
+
+class ConsolidationComputeTests(unittest.TestCase):
+    def test_issuer_concentration_tolerates_null_listing(self):
+        from invest.brokers.consolidate import consolidate_portfolios as merge
+
+        ibkr = new_portfolio()
+        ibkr["accounts"]["U1"] = {"account_id": "U1", "broker": "ibkr"}
+        ibkr["lots"].append(
+            {
+                "account_id": "U1",
+                "lot_id": "l1",
+                "instrument_id": "ibkr_1",
+                "listing_id": "L1",
+                "issuer_id": "iss1",
+                "quantity": 1,
+                "market_value": 100.0,
+                "market_value_currency": "EUR",
+                "currency": "EUR",
+            }
+        )
+        etoro = new_portfolio()
+        etoro["accounts"]["etoro_real"] = {"account_id": "etoro_real", "broker": "etoro"}
+        # eToro lots have no listing identity yet; consolidation must not crash.
+        etoro["lots"].append(
+            {
+                "account_id": "etoro_real",
+                "lot_id": "l2",
+                "instrument_id": "etoro_2_real_asset",
+                "listing_id": None,
+                "issuer_id": None,
+                "quantity": 1,
+                "market_value": 50.0,
+                "market_value_currency": "USD",
+                "currency": "USD",
+            }
+        )
+        merged = merge([("a", ibkr), ("b", etoro)])
+        merge_fx_rates(merged, {"fx_rates": {"USD": 0.9}, "as_of": "2026-12-23", "source": "test"})
+        computed = compute_portfolio(merged, as_of=None)
+        self.assertIn("issuer_concentration", computed)
 
 
 class CapabilityTests(unittest.TestCase):

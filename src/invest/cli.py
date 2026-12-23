@@ -323,6 +323,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--portfolio-id", default="default", help="Broker portfolio id to consolidate with --latest (default: default)")
         sub.add_argument("--as-of", default=None)
         sub.add_argument("--analysis-results", nargs="*", default=None, help="Optional existing company analysis JSON file(s)/directory for enrichment only")
+        sub.add_argument("--market-data", default=None, help="Optional JSON FX/price file injected before computing totals")
+        sub.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file (base currency per unit of foreign currency)")
         sub.add_argument("--tolerance", type=float, default=1.0, help="Broker reconciliation tolerance in base currency")
         sub.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
         sub.add_argument("--output", default=None)
@@ -342,6 +344,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--as-of", default=None)
         sub.add_argument("--analysis-results", nargs="*", default=None, help="Company analysis JSON file(s)/directory for research reuse and validated fundamental sensitivities")
         sub.add_argument("--market-data", default=None, help="JSON market price/benchmark/FX/risk-free history file")
+        sub.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file (base currency per unit of foreign currency)")
         sub.add_argument("--config", default=None, help="Optional JSON risk/stress configuration file")
         sub.add_argument("--scenario", action="append", default=None, help="Stress scenario name/alias (repeatable or comma-separated)")
         sub.add_argument("--window", type=int, default=None, help="Observation window in periods")
@@ -362,6 +365,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_refresh.add_argument("--analysis-results", nargs="*", default=None)
     p_refresh.add_argument("--tolerance", type=float, default=1.0)
     p_refresh.add_argument("--brokers", default="ibkr,etoro", help="Comma-separated brokers to sync (default: ibkr,etoro)")
+    p_refresh.add_argument("--fx-rates", default=None, help="Optional JSON FX rates file applied to the consolidated view")
+    p_refresh.add_argument("--market-data", default=None, help="Optional JSON FX/price file injected before computing totals")
     p_refresh.add_argument("--skip-sync", action="store_true", help="Do not contact brokers; only show the last consolidated state")
     p_refresh.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
     p_refresh.add_argument("--output", default=None)
@@ -669,10 +674,6 @@ def _handle_portfolio_refresh(args) -> None:
             sync_status[broker] = {"status": payload.get("status"), "accepted": payload.get("accepted"), "duplicates": payload.get("duplicates")}
     consolidated_path = _write_consolidated_temp(args)
     args.portfolio = str(consolidated_path)
-    if getattr(args, "portfolio_format", "text") == "json":
-        view_args = argparse.Namespace(**{**vars(args), "portfolio_command": "overview"})
-        _handle_portfolio(view_args)
-        return
     view_args = argparse.Namespace(**{**vars(args), "portfolio_command": "overview"})
     _handle_portfolio(view_args)
 
@@ -681,7 +682,8 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     """Read-only portfolio import, validation, overview and exposure/inventory views."""
     command = args.portfolio_command
     if command == "refresh":
-        return _handle_portfolio_refresh(args)
+        _handle_portfolio_refresh(args)
+        return
     if getattr(args, "latest", False):
         consolidated_path = _write_consolidated_temp(args)
         args.portfolio = str(consolidated_path)
@@ -729,6 +731,10 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     if not portfolio_path.exists():
         raise EvidenceError(f"portfolio file not found: {portfolio_path} (run 'invest portfolio import' first)")
     portfolio = load_portfolio(portfolio_path)
+    fx_path = getattr(args, "fx_rates", None)
+    if fx_path:
+        fx_payload = json.loads(Path(fx_path).read_text(encoding="utf-8"))
+        merge_fx_rates(portfolio, fx_payload)
     analysis_paths = []
     for item in getattr(args, "analysis_results", None) or []:
         p = Path(item)

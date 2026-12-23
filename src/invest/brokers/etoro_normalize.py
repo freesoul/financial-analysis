@@ -63,7 +63,7 @@ def _account_hash(account_id: str) -> str:
     return hashlib.sha256(account_id.encode()).hexdigest()[:16]
 
 
-def _cash_position(account_id: str, credit, bonus_credit):
+def _cash_position(account_id: str, credit, bonus_credit, currency: str = "USD"):
     credit_value = _optional_number(credit)
     bonus_value = _optional_number(bonus_credit)
     if credit_value is None and bonus_value is None:
@@ -72,8 +72,7 @@ def _cash_position(account_id: str, credit, bonus_credit):
     return [
         {
             "account_id": account_id,
-            "cash_id": f"etoro_{_account_hash(account_id)}_usd",
-            "currency": "USD",
+            "cash_id": f"etoro_{_account_hash(account_id)}_{currency.lower()}",
             "settled_amount": settled,
             "unsettled_amount": 0.0,
             "unclassified_amount": 0.0,
@@ -84,8 +83,35 @@ def _cash_position(account_id: str, credit, bonus_credit):
     ]
 
 
-def _position_row(account_id: str, record: dict, index: int):
-    """Map one parsed position to registry rows without fabricating market value."""
+def _broker_totals(account_id: str, day: str, currency: str, parsed, lots: list[dict], broker_equity):
+    """Reconcile against the broker-reported equity when available, else cash + position exposure."""
+    cash = (parsed.available_trading_credit or 0.0) + (parsed.bonus_credit or 0.0)
+    position_value = sum(lot["market_value"] for lot in lots if isinstance(lot.get("market_value"), (int, float)))
+    values_known = all(isinstance(lot.get("market_value"), (int, float)) for lot in lots)
+    equity = _optional_number(broker_equity)
+    if equity is not None:
+        net = equity
+        source = "etoro_balances_total"
+    elif values_known:
+        net = cash + position_value
+        source = "computed_cash_plus_exposure"
+    else:
+        return []
+    return [
+        {
+            "account_id": account_id,
+            "as_of": day,
+            "currency": currency,
+            "total_net_assets": net,
+            "cash": cash,
+            "positions_market_value": position_value if values_known else None,
+            "source": source,
+        }
+    ]
+
+
+def _position_row(account_id: str, record: dict, index: int, *, pnl_by_position: dict | None = None, account_currency: str = "USD"):
+    """Map one parsed position to registry rows, enriching current value from the PnL feed when present."""
     instrument_id = record.get("instrument_id")
     ownership = _OWNERSHIP_CLASS.get(str(record.get("ownership") or "unknown"), "unknown")
     broker_instrument = f"etoro_{int(instrument_id)}_{ownership}" if ownership != "unknown" else None
@@ -99,9 +125,19 @@ def _position_row(account_id: str, record: dict, index: int):
     open_rate = _optional_number(record.get("open_rate"))
     pnl = record.get("unrealized_pnl")
     pnl_value = None
-    if isinstance(pnl, dict):
+    market_value = None
+    market_price = None
+    position_pnl = (pnl_by_position or {}).get(record.get("position_id"))
+    if isinstance(position_pnl, dict):
+        market_value = _optional_number(position_pnl.get("exposureInAccountCurrency"))
+        pnl_value = _optional_number(position_pnl.get("pnL"))
+        close_rate = _optional_number(position_pnl.get("closeRate"))
+        conv = _optional_number(position_pnl.get("closeConversionRate"))
+        if close_rate is not None:
+            market_price = close_rate * conv if conv is not None else close_rate
+    if pnl_value is None and isinstance(pnl, dict):
         pnl_value = _optional_number(pnl.get("pnL"))
-    elif pnl is not None:
+    elif pnl_value is None and pnl is not None:
         _optional_number(pnl)
     opened_at = record.get("opened_at")
     acquisition_date = None
@@ -116,8 +152,9 @@ def _position_row(account_id: str, record: dict, index: int):
         "name": None,
         "asset_class": "other",
         "instrument_type": ownership,
-        "currency": "USD",
+        "currency": account_currency,
     }
+    cost_currency = account_currency
     lot_id = f"etoro_position_{_account_hash(account_id)}_{position_id}"
     lot = {
         "account_id": account_id,
@@ -127,11 +164,11 @@ def _position_row(account_id: str, record: dict, index: int):
         "issuer_id": None,
         "quantity": units,
         "cost_basis": initial if initial is not None else allocated,
-        "cost_currency": "USD",
-        "market_price": None,
-        "market_value": None,
-        "market_value_currency": "USD",
-        "currency": "USD",
+        "cost_currency": cost_currency,
+        "market_price": market_price,
+        "market_value": market_value,
+        "market_value_currency": account_currency,
+        "currency": account_currency,
         "acquisition_date": acquisition_date,
         "source_kind": "etoro_portfolio_position",
         "raw_row_index": index,
@@ -144,14 +181,35 @@ def _position_row(account_id: str, record: dict, index: int):
             "unrealized_pnl_usd": pnl_value,
             "mirror_references": record.get("mirror_references") or [],
             "allocated_amount_usd": allocated,
-            "market_value_unavailable": True,
+            "market_value_unavailable": market_value is None,
+            "market_value_source": "etoro_pnl_exposure" if market_value is not None else None,
         },
     }
     return instrument, lot
 
 
-def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetched_at: str, imported_at: str, demo: bool = False) -> dict:
-    """Create one scoped, incomplete-by-design snapshot; malformed inputs fail closed."""
+def _account_currency(pnl_payload: dict | None, default: str = "USD") -> str:
+    """eToro reports an account-currency id; only USD (1) is documented, so stay conservative."""
+    del pnl_payload
+    return default
+
+
+def _pnl_index(pnl_payload: dict | None) -> dict:
+    """Index PnL positions by position id; reject malformed entries."""
+    if not isinstance(pnl_payload, dict):
+        return {}
+    portfolio = pnl_payload.get("clientPortfolio")
+    if not isinstance(portfolio, dict):
+        return {}
+    index = {}
+    for row in portfolio.get("positions") or []:
+        if isinstance(row, dict) and isinstance(row.get("positionID"), int):
+            index[row["positionID"]] = row.get("unrealizedPnL")
+    return index
+
+
+def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetched_at: str, imported_at: str, demo: bool = False, pnl_payload: dict | None = None, broker_equity=None) -> dict:
+    """Create one scoped snapshot; malformed inputs fail closed."""
     if not isinstance(account_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", account_id):
         _invalid()
     if not isinstance(evidence, bytes) or not isinstance(payload, dict):
@@ -164,7 +222,9 @@ def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetc
         raise BrokerReportIncompleteError("eToro portfolio response is incomplete or invalid") from None
     digest = hashlib.sha256(evidence).hexdigest()
     day = fetched.astimezone(UTC).date().isoformat()
-    result = batch("etoro", account_id, "USD", day, "snapshot")
+    account_currency = _account_currency(pnl_payload)
+    pnl_by_position = _pnl_index(pnl_payload)
+    result = batch("etoro", account_id, account_currency, day, "snapshot")
     result.update(
         complete=True,
         pending_orders_complete=False,
@@ -178,10 +238,10 @@ def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetc
         environment="demo" if demo else "real",
         limitations=list(parsed.limitations),
     )
-    result["cash_positions"] = _cash_position(account_id, parsed.available_trading_credit, parsed.bonus_credit)
+    result["cash_positions"] = _cash_position(account_id, parsed.available_trading_credit, parsed.bonus_credit, account_currency)
     seen = set()
     for index, record in enumerate(parsed.positions):
-        instrument, lot = _position_row(account_id, record, index)
+        instrument, lot = _position_row(account_id, record, index, pnl_by_position=pnl_by_position, account_currency=account_currency)
         # eToro allows several independent positions on the same instrument;
         # identity is the position, so the instrument is registered once while
         # each position becomes its own lot.
@@ -190,9 +250,7 @@ def normalize_portfolio(account_id: str, payload: dict, *, evidence: bytes, fetc
         seen.add(lot["lot_id"])
         result["instruments"].setdefault(instrument["instrument_id"], instrument)
         result["lots"].append(lot)
-    # No position market value or account equity is available from this
-    # endpoint; totals are intentionally omitted rather than guessed.
-    result["broker_totals"] = []
+    result["broker_totals"] = _broker_totals(account_id, day, account_currency, parsed, result["lots"], broker_equity)
     result["valid_empty"] = not parsed.positions and all(not row["settled_amount"] for row in result["cash_positions"])
     del imported
     return result

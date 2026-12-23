@@ -24,6 +24,9 @@ from .security import EndpointAllowlist, assert_tls_verification_enabled, config
 
 _REAL_PATH = "/api/v1/trading/info/portfolio"
 _DEMO_PATH = "/api/v1/trading/info/demo/portfolio"
+_REAL_PNL_PATH = "/api/v1/trading/info/real/pnl"
+_DEMO_PNL_PATH = "/api/v1/trading/info/demo/pnl"
+_BALANCES_PATHS = ("/api/v1/balances/trading",)
 _MAX_RESPONSE = 16 * 1024 * 1024
 
 
@@ -35,9 +38,11 @@ class EToroAllowlist:
         if parts.scheme != "https" or not parts.hostname:
             raise BrokerConfigurationError("eToro base URL must be HTTPS")
         self.base_url = base_url.rstrip("/")
-        self._fixed = EndpointAllowlist({"GET": [_REAL_PATH, _DEMO_PATH]}, host=parts.hostname, port=parts.port or 443)
+        paths = [_REAL_PATH, _DEMO_PATH, _REAL_PNL_PATH, _DEMO_PNL_PATH, *_BALANCES_PATHS]
+        self._fixed = EndpointAllowlist({"GET": paths}, host=parts.hostname, port=parts.port or 443)
 
     def origin(self) -> str:
+        """Return the fixed HTTPS origin for building allowed URLs."""
         parts = urlsplit(self.base_url)
         return f"https://{parts.netloc}"
 
@@ -119,8 +124,8 @@ class EToroClient:
     def __repr__(self):
         return "<EToroClient private>"
 
-    def _request(self):
-        url = self._allowlist.origin() + (_DEMO_PATH if self._demo else _REAL_PATH)
+    def _request(self, path: str):
+        url = self._allowlist.origin() + path
         self._allowlist.require_allowed("GET", url)
         headers = {"Accept": "application/json", "User-Agent": "invest-etoro/1", "x-request-id": str(uuid.uuid4())}
         if self._api_key:
@@ -160,7 +165,7 @@ class EToroClient:
 
     def session_state(self) -> dict:
         """Perform one authenticated read; return counts only, never IDs or keys."""
-        raw = self._request()
+        raw = self._request(_DEMO_PATH if self._demo else _REAL_PATH)
         payload = _json(raw)
         portfolio = payload.get("clientPortfolio")
         if not isinstance(portfolio, dict) or not isinstance(portfolio.get("positions"), list):
@@ -172,19 +177,51 @@ class EToroClient:
         state = self.session_state()
         return {"status": "connected", "read_only": True, "environment": state["environment"], "position_count": state["position_count"], "accounts_masked": True}
 
+    def _fetch_pnl(self):
+        """Return the parsed PnL payload, or None when the endpoint is unavailable."""
+        try:
+            return _json(self._request(_DEMO_PNL_PATH if self._demo else _REAL_PNL_PATH))
+        except BrokerAuthenticationError:
+            raise
+        except BrokerError:
+            return None
+
+    def _fetch_equity(self):
+        """Return the broker-reported total trading balance, or None when unavailable."""
+        try:
+            payload = _json(self._request(_BALANCES_PATHS[0]))
+        except BrokerAuthenticationError:
+            raise
+        except BrokerError:
+            return None
+        value = payload.get("totalBalance") if isinstance(payload, dict) else None
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
     def fetch(self, start=None, end=None):
-        """Fetch the current portfolio snapshot without persisting evidence."""
+        """Fetch the current portfolio snapshot (with current values) without persisting evidence."""
         if start is not None or end is not None:
             raise BrokerConfigurationError("eToro only supports current snapshots")
-        raw = self._request()
+        raw = self._request(_DEMO_PATH if self._demo else _REAL_PATH)
         payload = _json(raw)
+        pnl_payload = self._fetch_pnl()
+        broker_equity = self._fetch_equity()
+        # Evidence must change when current-value inputs change, so bundle every
+        # read used for normalization; the digest is the snapshot identity.
+        evidence = json.dumps(
+            {"portfolio": payload, "pnl": pnl_payload, "broker_equity": broker_equity},
+            sort_keys=True,
+            separators=(",", ":"),
+            default=str,
+        ).encode()
         now = self._now()
         if not isinstance(now, datetime) or now.utcoffset() is None:
             raise BrokerConfigurationError("eToro clock must be timezone-aware")
         timestamp = now.astimezone(UTC).isoformat()
         acquisition = Acquisition()
         try:
-            result = normalize_portfolio(self._account_id, payload, evidence=raw, fetched_at=timestamp, imported_at=timestamp, demo=self._demo)
+            result = normalize_portfolio(
+                self._account_id, payload, evidence=evidence, fetched_at=timestamp, imported_at=timestamp, demo=self._demo, pnl_payload=pnl_payload, broker_equity=broker_equity
+            )
         except BrokerError as exc:
             if isinstance(exc, BrokerAuthenticationError):
                 raise
@@ -192,7 +229,7 @@ class EToroClient:
             return acquisition
         name = "etoro_portfolio_" + hashlib.sha256(self._account_id.encode()).hexdigest()[:24]
         acquisition.batches.append(result)
-        acquisition.evidence.append((name, raw, "application/json"))
+        acquisition.evidence.append((name, evidence, "application/json"))
         return acquisition
 
 
