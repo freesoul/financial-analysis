@@ -664,8 +664,26 @@ def strategic_allocation(
     if "black_litterman" in results:
         results["black_litterman"]["black_litterman"] = bl
 
-    # Incompatibility analysis + profile fit for the recommended (reference) portfolio.
-    recommendation = results.get("reference")
+    # Transparent selection across all candidate methodologies + the current portfolio.
+    from .selection import evaluate_candidates  # local import to avoid cycle
+
+    mu_central_map = {ASSET_ORDER[i]: mu_central[i] for i in range(len(ASSET_ORDER))}
+    mu_down_map = {ASSET_ORDER[i]: mu_down[i] for i in range(len(ASSET_ORDER))}
+    candidate_weights = {name: {"weights": data["weights"]} for name, data in results.items()}
+    inflation = float(cmas.get("inflation_assumption", 0.02) or 0.02)
+    selection = evaluate_candidates(
+        candidate_weights,
+        profile=profile,
+        cmas=cmas,
+        horizon=horizon,
+        mu_central=mu_central_map,
+        mu_down=mu_down_map,
+        vol=vols,
+        inflation=inflation,
+        current_weights=current_weights,
+    )
+    selected_name = selection.get("selected")
+    recommendation = results.get(selected_name) or results.get("reference")
     fit = _profile_fit(recommendation, profile, cmas, horizon)
     compare = _compare(results)
     current = {}
@@ -679,17 +697,19 @@ def strategic_allocation(
         "constraints": cons,
         "methodologies": results,
         "comparison": compare,
-        "recommendation_method": "reference",
+        "recommendation_method": selected_name or "reference",
         "recommendation": recommendation,
+        "selection": selection,
         "profile_fit": fit,
         "current": current,
         "incompatibility": fit.get("incompatibility"),
         "covariance": _covariance_summary(covariance_meta, cov, vols),
         "asset_order": list(ASSET_ORDER),
         "note": (
-            "Allocations are long-only, constrained, no-leverage asset-class weights. Capital allocation and "
-            "risk contribution are reported separately (a small crypto weight can dominate volatility). "
-            "When objectives are infeasible, the incompatibility is reported rather than a constraint relaxed."
+            "Allocations are long-only, constrained, no-leverage asset-class weights. The recommendation is "
+            "selected by a balanced multi-criteria comparison (objective fit, downside, drawdown, robustness, "
+            "concentration, cost), not by maximum return or Sharpe; the current portfolio is a candidate and no "
+            "change is forced. Capital allocation and risk contribution are reported separately."
         ),
     }
 
