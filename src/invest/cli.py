@@ -15,6 +15,7 @@ from .artifacts import iso_utc
 from .artifacts import parse_iso as parse_statements_iso
 from .brokers.cli import add_brokers_parser, handle_brokers, resolve_portfolio_path
 from .brokers.consolidate import ConsolidationError, consolidate_paths
+from .brokers.manual_assets import add_asset, load_manual, remove_asset, save_manual
 from .brokers.storage import PrivateBrokerStore
 from .cases.conditions_case import (
     DEFAULT_CONDITIONS_AS_OF,
@@ -357,6 +358,28 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--report", default=None, help="Markdown report output (risk-report)")
         sub.add_argument("--xlsx", default=None, help="Excel workbook output (risk-report)")
         sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
+    p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
+    p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
+    p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
+    p_asset.add_argument("--name", default=None)
+    p_asset.add_argument("--symbol", default=None)
+    p_asset.add_argument("--currency", default=None)
+    p_asset.add_argument("--quantity", type=float, default=None)
+    p_asset.add_argument("--amount", type=float, default=None)
+    p_asset.add_argument("--unit-price", type=float, default=None)
+    p_asset.add_argument("--weight-grams", type=float, default=None)
+    p_asset.add_argument("--purity", type=float, default=None)
+    p_asset.add_argument("--spot-price-per-gram", type=float, default=None)
+    p_asset.add_argument("--acquisition-price", type=float, default=None)
+    p_asset.add_argument("--acquisition-date", default=None)
+    p_asset.add_argument("--premium-pct", type=float, default=None)
+    p_asset.add_argument("--liquidation-spread-pct", type=float, default=None)
+    p_asset.add_argument("--valuation-source", default=None)
+    p_asset.add_argument("--locked", action="store_true")
+    p_asset.add_argument("--lot-id", default=None)
+    p_asset.add_argument("--portfolio-id", default="default")
+    p_asset.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
+    p_asset.add_argument("--output", default=None)
     p_refresh = portfolio_sub.add_parser("refresh", help="Sync all configured brokers, then show the consolidated portfolio and data quality")
     p_refresh.add_argument("--portfolio-id", default="default", help="Broker portfolio id to sync and consolidate (default: default)")
     p_refresh.add_argument("--profile", default=None)
@@ -636,6 +659,9 @@ def _write_consolidated_temp(args) -> Path:
     brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
     portfolio_id = getattr(args, "portfolio_id", "default") or "default"
     paths = _broker_portfolio_paths(brokers, portfolio_id)
+    manual_path = resolve_portfolio_path(None, "manual", portfolio_id)
+    if manual_path.is_file():
+        paths.append(manual_path)
     base_currency = getattr(args, "base_currency", "EUR") or "EUR"
     try:
         consolidated = consolidate_paths(paths, base_currency=base_currency)
@@ -646,6 +672,53 @@ def _write_consolidated_temp(args) -> Path:
         handle.write("\n")
         temp_path = handle.name
     return Path(temp_path)
+
+
+def _handle_asset(args) -> None:
+    """Add, list or remove manual external assets in the dedicated manual portfolio."""
+    manual_path = resolve_portfolio_path(None, "manual", getattr(args, "portfolio_id", "default"))
+    doc = load_manual(manual_path)
+    action = args.asset_command
+    if action == "add":
+        if not args.kind:
+            raise EvidenceError("--kind is required for asset add")
+        spec = {
+            "name": args.name,
+            "symbol": args.symbol,
+            "currency": args.currency,
+            "quantity": args.quantity,
+            "amount": args.amount,
+            "unit_price": args.unit_price,
+            "weight_grams": args.weight_grams,
+            "purity": args.purity if args.purity is not None else 1.0,
+            "spot_price_per_gram": args.spot_price_per_gram,
+            "acquisition_price": args.acquisition_price,
+            "acquisition_date": args.acquisition_date,
+            "acquisition_premium_pct": args.premium_pct,
+            "liquidation_spread_pct": args.liquidation_spread_pct,
+            "valuation_source": args.valuation_source,
+            "locked": args.locked,
+        }
+        add_asset(doc, args.kind, spec)
+        save_manual(manual_path, doc)
+        payload = {"status": "added", "kind": args.kind, "path": str(manual_path), "assets": len(doc.get("lots", []))}
+    elif action == "remove":
+        if not args.lot_id:
+            raise EvidenceError("--lot-id is required for asset remove")
+        removed = remove_asset(doc, args.lot_id)
+        if removed:
+            save_manual(manual_path, doc)
+        payload = {"status": "removed" if removed else "not_found", "lot_id": args.lot_id, "assets": len(doc.get("lots", []))}
+    else:
+        payload = {
+            "path": str(manual_path),
+            "assets": [
+                {"lot_id": row.get("lot_id"), "kind": row.get("metadata", {}).get("kind"), "currency": row.get("currency"), "market_value": row.get("market_value"), "locked": row.get("locked")}
+                for row in doc.get("lots", [])
+            ],
+        }
+    text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else "\n".join(f"{k}={v}" for k, v in payload.items()) + "\n"
+    _write_output(text, getattr(args, "output", None))
 
 
 def _handle_portfolio_refresh(args) -> None:
@@ -681,6 +754,9 @@ def _handle_portfolio_refresh(args) -> None:
 def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements
     """Read-only portfolio import, validation, overview and exposure/inventory views."""
     command = args.portfolio_command
+    if command == "asset":
+        _handle_asset(args)
+        return
     if command == "refresh":
         _handle_portfolio_refresh(args)
         return
