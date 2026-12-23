@@ -15,6 +15,7 @@ from .artifacts import iso_utc
 from .artifacts import parse_iso as parse_statements_iso
 from .brokers.cli import add_brokers_parser, handle_brokers, resolve_portfolio_path
 from .brokers.consolidate import ConsolidationError, consolidate_paths
+from .brokers.fx_acquire import acquire_rates, to_portfolio_payload
 from .brokers.manual_assets import add_asset, load_manual, remove_asset, save_manual
 from .brokers.storage import PrivateBrokerStore
 from .cases.conditions_case import (
@@ -675,6 +676,24 @@ def _write_consolidated_temp(args) -> Path:
     return Path(temp_path)
 
 
+def _auto_acquire_fx(portfolio: dict, as_of) -> None:
+    """Fetch reference FX for the portfolio's currencies so analysis needs no manual rates."""
+    from datetime import date as _date
+    from urllib.request import urlopen
+
+    def http_get(url):
+        with urlopen(url, timeout=15) as resp:
+            return resp.read().decode("utf-8")
+
+    reference = as_of or _date.today()
+    try:
+        rates = acquire_rates(portfolio, http_get, reference)
+    except Exception:  # pylint: disable=broad-exception-caught
+        return
+    if rates:
+        merge_fx_rates(portfolio, to_portfolio_payload(rates))
+
+
 def _handle_asset(args) -> None:
     """Add, list or remove manual external assets in the dedicated manual portfolio."""
     manual_path = resolve_portfolio_path(None, "manual", getattr(args, "portfolio_id", "default"))
@@ -812,6 +831,8 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     if fx_path:
         fx_payload = json.loads(Path(fx_path).read_text(encoding="utf-8"))
         merge_fx_rates(portfolio, fx_payload)
+    elif not portfolio.get("fx_rates"):
+        _auto_acquire_fx(portfolio, as_of)
     analysis_paths = []
     for item in getattr(args, "analysis_results", None) or []:
         p = Path(item)
