@@ -10,6 +10,33 @@ Last updated: 2026-12-23
 - **Quality:** `flock .testlock env uv run python -m unittest discover -s tests -q` passes all offline tests. Ruff and formatting are clean; Pylint reports 10.00/10 with only existing duplicate-code notices. The Gateway path is verified read-only for one account; no live trading or account-changing call was made.
 - Milestone 0–7.1.1 live AI spend stayed within the configured budgets; no paid subscriptions were purchased.
 
+
+## Milestone 7.1.3 continuation plan (in progress)
+
+Goal: connect existing market-data / company research / dependency / readiness engines to the real synchronized portfolio. IBKR Flex parked; no new subscriptions; read-only.
+
+### Completed
+- 7.1.2 accepted and pushed (`83a963e`). Full-history privacy audit clean.
+- Item 1 (NAV bridge): EUR 152k->167k jump was entirely three example manual assets (gold/cash/crypto ~EUR 15.4k); removed; real consolidated NAV ~EUR 152k; no duplicate accounts/lots; no example assets in any stored snapshot.
+- Item 2: `src/invest/brokers/fx_acquire.py` — automatic ECB FX (required-pair detection, inverse + EUR triangulation, as-of/staleness, market-vs-broker labels); portfolio views auto-acquire FX when none supplied. Commit `83a963e`.
+- Item 5: demonstration isolation — live namespace mutations require `--real`; demo assets use separate `--portfolio-id`; regression tests. Commit `66a8e12`.
+- 7.1.3B market data: `src/invest/brokers/market_data_acquire.py` builds the risk engine `market_data` dict (prices/fx/benchmark/risk_free) from real holdings via the keyless Yahoo chart route, with instrument/listing symbol resolution + exchange suffixes; live 55/68 symbols (~84% NAV price coverage). Commit `35bd576`. The existing risk engine then computes historical performance + risk on the real portfolio (TWR/benchmark/excess, correlations).
+
+### Remaining (next sessions)
+- **7.1.3B remaining — economic classification (item 3):** sector/industry/geo/ADR/fund-vs-equity/CFD from deterministic metadata first (EODHD/FMP/Marketstack/Finnhub + instrument metadata), AI only when needed; persist cache; report confidence + NAV coverage. Wire into instruments so sector/geography exposures populate (currently "Unknown").
+- **7.1.3C:** fund look-through (ETF holdings), company research integration via existing `invest analyze` (issuer-level reuse, freshness), research depth tiers + prioritization + cost estimate + resume (budget: EUR 3 cumulative, OpenAI).
+- **7.1.3D:** portfolio-wide economic dependency aggregation; coverage/readiness by NAV and eligible denominator (asset-class aware); CLI: `portfolio enrich`, `enrich --market-only`, `coverage`, `research-plan`, `analyze --depth --budget`, `dependencies`, keep `refresh` lightweight.
+- **7.1.3E:** run market-only then standard-depth analysis on the real portfolio; private consolidated report; NAV-weighted coverage table; independent checks; docs; acceptance.
+
+### Open issue to investigate
+- Risk report NAV (EUR 159,220) vs overview NAV (EUR 152,477): likely market-data FX vs broker FX / applied prices. Reconcile in 7.1.3D/E (broker vs independent valuation must be distinct, not masked).
+
+### Budget
+- OpenAI: 0 of EUR 3 spent so far in 7.1.3.
+
+### Relevant modules
+- `src/invest/brokers/{fx_acquire,market_data_acquire,manual_assets,broker_report}.py`, `src/invest/portfolio/{risk_market,readiness,accounting}.py`, `src/invest/data/providers.py`, `scripts/fetch_real_portfolio_data.py`.
+
 ## Milestone summary
 
 - **M0 offline case:** FCFF/tariff valuation, two listings of one issuer, versioned evidence, point-in-time cutoff, replay and validation.
