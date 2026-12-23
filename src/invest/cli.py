@@ -389,6 +389,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--method", action="append", default=None, help="Allocation method(s) to compute (7.2 strategic-allocation)")
         sub.add_argument("--conditions", default=None, help="Optional M3 conditions JSON (else auto-built from fixtures) for tactical signals")
         sub.add_argument("--no-conditions", dest="use_conditions", action="store_false", default=True, help="Use neutral tactical signals (ignore economic conditions)")
+        sub.add_argument("--ai", dest="use_ai", action="store_true", default=False, help="Opt-in: controlled AI economic interpretation (public facts only; budget-capped)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
     p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
     p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
@@ -971,6 +972,22 @@ def _allocation_covariance(args, computed: dict | None = None) -> dict | None:
         return None
 
 
+def _run_economic_intelligence(cmas: dict, weights: dict | None) -> dict:
+    """Opt-in controlled AI economic interpretation (public facts + weights only, capped)."""
+    from .portfolio.economic_intelligence import economic_intelligence  # pylint: disable=import-outside-toplevel
+
+    if not env("OPENAI_API_KEY"):
+        return {"status": "unavailable", "reason": "no OPENAI_API_KEY configured"}
+    try:
+        from .company.ai import OpenAIClient  # pylint: disable=import-outside-toplevel
+
+        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=4.0, http=CachedHttpClient(cache_dir=Path(".cache/invest/ai"), user_agent="invest/0.1"), cache_dir=Path(".cache/invest/ai"))
+        facts = {k: (v.get("value") if isinstance(v, dict) else v) for k, v in (((cmas.get("acquisition") or {}).get("inputs")) or {}).items()}
+        return economic_intelligence(ai_client, economic_facts=facts, asset_class_weights=weights, enabled=True)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        return {"status": "error", "error": f"{type(exc).__name__}: {str(exc)[:150]}"}
+
+
 def _post_tactical_constraints(weights: dict, profile: dict, current: dict | None) -> dict:
     """Revalidate investor constraints after tactical adjustments (tolerance vs capacity)."""
     from .portfolio.constraints import audit_constraints  # pylint: disable=import-outside-toplevel
@@ -1077,6 +1094,8 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
                 total_nav=total_nav,
                 horizon_years=horizon,
             )
+            if getattr(args, "use_ai", False):
+                comprehensive["20_economic_intelligence"] = _run_economic_intelligence(cmas, tactical.get("tactical_weights"))
             if getattr(args, "report", None):
                 Path(args.report).parent.mkdir(parents=True, exist_ok=True)
                 Path(args.report).write_text(render_allocation_markdown(comprehensive), encoding="utf-8")
