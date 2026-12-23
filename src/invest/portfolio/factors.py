@@ -10,6 +10,7 @@ TAXONOMY = [
     "oil_energy",
     "semiconductor_demand_capacity",
     "ai_infrastructure_capex",
+    "software_demand",
     "consumer_demand",
     "fx",
     "tariffs_trade_restrictions",
@@ -25,6 +26,7 @@ FACTOR_LABELS = {
     "oil_energy": "Oil and energy",
     "semiconductor_demand_capacity": "Semiconductor demand and capacity",
     "ai_infrastructure_capex": "AI infrastructure expenditure",
+    "software_demand": "Enterprise software demand",
     "consumer_demand": "Consumer demand",
     "fx": "Foreign exchange",
     "tariffs_trade_restrictions": "Trade restrictions and tariffs",
@@ -39,8 +41,10 @@ def classify_economic_factor(cause_id: str, name: str = "", mechanism: str = "",
     text = " ".join([str(cause_id or ""), str(name or ""), str(mechanism or ""), str((factor_key or {}).get("subject") or ""), str((factor_key or {}).get("metric") or "")]).lower()
     if any(term in text for term in ("brent", "crude", "oil", "jet fuel", "fuel", "natural gas", "energy", "refin", "lng")):
         return "oil_energy"
-    if any(term in text for term in ("semiconductor", "foundry", "wafer", "chip", "tsmc", "advanced node", "capacity utilization", "top_foundry")):
+    if any(term in text for term in ("semiconductor", "foundry", "wafer", "wafer output", "chip", "tsmc", "advanced node", "capacity utilization", "top_foundry")):
         return "semiconductor_demand_capacity"
+    if any(term in text for term in ("enterprise software", "software demand", "software spending")):
+        return "software_demand"
     if any(term in text for term in ("ai capex", "ai capital", "data center", "data-centre", "hyperscaler", "artificial intelligence", "gpu", "ai infrastructure", "cloud capex")):
         return "ai_infrastructure_capex"
     if any(term in text for term in ("credit spread", "high yield", "high-yield", "oas", "default rate", "corporate credit")):
@@ -636,6 +640,20 @@ def economic_factor_exposure_analysis(
             "validated_analysis_nav_share": (sum(float(row.get("market_value_base") or 0.0) for row in analysis_reuse if row.get("validated_for_valuation_stress")) / total_nav) if total_nav else 0.0,
             "rejected_valuation_inputs_count": len(valuation_inputs_rejected),
         },
+        "coverage_block": {
+            "positions_count": len(positions),
+            "mapped_share_of_nav": (mapped_total / total_nav) if total_nav else None,
+            "unmapped_share_of_nav": (unmapped_total / total_nav) if total_nav else None,
+            "factor_channels_used": len(factor_aggregates),
+            "dependency_edges_used": dependency_edge_count,
+            "distinct_dynamic_factors": sorted(taxonomy_dynamic),
+            "positions_with_any_analysis": len(analysis_reuse),
+            "positions_with_validated_analysis": sum(1 for row in analysis_reuse if row.get("validated_for_valuation_stress")),
+            "unmapped_instruments": sorted({row.get("symbol") for row in unmapped_records if row.get("symbol")}),
+            "source_notes": (
+                "Factor mapping uses an explicit economic_factor_map when present, else deterministic economic classification + sector defaults; unmapped value is reported, never treated as zero."
+            ),
+        },
         "double_counting_controls": {
             "lookthrough_fund_value_allocated_to_underlyings": True,
             "fund_residual_kept_as_indirect_fund": True,
@@ -695,7 +713,10 @@ def _map_lookup(market_data: dict, position: dict, analysis: dict | None) -> str
 
 
 def _sector_default(position: dict) -> str | None:
-    text = f"{position.get('sector') or ''} {position.get('asset_class') or ''} {position.get('symbol') or ''} {position.get('name') or ''}".lower()
+    # Prefer the deterministic economic classification when the broker left the sector
+    # generic, so sector-default factors reflect classified instead of coarse brokers data.
+    sector = position.get("sector") if position.get("sector") not in (None, "", "Unknown") else ""
+    text = f"{sector} {position.get('classification_asset_class') or position.get('asset_class') or ''} {position.get('symbol') or ''} {position.get('name') or ''}".lower()
     if any(t in text for t in ("bond", "fixed", "government", "treasury", "short_duration", "money_market", "cash")):
         return "interest_rates"
     if any(t in text for t in ("crypto", "digital assets", "physical gold", "gold", "precious", "commodit")):

@@ -1745,6 +1745,11 @@ def performance_analysis(
     coverage_weights = []
     min_coverage_fraction = float(cfg.get("min_coverage_fraction") or 0.8)
     local_portfolio_returns = []
+    # Coverage is measured against the priceable portion of the portfolio: holdings with no
+    # usable series at all (unresolved/delisted) cannot be covered in any period and are
+    # disclosed separately instead of being counted as missing every period.
+    unpriceable_ids = {asset_id for asset_id, series in (panel["local_returns"] or {}).items() if not any(v is not None for v in series)}
+    priceable_weight = sum(weight for asset_id, weight in (panel["weights"] or {}).items() if weight > 0 and asset_id not in unpriceable_ids)
     for idx in range(len(period_returns)):
         start_date, end_date = aligned_dates[idx], aligned_dates[idx + 1]
         start_nav = navs[idx] if actual else nav_start_base
@@ -1760,6 +1765,10 @@ def performance_analysis(
                     continue
                 local_series = panel["local_returns"].get(asset_id) or []
                 fx_series = panel["fx_returns"].get(asset_id) or []
+                if not any(v is not None for v in local_series):
+                    # Permanently unpriceable holding (unresolved/delisted): excluded from the
+                    # covered-weight denominator rather than counted as missing every period.
+                    continue
                 if ret_idx >= len(local_series) or ret_idx >= len(fx_series):
                     continue
                 lr, fr = local_series[ret_idx], fx_series[ret_idx]
@@ -1830,7 +1839,8 @@ def performance_analysis(
             component_sums[key] += value
     arithmetic_sum = sum(period_returns)
     local_compounded = math.prod(1.0 + r for r in local_portfolio_returns) - 1.0 if local_portfolio_returns else None
-    coverage_min = min(coverage_weights) if coverage_weights else 1.0
+    coverage_ratios = [(weight / priceable_weight) if priceable_weight > 0 else weight for weight in coverage_weights]
+    coverage_min = min(coverage_ratios) if coverage_ratios else 1.0
     coverage_ok = bool(coverage_min >= min_coverage_fraction - 1e-9)
     if not coverage_ok:
         risk = {
@@ -1841,6 +1851,10 @@ def performance_analysis(
             "coverage_status": "below_configured_minimum",
             "min_coverage_fraction": min_coverage_fraction,
             "minimum_period_weight_coverage": coverage_min,
+            "coverage_basis": "fraction of priceable portfolio weight reported each period; permanently unpriceable holdings excluded and disclosed",
+            "priceable_weight": round(priceable_weight, 6),
+            "unpriceable_weight": round(sum((panel["weights"] or {}).get(a, 0.0) for a in unpriceable_ids), 6),
+            "unpriceable_assets": sorted(unpriceable_ids),
         }
     else:
         risk = {
@@ -1849,6 +1863,10 @@ def performance_analysis(
             "coverage_status": "ok",
             "min_coverage_fraction": min_coverage_fraction,
             "minimum_period_weight_coverage": coverage_min,
+            "coverage_basis": "fraction of priceable portfolio weight reported each period; permanently unpriceable holdings excluded and disclosed",
+            "priceable_weight": round(priceable_weight, 6),
+            "unpriceable_weight": round(sum((panel["weights"] or {}).get(a, 0.0) for a in unpriceable_ids), 6),
+            "unpriceable_assets": sorted(unpriceable_ids),
         }
     benchmark_valid = [float(r) for r in benchmark_aligned if r is not None] if benchmark_aligned and all(r is not None for r in benchmark_aligned) else []
     benchmark_total_return = (math.prod(1.0 + r for r in benchmark_valid) - 1.0) if benchmark_valid else None
@@ -2067,6 +2085,11 @@ def current_holdings_risk_metrics(
     weights = panel.get("weights") or {}
     dates = panel.get("dates") or []
     min_coverage = float(cfg.get("min_coverage_fraction") or 0.8)
+    # Assets with no usable series (unresolved/delisted holdings) cannot contribute to a
+    # return in any period. They are disclosed separately rather than being counted as
+    # "missing every period", so coverage reflects the priceable portion of the portfolio.
+    unpriceable = {asset_id for asset_id, weight in weights.items() if weight > 0 and not any(v is not None for v in (panel["returns"].get(asset_id) or []))}
+    priceable_weight = sum(weight for asset_id, weight in weights.items() if weight > 0 and asset_id not in unpriceable)
     portfolio_returns = []
     coverages = []
     length = max(0, len(dates) - 1)
@@ -2074,7 +2097,7 @@ def current_holdings_risk_metrics(
         weighted = 0.0
         covered = 0.0
         for asset_id, weight in weights.items():
-            if weight <= 0:
+            if weight <= 0 or asset_id in unpriceable:
                 continue
             series = panel["returns"].get(asset_id) or []
             if idx < len(series) and series[idx] is not None:
@@ -2082,7 +2105,8 @@ def current_holdings_risk_metrics(
                 covered += weight
         if covered > 0:
             portfolio_returns.append(weighted / covered)
-            coverages.append(covered)
+            # Coverage relative to the priceable portion of the portfolio.
+            coverages.append(covered / priceable_weight if priceable_weight > 0 else covered)
         else:
             portfolio_returns.append(0.0)
             coverages.append(0.0)
@@ -2113,6 +2137,15 @@ def current_holdings_risk_metrics(
         "periods_per_year": periods,
         "n_obs": len(portfolio_returns),
         "risk": risk,
-        "coverage": {"minimum_period_weight_coverage": min_cov, "min_coverage_fraction": min_coverage, "coverage_requirement_met": coverage_ok, "panel_coverage": panel.get("coverage")},
+        "coverage": {
+            "minimum_period_weight_coverage": min_cov,
+            "coverage_basis": "fraction of priceable portfolio weight reported each period; permanently unpriceable holdings are excluded and disclosed",
+            "priceable_weight": round(priceable_weight, 6),
+            "unpriceable_weight": round(sum(weights[a] for a in unpriceable), 6),
+            "unpriceable_assets": sorted(unpriceable),
+            "min_coverage_fraction": min_coverage,
+            "coverage_requirement_met": coverage_ok,
+            "panel_coverage": panel.get("coverage"),
+        },
         "note": "Daily/period-frequency current-holdings risk is a hypothetical model-portfolio calculation using current weights; it is separate from actual historical portfolio NAV performance.",
     }

@@ -812,7 +812,15 @@ def _apply_classification_inputs(portfolio: dict, market_data: dict, analysis: d
         if instrument:
             instrument["provider_name"] = inputs.get("provider_name") or inputs.get("name")
             instrument["classification_inputs"] = inputs
-    classify_portfolio(portfolio)
+    summary = classify_portfolio(portfolio)
+    if market_data:
+        # Seed an explicit economic factor map from trusted deterministic evidence
+        # (company-research dependencies, fund look-through, classification).
+        from .portfolio.factor_map import apply_factor_map_to_market_data, seed_factor_map  # pylint: disable=import-outside-toplevel
+
+        seeded = seed_factor_map(portfolio, analysis, summary.get("fund_lookthrough") if isinstance(summary, dict) else None)
+        apply_factor_map_to_market_data(market_data, seeded)
+        return summary
 
 
 def _lookthrough_payload(computed: dict, portfolio: dict) -> dict:
@@ -963,6 +971,9 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     analysis = load_analysis_results(analysis_paths)
     risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness", "nav-bridge", "lookthrough"}
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
+    if market_data and market_data.get("source") == "auto_provider_matrix":
+        # Real public provider series (prices/FX/benchmark) acquired into the risk engine.
+        market_data.setdefault("data_classification", "real_market_data_public_source")
     _apply_classification_inputs(portfolio, market_data, analysis)
     config = {}
     if getattr(args, "config", None):

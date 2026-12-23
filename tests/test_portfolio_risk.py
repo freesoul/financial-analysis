@@ -958,6 +958,35 @@ class PerformanceDisclosureTests(unittest.TestCase):
         self.assertIn("not verified against investor broker statements", disclosure["excess_return_disclaimer"])
 
 
+class RiskCoverageBasisTests(unittest.TestCase):
+    def test_unpriceable_holdings_excluded_from_coverage_denominator(self):
+        from invest.portfolio.risk_market import current_holdings_risk_metrics
+
+        # Two priced assets and one unpriceable asset; coverage should be measured over the
+        # priceable weight so the gate reflects the data we can actually use.
+        computed = {
+            "base_currency": "EUR",
+            "as_of": "2026-12-31",
+            "positions": [
+                {"lot_id": "a", "instrument_id": "a", "listing_id": "a", "symbol": "A", "asset_class": "equity", "currency": "EUR", "market_value_base": 70.0, "market_price": 10.0},
+                {"lot_id": "b", "instrument_id": "b", "listing_id": "b", "symbol": "B", "asset_class": "equity", "currency": "EUR", "market_value_base": 30.0, "market_price": 10.0},
+            ],
+            "cash_positions": [],
+            "totals": {"total_net_assets": 100.0},
+        }
+        market = {
+            "prices": {
+                "a": [{"date": f"2025-{m:02d}-28", "close": 10.0 + m} for m in range(1, 25)],
+            }
+        }
+        from invest.portfolio.risk_market import DEFAULT_RISK_CONFIG
+
+        result = current_holdings_risk_metrics(computed, market, config=DEFAULT_RISK_CONFIG, frequency="monthly")
+        # B has no series -> it is unpriceable and disclosed, not counted against coverage.
+        self.assertIn("b", result["coverage"]["unpriceable_assets"])
+        self.assertLess(result["coverage"]["unpriceable_weight"], 0.5)
+
+
 class CorrelationCoverageTests(unittest.TestCase):
     def test_short_history_does_not_truncate_pairwise_sample(self):
         from invest.portfolio.risk_market import correlation_and_diversification_analysis

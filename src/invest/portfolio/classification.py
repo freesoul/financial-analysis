@@ -261,6 +261,43 @@ _CURATED = {
     "ETH": {"name": "Ethereum", "sector": "Digital Assets", "industry": "Cryptoasset", "country": "Unknown", "asset_class": "crypto"},
 }
 
+
+# Curated sector/industry for common listed holdings whose venue symbol is terse.
+_SECTOR_LOOKUP = {
+    "ADBE": ("Technology", "Software", "United States", "equity"),
+    "ADC": ("Real Estate", "Retail REIT", "United States", "reit"),
+    "CNQ": ("Energy", "Oil & Gas Production", "Canada", "equity"),
+    "KO": ("Consumer Staples", "Beverages", "United States", "equity"),
+    "FSLR": ("Technology", "Solar Energy Equipment", "United States", "equity"),
+    "HSY": ("Consumer Staples", "Confectionery", "United States", "equity"),
+    "MCD": ("Consumer Discretionary", "Restaurants", "United States", "equity"),
+    "MELI": ("Consumer Discretionary", "E-commerce", "Argentina", "equity"),
+    "NFLX": ("Communication Services", "Streaming Media", "United States", "equity"),
+    "PEP": ("Consumer Staples", "Beverages", "United States", "equity"),
+    "O": ("Real Estate", "Retail REIT", "United States", "reit"),
+    "VICI": ("Real Estate", "Specialty REIT", "United States", "reit"),
+    "WPC": ("Real Estate", "Diversified REIT", "United States", "reit"),
+    "AAPL": ("Technology", "Consumer Electronics", "United States", "equity"),
+    "MSFT": ("Technology", "Software", "United States", "equity"),
+    "NVDA": ("Technology", "Semiconductors", "United States", "equity"),
+    "AMZN": ("Consumer Discretionary", "E-commerce", "United States", "equity"),
+    "META": ("Communication Services", "Interactive Media", "United States", "equity"),
+    "TSLA": ("Consumer Discretionary", "Automobiles", "United States", "equity"),
+    "JPM": ("Financials", "Diversified Banks", "United States", "equity"),
+    "LLY": ("Health Care", "Pharmaceuticals", "United States", "equity"),
+    "JNJ": ("Health Care", "Pharmaceuticals", "United States", "equity"),
+    "ABBV": ("Health Care", "Biotechnology", "United States", "equity"),
+    "MRK": ("Health Care", "Pharmaceuticals", "United States", "equity"),
+    "NVS": ("Health Care", "Pharmaceuticals", "Switzerland", "equity"),
+    "GOOGL": ("Communication Services", "Interactive Media", "United States", "equity"),
+    "UNH": ("Health Care", "Managed Care", "United States", "equity"),
+    "BNP": ("Financials", "Diversified Banks", "France", "equity"),
+    "DG": ("Consumer Discretionary", "Home Improvement Retail", "France", "equity"),
+    "RMS": ("Consumer Discretionary", "Luxury Goods", "France", "equity"),
+    "RACE": ("Consumer Discretionary", "Luxury Automobiles", "Italy", "equity"),
+    "NOV": ("Energy", "Oil & Gas Equipment", "United States", "equity"),
+}
+
 # Name fragments that deterministically indicate a fund structure.
 _FUND_NAME_HINTS = (" UCITS ETF", " ETF", "ISHARES", "XTRACKERS", "SPDR ", "WISDOMTREE", "INVESCO ", "VANGUARD ", "AMUNDI ", "FUND")
 _ETC_NAME_HINTS = (" ETC", "PHYSICAL GOLD", "PHYSICAL SILVER", "PHYSICAL PLATINUM", "PHYSICAL PALLADIUM", "PHYSICAL METALS")
@@ -391,6 +428,18 @@ def classify_instrument(instrument: dict, listing: dict | None = None, provider_
         result.source = "curated_instrument_table"
         result.confidence = "high"
         result.evidence.append("curated_table")
+        return result
+
+    # 1b. Curated sector lookup by base ticker (handles terse foreign symbols like RMS/LDO).
+    if base_symbol in _SECTOR_LOOKUP:
+        sector, industry, country, asset_class = _SECTOR_LOOKUP[base_symbol]
+        result.sector = sector
+        result.industry = industry
+        result.country = country
+        result.asset_class = asset_class
+        result.source = "curated_sector_lookup"
+        result.confidence = "high"
+        result.evidence.append("curated_sector_lookup")
         return result
 
     # 2. Provider instrument names (e.g. EODHD exchange symbol lists) are deterministic

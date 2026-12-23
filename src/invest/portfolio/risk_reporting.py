@@ -193,14 +193,21 @@ def _write_minimal_xlsx(report: dict, path: Path) -> None:
     cov = corr.get("stabilized_covariance") or {}
     if cov:
         rc = [["Asset", "Weight", "Marginal risk contribution", "Component risk contribution", "Percent of risk"]]
-        for idx, asset_id in enumerate(corr.get("asset_ids") or []):
+        # The covariance is estimated over its own eligible asset subset, which can be a
+        # subset of the full correlation asset_ids; index by the covariance's asset ids.
+        cov_ids = cov.get("asset_ids") or corr.get("asset_ids") or []
+        weights = cov.get("weights") or []
+        marginal = cov.get("marginal_risk_contribution") or []
+        component = cov.get("component_risk_contribution") or []
+        component_pct = cov.get("component_risk_pct") or []
+        for idx, asset_id in enumerate(cov_ids):
             rc.append(
                 [
                     asset_id,
-                    (cov.get("weights") or [None] * (idx + 1))[idx],
-                    (cov.get("marginal_risk_contribution") or [None] * (idx + 1))[idx],
-                    (cov.get("component_risk_contribution") or [None] * (idx + 1))[idx],
-                    (cov.get("component_risk_pct") or [None] * (idx + 1))[idx],
+                    weights[idx] if idx < len(weights) else None,
+                    marginal[idx] if idx < len(marginal) else None,
+                    component[idx] if idx < len(component) else None,
+                    component_pct[idx] if idx < len(component_pct) else None,
                 ]
             )
         sheets.append(("RiskContributions", rc))
@@ -315,14 +322,21 @@ def write_risk_excel(report: dict, path: Path) -> None:  # pylint: disable=too-m
     if cov:
         rc = wb.create_sheet("RiskContributions")
         rc.append(["Asset", "Weight", "Marginal risk contribution", "Component risk contribution", "Percent of risk"])
-        for idx, asset_id in enumerate(corr.get("asset_ids") or []):
+        # The covariance is estimated over its own eligible asset subset, which can be a
+        # subset of the full correlation asset_ids; index by the covariance's asset ids.
+        cov_ids = cov.get("asset_ids") or corr.get("asset_ids") or []
+        weights = cov.get("weights") or []
+        marginal = cov.get("marginal_risk_contribution") or []
+        component = cov.get("component_risk_contribution") or []
+        component_pct = cov.get("component_risk_pct") or []
+        for idx, asset_id in enumerate(cov_ids):
             rc.append(
                 [
                     asset_id,
-                    (cov.get("weights") or [None] * (idx + 1))[idx],
-                    (cov.get("marginal_risk_contribution") or [None] * (idx + 1))[idx],
-                    (cov.get("component_risk_contribution") or [None] * (idx + 1))[idx],
-                    (cov.get("component_risk_pct") or [None] * (idx + 1))[idx],
+                    weights[idx] if idx < len(weights) else None,
+                    marginal[idx] if idx < len(marginal) else None,
+                    component[idx] if idx < len(component) else None,
+                    component_pct[idx] if idx < len(component_pct) else None,
                 ]
             )
     fsheet = wb.create_sheet("FactorExposures")
@@ -681,7 +695,7 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
             "fund_lookthrough": (computed.get("lookthrough_exposure") or {}).get("fund_lookthrough"),
             "company_analysis_coverage": (computed.get("lookthrough_exposure") or {}).get("company_analysis_coverage"),
         },
-        "market_data": {"coverage": (market_data or {}).get("coverage")},
+        "market_data": {"coverage": (market_data or {}).get("coverage"), "factor_map_seed": (market_data or {}).get("factor_map_seed")},
         "risk": performance.get("risk"),
         "correlations": correlations,
         "risk_by_frequency": risk_by_frequency,
