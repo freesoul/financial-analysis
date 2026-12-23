@@ -2,8 +2,9 @@
 
 import csv
 import io
+import statistics
 import urllib.parse
-from datetime import UTC
+from datetime import UTC, datetime
 
 from ..errors import ProviderError
 from .http import CachedHttpClient, HttpResponse
@@ -14,6 +15,7 @@ ECB_EURUSD_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00
 MARKETSTACK_V2_TICKER = "https://api.marketstack.com/v2/tickers/{symbol}"
 MARKETSTACK_V1_TICKER = "https://api.marketstack.com/v1/tickers/{symbol}"
 MARKETSTACK_EOD_LATEST = "https://api.marketstack.com/v1/eod/latest"
+MARKETSTACK_EOD = "https://api.marketstack.com/v1/eod"
 FINNHUB_BASE = "https://finnhub.io/api/v1"
 FMP_BASE = "https://financialmodelingprep.com/stable"
 EODHD_BASE = "https://eodhd.com/api"
@@ -21,6 +23,85 @@ EODHD_BASE = "https://eodhd.com/api"
 
 def _iso(value) -> str:
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def eodhd_currency_code_evidence(payload: dict) -> dict:
+    """Classify EODHD exchange-symbol-list currency conventions.
+
+    The payload is expected to be a dictionary with an ``items`` list whose
+    entries use EODHD's exchange symbol-list keys (``Code``, ``Exchange``,
+    ``Currency``, ``Type``, ``Isin``, ``Name``). Instrument tickers ending in
+    ``X`` or currencies reported as ``GBp``/``GBX`` indicate pence-quoted
+    (minor-unit) UK instruments. The convention is only ``minor_units_GBX``
+    when every such instrument is a UK-listed GBP instrument; otherwise the
+    listing is ``mixed_or_unknown``.
+    """
+    items = payload.get("items") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        items = []
+    valid_items = [item for item in items if isinstance(item, dict)]
+
+    exchange = next((item.get("Exchange") for item in valid_items if item.get("Exchange")), None)
+    if exchange is None and isinstance(payload, dict):
+        exchange = payload.get("exchange")
+
+    def _is_gbx_coded(item: dict) -> bool:
+        code = str(item.get("Code") or "")
+        currency = str(item.get("Currency") or "")
+        return code.upper().endswith("X") or currency.upper() == "GBX" or currency == "GBp"
+
+    def _is_uk_gbp(item: dict) -> bool:
+        exchange_code = str(item.get("Exchange") or "").upper()
+        currency = str(item.get("Currency") or "").upper()
+        uk_listed = exchange_code.startswith("LSE") or exchange_code.startswith("XLON")
+        return uk_listed and currency in {"GBP", "GBX"}
+
+    gbx_items = [item for item in valid_items if _is_gbx_coded(item)]
+    if not gbx_items:
+        convention = "major_units"
+    elif all(_is_uk_gbp(item) for item in gbx_items):
+        convention = "minor_units_GBX"
+    else:
+        convention = "mixed_or_unknown"
+
+    def _isin(item: dict):
+        value = item.get("Isin")
+        return value if value is not None else item.get("ISIN")
+
+    observations = len(valid_items)
+    return {
+        "exchange": exchange,
+        "observations": observations,
+        "gbp_pence_fraction": (len(gbx_items) / observations) if observations else None,
+        "sample": [{"code": item.get("Code"), "type": item.get("Type"), "isin": _isin(item)} for item in valid_items[:5]],
+        "convention": convention,
+    }
+
+
+def currency_unit_certificate(currency: str, quote_data: list[tuple[float, float]]) -> dict:
+    """Infer whether a currency's provider prices use major or minor units.
+
+    ``quote_data`` pairs each provider price with a known reference price. The
+    median provider/known ratio is classified as ``major_units`` near 1,
+    ``minor_units`` near 100 (or 0.01 for the inverse ratio direction), and
+    ``unknown`` otherwise. Empty data is treated as ``major_units`` with a
+    ``None`` ratio.
+    """
+    ratios = [float(provider) / float(known) for provider, known in quote_data if known]
+    ratio = statistics.median(ratios) if ratios else None
+    if ratio is None or abs(ratio - 1.0) <= 0.01:
+        convention = "major_units"
+    elif abs(ratio - 100.0) <= 10.0 or abs(ratio - 0.01) <= 0.001:
+        convention = "minor_units"
+    else:
+        convention = "unknown"
+    return {
+        "currency": currency,
+        "price_scale_ratio": ratio,
+        "convention": convention,
+        "observations": len(ratios),
+        "method": "provider_vs_reference_fx_implied_ratio",
+    }
 
 
 class GleifClient:
@@ -243,6 +324,63 @@ class MarketstackClient:
             "http_status": response.status,
         }
 
+    def eod_history(
+        self,
+        symbols: list[str],
+        from_date: str,
+        to_date: str,
+        limit: int = 200,
+    ) -> dict:
+        """Fetch paginated EOD history rows for a list of symbols."""
+        key = self._require_key()
+        url = (
+            MARKETSTACK_EOD
+            + "?"
+            + urllib.parse.urlencode(
+                {
+                    "access_key": key,
+                    "symbols": ",".join(symbols),
+                    "date_from": from_date,
+                    "date_to": to_date,
+                    "limit": limit,
+                }
+            )
+        )
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"Marketstack HTTP {response.status} for EOD history")
+        payload = response.json()
+        raw_rows = payload.get("data", []) if isinstance(payload, dict) else []
+        if not isinstance(raw_rows, list):
+            raw_rows = []
+        rows = []
+        for row in raw_rows:
+            if not isinstance(row, dict):
+                continue
+            rows.append(
+                {
+                    "symbol": row.get("symbol"),
+                    "exchange": row.get("exchange"),
+                    "date": row.get("date"),
+                    "open": row.get("open"),
+                    "high": row.get("high"),
+                    "low": row.get("low"),
+                    "close": row.get("close"),
+                    "volume": row.get("volume"),
+                    "adj_close": row.get("adj_close"),
+                }
+            )
+        return {
+            "provider": "Marketstack",
+            "rows": rows,
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+            "pagination": payload.get("pagination") if isinstance(payload, dict) else None,
+        }
+
 
 class FinnhubClient:
     """Client for Finnhub company profiles and quotes."""
@@ -309,6 +447,71 @@ class FinnhubClient:
             "open": payload.get("o"),
             "previous_close": payload.get("pc"),
             "timestamp": payload.get("t"),
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def symbol_lookup(self, symbol: str, exchange: str) -> dict:
+        """Search Finnhub symbols restricted to one exchange."""
+        key = self._require_key()
+        url = f"{FINNHUB_BASE}/search?" + urllib.parse.urlencode({"token": key, "q": symbol, "exchange": exchange})
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"Finnhub HTTP {response.status} for search {symbol}")
+        payload = response.json()
+        raw_items = payload.get("result", []) if isinstance(payload, dict) else []
+        if not isinstance(raw_items, list):
+            raw_items = []
+        items = [
+            {
+                "symbol": item.get("symbol"),
+                "displaySymbol": item.get("displaySymbol"),
+                "description": item.get("description"),
+                "type": item.get("type"),
+            }
+            for item in raw_items
+            if isinstance(item, dict)
+        ]
+        return {
+            "provider": "Finnhub",
+            "query": symbol,
+            "items": items,
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def recommendation_trends(self, symbol: str) -> dict:
+        """Fetch Finnhub analyst recommendation-trend rows for a symbol."""
+        key = self._require_key()
+        url = f"{FINNHUB_BASE}/stock/recommendation?" + urllib.parse.urlencode({"symbol": symbol, "token": key})
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"Finnhub HTTP {response.status} for recommendation trends {symbol}")
+        payload = response.json()
+        raw_rows = payload if isinstance(payload, list) else []
+        rows = [
+            {
+                "symbol": item.get("symbol"),
+                "period": item.get("period"),
+                "strong_buy": item.get("strongBuy"),
+                "buy": item.get("buy"),
+                "hold": item.get("hold"),
+                "sell": item.get("sell"),
+                "strong_sell": item.get("strongSell"),
+            }
+            for item in raw_rows
+            if isinstance(item, dict)
+        ]
+        return {
+            "provider": "Finnhub",
+            "requested_symbol": symbol,
+            "rows": rows,
             "source_url": response.url,
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
@@ -600,6 +803,132 @@ class EodhdClient:
                 }
                 for item in items[:limit]
             ],
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def symbol_list(self, exchange: str) -> dict:
+        """Fetch the full EODHD symbol list for an exchange."""
+        key = self._require_key()
+        encoded = urllib.parse.quote(exchange, safe="")
+        url = f"{EODHD_BASE}/exchange-symbol-list/{encoded}?" + urllib.parse.urlencode({"api_token": key, "fmt": "json"})
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"EODHD HTTP {response.status} for exchange symbol list {exchange}")
+        payload = response.json()
+        raw_items = payload if isinstance(payload, list) else []
+        items = [
+            {
+                "code": item.get("Code"),
+                "exchange": item.get("Exchange"),
+                "name": item.get("Name"),
+                "type": item.get("Type"),
+                "isin": item.get("ISIN") if item.get("ISIN") is not None else item.get("Isin"),
+                "currency": item.get("Currency"),
+            }
+            for item in raw_items
+            if isinstance(item, dict)
+        ]
+        return {
+            "provider": "EODHD",
+            "exchange": exchange,
+            "items": items,
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def fx_series(self, pair: str, from_date: str, to_date: str) -> dict:
+        """Fetch daily EOD rows for an EODHD FOREX pair.
+
+        Verified live (2026-12-23): EODHD only accepts the concatenated
+        six-letter symbol ``EURUSD.FOREX`` (a dotted ``USD.EUR.FOREX`` returns
+        404). ``EURUSD`` quotes units of the SECOND (quote) code per ONE unit
+        of the first (base) code, e.g. 1.068 EUR per 1 USD. The returned
+        ``currency_base``/``currency_quote`` therefore split the six letters so
+        callers never have to guess the direction.
+        """
+        key = self._require_key()
+        symbol = f"{pair}.FOREX"
+        encoded = urllib.parse.quote(symbol, safe="")
+        url = f"{EODHD_BASE}/eod/{encoded}?" + urllib.parse.urlencode(
+            {
+                "api_token": key,
+                "fmt": "json",
+                "period": "d",
+                "from": from_date,
+                "to": to_date,
+            }
+        )
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"EODHD HTTP {response.status} for FX {pair}")
+        payload = response.json()
+        if not isinstance(payload, list) or not payload:
+            raise ProviderError(f"EODHD returned no FX rows for {pair}")
+        rows = [{"date": row.get("date"), "close": row.get("close")} for row in payload if isinstance(row, dict)]
+        letters = "".join(ch for ch in pair.upper().split(".")[0] if ch.isalpha())
+        currency_base = letters[:3] if len(letters) >= 6 else None
+        currency_quote = letters[3:6] if len(letters) >= 6 else None
+        return {
+            "provider": "EODHD",
+            "symbol": symbol,
+            "rows": rows,
+            "currency_base": currency_base,
+            "currency_quote": currency_quote,
+            "quote_convention": "units_of_quote_per_one_base",
+            "source_url": response.url,
+            "retrieved_at": _iso(response.retrieved_at),
+            "sha256": response.sha256,
+            "http_status": response.status,
+        }
+
+    def intraday_chart(
+        self,
+        symbol: str,
+        from_ts: int,
+        to_ts: int,
+        interval: str = "5m",
+    ) -> dict:
+        """Fetch intraday bars and reduce them to daily-dated close points."""
+        key = self._require_key()
+        encoded = urllib.parse.quote(symbol, safe="")
+        url = f"{EODHD_BASE}/intraday/{encoded}?" + urllib.parse.urlencode(
+            {
+                "api_token": key,
+                "fmt": "json",
+                "interval": interval,
+                "from": from_ts,
+                "to": to_ts,
+            }
+        )
+        response = self.http.get(url, headers={"Accept": "application/json"})
+        if response.status != 200:
+            self.http.raise_for_status(response)
+            raise ProviderError(f"EODHD HTTP {response.status} for intraday {symbol}")
+        payload = response.json()
+        raw_bars = payload if isinstance(payload, list) else []
+        points = []
+        for row in raw_bars:
+            if not isinstance(row, dict):
+                continue
+            raw_date = row.get("date") or row.get("datetime") or row.get("timestamp")
+            if isinstance(raw_date, (int, float)):
+                date_text = datetime.fromtimestamp(raw_date, UTC).strftime("%Y-%m-%d")
+            elif isinstance(raw_date, str):
+                date_text = raw_date[:10]
+            else:
+                continue
+            points.append({"date": date_text, "close": row.get("close")})
+        return {
+            "provider": "EODHD",
+            "symbol": symbol,
+            "points": points,
             "source_url": response.url,
             "retrieved_at": _iso(response.retrieved_at),
             "sha256": response.sha256,
