@@ -2,7 +2,7 @@
 
 Offline-first Python research engine for auditable fundamental and portfolio analysis: recorded real provider snapshots, deterministic calculations, point-in-time evidence and replayable manifests, with a small CLI.
 
-**Milestone 7.1.2 in progress:** the optional read-only IBKR Gateway login, masked connection test and snapshot sync have been exercised against one live account; completeness and reconciliation still need manual review. See the [broker setup appendix](docs/07_2_broker_integration.md). Existing statement imports remain separate, and Milestone 7.2 remains out of scope.
+**Milestone 7.1.2 in progress (substantially functional; not fully accepted):** read-only sync is live against both a local IBKR Client Portal Gateway (positions, cash, pending orders, NAV) and the eToro public API (positions, current value, cash, NAV, closed trades). Per-broker portfolios sync via `invest brokers sync --all`, consolidate with `invest portfolio refresh`/`--latest`, and are audited offline with `invest brokers reconcile|history|diagnostics`. Reconciliation passes within tolerance for both accounts. Not yet accepted: deep historical transaction reconstruction (the read-only Gateway does not expose a full historical ledger; Flex is optional but unused here), eToro instrument identity resolution, and historical performance validation. See the [broker setup appendix](docs/07_2_broker_integration.md). Milestone 7.2 remains out of scope.
 
 ## Capabilities
 
