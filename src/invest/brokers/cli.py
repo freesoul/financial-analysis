@@ -12,8 +12,9 @@ import tempfile
 from pathlib import Path
 
 from ..portfolio.accounting import new_portfolio
-from .config import configuration_status, load_ibkr_config
+from .config import configuration_status, load_etoro_config, load_ibkr_config
 from .errors import BrokerConfigurationError, BrokerError
+from .etoro_gateway import EToroClient
 from .ibkr_gateway import IbkrGatewayClient
 from .ibkr_gateway_launcher import GatewayLauncherError, gateway_listening, open_browser, prepare_session
 from .storage import PrivateBrokerStore
@@ -56,7 +57,7 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
     setup.add_argument("--output", default=None, help="Write output to a file")
     for name in ("test", "sync"):
         command = brokers_sub.add_parser(name, help=f"{name.title()} the explicitly enabled read-only IBKR Gateway")
-        command.add_argument("broker", choices=("ibkr",))
+        command.add_argument("broker", choices=("ibkr", "etoro"))
         command.add_argument("--profile", default=None)
         command.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
         command.add_argument("--output", default=None)
@@ -236,12 +237,13 @@ Complete official setup guide: docs/07_2_broker_integration.md
 Read-only scope
   - Create personal API credentials with read-only permissions in the eToro portal.
   - This command makes no broker network calls and does not test credentials.
-  - eToro live connector and test commands remain a later scope item.
+  - Live read-only portfolio sync is available after explicit opt-in (ETORO_SYNC_ENABLED=true).
 
 Real-environment configuration (set locally; never commit or share values):
   ETORO_API_KEY=<eToro API key>
   ETORO_USER_KEY=<eToro user key>
   ETORO_ENVIRONMENT=real
+  ETORO_SYNC_ENABLED=true            # opt in to live read-only portfolio sync
 Optional demo-environment configuration:
   ETORO_DEMO_API_KEY=<eToro demo API key>
   ETORO_DEMO_USER_KEY=<eToro demo user key>
@@ -264,6 +266,10 @@ Portal steps
 
 Check configuration presence only (offline):
   invest brokers status --format text
+Live read-only commands (after ETORO_SYNC_ENABLED=true):
+  invest brokers test etoro --profile default
+  invest brokers sync etoro --profile default --portfolio <private>.json --dry-run
+  invest brokers sync etoro --profile default --portfolio <private>.json
 """
 
 
@@ -313,7 +319,9 @@ def _save_evidence(store, profile: str, acquisition, accepted_ids: set[str]) -> 
         if digest not in evidence or not isinstance(accounts, dict) or len(accounts) != 1:
             raise BrokerError("Accepted account snapshot lacks private evidence")
         name, raw, kind = evidence[digest]
-        store.save_raw_evidence(broker="ibkr", environment="real", profile=profile, account_ref=next(iter(accounts)), name=name, content=raw, content_type=kind, fetched_at=batch["fetched_at"])
+        broker = batch.get("broker") or "ibkr"
+        environment = batch.get("environment") or "real"
+        store.save_raw_evidence(broker=broker, environment=environment, profile=profile, account_ref=next(iter(accounts)), name=name, content=raw, content_type=kind, fetched_at=batch["fetched_at"])
 
 
 def _sync_gateway(args, connector, store, profile):
@@ -402,8 +410,15 @@ def handle_brokers(args, *, env_map: dict[str, str] | None = None, store=None) -
     if args.brokers_command == "login":
         return _run_login_command(args, env_map=env_map)
     if args.brokers_command in {"test", "sync"}:
-        config = _gateway_config(args, env_map)
         active_store = store if store is not None else PrivateBrokerStore()
+        if args.broker == "etoro":
+            config = load_etoro_config(profile=getattr(args, "profile", None) or "default", env_map=env_map)
+            connector = EToroClient(config, store=active_store)
+            payload = connector.test_connection() if args.brokers_command == "test" else _sync_gateway(args, connector, active_store, config["profile"])
+            if args.output_format == "json":
+                return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+            return "\n".join(f"{key}={value}" for key, value in payload.items()) + "\n"
+        config = _gateway_config(args, env_map)
         try:
             prepare_session(config, active_store, open_login=args.brokers_command == "sync")
         except GatewayLauncherError as exc:

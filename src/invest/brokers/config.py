@@ -26,6 +26,7 @@ ETORO_ENV_VARS = {
     "api_key": "ETORO_API_KEY",
     "user_key": "ETORO_USER_KEY",
     "environment": "ETORO_ENVIRONMENT",
+    "sync_enabled": "ETORO_SYNC_ENABLED",
     "demo_api_key": "ETORO_DEMO_API_KEY",
     "demo_user_key": "ETORO_DEMO_USER_KEY",
     "api_key_expires": "ETORO_KEY_EXPIRES",
@@ -205,6 +206,9 @@ def load_etoro_config(profile: str | None = None, env_map: dict[str, str] | None
         fields["user_key"] = fields["demo_user_key"]
     expiry_name = "demo_key_expires" if environment == "demo" else "api_key_expires"
     created_name = "demo_key_created_at" if environment == "demo" else "api_key_created_at"
+    sync_enabled = (fields["sync_enabled"].value or "false").lower()
+    if sync_enabled not in {"true", "false"}:
+        raise BrokerConfigurationError("eToro sync enabled must be true or false")
     return {
         "profile": profile,
         "etoro": BrokerConfig("etoro", profile, fields, environment),
@@ -212,6 +216,7 @@ def load_etoro_config(profile: str | None = None, env_map: dict[str, str] | None
         "real_configured": real_configured,
         "demo_configured": demo_configured,
         "base_url": "https://public-api.etoro.com/api/v1",
+        "sync_enabled": sync_enabled == "true",
         "api_key_expiration": _expiration_diagnostic(fields[expiry_name].value, fields[created_name].value, label="eToro key"),
     }
 
@@ -247,6 +252,7 @@ def configuration_status(profile: str | None = None, env_map: dict[str, str] | N
             "real_configured": etoro["real_configured"],
             "demo_configured": etoro["demo_configured"],
             "base_url": etoro["base_url"],
+            "sync_enabled": etoro["sync_enabled"],
             "api_key_expiration": etoro["api_key_expiration"].to_dict(),
             "fields": etoro["etoro"].redacted_status()["fields"],
         },

@@ -1,0 +1,203 @@
+"""Explicitly opted-in, read-only access to the eToro public portfolio API.
+
+Only the documented real/demo portfolio snapshot endpoint is requested. The
+API key and user key are sent as headers and never persisted or logged; the
+response body is retained only as private evidence.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import socket
+import time
+import uuid
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
+
+from .base import Acquisition
+from .config import load_etoro_config
+from .errors import BrokerAuthenticationError, BrokerConfigurationError, BrokerError, BrokerRateLimitError, BrokerReportIncompleteError, BrokerUnavailableError
+from .etoro_normalize import normalize_portfolio
+from .policies import ETORO_POLICY
+from .security import EndpointAllowlist, assert_tls_verification_enabled, configured_tls_context
+
+_REAL_PATH = "/api/v1/trading/info/portfolio"
+_DEMO_PATH = "/api/v1/trading/info/demo/portfolio"
+_MAX_RESPONSE = 16 * 1024 * 1024
+
+
+class EToroAllowlist:
+    """Fixed host and exact real/demo portfolio GET paths."""
+
+    def __init__(self, base_url: str):
+        parts = urlsplit(base_url)
+        if parts.scheme != "https" or not parts.hostname:
+            raise BrokerConfigurationError("eToro base URL must be HTTPS")
+        self.base_url = base_url.rstrip("/")
+        self._fixed = EndpointAllowlist({"GET": [_REAL_PATH, _DEMO_PATH]}, host=parts.hostname, port=parts.port or 443)
+
+    def origin(self) -> str:
+        parts = urlsplit(self.base_url)
+        return f"https://{parts.netloc}"
+
+    def require_allowed(self, method: str, url: str) -> None:
+        """Fail closed without disclosing the URL."""
+        if not self._fixed.is_allowed(method, url):
+            raise PermissionError("eToro endpoint is not allowlisted")
+
+
+class VerifiedEToroTransport:
+    """Direct HTTPS transport with mandatory certificate and hostname verification."""
+
+    def __init__(self, allowlist: EToroAllowlist, timeout: float = 15.0):
+        self._allowlist = allowlist
+        self._timeout = timeout
+        try:
+            self._context = configured_tls_context(None)
+            assert_tls_verification_enabled(self._context)
+        except (OSError, ValueError):
+            raise BrokerConfigurationError("eToro TLS configuration is invalid") from None
+
+    def request(self, method, url, headers, body, connect_timeout, read_timeout):
+        """Make one allowlisted request and return the private response."""
+        self._allowlist.require_allowed(method, url)
+        parts = urlsplit(url)
+        connection = http.client.HTTPSConnection(parts.hostname, parts.port or 443, context=self._context, timeout=connect_timeout)
+        try:
+            connection.connect()
+            if connection.sock is not None:
+                connection.sock.settimeout(read_timeout)
+            connection.request(method, parts.path, body=body, headers=headers)
+            response = connection.getresponse()
+            raw = response.read(_MAX_RESPONSE + 1)
+            if len(raw) > _MAX_RESPONSE:
+                raise BrokerUnavailableError("eToro response exceeded the size limit")
+            return response.status, {}, raw
+        except (OSError, http.client.HTTPException, ValueError):
+            raise BrokerUnavailableError("eToro HTTPS request failed") from None
+        finally:
+            connection.close()
+
+
+def _json(raw: bytes):
+    try:
+        payload = json.loads(raw)
+    except (ValueError, UnicodeError, TypeError):
+        raise BrokerReportIncompleteError("eToro returned invalid JSON") from None
+    if not isinstance(payload, dict):
+        raise BrokerReportIncompleteError("eToro returned an unexpected response")
+    return payload
+
+
+class EToroClient:
+    """Read-only connector; API keys and payloads are never represented."""
+
+    broker = "etoro"
+
+    def __init__(self, config: dict, *, store, transport=None, clock=time.monotonic, sleep=time.sleep, now=None, account_id=None):
+        etoro = config.get("etoro")
+        if etoro is None or not etoro.configured:
+            raise BrokerConfigurationError("eToro credentials are incomplete; set ETORO_API_KEY and ETORO_USER_KEY")
+        if config.get("sync_enabled") is not True:
+            raise BrokerConfigurationError("eToro live sync is disabled; set ETORO_SYNC_ENABLED=true to opt in")
+        if store is None:
+            raise BrokerConfigurationError("eToro live sync requires private storage for shared request pacing")
+        self.profile = config.get("profile", "default")
+        self.environment = config.get("environment", "real")
+        self._demo = self.environment == "demo"
+        self._allowlist = EToroAllowlist(config.get("base_url") or "https://public-api.etoro.com/api/v1")
+        self._api_key = etoro.get("api_key")
+        self._user_key = etoro.get("user_key")
+        self._account_id = account_id or f"etoro_{self.environment}"
+        self._store = store
+        self._transport = transport if transport is not None else VerifiedEToroTransport(self._allowlist)
+        self._clock = clock
+        self._sleep = sleep
+        self._now = now or (lambda: datetime.now(UTC))
+
+    def __repr__(self):
+        return "<EToroClient private>"
+
+    def _request(self):
+        url = self._allowlist.origin() + (_DEMO_PATH if self._demo else _REAL_PATH)
+        self._allowlist.require_allowed("GET", url)
+        headers = {"Accept": "application/json", "User-Agent": "invest-etoro/1", "x-request-id": str(uuid.uuid4())}
+        if self._api_key:
+            headers["x-api-key"] = self._api_key
+        if self._user_key:
+            headers["x-user-key"] = self._user_key
+        policy = ETORO_POLICY
+        # Pacing keyed to the user key, never the api key or account id.
+        budget_key = "etoro_user"
+        for attempt in range(policy.max_retries + 1):
+            try:
+                with self._store.budget_lease("etoro", budget_key, clock=self._clock, sleep=self._sleep):
+                    status, response_headers, raw = self._transport.request("GET", url, headers, None, policy.connect_timeout_seconds, policy.read_timeout_seconds)
+            except BrokerError:
+                if attempt < policy.max_retries:
+                    self._sleep(policy.backoff_base_seconds)
+                    continue
+                raise BrokerUnavailableError("eToro request failed") from None
+            except Exception:  # pylint: disable=broad-exception-caught
+                raise BrokerUnavailableError("eToro request failed") from None
+            if not isinstance(status, int) or not isinstance(raw, bytes):
+                raise BrokerReportIncompleteError("eToro returned an invalid response")
+            if status in (401, 403):
+                raise BrokerAuthenticationError("eToro credentials were rejected or lack read permission")
+            if 200 <= status < 300:
+                return raw
+            if status == 429:
+                if attempt < policy.max_retries:
+                    self._sleep(policy.backoff_base_seconds * (attempt + 1))
+                    continue
+                raise BrokerRateLimitError("eToro rate limit reached")
+            if status in (500, 502, 503, 504) and attempt < policy.max_retries:
+                self._sleep(policy.backoff_base_seconds)
+                continue
+            raise BrokerUnavailableError("eToro endpoint returned an error")
+        raise BrokerUnavailableError("eToro request failed")
+
+    def session_state(self) -> dict:
+        """Perform one authenticated read; return counts only, never IDs or keys."""
+        raw = self._request()
+        payload = _json(raw)
+        portfolio = payload.get("clientPortfolio")
+        if not isinstance(portfolio, dict) or not isinstance(portfolio.get("positions"), list):
+            raise BrokerReportIncompleteError("eToro portfolio response is incomplete")
+        return {"authenticated": True, "environment": self.environment, "position_count": len(portfolio["positions"])}
+
+    def test_connection(self):
+        """Authenticate and count open positions; never return account payload."""
+        state = self.session_state()
+        return {"status": "connected", "read_only": True, "environment": state["environment"], "position_count": state["position_count"], "accounts_masked": True}
+
+    def fetch(self, start=None, end=None):
+        """Fetch the current portfolio snapshot without persisting evidence."""
+        if start is not None or end is not None:
+            raise BrokerConfigurationError("eToro only supports current snapshots")
+        raw = self._request()
+        payload = _json(raw)
+        now = self._now()
+        if not isinstance(now, datetime) or now.utcoffset() is None:
+            raise BrokerConfigurationError("eToro clock must be timezone-aware")
+        timestamp = now.astimezone(UTC).isoformat()
+        acquisition = Acquisition()
+        try:
+            result = normalize_portfolio(self._account_id, payload, evidence=raw, fetched_at=timestamp, imported_at=timestamp, demo=self._demo)
+        except BrokerError as exc:
+            if isinstance(exc, BrokerAuthenticationError):
+                raise
+            acquisition.warnings.append("The eToro portfolio snapshot was incomplete and was skipped; existing holdings remain unchanged.")
+            return acquisition
+        name = "etoro_portfolio_" + hashlib.sha256(self._account_id.encode()).hexdigest()[:24]
+        acquisition.batches.append(result)
+        acquisition.evidence.append((name, raw, "application/json"))
+        return acquisition
+
+
+def build_etoro_client(profile: str | None = None, env_map: dict[str, str] | None = None, *, store, account_id=None) -> EToroClient:
+    """Load the resolved eToro configuration and construct a client."""
+    config = load_etoro_config(profile=profile, env_map=env_map)
+    return EToroClient(config, store=store, account_id=account_id)
