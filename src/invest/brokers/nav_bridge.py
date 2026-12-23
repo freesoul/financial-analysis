@@ -194,8 +194,11 @@ def build_nav_bridge(
     accounting_ok = abs(residual) <= 1.0 and (nav_fraction is None or nav_fraction <= _RESIDUAL_ERROR_FRACTION)
     accounting_status = "pass" if (accounting_ok and nav_fraction is not None) else ("unknown" if nav_fraction is None else "fail")
     # Independent pricing coverage: how much of NAV has an independent (non-statement) price.
+    # Coverage is measured over securities (invested value), not total NAV: cash is not a
+    # security to price and must not deflate independent-pricing coverage.
+    securities_value = sum(abs(row["broker_market_value_base"]) for row in rows) or 0.0
     independent_priced_weight = round(sum(abs(row["broker_market_value_base"]) for row in rows if row["mechanism"] not in {"unresolved", "unchanged_statement_price"}), 2)
-    coverage_fraction = (independent_priced_weight / materiality_denominator) if materiality_denominator else None
+    coverage_fraction = (independent_priced_weight / securities_value) if securities_value else None
     unresolved_fraction = (unresolved_exposure / materiality_denominator) if materiality_denominator else None
     if coverage_fraction is None:
         pricing_coverage_status = "unknown"
@@ -255,7 +258,8 @@ def build_nav_bridge(
         "overall_status_rule": "worst-of(statuses): any fail => fail, else any warning/unknown => warning, else pass",
         "independent_pricing_coverage": {
             "independent_priced_weight_base": independent_priced_weight,
-            "coverage_fraction_of_nav": coverage_fraction,
+            "coverage_fraction_of_securities": coverage_fraction,
+            "securities_value_base": round(securities_value, 2),
             "unresolved_weight_base": unresolved_exposure,
             "unresolved_fraction_of_nav": unresolved_fraction,
         },
@@ -328,7 +332,7 @@ def render_nav_bridge_text(bridge: dict, *, top: int = 12) -> str:
     coverage = bridge.get("independent_pricing_coverage") or {}
     if coverage:
         lines.append(
-            f"- Independent pricing coverage: {coverage.get('coverage_fraction_of_nav')} of NAV priced independently; "
+            f"- Independent pricing coverage: {coverage.get('coverage_fraction_of_securities')} of securities priced independently; "
             f"unavailable capital {coverage.get('unresolved_weight_base')} ({coverage.get('unresolved_fraction_of_nav')} of NAV)."
         )
     hint = bridge.get("downstream_hint") or {}
