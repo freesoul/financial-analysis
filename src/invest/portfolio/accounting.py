@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .classification_apply import classify_portfolio
 from .importers import empty_collections, norm_id, parse_date_value
+from .lookthrough import aggregate_issuer_exposure, build_lookthrough, company_analysis_envelope
 
 SCHEMA_VERSION = "7.0"
 _TERMINAL_ORDER_STATUSES = {"filled", "cancelled", "canceled", "rejected"}
@@ -1241,7 +1242,39 @@ def compute_portfolio(
         row["weight_pct"] = (row["value"] / total_net_assets * 100.0) if total_net_assets else 0.0
         row["weight_of_invested_pct"] = (row["value"] / invested_value * 100.0) if invested_value else 0.0
     issuer_concentration = sorted(issuer_detail.values(), key=lambda row: row["value"], reverse=True)
-    # Fund look-through: exposure only, never added to NAV.
+    # Fund look-through: exposure only, never added to NAV. Funds reported by the
+    # brokers (or classified as ETFs) are attributed to underlying issuers via
+    # persisted/curated holdings; coverage is disclosed per fund.
+    fund_positions = []
+    for position in positions:
+        instrument = portfolio["instruments"].get(position.get("instrument_id")) or {}
+        classification = instrument.get("classification") or {}
+        structure = classification.get("fund_structure")
+        if structure == "etf" or position.get("classification_asset_class") in {"equity_etf", "government_bond", "corporate_bond"}:
+            fund_positions.append(
+                {
+                    "ticker": position.get("symbol"),
+                    "isin": instrument.get("isin") or classification.get("isin"),
+                    "fund_structure": "etf",
+                    "value_base": position.get("market_value_base") or 0.0,
+                    "nav_weight": ((position.get("market_value_base") or 0.0) / total_net_assets) if total_net_assets else None,
+                    "name": instrument.get("name") or classification.get("name"),
+                }
+            )
+        elif structure == "etc":
+            fund_positions.append(
+                {
+                    "ticker": position.get("symbol"),
+                    "isin": instrument.get("isin") or classification.get("isin"),
+                    "fund_structure": "etc",
+                    "value_base": position.get("market_value_base") or 0.0,
+                    "nav_weight": ((position.get("market_value_base") or 0.0) / total_net_assets) if total_net_assets else None,
+                    "name": instrument.get("name") or classification.get("name"),
+                }
+            )
+    computed_lookthrough = build_lookthrough(fund_positions, cache_dir=(market_data or {}).get("lookthrough_cache_dir") if isinstance(market_data, dict) else None)
+    combined_issuer_exposure = aggregate_issuer_exposure(positions, computed_lookthrough)
+    company_envelope = company_analysis_envelope(analysis_results or {}, positions)
     lookthrough_rows = []
     for row in portfolio.get("lookthrough_holdings", []):
         value_base = _to_base(row.get("exposure_value"), row.get("currency") or base_currency, portfolio, issues, f"lookthrough {row.get('lookthrough_id')}", as_of)
@@ -1386,7 +1419,10 @@ def compute_portfolio(
             "included_in_nav": False,
             "include_lookthrough_requested": include_lookthrough,
             "rows": lookthrough_rows,
-            "note": "Look-through holdings are exposure-only and never added to NAV; fund positions are counted once in NAV.",
+            "fund_lookthrough": computed_lookthrough,
+            "combined_issuer_exposure": combined_issuer_exposure,
+            "company_analysis_coverage": company_envelope,
+            "note": "Look-through holdings are exposure-only and never added to NAV; fund positions are counted once in NAV. Combined issuer exposure separates direct and look-through value so overlaps are visible rather than netted silently.",
         },
         "broker_reconciliation": {
             "status": "pass" if all(row["status"] == "pass" for row in reconciliations) and reconciliations else ("no_broker_totals" if not reconciliations else "discrepancy"),

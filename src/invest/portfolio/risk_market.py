@@ -416,6 +416,10 @@ def _asset_return_panel(computed: dict, market_data: dict, as_of: date, config: 
         meta = {**(base_meta or {})}
         if row.get("classification_asset_class"):
             meta.setdefault("risk_asset_class", row.get("classification_asset_class"))
+            # A listed ETC tracking spot metal is a financial (listed) metal exposure, not
+            # direct physical custody, whenever no explicit custody evidence exists.
+            if row.get("classification_asset_class") == "listed_precious_metal":
+                meta.setdefault("precious_metal_form", "financial")
         asset_class = normalize_asset_class(row.get("asset_class"), meta)
         series = _price_series_for_asset(market_data, row, meta)
         assets.append(

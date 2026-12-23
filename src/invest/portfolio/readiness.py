@@ -38,6 +38,29 @@ def _status(blocking: list[str], conditions: list[str], evidence: dict | None = 
     }
 
 
+def _coverage_block(report: dict) -> dict:
+    """NAV-weighted coverage disclosures for each analysis engine."""
+    exposure = (report.get("nav_bridge") or {}) if isinstance(report, dict) else {}
+    perf = (report or {}).get("performance") or {}
+    corr = (report or {}).get("correlations") or {}
+    factors = (report or {}).get("factors") or {}
+    lookthrough = (report or {}).get("lookthrough") or {}
+    fund_cov = (lookthrough.get("fund_lookthrough") or {}).get("coverage") or {}
+    company = lookthrough.get("company_analysis_coverage") or {}
+    return {
+        "market_data_series_coverage": (((report or {}).get("market_data") or {}).get("coverage") or {}),
+        "nav_reconciliation_residual": (exposure.get("bridge") or {}).get("residual_unexplained"),
+        "correlation_publishable": corr.get("publishable"),
+        "correlation_effective_observations": corr.get("n_obs"),
+        "correlation_excluded_weight": corr.get("excluded_weight_after_covariance_exclusions") or corr.get("excluded_weight"),
+        "factor_unresolved_fraction": (factors.get("coverage") or {}).get("unresolved_weight_fraction") or factors.get("unresolved_weight_fraction"),
+        "fund_lookthrough_weight_pct_of_fund_nav": fund_cov.get("looked_through_weight_pct_of_fund_nav"),
+        "company_analysis_nav_coverage_pct": company.get("nav_weight_coverage_pct"),
+        "historical_performance_basis": perf.get("performance_basis"),
+        "hypothetical_performance": (perf.get("performance_disclosure") or {}).get("hypothetical"),
+    }
+
+
 def assess_allocation_readiness(computed: dict, report: dict, *, config: dict | None = None) -> dict:
     """Assess whether analysis outputs are sufficiently reliable for different allocation decision uses.
 
@@ -311,6 +334,7 @@ def assess_allocation_readiness(computed: dict, report: dict, *, config: dict | 
             "currency_issues": len(currency_issues),
             "missing_fx_blocking": len(missing_fx_blocking),
         },
+        "coverage": _coverage_block(report),
         "not_an_allocation_or_trade_authorization": True,
         "note": "Eligibility statuses reflect actual data coverage, sample size, currency integrity, unresolved exposures and valuation reliability. A portfolio can be eligible for strategic asset-class risk analysis while remaining ineligible for valuation-driven stock selection/optimization.",
     }

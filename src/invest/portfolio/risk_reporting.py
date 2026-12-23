@@ -677,6 +677,11 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
         },
         "performance": performance,
         "nav_bridge": nav_bridge,
+        "lookthrough": {
+            "fund_lookthrough": (computed.get("lookthrough_exposure") or {}).get("fund_lookthrough"),
+            "company_analysis_coverage": (computed.get("lookthrough_exposure") or {}).get("company_analysis_coverage"),
+        },
+        "market_data": {"coverage": (market_data or {}).get("coverage")},
         "risk": performance.get("risk"),
         "correlations": correlations,
         "risk_by_frequency": risk_by_frequency,

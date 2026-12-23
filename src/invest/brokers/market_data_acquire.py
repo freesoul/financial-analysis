@@ -450,6 +450,23 @@ def eodhd_fx(eodhd, base: str, currency: str, as_of: date, *, days: int = 30, lo
     return out
 
 
+def eodhd_fallbacks(base_symbol: str, exchange: str | None, venue_currency: str | None) -> list[str]:
+    """Return alternative EODHD venue suffixes for the same instrument/currency."""
+    venue = str(exchange or "").upper()
+    currency = str(venue_currency or "").upper()
+    if currency == "EUR" or venue in {"IBIS", "IBIS2", "FWB", "FWB2", "XETRA", "GETTEX", "GETTEX2", "SBF", "PAR", "AEB", "AMS", "BVME", "MIL", "MTAA"}:
+        suffixes = [".F", ".XETRA", ".DE", ".PA", ".AS", ".US"]
+    elif currency == "GBP" or venue in {"LSE", "LSEETF", "IOB"}:
+        suffixes = [".LSE", ".L"]
+    elif currency == "CHF" or venue in {"SWX", "EBS", "SIX"}:
+        suffixes = [".SW"]
+    elif currency == "USD" or venue in {"NASDAQ", "NYSE", "NYE", "ARCA", "AMEX", "SMART"}:
+        suffixes = [".US"]
+    else:
+        suffixes = []
+    return [f"{base_symbol}{suffix}" for suffix in suffixes]
+
+
 def _provider_instrument_name(eodhd, symbol: str | None, binding_symbol: str | None = None) -> str | None:
     """Look up a provider instrument name from a cached exchange symbol list (no extra calls when cached).
 
@@ -620,8 +637,14 @@ def build_market_data(
                     provider_currency = str(exchange_currency or "").upper()
                 resolved = {"provider": "yahoo", "symbol": ysym}
         if resolved is None and eodhd is not None:
-            esym = eodhd_custom or eodhd_symbol(base_symbol, eodhd_exchange or exchange, sample_currency)
-            if esym:
+            # Try the venue's EODHD suffix first, then other venue suffixes for the same
+            # currency: a line may only carry a feed on one exchange (AVGO.EUR exists on
+            # Frankfurt but not Xetra).
+            candidates = []
+            for candidate in (eodhd_custom, *eodhd_fallbacks(base_symbol, eodhd_exchange or exchange, exchange_currency or sample_currency)):
+                if candidate and candidate not in candidates:
+                    candidates.append(candidate)
+            for esym in candidates:
                 try:
                     payload = eodhd.eod(esym, (as_of - timedelta(days=365 * lookback_years + 10)).isoformat(), as_of.isoformat(), limit_rows=100000)
                     rounds = [
@@ -631,6 +654,7 @@ def build_market_data(
                     if rounds:
                         series = {"status": "ok", "dates": [r["date"] for r in rounds], "adj_close": [r["close"] for r in rounds], "currency": None, "source_url": payload.get("source_url")}
                         resolved = {"provider": "eodhd", "symbol": esym}
+                        break
                 except Exception as exc:  # pylint: disable=broad-exception-caught
                     _attempts(entry).append({"provider": "eodhd", "symbol": esym, "status": f"error:{type(exc).__name__}"})
         if resolved is None:
@@ -699,6 +723,7 @@ def build_market_data(
             "unit_certificate_method": "provider_quote_currency_GBp_pence_to_pounds" if _pence_pending else None,
             "inferred": inferred,
             "name": instrument.get("name") or symbol,
+            "isin": instrument.get("isin"),
         }
         fetched_series[dedupe] = (rows, meta)
         instrument_metadata[str(instrument_id or dedupe)] = meta

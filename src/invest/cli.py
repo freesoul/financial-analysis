@@ -67,6 +67,7 @@ from .market.identity import IdentityRegistry
 from .portfolio.accounting import compute_portfolio, load_analysis_results, load_portfolio, merge_fx_rates, merge_import, new_portfolio, save_portfolio
 from .portfolio.factors import economic_factor_exposure_analysis
 from .portfolio.importers import parse_statement
+from .portfolio.lookthrough import export_lookthrough
 from .portfolio.reporting import render_portfolio_view
 from .portfolio.risk_market import inject_market_fx, load_market_data, market_risk_correlation_analysis, performance_analysis
 from .portfolio.risk_reporting import build_full_risk_report, render_risk_markdown, visualizations_svg, write_risk_excel
@@ -342,6 +343,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("risk-report", "Consolidated risk report with JSON, Markdown, Excel and SVG visualizations"),
         ("readiness", "Allocation-readiness audit with structured condition codes and NAV coverage"),
         ("nav-bridge", "NAV reconciliation bridge: broker-accounted vs independent market revaluation"),
+        ("lookthrough", "Fund look-through, combined issuer exposure and company-research coverage"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
         sub.add_argument("--portfolio", default=None, help="Portfolio JSON path (omit with --latest)")
@@ -813,6 +815,52 @@ def _apply_classification_inputs(portfolio: dict, market_data: dict, analysis: d
     classify_portfolio(portfolio)
 
 
+def _lookthrough_payload(computed: dict, portfolio: dict) -> dict:
+    """Assemble the look-through/report payload from a computed portfolio."""
+    exposure = computed.get("lookthrough_exposure") or {}
+    fund_rows = (exposure.get("fund_lookthrough") or {}).get("funds") or []
+    return export_lookthrough(
+        {
+            "as_of": computed.get("as_of"),
+            "base_currency": computed.get("base_currency"),
+            "fund_lookthrough": exposure.get("fund_lookthrough") or {},
+            "combined_issuer_exposure": exposure.get("combined_issuer_exposure") or [],
+            "company_analysis_coverage": exposure.get("company_analysis_coverage") or {},
+            "direct_issuer_concentration": computed.get("issuer_concentration") or [],
+            "funds": fund_rows,
+        }
+    )
+
+
+def render_lookthrough_text(payload: dict) -> str:  # pylint: disable=too-many-locals
+    """Render the look-through/report payload as aligned text."""
+    coverage = (payload.get("fund_lookthrough") or {}).get("coverage") or {}
+    lines = [
+        f"Fund look-through ({payload.get('as_of')}, base {payload.get('base_currency')})",
+        (
+            f"- Funds: {coverage.get('fund_count')} funds ({coverage.get('funds_with_holdings')} with holdings); "
+            f"looked-through {coverage.get('looked_through_value')} = {coverage.get('looked_through_weight_pct_of_fund_nav')}% "
+            "of fund NAV (exposure only, not added to NAV)."
+        ),
+    ]
+    for fund in payload.get("funds") or []:
+        cov = fund.get("coverage") or {}
+        lines.append(f"  - {fund.get('ticker')}: {cov.get('status')}; looked-through {cov.get('looked_through_weight')}; source {fund.get('source') or 'n/a'} @ {fund.get('as_of') or 'n/a'}")
+    lines.append("Combined issuer exposure (direct + look-through; overlap flagged):")
+    for row in (payload.get("combined_issuer_exposure") or [])[:15]:
+        lines.append(
+            f"  - {row.get('name')}: direct {row.get('direct_value_base')} + look-through {row.get('lookthrough_value_base')} = {row.get('total_exposure_base')}"
+            + (" [OVERLAP]" if row.get("overlap") else "")
+            + (f" via {', '.join(row.get('funds') or [])}" if row.get("funds") else "")
+        )
+    company = payload.get("company_analysis_coverage") or {}
+    lines.append(
+        f"Company-research coverage: {company.get('analyzed_positions')}/{company.get('equity_positions')} equity positions analysed; "
+        f"equity invested value covered {company.get('nav_weight_coverage_pct')}% ({company.get('invested_value_covered_base')} of {company.get('invested_value_eligible_base')})."
+    )
+    return "\n".join(lines) + "\n"
+
+
 def _handle_portfolio_refresh(args) -> None:
     """Sync all configured brokers, then render the consolidated portfolio with data quality."""
     brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
@@ -913,7 +961,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         else:
             analysis_paths.append(p)
     analysis = load_analysis_results(analysis_paths)
-    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness", "nav-bridge"}
+    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness", "nav-bridge", "lookthrough"}
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     _apply_classification_inputs(portfolio, market_data, analysis)
     config = {}
@@ -936,6 +984,16 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         market_data=market_data or None,
         tolerance=getattr(args, "tolerance", 1.0),
     )
+    if command == "lookthrough":
+        as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
+        if market_data:
+            portfolio_for_compute = inject_market_fx(portfolio, market_data)
+            computed = compute_portfolio(portfolio_for_compute, as_of=as_of_date, analysis_results=analysis, market_data=market_data)
+        payload = _lookthrough_payload(computed, portfolio)
+        text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else render_lookthrough_text(payload)
+        _write_output(text, getattr(args, "output", None))
+        print(text)
+        return
     if command == "nav-bridge":
         as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
         broker_computed = compute_portfolio(portfolio, as_of=as_of_date, analysis_results=analysis, tolerance=getattr(args, "tolerance", 1.0))
