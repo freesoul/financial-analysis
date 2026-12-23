@@ -18,6 +18,7 @@ from .brokers.cli import add_brokers_parser, handle_brokers, resolve_portfolio_p
 from .brokers.consolidate import ConsolidationError, consolidate_paths
 from .brokers.fx_acquire import acquire_rates, to_portfolio_payload
 from .brokers.manual_assets import add_asset, load_manual, remove_asset, save_manual
+from .brokers.nav_bridge import build_nav_bridge, render_nav_bridge_text
 from .brokers.storage import PrivateBrokerStore
 from .cases.conditions_case import (
     DEFAULT_CONDITIONS_AS_OF,
@@ -340,6 +341,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         ("performance", "Historical portfolio performance (TWR, XIRR, FX, benchmark, gains and flows)"),
         ("risk-report", "Consolidated risk report with JSON, Markdown, Excel and SVG visualizations"),
         ("readiness", "Allocation-readiness audit with structured condition codes and NAV coverage"),
+        ("nav-bridge", "NAV reconciliation bridge: broker-accounted vs independent market revaluation"),
     ):
         sub = portfolio_sub.add_parser(pname, help=help_text)
         sub.add_argument("--portfolio", default=None, help="Portfolio JSON path (omit with --latest)")
@@ -361,6 +363,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--report", default=None, help="Markdown report output (risk-report)")
         sub.add_argument("--xlsx", default=None, help="Excel workbook output (risk-report)")
         sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
+        sub.add_argument("--fx-provider", choices=("yahoo", "eodhd"), default=None, help="Primary FX source for nav-bridge auto market data (default yahoo; the other provider cross-checks)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
     p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
     p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
@@ -694,6 +697,40 @@ def _auto_acquire_fx(portfolio: dict, as_of) -> None:
         merge_fx_rates(portfolio, to_portfolio_payload(rates))
 
 
+def _auto_acquire_market_data(portfolio: dict, as_of, *, fx_provider: str = "yahoo", lookback_years: int = 10) -> dict:
+    """Acquire real market data (prices/FX/benchmark/risk-free) for the portfolio.
+
+    Uses the keyless Yahoo chart route plus optional configured EODHD/Finnhub
+    fallbacks; network failures degrade to fewer parameters (a missing symbol is
+    reported by the risk engine), never to fabricated prices.
+    """
+    import urllib.request  # pylint: disable=import-outside-toplevel
+
+    from .brokers.market_data_acquire import build_market_data  # pylint: disable=import-outside-toplevel
+    from .data.providers import EodhdClient  # pylint: disable=import-outside-toplevel
+
+    def http_get(url):
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; invest-research/0.1)", "Accept": "application/json"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read()
+
+    eodhd = None
+    eodhd_key = env("EODHD_API_KEY")
+    if eodhd_key:
+        eodhd = EodhdClient(CachedHttpClient(cache_dir=Path(".cache/invest/http"), user_agent="invest/0.1"), eodhd_key)
+    try:
+        market = build_market_data(portfolio, http_get, as_of=as_of, lookback_years=lookback_years, eodhd=eodhd, fx_provider=fx_provider)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        import sys  # pylint: disable=import-outside-toplevel
+
+        print(f"market data acquisition failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return {}
+    if not market.get("prices"):
+        return {}
+    market.setdefault("data_classification", "real_market_data_public_source")
+    return market
+
+
 LIVE_PORTFOLIO_ID = "default"
 
 
@@ -849,7 +886,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         else:
             analysis_paths.append(p)
     analysis = load_analysis_results(analysis_paths)
-    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness"}
+    risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness", "nav-bridge"}
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     config = {}
     if getattr(args, "config", None):
@@ -871,6 +908,19 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
         market_data=market_data or None,
         tolerance=getattr(args, "tolerance", 1.0),
     )
+    if command == "nav-bridge":
+        as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
+        broker_computed = compute_portfolio(portfolio, as_of=as_of_date, analysis_results=analysis, tolerance=getattr(args, "tolerance", 1.0))
+        if not market_data:
+            resolved = _auto_acquire_market_data(portfolio, as_of_date, fx_provider=getattr(args, "fx_provider", None) or "yahoo")
+            if resolved:
+                market_data = resolved
+                computed = compute_portfolio(inject_market_fx(portfolio, market_data), as_of=as_of_date, analysis_results=analysis, market_data=market_data, tolerance=getattr(args, "tolerance", 1.0))
+        bridge = build_nav_bridge(broker_computed, computed, market_data, as_of=as_of_date)
+        text = report_to_json(bridge) if getattr(args, "portfolio_format", "text") == "json" else render_nav_bridge_text(bridge)
+        _write_output(text, getattr(args, "output", None))
+        print(text)
+        return
     if command in risk_commands:
         as_of_date = date.fromisoformat(computed.get("as_of")[:10]) if computed.get("as_of") else date.today()
         scenario_list = None

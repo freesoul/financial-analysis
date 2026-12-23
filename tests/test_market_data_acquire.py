@@ -54,8 +54,9 @@ class MarketDataAcquireTests(unittest.TestCase):
         }
 
         def http_get(url):
-            # Return a small valid series for anything requested.
-            return chart_payload([0, 1, 2], [10.0, 11.0, 12.0])
+            # Return a small valid series in the currency Yahoo reports for that symbol.
+            currency = "EUR" if ("BNP" in url or "EURUSD" in url) else "USD"
+            return chart_payload([0, 1, 2], [10.0, 11.0, 12.0], currency=currency)
 
         market = build_market_data(portfolio, http_get, as_of=date(2026, 12, 23))
         self.assertIn("BNP", market["prices"])
@@ -63,7 +64,7 @@ class MarketDataAcquireTests(unittest.TestCase):
         self.assertEqual(market["coverage"]["fetched"], 2)
         self.assertIn("USD", market.get("fx", {}))
         # FX stored base-per-unit (inverted)
-        self.assertAlmostEqual(market["fx"]["USD"][0]["rate"], 1 / 10.0)
+        self.assertAlmostEqual(market["fx"]["USD"][0]["rate"], 1 / 12.0)  # last observation
 
 
 if __name__ == "__main__":

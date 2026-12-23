@@ -7,7 +7,9 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+from ..brokers.nav_bridge import build_nav_bridge
 from ..valuation.workbook import write_xlsx
+from .accounting import compute_portfolio
 from .factors import economic_factor_exposure_analysis
 from .readiness import assess_allocation_readiness
 from .risk_market import (
@@ -450,6 +452,20 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
         f"- Currency attribution: historical_weights_used={ca.get('historical_weights_used')}; weight basis {ca.get('weight_basis')}; component sums {ca.get('component_sums_arithmetic')}; sum of period returns {_fmt(ca.get('sum_of_period_returns_arithmetic'), 6)}; compounded {_fmt(ca.get('compounded_twr_return'), 6)}; compounding/timing effect {_fmt(ca.get('compounding_timing_effect'), 6)}; reconciliation difference {_fmt(ca.get('reconciliation_check'), 10)}."
     )
     lines.append(f"- Distribution double-count control: {ca.get('distribution_double_count_control')}")
+    nav_bridge = report.get("nav_bridge") or {}
+    if nav_bridge:
+        lines.append("\n## 2a. NAV reconciliation (broker-accounted vs independent market revaluation)")
+        broker_side = nav_bridge.get("broker_accounted_nav") or {}
+        market_side = nav_bridge.get("independent_market_revalued_nav") or {}
+        br = nav_bridge.get("bridge") or {}
+        lines.append(f"- Status {nav_bridge.get('status')}; broker-accounted NAV {_fmt(broker_side.get('nav'))} vs independent market-revalued NAV {_fmt(market_side.get('nav'))}.")
+        lines.append(
+            f"- Bridge: start {_fmt(br.get('start_broker_accounted_nav'))} + positions revaluation {_fmt(br.get('positions_revaluation'))} + cash FX {_fmt(br.get('cash_fx_conversion'))} = {_fmt(br.get('computed_bridge_nav'))}; residual unexplained {_fmt(br.get('residual_unexplained'))} (no balancing adjustment applied)."
+        )
+        for mechanism, row in (nav_bridge.get("by_mechanism") or {}).items():
+            lines.append(f"  - {mechanism}: {row.get('positions')} positions, {_fmt(row.get('difference_base'))}")
+        for note in nav_bridge.get("notes") or []:
+            lines.append(f"  - NOTE: {note}")
     lines.append("\n## 3. Risk metrics")
     risk = perf.get("risk") or {}
     metrics = risk.get("metrics") or {}
@@ -582,6 +598,11 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
     cfg = {**DEFAULT_RISK_CONFIG, **(config or {})}
     as_of = as_of or _parse_date(computed.get("as_of")) or date.today()
     performance = performance_analysis(portfolio, computed, market_data, as_of=as_of, config=cfg)
+    # NAV reconciliation bridge: broker-accounted NAV vs independent revaluation.
+    # The broker-accounted figure is computed without injected market data; the
+    # market-revalued figure is ``computed`` (computed downstream with market data).
+    broker_computed = compute_portfolio(portfolio, as_of=as_of, analysis_results=analysis_results)
+    nav_bridge = build_nav_bridge(broker_computed, computed, market_data, as_of=as_of)
     correlations = market_risk_correlation_analysis(computed, market_data, as_of=as_of, config=cfg)
     risk_by_frequency = {"monthly": {"basis": "historical_performance_nav_returns", "risk": performance.get("risk"), "correlations": correlations}}
     benchmark_obj = market_data.get("benchmark") or {}
@@ -648,6 +669,7 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
             "eligibility_summary": computed.get("eligibility_summary"),
         },
         "performance": performance,
+        "nav_bridge": nav_bridge,
         "risk": performance.get("risk"),
         "correlations": correlations,
         "risk_by_frequency": risk_by_frequency,
