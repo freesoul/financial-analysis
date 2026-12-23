@@ -6,6 +6,7 @@ import copy
 import json
 import sys
 import tempfile
+import urllib.request
 from datetime import date
 from pathlib import Path
 
@@ -379,6 +380,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_asset.add_argument("--valuation-source", default=None)
     p_asset.add_argument("--locked", action="store_true")
     p_asset.add_argument("--lot-id", default=None)
+    p_asset.add_argument("--real", action="store_true", help="Explicitly target the live personal portfolio namespace")
     p_asset.add_argument("--portfolio-id", default="default")
     p_asset.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
     p_asset.add_argument("--output", default=None)
@@ -678,14 +680,12 @@ def _write_consolidated_temp(args) -> Path:
 
 def _auto_acquire_fx(portfolio: dict, as_of) -> None:
     """Fetch reference FX for the portfolio's currencies so analysis needs no manual rates."""
-    from datetime import date as _date
-    from urllib.request import urlopen
 
     def http_get(url):
-        with urlopen(url, timeout=15) as resp:
+        with urllib.request.urlopen(url, timeout=15) as resp:
             return resp.read().decode("utf-8")
 
-    reference = as_of or _date.today()
+    reference = as_of or date.today()
     try:
         rates = acquire_rates(portfolio, http_get, reference)
     except Exception:  # pylint: disable=broad-exception-caught
@@ -694,11 +694,19 @@ def _auto_acquire_fx(portfolio: dict, as_of) -> None:
         merge_fx_rates(portfolio, to_portfolio_payload(rates))
 
 
+LIVE_PORTFOLIO_ID = "default"
+
+
 def _handle_asset(args) -> None:
-    """Add, list or remove manual external assets in the dedicated manual portfolio."""
-    manual_path = resolve_portfolio_path(None, "manual", getattr(args, "portfolio_id", "default"))
-    doc = load_manual(manual_path)
+    """Add, list or remove manual external assets; live namespace requires explicit --real."""
+    portfolio_id = getattr(args, "portfolio_id", LIVE_PORTFOLIO_ID) or LIVE_PORTFOLIO_ID
     action = args.asset_command
+    # Strict isolation: mutating the live personal portfolio requires an explicit
+    # opt-in; demonstration/example assets must use a non-live portfolio id.
+    if action in {"add", "remove"} and portfolio_id == LIVE_PORTFOLIO_ID and not getattr(args, "real", False):
+        raise EvidenceError("refusing to modify the live portfolio without --real; use --portfolio-id <demo|synthetic|name> for demonstration assets")
+    manual_path = resolve_portfolio_path(None, "manual", portfolio_id)
+    doc = load_manual(manual_path)
     if action == "add":
         if not args.kind:
             raise EvidenceError("--kind is required for asset add")
