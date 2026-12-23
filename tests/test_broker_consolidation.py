@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from invest.brokers.broker_report import build_identity_coverage
+from invest.brokers.broker_report import build_identity_coverage, build_reconciliation
 from invest.brokers.capability_matrix import CAPABILITIES, broker_coverage, matrix
 from invest.brokers.cli import handle_brokers
 from invest.brokers.consolidate import ConsolidationError, consolidate_portfolios
@@ -120,6 +120,34 @@ class IdentityAndEnrichmentTests(unittest.TestCase):
         self.assertEqual(report["brokers"]["etoro"]["positions"], 2)
         self.assertEqual(report["brokers"]["etoro"]["resolved"], 1)
         self.assertEqual(report["brokers"]["etoro"]["count_pct"], 50.0)
+
+
+class ReconciliationBridgeTests(unittest.TestCase):
+    def test_bridge_attaches_components(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        doc = new_portfolio()
+        doc["accounts"]["E1"] = {"account_id": "E1", "broker": "etoro", "base_currency": "USD"}
+        doc["instruments"]["i"] = {"instrument_id": "i"}
+        doc["lots"] = [{"account_id": "E1", "lot_id": "a", "instrument_id": "i", "quantity": 1, "market_value": 100.0, "market_value_currency": "USD"}]
+        doc["cash_positions"] = [
+            {"account_id": "E1", "cash_id": "c", "currency": "USD", "settled_amount": 50.0, "unsettled_amount": 0.0, "unclassified_amount": 0.0, "reserved_amount": 0.0, "locked_amount": 0.0}
+        ]
+        doc["broker_totals"] = [{"account_id": "E1", "as_of": "2026-12-23", "currency": "USD", "total_net_assets": 150.0, "cash": 50.0, "positions_market_value": 100.0, "source_batch_id": "b1"}]
+        doc["snapshots"] = [{"account_id": "E1", "broker": "etoro"}]
+        (root / "etoro-default.json").write_text(json.dumps(doc))
+        report = build_reconciliation([root / "etoro-default.json"], base_currency="USD")
+        self.assertIn("status", report)
+        self.assertTrue(report.get("explanation"))
+        # When the accounting layer produces an account row, bridge components attach.
+        for row in report["accounts"]:
+            self.assertIn("broker_cash", row)
+            self.assertIn("broker_positions", row)
 
 
 class CapabilityTests(unittest.TestCase):

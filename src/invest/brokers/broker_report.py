@@ -57,11 +57,31 @@ def build_reconciliation(paths: list[Path], *, base_currency: str = "EUR", fx_ra
         merge_fx_rates(portfolio, fx_rates)
     computed = compute_portfolio(portfolio, tolerance=tolerance)
     rows = _reconcile_rows(computed)
+    # Attach broker-side cash / positions components from stored broker_totals.
+    totals = {t.get("source_batch_id"): t for t in portfolio.get("broker_totals", []) if isinstance(t, dict)}
+    for row in rows:
+        total = totals.get(row.get("evidence"))
+        if total:
+            row["broker_cash"] = total.get("cash")
+            row["broker_positions"] = total.get("positions_market_value")
+            broker_value = total.get("total_net_assets")
+            if isinstance(broker_value, (int, float)) and isinstance(total.get("cash"), (int, float)):
+                cash_value = total.get("cash") or 0.0
+                positions_value = total.get("positions_market_value")
+                within = None
+                if positions_value is not None:
+                    within = abs(cash_value + positions_value - broker_value) <= max(0.5, abs(broker_value) * 0.0005)
+                row["bridge_check"] = {"cash_plus_positions_equals_total": within}
     return {
         "status": (computed.get("broker_reconciliation") or {}).get("status"),
         "base_currency": base_currency,
         "files": [path.name for path in existing],
         "accounts": rows,
+        "explanation": (
+            "Residuals are timing/rounding/FX and independent-vs-broker valuation (bid/ask, base-currency "
+            "conversion); not balancing adjustments. Broker cash + broker positions should sum to the broker "
+            "total within rounding."
+        ),
     }
 
 
@@ -146,10 +166,14 @@ def render_reconciliation_text(report: dict) -> str:
     """Render reconciliation rows as aligned text."""
     lines = [f"Broker reconciliation: {report['status']} (base {report['base_currency']})", f"files: {', '.join(report['files'])}"]
     for row in report["accounts"]:
+        cash = row.get("broker_cash")
+        positions = row.get("broker_positions")
         lines.append(
-            f"- {row['account_id']} [{row['currency']}]: broker={row['broker_total']} computed_base={row['computed_total_base']} "
-            f"diff={row['difference_base']} pct={row['difference_pct']} status={row['status']}"
+            f"- {row['account_id']} [{row['currency']}]: broker={row['broker_total']} (cash={cash}, positions={positions}) "
+            f"computed_base={row['computed_total_base']} diff={row['difference_base']} pct={row['difference_pct']} status={row['status']}"
         )
+    if report.get("explanation"):
+        lines.append(f"note: {report['explanation']}")
     return "\n".join(lines) + "\n"
 
 
