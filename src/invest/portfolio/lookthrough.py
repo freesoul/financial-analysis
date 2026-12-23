@@ -205,7 +205,7 @@ def company_analysis_envelope(analysis: dict, positions: list[dict]) -> dict:
     analysis; funds, cash, commodities and crypto are excluded from the denominator
     so coverage is not diluted by instruments that cannot be analysed.
     """
-    eligible = [p for p in positions if (p.get("asset_class") or "") in {"equity", "adr", "reit"} or p.get("classification_asset_class") in {"equity"}]
+    eligible = [p for p in positions if (p.get("asset_class") or "") in {"equity", "adr", "reit"} or p.get("classification_asset_class") == "equity"]
     eligible_value = sum(float(p.get("market_value_base") or 0.0) for p in eligible)
     analyzed_value = 0.0
     rows = []
