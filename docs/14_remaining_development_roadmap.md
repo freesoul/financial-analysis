@@ -18,6 +18,7 @@ Your project is currently at the transition from **financial research and portfo
 | 7.1.2 | IBKR and eToro integration | ✅ |
 | 7.1.3 | Autonomous portfolio enrichment | ✅ |
 | **7.2** | **Strategic and adaptive asset allocation** | **Next** |
+| 7.2E | Advanced red flags, management integrity and investment thesis monitoring | Pending |
 | 7.3 | Individual security optimization and rebalancing | Pending |
 | 8 | Investment screening and opportunity discovery | Pending |
 | 9 | Backtesting, calibration and performance evaluation | Pending |
@@ -261,6 +262,72 @@ invest portfolio allocation-report
 ```
 
 ---
+
+
+## 7.2E — Advanced red flags, management integrity and investment thesis monitoring
+
+A dedicated, reusable red-flag and thesis-monitoring service, substantially
+expanding the Milestone 4 red-flag foundation rather than duplicating it.
+
+### Scope
+
+1. Accounting quality and potential manipulation.
+2. Management integrity, competence and governance.
+3. Executive compensation and insider transactions.
+4. Capital allocation, acquisitions, dilution and SBC.
+5. Debt, liquidity, refinancing and solvency.
+6. Business deterioration and competitive threats.
+7. Customer, supplier and economic concentration.
+8. Legal, regulatory and geopolitical risks.
+9. Guidance credibility and historical management promises.
+10. Investment thesis deterioration and invalidation.
+
+### Method
+
+- Combine deterministic financial tests, historical trends, industry-adjusted
+  benchmarks, peer comparisons and evidence-grounded AI investigation.
+- Investigate established diagnostic models where applicable (Beneish M-Score,
+  Altman Z-Score, Piotroski F-Score, accrual-quality measures) and respect their
+  applicability limitations (banks, insurers, REITs and other specialised
+  businesses).
+- Never equate a statistical warning indicator with proven fraud.
+
+### Findings model
+
+Every finding carries: severity, confidence, evidence, economic materiality,
+potential consequences, counterevidence, resolution conditions and dates; and is
+categorised as confirmed fact, statistical anomaly, allegation, hypothesis or
+missing evidence.
+
+An append-only history records each finding's lifecycle: new, persistent,
+worsening, improving, resolved and disputed.
+
+### Management promise ledger and thesis tracking
+
+- A historical management promise-versus-delivery ledger.
+- Record the original investment thesis and its falsifiable assumptions, then
+  reassess whenever material information arrives.
+
+### Integration and safeguards
+
+- Integrate findings into company research, valuation confidence, scenario
+  assumptions, screening, position sizing, purchase eligibility and portfolio
+  monitoring.
+- Avoid double-counting risks already in financial forecasts, discount rates or
+  scenario valuations.
+- Critical unresolved findings block automatic purchase recommendations pending
+  review.
+- Never mechanically sell existing positions because a red flag was detected.
+
+### Expected CLI
+
+```bash
+invest red-flags TICKER
+invest management TICKER
+invest thesis TICKER
+invest portfolio red-flags
+invest portfolio thesis-changes
+```
 
 # Milestone 7.3 — Individual security optimization and rebalancing
 

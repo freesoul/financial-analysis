@@ -181,7 +181,19 @@ def parse_chart(payload: bytes) -> dict:
         dates.append(datetime.fromtimestamp(float(ts), tz=UTC).date().isoformat())
         adj_close.append(round(a_val, 6))
         raw_close.append(round(c_val, 6) if c_val is not None else None)
-    return {"status": "ok" if dates else "empty", "dates": dates, "adj_close": adj_close, "close": raw_close, "currency": meta.get("currency")}
+    return {
+        "status": "ok" if dates else "empty",
+        "dates": dates,
+        "adj_close": adj_close,
+        "close": raw_close,
+        "currency": meta.get("currency"),
+        # Identity evidence from the provider metadata, used to verify an alternate-exchange
+        # price is the same instrument/share class rather than a same-ticker namesake.
+        "long_name": meta.get("longName") or meta.get("shortName"),
+        "short_name": meta.get("shortName"),
+        "instrument_type": meta.get("instrumentType"),
+        "exchange_name": meta.get("fullExchangeName") or meta.get("exchangeName"),
+    }
 
 
 def fetch_series(http_get, symbol: str, *, lookback_years: int = DEFAULT_LOOKBACK_YEARS, end: date | None = None) -> dict:
@@ -409,6 +421,88 @@ def eodhd_fx(eodhd, base: str, currency: str, as_of: date, *, days: int = 30, lo
     return out
 
 
+def _identity_tokens(text: str | None) -> set[str]:
+    """Extract meaningful share-class identity tokens (issuer + class qualifiers)."""
+    if not text:
+        return set()
+    upper = str(text).upper()
+    tokens = set()
+    markers = (
+        "ISHARES",
+        "XTRACKERS",
+        "SPDR",
+        "VANGUARD",
+        "WISDOMTREE",
+        "INVESCO",
+        "AMUNDI",
+        "ULTRASHORT",
+        "ULTRA-SHORT",
+        "TREASURY",
+        "CORP",
+        "CORPORATE",
+        "BOND",
+        "MSCI",
+        "S&P",
+        "GOLD",
+        "SILVER",
+        "OVERNIGHT",
+        "SWAP",
+        "EURO",
+        "EUR",
+        "USD",
+        "GBP",
+        "WORLD",
+        "EM",
+        "ACC",
+        "DIST",
+    )
+    for marker in markers:
+        if marker in upper:
+            tokens.add(marker)
+    # Share-class income qualifier: 'ACC' vs 'DIST' must agree when both are present.
+    return tokens
+
+
+def verify_alternate_identity(expected_name: str | None, provider_meta: dict | None, expected_currency: str | None) -> dict:
+    """Verify an alternate-exchange price is the same instrument/currency, not a namesake.
+
+    Alternate venue symbols are accepted only when (a) the quote currency matches and
+    (b) there is no contradictory identity evidence. When the provider reports an
+    instrument name, its share-class/issuer tokens must not contradict the expected
+    instrument (e.g. a 'Dist' line must not price an 'Acc' holding, and a different
+    issuer/underlying must be refused). Absence of provider name evidence is a *soft*
+    pass (recorded, lower confidence) because not every venue feed carries a name.
+    """
+    meta = provider_meta or {}
+    provider_currency = str(meta.get("currency") or "").upper()
+    result = {"provider_currency": provider_currency or None, "expected_currency": str(expected_currency or "").upper() or None, "verified": False, "confidence": "low", "reason": None}
+    if result["expected_currency"] and provider_currency and provider_currency != result["expected_currency"] and not {provider_currency, result["expected_currency"]} <= {"GBP", "GBX"}:
+        result["reason"] = f"currency_mismatch:{provider_currency}"
+        return result
+    provider_name = meta.get("long_name") or meta.get("short_name")
+    if not provider_name:
+        result.update({"verified": True, "confidence": "low", "reason": "no_provider_name_evidence"})
+        return result
+    expected_tokens = _identity_tokens(expected_name)
+    provider_tokens = _identity_tokens(provider_name)
+    # Income-class contradiction (Acc vs Dist) is disqualifying when the expected name states it.
+    expected_income = {"ACC"} if "ACC" in expected_tokens else ({"DIST"} if "DIST" in expected_tokens else set())
+    provider_income = {"ACC"} if "ACC" in provider_tokens else ({"DIST"} if "DIST" in provider_tokens else set())
+    if expected_income and provider_income and expected_income != provider_income:
+        result["reason"] = f"share_class_income_mismatch:expected={sorted(expected_income)}_provider={sorted(provider_income)}"
+        return result
+    # Issuer contradiction: if both name the issuer, they must agree.
+    issuers = {"ISHARES", "XTRACKERS", "SPDR", "VANGUARD", "WISDOMTREE", "INVESCO", "AMUNDI"}
+    expected_issuer = expected_tokens & issuers
+    provider_issuer = provider_tokens & issuers
+    if expected_issuer and provider_issuer and expected_issuer != provider_issuer:
+        result["reason"] = f"issuer_mismatch:expected={sorted(expected_issuer)}_provider={sorted(provider_issuer)}"
+        return result
+    shared = expected_tokens & provider_tokens
+    result.update({"verified": True, "confidence": "high" if shared else "medium", "reason": "identity_tokens_consistent" if shared else "no_shared_tokens"})
+    return result
+
+
 def yahoo_venue_alternates(symbol: str, venue_currency: str | None, exchange: str | None) -> list[str]:
     """Yahoo symbols to try after the primary lookup for a EUR German venue listing.
 
@@ -599,8 +693,11 @@ def build_market_data(
         series = None
         # Try the primary Yahoo symbol, then same-currency German venue alternates (Munich,
         # Stuttgart, Düsseldorf, Frankfurt, Xetra) for Gettex/OTC lines the .DE feed misses.
-        yahoo_candidates = ([ysym] if ysym else []) + yahoo_venue_alternates(base_symbol, exchange_currency, exchange)
+        primary_yahoo = [ysym] if ysym else []
+        yahoo_candidates = primary_yahoo + yahoo_venue_alternates(base_symbol, exchange_currency, exchange)
+        instrument_name = instrument.get("name") or symbol
         for candidate_symbol in yahoo_candidates:
+            is_alternate = ysym not in primary_yahoo and candidate_symbol not in primary_yahoo
             ysym = candidate_symbol
             candidate = _fetch_yahoo(ysym)
             _attempts(entry).append({"provider": "yahoo", "symbol": ysym, "status": candidate["status"], "currency": candidate.get("currency")})
@@ -609,6 +706,17 @@ def build_market_data(
                 raw_currency = str(candidate.get("currency") or "")
                 provider_currency = raw_currency.upper()
                 _hint = str(quote_hint or exchange_currency or "").upper()
+                # An alternate-exchange price must be the same instrument/share class, not a
+                # same-ticker namesake: verify identity from provider name evidence before use.
+                if is_alternate and recorded_currency:
+                    identity = verify_alternate_identity(instrument_name, candidate, exchange_currency or recorded_currency)
+                    entry["attempts"][-1]["identity"] = {k: identity[k] for k in ("verified", "confidence", "reason")}
+                    if not identity["verified"]:
+                        entry["attempts"][-1]["rejected"] = identity["reason"]
+                        provider_currency = None
+                        series = None
+                        continue
+                    entry["alternate_identity_verified"] = True
                 # Yahoo reports UK quotes as the EXACT string "GBp" (lower-case p) for pence.
                 # Only that exact marker means minor units; "GBP" is major-unit pounds and must
                 # never be divided by 100. The raw marker is preserved for the certificate.

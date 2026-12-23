@@ -266,3 +266,31 @@ class RobustnessTests(unittest.TestCase):
         # No alternates for non-EUR or already-qualified symbols.
         self.assertEqual(yahoo_venue_alternates("OM3G", "USD", "NASDAQ"), [])
         self.assertEqual(yahoo_venue_alternates("RR.L", "EUR", "GETTEX2"), [])
+
+
+class AlternateIdentityTests(unittest.TestCase):
+    def test_om3g_alternate_passes_without_contradiction(self):
+        from invest.brokers.market_data_acquire import verify_alternate_identity
+
+        result = verify_alternate_identity("OM3G", {"currency": "EUR", "long_name": "iShares IV Public Limited Company - iShares $ Ultrashort Bond UCITS ETF"}, "EUR")
+        self.assertTrue(result["verified"])
+
+    def test_share_class_income_mismatch_rejected(self):
+        from invest.brokers.market_data_acquire import verify_alternate_identity
+
+        result = verify_alternate_identity("iShares $ Ultrashort Bond UCITS ETF USD (Acc)", {"currency": "EUR", "long_name": "iShares USD Ultrashort Bond UCITS ETF (Dist)"}, "EUR")
+        self.assertFalse(result["verified"])
+        self.assertIn("share_class_income_mismatch", result["reason"])
+
+    def test_issuer_mismatch_rejected(self):
+        from invest.brokers.market_data_acquire import verify_alternate_identity
+
+        result = verify_alternate_identity("iShares Core Gold ETC", {"currency": "EUR", "long_name": "Xtrackers Physical Gold ETC"}, "EUR")
+        self.assertFalse(result["verified"])
+
+    def test_currency_mismatch_rejected(self):
+        from invest.brokers.market_data_acquire import verify_alternate_identity
+
+        result = verify_alternate_identity("OM3G", {"currency": "USD", "long_name": "iShares $ Ultrashort Bond UCITS ETF"}, "EUR")
+        self.assertFalse(result["verified"])
+        self.assertIn("currency_mismatch", result["reason"])

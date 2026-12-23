@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from .classification_apply import classify_portfolio
+from .currency_model import currency_exposure_bridge
 from .importers import empty_collections, norm_id, parse_date_value
 from .lookthrough import aggregate_issuer_exposure, build_lookthrough, company_analysis_envelope
 from .restricted_assets import apply_restricted_assets, match_declaration
@@ -1446,6 +1447,7 @@ def compute_portfolio(
         "accounts": accounts_summary,
         "asset_classes": asset_classes,
         "currency_exposure": currency_exposure,
+        "currency_exposure_bridge": currency_exposure_bridge(positions, portfolio),
         "sector_exposure": sector_exposure,
         "geography_exposure": geography_exposure,
         "issuer_concentration": issuer_concentration,
