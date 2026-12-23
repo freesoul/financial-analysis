@@ -272,6 +272,94 @@ def _reference_mix(profile: dict) -> list[float]:
     return [w[a] for a in ASSET_ORDER]
 
 
+def _is_psd(matrix: list[list[float]]) -> bool:
+    """Jacobi eigenvalue check; returns True when the symmetric matrix is PSD."""
+    n = len(matrix)
+    a = [row[:] for row in matrix]
+    for _sweep in range(60):
+        off = sum(abs(a[i][j]) for i in range(n) for j in range(i + 1, n))
+        if off < 1e-10:
+            break
+        for p in range(n):
+            for q in range(p + 1, n):
+                if abs(a[p][q]) < 1e-15:
+                    continue
+                theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
+                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
+                c = 1.0 / math.sqrt(t * t + 1.0)
+                s = t * c
+                for k in range(n):
+                    akp, akq = a[k][p], a[k][q]
+                    a[k][p] = c * akp - s * akq
+                    a[k][q] = s * akp + c * akq
+                for k in range(n):
+                    apk, aqk = a[p][k], a[q][k]
+                    a[p][k] = c * apk - s * aqk
+                    a[q][k] = s * apk + c * aqk
+    return min(a[i][i] for i in range(n)) >= -1e-9
+
+
+def _build_covariance(vols: dict[str, float], override: dict | None) -> tuple[list[list[float]], dict]:
+    """Return covariance over ASSET_ORDER and metadata describing its source.
+
+    An empirical ``override`` (asset_ids + covariance, min 50% class coverage) replaces the
+    static matrix: its sub-block is embedded and classes it lacks (e.g. synthetic cash) get
+    their static variance with ZERO cross-correlation, which is jointly PSD. Adequacy of
+    the empirical estimate is enforced upstream; below coverage the static matrix is used
+    as a labelled fallback.
+    """
+    static = covariance_matrix(vols)
+    if not override or override.get("covariance") is None or override.get("status") == "fallback_static":
+        return static, {"source": "static_fallback", "method": "static", "asset_ids": list(ASSET_ORDER), "coverage_fraction": 1.0, "estimation_confidence": "low", "n_obs": None}
+    emp_ids = [a for a in (override.get("asset_ids") or []) if a in ASSET_ORDER]
+    emp_cov = override.get("covariance")
+    coverage = len(emp_ids) / float(len(ASSET_ORDER))
+    if coverage < 0.5:
+        return static, {
+            "source": "static_fallback",
+            "method": "static",
+            "asset_ids": list(ASSET_ORDER),
+            "coverage_fraction": round(coverage, 4),
+            "reason": "empirical coverage below 50% of classes",
+            "estimation_confidence": "low",
+            "n_obs": override.get("n_obs"),
+        }
+    index = {a: i for i, a in enumerate(ASSET_ORDER)}
+    cov = [[0.0] * len(ASSET_ORDER) for _ in ASSET_ORDER]
+    emp_set = set(emp_ids)
+    for a_i, a in enumerate(emp_ids):
+        for a_j, b in enumerate(emp_ids):
+            cov[index[a]][index[b]] = emp_cov[a_i][a_j]
+    for a in ASSET_ORDER:
+        if a not in emp_set:
+            cov[index[a]][index[a]] = static[index[a]][index[a]]
+    psd_ok = _is_psd(cov)
+    if not psd_ok:
+        return static, {
+            "source": "static_fallback",
+            "method": "static",
+            "asset_ids": list(ASSET_ORDER),
+            "coverage_fraction": round(coverage, 4),
+            "reason": "hybrid covariance not PSD",
+            "estimation_confidence": "low",
+            "n_obs": override.get("n_obs"),
+        }
+    return cov, {
+        "source": "empirical" if coverage >= 1.0 else "empirical_hybrid",
+        "method": override.get("method"),
+        "empirical_asset_ids": emp_ids,
+        "coverage_fraction": round(coverage, 4),
+        "estimation_confidence": override.get("estimation_confidence"),
+        "n_obs": override.get("n_obs"),
+        "psd": psd_ok,
+    }
+
+
+def _covariance_summary(meta: dict, cov: list[list[float]], vols: dict[str, float]) -> dict:
+    diag_vols = {ASSET_ORDER[i]: round(math.sqrt(max(0.0, cov[i][i])), 6) for i in range(len(ASSET_ORDER))}
+    return {**meta, "diagonal_volatility": diag_vols, "static_volatility": {a: vols.get(a) for a in ASSET_ORDER}}
+
+
 def strategic_allocation(
     cmas: dict,
     profile: dict,
@@ -280,6 +368,7 @@ def strategic_allocation(
     current_weights: dict[str, float] | None = None,
     horizon: int = 5,
     methods: list[str] | None = None,
+    covariance_override: dict | None = None,
 ) -> dict:
     """Compute strategic allocations under multiple methodologies and compare them."""
     cons = dict(DEFAULT_CONSTRAINTS)
@@ -294,7 +383,7 @@ def strategic_allocation(
     mu_central = [float(cma_annual_returns(cmas, f"central_{horizon}y").get(a, 0.0)) for a in ASSET_ORDER]
     mu_down = [float(cma_annual_returns(cmas, f"downside_{horizon}y").get(a, 0.0)) for a in ASSET_ORDER]
     vols = {a: float((cmas["assumptions"].get(a) or {}).get("volatility_annual", 0.1)) for a in ASSET_ORDER}
-    cov = covariance_matrix(vols)
+    cov, covariance_meta = _build_covariance(vols, covariance_override)
     risk_aversion = _profile_risk_aversion(profile)
 
     methods = methods or ["reference", "equal_weight", "traditional", "min_variance", "risk_parity", "mean_variance", "robust", "scenario_constrained", "black_litterman"]
@@ -365,6 +454,7 @@ def strategic_allocation(
         "profile_fit": fit,
         "current": current,
         "incompatibility": fit.get("incompatibility"),
+        "covariance": _covariance_summary(covariance_meta, cov, vols),
         "asset_order": list(ASSET_ORDER),
         "note": (
             "Allocations are long-only, constrained, no-leverage asset-class weights. Capital allocation and "

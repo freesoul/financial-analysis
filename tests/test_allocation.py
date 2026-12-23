@@ -50,3 +50,35 @@ class StrategicAllocationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CovarianceOverrideTests(unittest.TestCase):
+    def test_empirical_override_used_and_hybrid_psd(self):
+        from invest.portfolio.allocation import _build_covariance
+        from invest.portfolio.assumptions import ASSET_VOLATILITY
+
+        # 7 of 8 classes empirically estimated (cash synthetic) -> hybrid must be PSD and used.
+        emp_ids = ["equities", "government_bonds", "corporate_bonds", "gold", "commodities", "crypto", "real_estate"]
+        n = len(emp_ids)
+        diag = [0.04, 0.006, 0.004, 0.03, 0.09, 0.28, 0.02]
+        emp_cov = [[diag[i] if i == j else 0.0 for j in range(n)] for i in range(n)]
+        override = {"status": "empirical", "method": "shrinkage", "asset_ids": emp_ids, "covariance": emp_cov, "n_obs": 42, "estimation_confidence": "medium"}
+        cov, meta = _build_covariance(ASSET_VOLATILITY, override)
+        self.assertIn(meta["source"], {"empirical_hybrid", "empirical"})
+        self.assertEqual(meta["coverage_fraction"], 0.875)
+        self.assertTrue(meta["psd"])
+
+    def test_insufficient_coverage_falls_back(self):
+        from invest.portfolio.allocation import _build_covariance
+        from invest.portfolio.assumptions import ASSET_VOLATILITY
+
+        override = {"status": "empirical", "asset_ids": ["equities"], "covariance": [[0.04]]}
+        _, meta = _build_covariance(ASSET_VOLATILITY, override)
+        self.assertEqual(meta["source"], "static_fallback")
+
+    def test_none_override_is_static(self):
+        from invest.portfolio.allocation import _build_covariance
+        from invest.portfolio.assumptions import ASSET_VOLATILITY
+
+        _, meta = _build_covariance(ASSET_VOLATILITY, None)
+        self.assertEqual(meta["source"], "static_fallback")

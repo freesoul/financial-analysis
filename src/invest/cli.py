@@ -379,6 +379,12 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--preset", choices=("capital_preservation", "balanced", "growth", "aggressive_growth"), default=None, help="Investor profile preset (7.2)")
         sub.add_argument("--cmas", default=None, help="Capital market assumptions JSON path (7.2); defaults to anchored assumptions")
         sub.add_argument("--cmas-source", choices=("auto", "default"), default="auto", help="CMA source: auto (live FRED-observed anchors) or default (static, labelled)")
+        sub.add_argument(
+            "--covariance",
+            choices=("static", "empirical", "shrinkage", "stress", "forward"),
+            default="empirical",
+            help="Covariance source for allocation (empirical/shrinkage/stress/forward from benchmark returns; static = predefined fallback)",
+        )
         sub.add_argument("--horizon-years", type=int, default=None, help="Allocation CMA horizon in years (1/3/5/10; default 5)")
         sub.add_argument("--method", action="append", default=None, help="Allocation method(s) to compute (7.2 strategic-allocation)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
@@ -936,6 +942,33 @@ def _allocation_cmas(args, computed: dict | None = None) -> dict:
     return cmas
 
 
+def _allocation_covariance(args, computed: dict | None = None) -> dict | None:
+    """Acquire empirical asset-class covariance from benchmark proxies (or None for static)."""
+    mode = getattr(args, "covariance", "empirical") or "empirical"
+    if mode == "static":
+        return None
+    method = {"empirical": "shrinkage", "shrinkage": "shrinkage", "stress": "stress_regime", "forward": "forward_adjusted"}.get(mode, "shrinkage")
+    try:
+        import urllib.request  # pylint: disable=import-outside-toplevel
+
+        from .portfolio.empirical_covariance import build_empirical_covariance  # pylint: disable=import-outside-toplevel
+
+        def http_get(url):
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; invest-research/0.1)", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.read()
+
+        base = (computed or {}).get("base_currency") or (computed or {}).get("base_currency") or "EUR"
+        as_of_raw = (computed or {}).get("as_of")
+        as_of = date.fromisoformat(as_of_raw[:10]) if as_of_raw else date.today()
+        return build_empirical_covariance(http_get, base_currency=base, as_of=as_of, method=method)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        import sys as _sys  # pylint: disable=import-outside-toplevel
+
+        print(f"empirical covariance acquisition failed, using static fallback: {type(exc).__name__}", file=_sys.stderr)
+        return None
+
+
 def _handle_allocation(command: str, args, portfolio: dict, computed: dict, market_data: dict, analysis: dict) -> None:  # pylint: disable=unused-argument
     """Dispatch Milestone 7.2 allocation commands."""
     from .portfolio.allocation import strategic_allocation  # pylint: disable=import-outside-toplevel
@@ -955,7 +988,8 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
     else:
         current = _asset_class_weights(computed, portfolio)
         current_classification = _asset_class_classification(computed, portfolio)
-        strategic = strategic_allocation(cmas, profile, current_weights=current, horizon=horizon, methods=getattr(args, "method", None))
+        covariance_override = _allocation_covariance(args, computed)
+        strategic = strategic_allocation(cmas, profile, current_weights=current, horizon=horizon, methods=getattr(args, "method", None), covariance_override=covariance_override)
         strategic["current_classification"] = current_classification
         if command == "strategic-allocation":
             payload = strategic
