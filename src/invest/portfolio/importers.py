@@ -241,6 +241,7 @@ def empty_collections() -> dict:
         "corporate_actions": [],
         "broker_totals": [],
         "lookthrough_holdings": [],
+        "historical_balances": [],
         "fx_rates": {},
     }
 

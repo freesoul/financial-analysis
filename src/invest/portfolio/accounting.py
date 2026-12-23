@@ -349,6 +349,35 @@ def _merge_snapshot(portfolio: dict, imported: dict, *, batch_id: str, statement
     return {"snapshot_ids": snapshot_ids, "updated_accounts": updated_accounts, "stale_accounts": stale_accounts}
 
 
+def _merge_historical_balances(portfolio: dict, imported: dict, batch_id: str) -> None:
+    """Append end-of-day balance observations idempotently, retaining revisions.
+
+    Identity is (account_id, as_of, currency). A newer observation for the same
+    key supersedes the value but preserves prior values in ``revisions`` so a
+    corrected figure is auditable rather than silently overwritten.
+    """
+    rows = imported.get("historical_balances") or []
+    if not rows:
+        return
+    existing = portfolio.setdefault("historical_balances", [])
+    index = {(row.get("account_id"), row.get("as_of"), str(row.get("currency") or "").upper()): row for row in existing}
+    for row in rows:
+        key = (row.get("account_id"), row.get("as_of"), str(row.get("currency") or "").upper())
+        if key[0] is None or key[1] is None:
+            continue
+        record = copy.deepcopy(row)
+        record["currency"] = key[2]
+        record["source_batch_id"] = batch_id
+        prior = index.get(key)
+        if prior is None:
+            existing.append(record)
+            index[key] = record
+        elif prior.get("total_value") != record.get("total_value"):
+            prior.setdefault("revisions", []).append({"total_value": prior.get("total_value"), "source_batch_id": prior.get("source_batch_id")})
+            prior["total_value"] = record.get("total_value")
+            prior["source_batch_id"] = batch_id
+
+
 def merge_import(portfolio: dict, imported: dict, *, fx_rates: dict | None = None, statement_date=None, as_of=None) -> dict:
     """Merge one parsed statement into a portfolio document idempotently and retain raw provenance."""
     merge_fx_rates(portfolio, imported.get("fx_rates"))
@@ -391,6 +420,7 @@ def merge_import(portfolio: dict, imported: dict, *, fx_rates: dict | None = Non
     _merge_transactions(portfolio, imported, batch_id)
     _merge_corporate_actions(portfolio, imported, batch_id=batch_id, mode=mode, statement_date=resolved_statement_date)
     _merge_lookthrough(portfolio, imported, batch_id)
+    _merge_historical_balances(portfolio, imported, batch_id)
     result = {
         "imported": True,
         "import_id": batch_id,
