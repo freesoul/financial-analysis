@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import errno
+import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import stat
+import time
 import uuid
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -196,6 +200,7 @@ class PrivateBrokerStore:
                     os.fsync(stream.fileno())
                 self._verify_directory(components, directory)
                 os.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
+                os.fsync(directory)
             finally:
                 with suppress(FileNotFoundError):
                     os.unlink(temp, dir_fd=directory)
@@ -215,6 +220,56 @@ class PrivateBrokerStore:
 
     def _write_json(self, components: tuple[str, ...], name: str, payload: dict) -> None:
         self._write(components, name, (json.dumps(payload, sort_keys=True) + "\n").encode())
+
+    @contextmanager
+    def budget_lease(
+        self,
+        provider: str,
+        credential: str,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+        boot_id: str | None = None,
+    ) -> Iterator[BudgetLease]:
+        """Serialize and durably reserve one request across processes and profiles.
+
+        The lease must cover the entire network attempt. A process dying while
+        holding it leaves an inflight marker; the next holder waits a full
+        minute before proceeding. eToro uses a conservative shared 20/minute
+        budget across all supported endpoints rather than splitting pools.
+        """
+        if provider not in {"ibkr_flex", "etoro"} or not credential:
+            raise ValueError("a supported provider and credential are required")
+        if boot_id is None:
+            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,80}", boot_id):
+            raise ValueError("invalid system boot identifier")
+        digest = hashlib.sha256((provider + "\0" + credential).encode()).hexdigest()
+        components = ("budgets",)
+        name = f"{digest}.json"
+        with self._directory(components, create=True) as directory:
+            self._verify_directory(components, directory)
+            lock_fd = os.open("lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, SECURE_FILE_MODE, dir_fd=directory)
+            try:
+                info = os.fstat(lock_fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != SECURE_FILE_MODE or info.st_nlink != 1:
+                    raise PermissionError("broker budget lock is not private")
+                fcntl.flock(lock_fd, fcntl.LOCK_EX)
+                self._verify_directory(components, directory)
+                current = os.stat("lock", dir_fd=directory, follow_symlinks=False)
+                if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
+                    raise PermissionError("broker budget lock was replaced")
+                state = self._read_json(components, name)
+                if _entry_exists(directory, name) and not state:
+                    raise ValueError("invalid broker budget state")
+                lease = BudgetLease(self, components, name, provider, boot_id, clock, sleep, state)
+                lease._reserve()  # pylint: disable=protected-access
+                try:
+                    yield lease
+                finally:
+                    lease._finish()  # pylint: disable=protected-access
+            finally:
+                os.close(lock_fd)
 
     def profile_dir(self, broker: str, environment: str = "real", profile: str = "default") -> Path:
         """Create and return an isolated raw evidence directory."""
@@ -305,3 +360,102 @@ class PrivateBrokerStore:
     def describe(self) -> dict:
         """Describe storage without exposing account paths."""
         return {"private_root": "<private>", "isolated_from_public_http_cache": True, "directory_mode": "0700", "file_mode": "0600", "raw_evidence_may_contain_sensitive_data": True}
+
+
+class BudgetLease:
+    """Private reservation covering a single attempt, including its response."""
+
+    def __init__(self, store, components, name, provider, boot_id, clock, sleep, state):
+        self._store = store
+        self._components = components
+        self._name = name
+        self._provider = provider
+        self._boot_id = boot_id
+        self._clock = clock
+        self._sleep = sleep
+        self._state = state
+        self._cooldown = 0.0
+
+    def __repr__(self):
+        return "<BudgetLease>"
+
+    def set_cooldown(self, seconds: float) -> None:
+        """Persist an embargo measured from completion before releasing the lock."""
+        if not isinstance(seconds, (float, int)) or not math.isfinite(seconds) or not 0 <= seconds <= 86400:
+            raise ValueError("invalid broker cooldown")
+        self._cooldown = max(self._cooldown, float(seconds))
+
+    def _now(self):
+        value = self._clock()
+        if not isinstance(value, (float, int)) or not math.isfinite(value) or value < 0:
+            raise ValueError("invalid broker budget clock")
+        return float(value)
+
+    def _wait_until(self, deadline):
+        while True:
+            delay = deadline - self._now()
+            if delay <= 0:
+                return
+            self._sleep(delay)
+
+    def _save(self):
+        self._store._write_json(self._components, self._name, self._state)  # pylint: disable=protected-access
+
+    def _reserve(self):
+        now = self._now()
+        state = self._state
+        if not state:
+            state.update({"version": 1, "boot": self._boot_id, "events": [], "cooldown_until": 0.0, "inflight": False})
+        if set(state) != {"version", "boot", "events", "cooldown_until", "inflight"} or state["version"] != 1:
+            raise ValueError("invalid broker budget state")
+        if (
+            not isinstance(state["boot"], str)
+            or not re.fullmatch(r"[A-Za-z0-9-]{1,80}", state["boot"])
+            or not isinstance(state["inflight"], bool)
+            or not isinstance(state["events"], list)
+            or len(state["events"]) > 20
+        ):
+            raise ValueError("invalid broker budget state")
+        values = state["events"] + [state["cooldown_until"]]
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in values):
+            raise ValueError("invalid broker budget state")
+        if state["events"] != sorted(state["events"]):
+            raise ValueError("invalid broker budget state")
+        if state["boot"] != self._boot_id:
+            # A request on the previous boot might have happened immediately
+            # before reboot. Wait until at least 60 seconds of this boot elapsed.
+            # A persisted cooldown can be as long as one day; its remaining
+            # duration is unknowable when the monotonic clock has restarted.
+            self._wait_until(86400.0 if state["cooldown_until"] else 60.0)
+            state.update({"boot": self._boot_id, "events": [], "cooldown_until": 0.0, "inflight": False})
+        elif state["inflight"] or (state["events"] and state["events"][-1] > now):
+            # A dead holder or clock regression makes its send time unknown.
+            self._wait_until(now + 60.0)
+            state.update({"events": [], "inflight": False})
+        limit = 10 if self._provider == "ibkr_flex" else 20
+        while True:
+            now = self._now()
+            state["events"] = [event for event in state["events"] if event > now - 60.0]
+            if state["cooldown_until"] <= now:
+                state["cooldown_until"] = 0.0
+            deadline = max(now, state["cooldown_until"])
+            if len(state["events"]) >= limit:
+                deadline = max(deadline, state["events"][-limit] + 60.0)
+            if self._provider == "ibkr_flex" and state["events"]:
+                deadline = max(deadline, state["events"][-1] + 1.0)
+            if deadline <= now:
+                break
+            self._wait_until(deadline)
+        state["inflight"] = True
+        self._save()
+
+    def _finish(self):
+        now = self._now()
+        state = self._state
+        if state["events"] and now < state["events"][-1]:
+            raise ValueError("broker budget clock moved backwards")
+        state["events"] = [event for event in state["events"] if event > now - 60.0]
+        state["events"].append(now)
+        state["cooldown_until"] = max(state["cooldown_until"], now + self._cooldown)
+        state["inflight"] = False
+        self._save()

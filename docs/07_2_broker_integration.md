@@ -24,11 +24,17 @@ Leave `IBKR_GATEWAY_ENABLED=false` for unattended Flex-only operation. Gateway s
 
 ## eToro
 
-1. Sign in manually, then go to **Settings → Trading → API Key Management → Create New Key**. Select **Real** for the actual account and **Read** only; do not enable Write. Choose an expiration date and optionally an IP whitelist, then complete the mobile verification.
-2. Copy the generated **User Key** locally into `.env` as `ETORO_USER_KEY`. The separate application **Public API Key** is required as `ETORO_API_KEY`. The [builder authentication guide](https://builders.etoro.com/learn/authentication-and-api-keys) says to copy both at key creation; the [API portal authentication guide](https://api-portal.etoro.com/core/getting-started/authentication) explicitly explains only where the User Key appears. If the interface does not show both, consult eToro support rather than reusing the User Key as the Public API Key. Personal-key eligibility remains unverified.
-3. Set `ETORO_ENVIRONMENT=real`. If testing demo separately, generate a separate **Demo**, **Read** key and use `ETORO_DEMO_API_KEY` and `ETORO_DEMO_USER_KEY`; do not mix real and demo data.
+1. Sign in to the eToro account that owns the portfolio, then open **Settings → Trading → API Key Management → Create New Key** (the API portal documents the same path at https://api-portal.etoro.com).
+2. In **Key Generation**, enter a name (for example `local-read-only`), choose **Environment = Real**, choose **Permissions = Read** only (never Write), optionally set an **Expiration Date** and **IPS Whitelist**, then click **Generate Key** and complete the mobile verification code.
+3. Immediately copy both credentials shown at key creation into your local `.env`:
+   - **Public API Key** → `ETORO_API_KEY` (the application identifier, sent as `x-api-key`).
+   - **User Key** → `ETORO_USER_KEY` (your account key, sent as `x-user-key`; normally shown only once in the Generated Keys list).
+   The builder guide says to copy both at creation. Some portal screens only show the User Key afterwards; if the Public API Key is not displayed, obtain it from the API portal application/key details or eToro support. Do not reuse the User Key as the Public API Key.
+4. Set `ETORO_ENVIRONMENT=real`. For a separate demo test, create a second key with **Environment = Demo** and **Read**, then enter it under `ETORO_DEMO_API_KEY` and `ETORO_DEMO_USER_KEY`; never mix real and demo data.
 
 The official [OpenAPI](https://api-portal.etoro.com/api-reference/openapi.json) retrieved during review identifies version v1.471.0. It documents portfolio and P&L endpoints, closed-trade history with required `minDate` and pagination, historical balances limited to the last 12 months and 365 days per request, and cursor-paginated cash-account transactions. The latter two require separate money-read scopes in the API specification; whether the personal key can access them is **unknown until tested**. Trade-history's documented less-than-one-year lookback and absence of an end-date parameter make older backfill uncertain; a 200 response does not prove complete coverage. A full historical financial ledger may require an official statement export. eToro's [builder guide](https://builders.etoro.com/learn/portfolio-management-and-positions) contains examples that differ from the API reference; use the OpenAPI schemas rather than assuming those example fields or query parameters are authoritative. The supplied `https://builders.etoro.com/get-started` returned HTTP 404 during review.
+
+eToro's [account statement guide](https://www.etoro.com/help/my-account/what-is-the-etoro-account-statement/) describes PDF/Excel exports and sections for Summary, Closed Positions, Account Activity, Dividends and Financial Summary, but does not publish workbook columns or date formats. The existing synthetic CSV importer is **not** verified against that export. An official schema or an authorized, non-personal sample is needed before implementing a reliable statement importer; do not send a real statement to an AI service.
 
 ## Capability matrix — preliminary
 
@@ -46,6 +52,43 @@ Documentation is not proof of personal-account access. Every live status below i
 
 The framework's future synchronization, reconciliation and performance integration are not yet implemented. No capability is marked live-tested based on documentation or synthetic tests alone.
 
-## Next checkpoint
+## Configure locally now
 
-Configuration and live validation will be requested only after the offline scaffolding and its tests are ready. No real broker calls or account changes have been performed. Existing manual CSV imports remain available but are not evidence of live API coverage.
+Edit the repository's gitignored `.env` (do not paste values into chat or commit them). Preserve unrelated settings and set owner-only permissions (`chmod 600 .env`). A private data directory outside Git is recommended:
+
+```dotenv
+# IBKR Flex (start with Activity history; add portfolio/trades IDs when created)
+IBKR_FLEX_TOKEN=
+IBKR_FLEX_ACTIVITY_QUERY_ID=
+IBKR_FLEX_PORTFOLIO_QUERY_ID=
+IBKR_FLEX_TRADES_QUERY_ID=
+# Optional ISO dates only, not credentials
+IBKR_FLEX_TOKEN_EXPIRES=
+IBKR_FLEX_TOKEN_CREATED_AT=
+IBKR_GATEWAY_ENABLED=false
+IBKR_GATEWAY_URL=https://localhost:5000/v1/api
+
+# eToro real account, read-only key pair
+ETORO_ENVIRONMENT=real
+ETORO_API_KEY=
+ETORO_USER_KEY=
+# Optional separate demo key pair
+ETORO_DEMO_API_KEY=
+ETORO_DEMO_USER_KEY=
+ETORO_KEY_EXPIRES=
+ETORO_KEY_CREATED_AT=
+
+# Private broker evidence/checkpoints; keep outside any Git worktree
+INVEST_PRIVATE_DATA_DIR=~/.local/share/invest/private
+INVEST_BROKER_PROFILE=default
+```
+
+Verify only configuration presence/redaction locally (these commands make no broker calls yet):
+
+```bash
+invest brokers status --format text
+invest brokers setup ibkr
+invest brokers setup etoro
+```
+
+Confirm in your reply once the local `.env` is populated (do not include any key/token/account values). Then live read-only validation can be run. Existing manual CSV imports remain separate and are not evidence of API coverage.

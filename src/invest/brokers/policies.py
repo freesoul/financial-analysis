@@ -58,7 +58,7 @@ ETORO_POLICY = ProviderPolicy(
     circuit_failure_threshold=5,
     circuit_cooldown_seconds=120.0,
     cost_note="free_existing_broker_entitlement",
-    usage_policy="eToro Public API: 60 requests/minute shared default quota; 20/minute for heavier history endpoints; read-only permissions only.",
+    usage_policy="eToro Public API: limits are tracked per user key, with shared and endpoint-specific quotas; read-only permissions only.",
 )
 
 IBKR_GATEWAY_POLICY = ProviderPolicy(
@@ -105,7 +105,7 @@ BROKER_ENDPOINTS = {
             "/AccountManagement/FlexWebService/GetStatement",
         ],
         "query": {
-            "/AccountManagement/FlexWebService/SendRequest": {"t", "q", "v"},
+            "/AccountManagement/FlexWebService/SendRequest": {"t", "q", "v", "fd", "td", "p"},
             "/AccountManagement/FlexWebService/GetStatement": {"t", "q", "v"},
         },
     },

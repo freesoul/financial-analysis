@@ -80,9 +80,25 @@ class BrokerHttpClient:
         self.request_log: list[dict] = []
 
     def request(
-        self, method: str, url: str, *, params: dict | None = None, headers: dict[str, str] | None = None, allowlist: EndpointAllowlist | None = None, provider: str = "ibkr_flex", **_options
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict | None = None,
+        headers: dict[str, str] | None = None,
+        allowlist: EndpointAllowlist | None = None,
+        provider: str = "ibkr_flex",
+        live: bool = False,
+        **_options,
     ) -> BrokerHttpResponse:
-        """Make an explicitly injected request; this class never enables network itself."""
+        """Use a synthetic injected transport only; live requests are unavailable.
+
+        Live pacing requires a shared, cross-process atomic budget ledger.  Until
+        that boundary exists, an opt-in must not silently use an injected
+        transport without pacing.
+        """
+        if live:
+            raise BrokerUnavailableError("live broker transport is disabled")
         rule = BROKER_ENDPOINTS.get(provider)
         if rule is None or allowlist is None:
             raise PermissionError("broker endpoint is not allowlisted")
@@ -92,6 +108,8 @@ class BrokerHttpClient:
         built_url = self._build_url(url, params)
         fixed.require_allowed(method, built_url)
         allowlist.require_allowed(method, built_url)
+        if provider == "ibkr_flex":
+            self._validate_flex_window(built_url)
         if any(name.lower() in {"cookie", "set-cookie"} for name in (headers or {})):
             raise PermissionError("broker cookie headers are not supported")
         if self.transport is None:
@@ -105,6 +123,27 @@ class BrokerHttpClient:
         if not 200 <= response.status < 300:
             raise BrokerHttpError("broker endpoint returned an error", status=response.status)
         return response
+
+    @staticmethod
+    def _validate_flex_window(url: str) -> None:
+        """Reject unsupported or inconsistent Flex report date windows."""
+        parts = urlsplit(url)
+        values = dict(parse_qsl(parts.query, keep_blank_values=True))
+        period, start, end = values.get("p"), values.get("fd"), values.get("td")
+        try:
+            if bool(start) != bool(end) or (period is not None and start is not None):
+                raise ValueError
+            if period is not None and (not period.isascii() or not period.isdigit() or not 1 <= int(period) <= 365):
+                raise ValueError
+            if start is not None:
+                if any(len(value) != 8 or not value.isascii() or not value.isdigit() for value in (start, end)):
+                    raise ValueError
+                first = datetime.strptime(start, "%Y%m%d").date()
+                last = datetime.strptime(end, "%Y%m%d").date()
+                if not 0 <= (last - first).days <= 365:
+                    raise ValueError
+        except (ValueError, TypeError):
+            raise PermissionError("broker endpoint is not allowlisted") from None
 
     @staticmethod
     def _build_url(url: str, params: dict | None) -> str:
