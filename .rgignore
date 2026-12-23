@@ -1,0 +1,11 @@
+# Large generated/raw data files: excluded from repository-wide search.
+# Query them explicitly (for example with Python) only when strictly required.
+docs/audit/*.json
+fixtures/real/portfolio/*.json
+fixtures/real/conditions/*.json
+fixtures/real/valuation/live_valuation_report*.json
+fixtures/real/dependencies/research_*.json
+fixtures/real/dependencies/live_ai_dependency_report.json
+fixtures/real/dependencies/cold_cache_unseen_company.json
+fixtures/real/statements/*.html
+fixtures/synthetic/portfolio/*.json
