@@ -63,7 +63,7 @@ class CovarianceOverrideTests(unittest.TestCase):
         diag = [0.04, 0.006, 0.004, 0.03, 0.09, 0.28, 0.02]
         emp_cov = [[diag[i] if i == j else 0.0 for j in range(n)] for i in range(n)]
         override = {"status": "empirical", "method": "shrinkage", "asset_ids": emp_ids, "covariance": emp_cov, "n_obs": 42, "estimation_confidence": "medium"}
-        cov, meta = _build_covariance(ASSET_VOLATILITY, override)
+        _cov, meta = _build_covariance(ASSET_VOLATILITY, override)
         self.assertIn(meta["source"], {"empirical_hybrid", "empirical"})
         self.assertEqual(meta["coverage_fraction"], 0.875)
         self.assertTrue(meta["psd"])

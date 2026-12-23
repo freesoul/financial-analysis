@@ -1,6 +1,5 @@
 """7.2 reliability: empirical covariance estimator tests (offline synthetic data)."""
 
-import math
 import random
 import unittest
 

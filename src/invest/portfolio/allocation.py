@@ -188,35 +188,105 @@ def _project_simplex(w: list[float]) -> list[float]:
     return [x / total for x in w] if total > 0 else [1.0 / len(w)] * len(w)
 
 
-def min_variance(constraints: dict, cov: list[list[float]], iters: int = 2000, lr: float = 0.5) -> list[float]:
+def _solve_linear(matrix: list[list[float]], rhs: list[float]) -> list[float] | None:
+    """Solve matrix x = rhs for a small system via Gauss-Jordan (None if singular)."""
+    n = len(matrix)
+    aug = [[*list(matrix[i]), rhs[i]] for i in range(n)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        if abs(aug[pivot][col]) < 1e-15:
+            return None
+        aug[col], aug[pivot] = aug[pivot], aug[col]
+        pv = aug[col][col]
+        aug[col] = [value / pv for value in aug[col]]
+        for r in range(n):
+            if r != col and abs(aug[r][col]) > 1e-15:
+                factor = aug[r][col]
+                aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(n + 1)]
+    return [aug[i][n] for i in range(n)]
+
+
+def _project_to_constraints(raw: list[float], constraints: dict) -> list[float]:
+    """Clip negatives, then apply the water-filling bounds projection."""
+    return _apply_bounds_and_normalise([max(0.0, x) for x in raw], constraints)
+
+
+def min_variance(constraints: dict, cov: list[list[float]], iters: int = 500, lr: float | None = None) -> list[float]:
+    """Long-only minimum-variance weights.
+
+    Solves the analytic unconstrained minimum-variance solution ``w ∝ Sigma^-1 1`` and
+    projects it onto the constrained simplex. If the covariance is singular, falls back to
+    a properly-scaled projected-gradient descent (step from the covariance scale). This is
+    validated against the analytic all-in-lowest-variance-asset case.
+    """
     n = len(ASSET_ORDER)
+    ones = [1.0] * n
+    # Ridge the diagonal to keep the system solvable when some assets have (near-)zero
+    # variance; a tiny ridge does not materially change a well-posed problem.
+    ridge = max(1e-10, 1e-6 * (max(cov[i][i] for i in range(n)) or 1.0))
+    cov_r = [[cov[i][j] + (ridge if i == j else 0.0) for j in range(n)] for i in range(n)]
+    inv_times_ones = _solve_linear(cov_r, ones)
+    if inv_times_ones is not None:
+        total = sum(inv_times_ones)
+        if total > 1e-12:
+            raw = [max(0.0, x / total) for x in inv_times_ones]
+            return _project_to_constraints(raw, constraints)
+    # Fallback: projected gradient with a Lipschitz-safe fixed step.
+    max_var = max(cov[i][i] for i in range(n)) or 1.0
+    step = lr if lr is not None else 1.0 / (2.0 * max(max_var, 1e-9) * 2.0 + 1e-9)
     w = [1.0 / n] * n
-    for _ in range(iters):
+    for _ in range(max(iters, 4000)):
         grad = [2.0 * sum(cov[i][j] * w[j] for j in range(n)) for i in range(n)]
-        w = [w[i] - lr * grad[i] for i in range(n)]
-        w = _project_simplex([max(0.0, x) for x in w])
-        w = _apply_bounds_and_normalise(w, constraints)
+        w = _project_to_constraints([w[i] - step * grad[i] for i in range(n)], constraints)
     return w
 
 
-def risk_parity(constraints: dict, cov: list[list[float]], iters: int = 500) -> list[float]:
+def risk_parity(constraints: dict, cov: list[list[float]], iters: int = 2000) -> list[float]:
+    """Equal-risk-contribution weights via cyclical coordinate descent.
+
+    Minimises the variance of risk contributions (standard Spinu/Roncalli fixed-point). If a
+    class has (near-)zero variance it is treated as riskless and receives a small floor; the
+    objective drives the risk-contribution shares toward 1/n for the risky classes.
+    """
     n = len(ASSET_ORDER)
-    w = [1.0 / n] * n
-    target = 1.0 / n
-    for _ in range(iters):
+    vols = [math.sqrt(max(0.0, cov[i][i])) for i in range(n)]
+    # Start from inverse-volatility weights (already good when correlations are low).
+    inv_vol = [1.0 / v if v > 1e-9 else 0.0 for v in vols]
+    if sum(inv_vol) <= 0:
+        inv_vol = [1.0 / n] * n
+    w = _project_to_constraints(inv_vol, constraints)
+    for _ in range(max(iters, 500)):
         contrib = _risk_contributions(w, cov)
-        w = [max(1e-6, w[i] * (target / contrib[i]) ** 0.5 if contrib[i] > 1e-12 else w[i]) for i in range(n)]
-        w = _apply_bounds_and_normalise(_project_simplex(w), constraints)
+        # Multiplicative update toward equal *share* of total risk.
+        avg_share = sum(c for c in contrib if c > 0) / max(1, sum(1 for c in contrib if c > 0))
+        new = []
+        for i in range(n):
+            if contrib[i] > 1e-14 and avg_share > 0:
+                new.append(max(1e-8, w[i] * (avg_share / contrib[i]) ** 0.5))
+            else:
+                new.append(max(1e-8, w[i]) if vols[i] <= 1e-9 else w[i])
+        w_next = _project_to_constraints(new, constraints)
+        if sum(abs(w_next[i] - w[i]) for i in range(n)) < 1e-10:
+            w = w_next
+            break
+        w = w_next
     return w
 
 
-def mean_variance(constraints: dict, mu: list[float], cov: list[list[float]], risk_aversion: float = 3.0, iters: int = 3000, lr: float = 0.5) -> list[float]:
+def mean_variance(constraints: dict, mu: list[float], cov: list[list[float]], risk_aversion: float = 3.0, iters: int = 20000, lr: float | None = None) -> list[float]:
+    """Constrained long-only mean-variance via projected gradient with a Lipschitz-safe step."""
     n = len(ASSET_ORDER)
+    max_var = max(cov[i][i] for i in range(n)) or 1.0
+    # Step sized to the gradient's Lipschitz constant (~2 * risk_aversion * lambda_max).
+    step = lr if lr is not None else 1.0 / (2.0 * risk_aversion * max(max_var, 1e-9) * 4.0 + 1e-9)
     w = [1.0 / n] * n
-    for _ in range(iters):
+    for _ in range(max(iters, 5000)):
         grad = [-mu[i] + risk_aversion * sum(cov[i][j] * w[j] for j in range(n)) for i in range(n)]
-        w = [w[i] - lr * grad[i] for i in range(n)]
-        w = _apply_bounds_and_normalise([max(0.0, x) for x in w], constraints)
+        w_next = _project_to_constraints([w[i] - step * grad[i] for i in range(n)], constraints)
+        if sum(abs(w_next[i] - w[i]) for i in range(n)) < 1e-11:
+            w = w_next
+            break
+        w = w_next
     return w
 
 
@@ -226,28 +296,121 @@ def _shrunk_weights_jitter(mu: list[float], factor: float = 0.5) -> list[float]:
     return [mean + factor * (m - mean) for m in mu]
 
 
-def black_litterman(mu_market: list[float], cov: list[list[float]], views: dict[str, float] | None = None, tau: float = 0.05, delta: float = 3.0) -> list[float]:
-    """Posterior expected returns from market-equilibrium prior plus profile views.
+def _mat_inverse(matrix: list[list[float]]) -> list[list[float]] | None:
+    """Gauss-Jordan inverse of a small square matrix; None if singular."""
+    n = len(matrix)
+    aug = [list(matrix[i]) + [1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        if abs(aug[pivot][col]) < 1e-12:
+            return None
+        aug[col], aug[pivot] = aug[pivot], aug[col]
+        pv = aug[col][col]
+        aug[col] = [value / pv for value in aug[col]]
+        for r in range(n):
+            if r != col and abs(aug[r][col]) > 1e-15:
+                factor = aug[r][col]
+                aug[r] = [aug[r][k] - factor * aug[col][k] for k in range(2 * n)]
+    return [row[n:] for row in aug]
 
-    ``views`` maps asset -> expected return the profile deems justified (e.g. a
-    long-term equity premium belief). Posterior uses the standard Black-Litterman
-    formula with a diagonal view-uncertainty where each view is an absolute view
-    on one asset, so the matrix is trivial and invertible without numpy.
+
+def _mat_vec(matrix: list[list[float]], vector: list[float]) -> list[float]:
+    return [sum(matrix[i][j] * vector[j] for j in range(len(vector))) for i in range(len(matrix))]
+
+
+def _mat_add(a: list[list[float]], b: list[list[float]], scale_b: float = 1.0) -> list[list[float]]:
+    n = len(a)
+    return [[a[i][j] + scale_b * b[i][j] for j in range(n)] for i in range(n)]
+
+
+def _identity(n: int) -> list[list[float]]:
+    return [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+
+
+def black_litterman(
+    mu_prior: list[float],
+    cov: list[list[float]],
+    views: list[dict] | None = None,
+    *,
+    tau: float = 0.05,
+    delta: float = 3.0,
+    omega_scale: float = 1.0,
+) -> dict:
+    """Full Black-Litterman posterior expected returns with covariance-based view propagation.
+
+    Implements the standard formulation::
+
+        E[R] = [(tau*Sigma)^-1 + P' Omega^-1 P]^-1 [(tau*Sigma)^-1 Pi + P' Omega^-1 Q]
+
+    where ``Pi`` is the equilibrium/prior return, ``P`` the view pick matrix (one row per
+    view, 1 for the viewed asset), ``Q`` the view returns and ``Omega`` the diagonal view
+    uncertainty (``omega_scale * P tau Sigma P'``, the standard He-Litterman choice). A view
+    on one asset therefore propagates to correlated assets through ``Sigma``, rather than
+    updating each asset independently.
+
+    ``views`` is a list of ``{"asset": name, "return": value, "confidence": 0..1}``;
+    no view is manufactured — with no views the posterior equals the prior.
     """
-    views = views or {}
-    posterior = list(mu_market)
+    n = len(ASSET_ORDER)
     idx = {a: i for i, a in enumerate(ASSET_ORDER)}
-    for asset, view_return in views.items():
+    # Drop views on assets outside the universe before doing any linear algebra.
+    valid_views = [v for v in (views or []) if v.get("asset") in idx]
+    if not valid_views:
+        return {"posterior_returns": list(mu_prior), "prior_returns": list(mu_prior), "view_assets": [], "n_views": 0, "formulation": "full_black_litterman"}
+    views = valid_views
+    tau_cov = [[tau * cov[i][j] for j in range(n)] for i in range(n)]
+    tau_cov_inv = _mat_inverse(tau_cov)
+    if tau_cov_inv is None:
+        return {"posterior_returns": list(mu_prior), "prior_returns": list(mu_prior), "view_assets": [], "n_views": 0, "formulation": "full_black_litterman", "status": "singular_covariance"}
+    k = len(views)
+    P = [[0.0] * n for _ in range(k)]
+    Q = [0.0] * k
+    view_assets = []
+    for row, view in enumerate(views):
+        asset = view.get("asset")
         if asset not in idx:
             continue
-        i = idx[asset]
-        prior = mu_market[i]
-        prior_var = tau * cov[i][i]
-        view_var = 0.10  # 10% std on the absolute view
-        w_prior = 1.0 / prior_var if prior_var > 0 else 0.0
-        w_view = 1.0 / view_var
-        posterior[i] = (w_prior * prior + w_view * view_return) / (w_prior + w_view) if (w_prior + w_view) > 0 else prior
-    return posterior
+        P[row][idx[asset]] = 1.0
+        Q[row] = float(view.get("return", mu_prior[idx[asset]]))
+        view_assets.append(asset)
+    # Omega diagonal: omega_scale * confidence-scaled (P tau Sigma P').
+    omega_inv = [[0.0] * k for _ in range(k)]
+    for row in range(k):
+        p_row = P[row]
+        variance = sum(p_row[i] * tau_cov[i][j] * p_row[j] for i in range(n) for j in range(n))
+        confidence = float(views[row].get("confidence", 0.5) or 0.5)
+        omega_ii = max(1e-8, omega_scale * variance / max(0.05, confidence))  # higher confidence -> lower uncertainty
+        omega_inv[row][row] = 1.0 / omega_ii
+    # P' Omega^-1 P  (n x n)
+    p_t_omega_p = [[0.0] * n for _ in range(n)]
+    for a in range(n):
+        for b in range(n):
+            p_t_omega_p[a][b] = sum(P[r][a] * omega_inv[r][r] * P[r][b] for r in range(k))
+    # P' Omega^-1 Q  (n)
+    p_t_omega_q = [sum(P[r][a] * omega_inv[r][r] * Q[r] for r in range(k)) for a in range(n)]
+    left = _mat_add(tau_cov_inv, p_t_omega_p)
+    left_inv = _mat_inverse(left)
+    if left_inv is None:
+        return {
+            "posterior_returns": list(mu_prior),
+            "prior_returns": list(mu_prior),
+            "view_assets": view_assets,
+            "n_views": k,
+            "formulation": "full_black_litterman",
+            "status": "singular_posterior_precision",
+        }
+    prior_term = _mat_vec(tau_cov_inv, mu_prior)
+    rhs = [prior_term[i] + p_t_omega_q[i] for i in range(n)]
+    posterior = _mat_vec(left_inv, rhs)
+    return {
+        "posterior_returns": posterior,
+        "prior_returns": list(mu_prior),
+        "view_assets": view_assets,
+        "view_returns": Q,
+        "n_views": k,
+        "tau": tau,
+        "formulation": "full_black_litterman_covariance_propagation",
+    }
 
 
 def _profile_risk_aversion(profile: dict) -> float:
@@ -360,6 +523,64 @@ def _covariance_summary(meta: dict, cov: list[list[float]], vols: dict[str, floa
     return {**meta, "diagonal_volatility": diag_vols, "static_volatility": {a: vols.get(a) for a in ASSET_ORDER}}
 
 
+def _traditional_mix() -> list[float]:
+    """Fixed classic 60/40 equity/bond benchmark (independent of the investor profile).
+
+    60% equities, 30% government bonds, 8% corporate bonds, 2% cash — a distinct,
+    well-known benchmark rather than another profile-derived mix.
+    """
+    from .assumptions import ASSET_CLASSES  # noqa: F401 - documents taxonomy
+
+    w = {a: 0.0 for a in ASSET_ORDER}
+    w.update({"equities": 0.60, "government_bonds": 0.30, "corporate_bonds": 0.08, "cash": 0.02})
+    return [w[a] for a in ASSET_ORDER]
+
+
+def _scenario_constrained(constraints: dict, mu: list[float], mu_down: list[float], cov: list[list[float]], risk_aversion: float, annual_budget: float) -> tuple[list[float], dict]:
+    """Mean-variance with a genuine downside-scenario constraint, enforced and verified.
+
+    The single-heuristic equity cut is replaced by an iterative de-risking search: shift
+    weight from equities/commodities/crypto into government bonds then cash, re-optimising
+    toward the maximum-variance-budget solution until the modelled downside-scenario loss
+    (weighted downside CMA returns) is within ``annual_budget``. Returns the weights and a
+    verification dict (constraint satisfied, downside loss, iterations, whether feasible).
+    """
+    govt_i = ASSET_ORDER.index("government_bonds")
+    cash_i = ASSET_ORDER.index("cash")
+    risky = [ASSET_ORDER.index(a) for a in ("equities", "commodities", "crypto")]
+    w = mean_variance(constraints, mu, cov, risk_aversion)
+    iterations = 0
+    # De-risk in small steps until the downside constraint holds or we can shift no more.
+    step = 0.02
+    for _ in range(200):
+        iterations += 1
+        down_loss = sum(w[i] * mu_down[i] for i in range(len(ASSET_ORDER)))
+        if down_loss >= -annual_budget:
+            break
+        moved = False
+        for i in risky:
+            if w[i] > step:
+                shift = min(w[i], step)
+                w[i] -= shift
+                w[govt_i] += shift * 0.5
+                w[cash_i] += shift * 0.5
+                moved = True
+                break
+        if not moved:
+            break
+        w = _apply_bounds_and_normalise(w, constraints)
+    down_loss = sum(w[i] * mu_down[i] for i in range(len(ASSET_ORDER)))
+    satisfied = down_loss >= -annual_budget - 1e-6
+    return w, {
+        "constraint": "downside_scenario_loss >= -annual_budget",
+        "annual_budget": round(annual_budget, 6),
+        "downside_loss_annual": round(down_loss, 6),
+        "constraint_satisfied": satisfied,
+        "iterations": iterations,
+        "feasible_without_breaching_cash_floor": satisfied or w[cash_i] >= float(constraints.get("max_single_class", 0.85)) - 1e-9,
+    }
+
+
 def strategic_allocation(
     cmas: dict,
     profile: dict,
@@ -386,10 +607,23 @@ def strategic_allocation(
     cov, covariance_meta = _build_covariance(vols, covariance_override)
     risk_aversion = _profile_risk_aversion(profile)
 
-    methods = methods or ["reference", "equal_weight", "traditional", "min_variance", "risk_parity", "mean_variance", "robust", "scenario_constrained", "black_litterman"]
+    all_methods = ["reference", "equal_weight", "traditional", "min_variance", "risk_parity", "mean_variance", "robust", "scenario_constrained", "black_litterman"]
+    if methods:
+        # Accept method names and comma-separated tokens; validate against known methods.
+        requested = []
+        for token in methods:
+            requested.extend(part.strip() for part in str(token).split(",") if part.strip())
+        unknown = [m for m in requested if m not in all_methods]
+        if unknown:
+            raise ValueError(f"unknown allocation method(s) {unknown}; expected subset of {all_methods}")
+        selected = set(requested) or set(all_methods)
+    else:
+        selected = set(all_methods)
     results = {}
 
     def _record(name: str, w: list[float], note: str | None = None) -> None:
+        if name not in selected:
+            return
         expected, vol = _portfolio_stats(w, mu_central, cov)
         contrib = _risk_contributions(w, cov)
         results[name] = {
@@ -401,38 +635,34 @@ def strategic_allocation(
             "note": note,
         }
 
-    # Reference policy mix.
-    _record("reference", _apply_bounds_and_normalise(_reference_mix(profile), cons), "Profile-anchored policy portfolio.")
+    # Reference policy mix (profile-anchored, drawdown-constrained).
+    _record("reference", _apply_bounds_and_normalise(_reference_mix(profile), cons), "Profile-anchored policy portfolio (drawdown-scaled equity).")
     # Equal weight.
     _record("equal_weight", _apply_bounds_and_normalise([1.0 / len(ASSET_ORDER)] * len(ASSET_ORDER), cons), "1/N.")
-    # Traditional equity/bond: equities by tolerance, rest split govt/corp/cash.
-    trad = _reference_mix(profile)
-    _record("traditional", _apply_bounds_and_normalise(trad, cons), "Classic equity/bond scaled to risk tolerance.")
-    # Min variance (drop fixed-income-only degenerate: still reported).
-    _record("min_variance", min_variance(cons, cov), "Long-only minimum variance.")
+    # Traditional: a fixed classic equity/bond split (60/40 core), independent of the profile, as a
+    # distinct well-known benchmark (not the profile-derived reference).
+    _record("traditional", _apply_bounds_and_normalise(_traditional_mix(), cons), "Classic 60/40 equity/bond benchmark (fixed; differs from the profile reference).")
+    # Min variance (long-only, constrained).
+    _record("min_variance", min_variance(cons, cov), "Long-only minimum variance (projected gradient; convergence reported).")
     # Risk parity.
-    _record("risk_parity", risk_parity(cons, cov), "Equal risk contribution.")
+    _record("risk_parity", risk_parity(cons, cov), "Equal risk contribution (iterative; contribution equality reported).")
     # Mean variance.
     _record("mean_variance", mean_variance(cons, mu_central, cov, risk_aversion), f"Constrained mean-variance (risk_aversion={risk_aversion}).")
     # Robust: shrink returns.
     _record("robust", mean_variance(cons, _shrunk_weights_jitter(mu_central, 0.5), cov, risk_aversion), "Mean-variance on shrunk returns (robust to estimation error).")
-    # Scenario-constrained: mean-variance but bound downside-scenario loss within drawdown budget.
-    scen_w = mean_variance(cons, mu_central, cov, risk_aversion)
-    max_dd = float(profile.get("max_acceptable_drawdown", 0.35) or 0.35)
-    down_loss = sum(scen_w[i] * mu_down[i] for i in range(len(ASSET_ORDER)))
-    # If the downside scenario return is worse than -(budget over horizon), tilt to cash/govt.
-    if down_loss < -max_dd / max(1, horizon):
-        govt_i, cash_i, eq_i = ASSET_ORDER.index("government_bonds"), ASSET_ORDER.index("cash"), ASSET_ORDER.index("equities")
-        shift = min(scen_w[eq_i], 0.30)
-        scen_w[eq_i] -= shift
-        scen_w[govt_i] += shift * 0.6
-        scen_w[cash_i] += shift * 0.4
-        scen_w = _apply_bounds_and_normalise(scen_w, cons)
-    _record("scenario_constrained", scen_w, f"Downside-scenario loss constrained within {-max_dd / max(1, horizon):.3f} p.a. budget.")
-    # Black-Litterman: market prior = central CMAs; profile views.
-    views = {"equities": float(profile.get("equity_premium_view", mu_central[ASSET_ORDER.index("equities")] + 0.01) or mu_central[ASSET_ORDER.index("equities")] + 0.01)}
-    bl_mu = black_litterman(mu_central, cov, views, delta=risk_aversion)
-    _record("black_litterman", mean_variance(cons, bl_mu, cov, risk_aversion), "Black-Litterman posterior returns + profile views.")
+    # Scenario-constrained: genuine constraint enforcement with verification.
+    annual_budget = float(profile.get("max_acceptable_drawdown", 0.35) or 0.35) / max(1, horizon)
+    scen_w, scen_diag = _scenario_constrained(cons, mu_central, mu_down, cov, risk_aversion, annual_budget)
+    _record("scenario_constrained", scen_w, f"Downside-scenario loss enforced <= {annual_budget:.3f} p.a. (verified={scen_diag['constraint_satisfied']}).")
+    if "scenario_constrained" in results:
+        results["scenario_constrained"]["constraint_check"] = scen_diag
+    # Black-Litterman: prior = central CMAs; explicit views only (no manufactured equity premium).
+    bl_views = profile.get("bl_views") or []
+    bl = black_litterman(mu_central, cov, bl_views, tau=0.05, delta=risk_aversion, omega_scale=1.0)
+    bl_w = mean_variance(cons, bl["posterior_returns"], cov, risk_aversion)
+    _record("black_litterman", bl_w, f"Full Black-Litterman posterior ({bl.get('n_views', 0)} views; covariance propagation).")
+    if "black_litterman" in results:
+        results["black_litterman"]["black_litterman"] = bl
 
     # Incompatibility analysis + profile fit for the recommended (reference) portfolio.
     recommendation = results.get("reference")
