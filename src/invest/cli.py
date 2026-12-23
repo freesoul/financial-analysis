@@ -1052,13 +1052,39 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
             }
             text = report_to_json(payload) if fmt == "json" else _render_stress_text(payload)
         elif command == "allocation-report":
+            from .portfolio.allocation_report import allocation_workbook_sheets, build_allocation_report, render_allocation_markdown  # pylint: disable=import-outside-toplevel
             from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
 
             signals = _tactical_signals(args, cmas).get("signals") if getattr(args, "use_conditions", True) else None
             tactical = tactical_allocation(strategic["recommendation"]["weights"], signals)
             tactical["constraints_after_tactical"] = _post_tactical_constraints(tactical["tactical_weights"], profile, current)
-            payload = {"profile": profile, "assumptions": cmas, "strategic": strategic, "tactical": tactical, "current": current}
-            text = report_to_json(payload) if fmt == "json" else _render_allocation_report(payload)
+            env = {}
+            try:
+                cond = _tactical_signals(args, cmas)
+                env = {"signal_summary": cond.get("summary"), "signals": {k: v.get("status") for k, v in (cond.get("signals") or {}).items()}}
+            except Exception:  # pylint: disable=broad-exception-caught
+                env = {}
+            total_nav = float((computed.get("totals") or {}).get("total_net_assets") or 0.0) or None
+            comprehensive = build_allocation_report(
+                profile=profile,
+                cmas=cmas,
+                strategic=strategic,
+                tactical=tactical,
+                current_classification=current_classification,
+                portfolio_summary={"total_net_assets": total_nav, "base_currency": computed.get("base_currency")},
+                economic_environment=env,
+                readiness={"note": "see portfolio readiness"},
+                total_nav=total_nav,
+                horizon_years=horizon,
+            )
+            if getattr(args, "report", None):
+                Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+                Path(args.report).write_text(render_allocation_markdown(comprehensive), encoding="utf-8")
+            if getattr(args, "xlsx", None):
+                from .valuation.workbook import write_xlsx  # pylint: disable=import-outside-toplevel
+
+                write_xlsx(allocation_workbook_sheets(comprehensive), Path(args.xlsx))
+            text = report_to_json(comprehensive) if fmt == "json" else render_allocation_markdown(comprehensive)
         else:  # pragma: no cover
             raise EvidenceError(f"unknown allocation command {command}")
     _write_output(text, getattr(args, "output", None))
