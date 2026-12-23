@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from invest.brokers.base import Acquisition, batch
-from invest.brokers.cli import handle_brokers
+from invest.brokers.cli import default_portfolio_name, handle_brokers, resolve_portfolio_path
 from invest.brokers.errors import BrokerConfigurationError
 from invest.brokers.storage import PrivateBrokerStore
 from invest.portfolio.accounting import new_portfolio
@@ -37,6 +37,21 @@ class BrokerGatewayCliTests(unittest.TestCase):
         session = patch("invest.brokers.cli.prepare_session", return_value={"authenticated": True, "account_count": 1})
         session.start()
         self.addCleanup(session.stop)
+
+    def test_bare_portfolio_names_resolve_into_repo_cache_dir(self):
+        cache = Path(".cache") / "invest" / "brokers"
+        self.assertEqual(resolve_portfolio_path(None, "ibkr"), cache / default_portfolio_name("ibkr"))
+        self.assertEqual(resolve_portfolio_path(None, "etoro"), cache / default_portfolio_name("etoro"))
+        self.assertEqual(resolve_portfolio_path(None, "ibkr").name, "ibkr-default.json")
+        self.assertEqual(resolve_portfolio_path(None, "etoro", "growth").name, "etoro-growth.json")
+        self.assertEqual(resolve_portfolio_path(None, "ibkr", "growth"), cache / "ibkr-growth.json")
+        self.assertNotEqual(resolve_portfolio_path(None, "ibkr"), resolve_portfolio_path(None, "etoro"))
+        self.assertNotEqual(resolve_portfolio_path(None, "ibkr", "a"), resolve_portfolio_path(None, "ibkr", "b"))
+        self.assertEqual(resolve_portfolio_path("x.json", "etoro"), cache / "x.json")
+        self.assertEqual(resolve_portfolio_path("sub/x.json", "etoro"), Path("sub/x.json"))
+        self.assertEqual(resolve_portfolio_path(str(self.root / "abs.json"), "ibkr"), self.root / "abs.json")
+        with self.assertRaises(Exception):
+            resolve_portfolio_path(None, "ibkr", "bad id!")
 
     def test_disabled_fails_before_constructing_connector(self):
         with self.assertRaises(BrokerConfigurationError):

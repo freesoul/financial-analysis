@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import stat
 import tempfile
 from pathlib import Path
@@ -21,6 +22,23 @@ from .storage import PrivateBrokerStore
 from .sync import sync_acquisition
 
 BROKER_SETUP_GUIDE = "docs/07_2_broker_integration.md"
+BROKER_CACHE_DIR = Path(".cache") / "invest" / "brokers"
+DEFAULT_PORTFOLIO_ID = "default"
+
+
+def default_portfolio_name(broker: str, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> str:
+    """Return the default file name, scoped by broker and portfolio id."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", portfolio_id or ""):
+        raise BrokerConfigurationError("invalid portfolio id")
+    return f"{broker}-{portfolio_id}.json"
+
+
+def resolve_portfolio_path(value: str | None, broker: str = "ibkr", portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> Path:
+    """Resolve a portfolio path per broker and portfolio id; bare names land in ./.cache/invest/brokers."""
+    path = Path(value or default_portfolio_name(broker, portfolio_id)).expanduser()
+    if path.is_absolute() or path.parent != Path("."):
+        return path
+    return BROKER_CACHE_DIR / path.name
 
 
 def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
@@ -62,7 +80,8 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
         command.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
         command.add_argument("--output", default=None)
         if name == "sync":
-            command.add_argument("--portfolio", required=True, help="Private canonical portfolio JSON path")
+            command.add_argument("--portfolio", default=None, help="Portfolio JSON path (default: <broker>-<portfolio-id>.json under ./.cache/invest/brokers)")
+            command.add_argument("--portfolio-id", default=DEFAULT_PORTFOLIO_ID, help="Portfolio name resolved into the default file name (default: default)")
             command.add_argument("--base-currency", default="EUR", help="Base currency for a new portfolio")
             command.add_argument("--dry-run", action="store_true", help="Preview without writing portfolio or evidence")
     gateway = brokers_sub.add_parser("gateway", help="Check the local Gateway and open a same-machine login browser")
@@ -297,11 +316,11 @@ def _atomic_portfolio_write(path: Path, portfolio: dict) -> None:
         Path(temporary).unlink(missing_ok=True)
 
 
-def _read_portfolio(path: Path, currency: str) -> dict:
+def _read_portfolio(path: Path, currency: str, portfolio_id: str = DEFAULT_PORTFOLIO_ID) -> dict:
     if path.is_symlink():
         raise BrokerError("Portfolio path must not be a symbolic link")
     if not path.exists():
-        return new_portfolio(base_currency=currency)
+        return new_portfolio(base_currency=currency, portfolio_id=portfolio_id)
     with path.open(encoding="utf-8") as stream:
         data = json.load(stream)
     if not isinstance(data, dict):
@@ -326,9 +345,9 @@ def _save_evidence(store, profile: str, acquisition, accepted_ids: set[str]) -> 
 
 def _sync_gateway(args, connector, store, profile):
     acquisition = connector.fetch()
-    path = Path(args.portfolio)
+    path = resolve_portfolio_path(args.portfolio, getattr(args, "broker", "ibkr"), getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID))
     if args.dry_run:
-        result = sync_acquisition(_read_portfolio(path, args.base_currency), acquisition)
+        result = sync_acquisition(_read_portfolio(path, args.base_currency, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID)), acquisition)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = path.parent / f".{path.name}.broker.lock"
@@ -338,7 +357,7 @@ def _sync_gateway(args, connector, store, profile):
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
                 raise BrokerError("Portfolio lock is not private")
             fcntl.flock(lock, fcntl.LOCK_EX)
-            existing = _read_portfolio(path, args.base_currency)
+            existing = _read_portfolio(path, args.base_currency, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID))
             prior_ids = {row.get("import_id") for row in existing.get("imports", [])}
             result = sync_acquisition(existing, acquisition)
             if result.status["accepted"]:
