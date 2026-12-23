@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from .errors import BrokerError, BrokerHttpError, BrokerUnavailableError
-from .policies import BROKER_ENDPOINTS
-from .security import EndpointAllowlist, redact_url
+from .errors import BrokerError, BrokerHttpError, BrokerRateLimitError, BrokerUnavailableError
+from .policies import BROKER_ENDPOINTS, BROKER_POLICIES
+from .security import EndpointAllowlist, assert_tls_verification_enabled, configured_tls_context, redact_url
 
 
 @dataclass
@@ -60,23 +61,50 @@ class BrokerTransport(Protocol):
         ...
 
 
+_MAX_BROKER_RESPONSE = 32 * 1024 * 1024
+
+
 class UrllibBrokerTransport:
-    """Network transport is not available in the offline scaffold."""
+    """HTTPS GET transport with mandatory TLS certificate and hostname verification."""
 
     def __init__(self, *, ca_bundle: str | None = None, allow_insecure_localhost_http: bool = False) -> None:
-        if ca_bundle or allow_insecure_localhost_http:
-            raise BrokerError("network transport is unavailable")
+        if allow_insecure_localhost_http:
+            raise BrokerError("insecure broker transport is not supported")
+        try:
+            self._context = configured_tls_context(ca_bundle)
+            assert_tls_verification_enabled(self._context)
+        except (OSError, ValueError):
+            raise BrokerUnavailableError("broker TLS configuration is invalid") from None
 
     def request(self, method: str, url: str, headers: dict[str, str], body: bytes | None, connect_timeout: float, read_timeout: float) -> tuple[int, dict[str, str], bytes]:
-        """Never open a connection."""
-        raise BrokerUnavailableError("broker network transport is disabled")
+        """Make one verified HTTPS request without redirects or proxies."""
+        parts = urlsplit(url)
+        if parts.scheme != "https" or not parts.hostname:
+            raise BrokerUnavailableError("broker transport requires HTTPS")
+        target = parts.path + (f"?{parts.query}" if parts.query else "")
+        connection = http.client.HTTPSConnection(parts.hostname, parts.port or 443, context=self._context, timeout=connect_timeout)
+        try:
+            connection.connect()
+            if connection.sock is not None:
+                connection.sock.settimeout(read_timeout)
+            connection.request(method, target, body=body, headers=dict(headers))
+            response = connection.getresponse()
+            raw = response.read(_MAX_BROKER_RESPONSE + 1)
+            if len(raw) > _MAX_BROKER_RESPONSE:
+                raise BrokerUnavailableError("broker response exceeded the size limit")
+            return response.status, {}, raw
+        except (OSError, http.client.HTTPException, ValueError):
+            raise BrokerUnavailableError("broker HTTPS request failed") from None
+        finally:
+            connection.close()
 
 
 class BrokerHttpClient:
     """Require both a fixed provider allowlist and an explicit caller allowlist."""
 
-    def __init__(self, transport: BrokerTransport | None = None) -> None:
+    def __init__(self, transport: BrokerTransport | None = None, *, store=None) -> None:
         self.transport = transport
+        self.store = store
         self.request_log: list[dict] = []
 
     def request(
@@ -89,16 +117,14 @@ class BrokerHttpClient:
         allowlist: EndpointAllowlist | None = None,
         provider: str = "ibkr_flex",
         live: bool = False,
+        budget_key: str | None = None,
         **_options,
     ) -> BrokerHttpResponse:
-        """Use a synthetic injected transport only; live requests are unavailable.
+        """Issue one allowlisted request, paced by the shared cross-process budget.
 
-        Live pacing requires a shared, cross-process atomic budget ledger.  Until
-        that boundary exists, an opt-in must not silently use an injected
-        transport without pacing.
+        Live requests require a private store for the atomic budget ledger; an
+        injected transport without a store is only for offline tests.
         """
-        if live:
-            raise BrokerUnavailableError("live broker transport is disabled")
         rule = BROKER_ENDPOINTS.get(provider)
         if rule is None or allowlist is None:
             raise PermissionError("broker endpoint is not allowlisted")
@@ -112,12 +138,31 @@ class BrokerHttpClient:
             self._validate_flex_window(built_url)
         if any(name.lower() in {"cookie", "set-cookie"} for name in (headers or {})):
             raise PermissionError("broker cookie headers are not supported")
-        if self.transport is None:
-            raise BrokerUnavailableError("broker network transport is disabled")
-        try:
-            status, _, body = self.transport.request(method, built_url, dict(headers or {}), None, 15.0, 60.0)
-        except Exception:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError("broker transport failed") from None
+        transport = self.transport
+        if transport is None:
+            if not live:
+                raise BrokerUnavailableError("broker network transport is disabled")
+            transport = UrllibBrokerTransport()
+        policy = BROKER_POLICIES.get(provider)
+        connect_timeout = getattr(policy, "connect_timeout_seconds", 15.0)
+        read_timeout = getattr(policy, "read_timeout_seconds", 60.0)
+        key = budget_key or provider
+
+        def _do() -> tuple[int, dict, bytes]:
+            try:
+                return transport.request(method, built_url, dict(headers or {}), None, connect_timeout, read_timeout)
+            except BrokerError:
+                raise
+            except Exception:  # pylint: disable=broad-exception-caught
+                raise BrokerUnavailableError("broker transport failed") from None
+
+        if live and self.store is not None:
+            with self.store.budget_lease(provider, key):
+                status, _response_headers, body = _do()
+        else:
+            status, _response_headers, body = _do()
+        if status == 429:
+            raise BrokerRateLimitError("broker endpoint rate limit reached")
         response = BrokerHttpResponse(method, redact_url(built_url), int(status), {}, body, datetime.now(UTC), provider)
         self.request_log.append({"method": method, "url": response.url, "status": response.status})
         if not 200 <= response.status < 300:

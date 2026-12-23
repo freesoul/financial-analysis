@@ -7,6 +7,7 @@ does not provide cross-process pacing or enable live transport.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from collections.abc import Callable
@@ -63,21 +64,28 @@ class IbkrFlexClient:
         self._allowlist = EndpointAllowlist(
             {"GET": [_SEND, _GET]},
             host=_HOST,
-            query={_SEND: {"t", "q", "v"}, _GET: {"t", "q", "v"}},
+            query={_SEND: {"t", "q", "v", "fd", "td", "p"}, _GET: {"t", "q", "v"}},
         )
 
     def __repr__(self) -> str:
         return "<IbkrFlexClient private>"
 
-    def _request(self, path: str, query: str) -> FlexEnvelope:
+    def _request(self, path: str, query: str, *, window: dict | None = None) -> FlexEnvelope:
+        params = {"t": self._token, "q": query, "v": "3"}
+        if window:
+            params.update(window)
+        # Budget key is a digest of the token so it never appears in a path.
+        budget_key = hashlib.sha256(self._token.encode()).hexdigest()[:32]
         try:
             response = self._client.request(
                 "GET",
                 f"https://{_HOST}{path}",
-                params={"t": self._token, "q": query, "v": "3"},
+                params=params,
                 headers={"User-Agent": "financial-analysis-flex/1.0"},
                 allowlist=self._allowlist,
                 provider="ibkr_flex",
+                live=True,
+                budget_key=budget_key,
             )
         except BrokerAuthenticationError:
             error = BrokerAuthenticationError("Flex authentication rejected")
@@ -121,11 +129,22 @@ class IbkrFlexClient:
             raise BrokerUnavailableError("Flex service is temporarily unavailable")
         raise BrokerError("Flex service returned an error")
 
-    def send_request(self, query_id: str) -> str:
-        """Request generation and return its private reference, not a report."""
+    def send_request(self, query_id: str, *, from_date: str | None = None, to_date: str | None = None, period_days: int | None = None) -> str:
+        """Request generation and return its private reference, not a report.
+
+        ``from_date``/``to_date`` (YYYYMMDD) must be supplied together; ``period_days``
+        (1-365) is an alternative that cannot be combined with an explicit range.
+        """
         if not query_id:
             raise BrokerConfigurationError("Flex query ID is required")
-        envelope = self._request(_SEND, query_id)
+        window = None
+        if from_date or to_date:
+            if not (from_date and to_date) or period_days is not None:
+                raise BrokerConfigurationError("Flex date range requires both from and to, and no period")
+            window = {"fd": from_date, "td": to_date}
+        elif period_days is not None:
+            window = {"p": str(period_days)}
+        envelope = self._request(_SEND, query_id, window=window)
         if envelope.kind == "error":
             self._raise_error(envelope.error_code)
         if envelope.kind != "reference" or not envelope.reference_code:

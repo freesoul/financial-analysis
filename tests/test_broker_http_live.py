@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from invest.brokers.errors import BrokerUnavailableError
-from invest.brokers.http import BrokerHttpClient, UrllibBrokerTransport
+from invest.brokers.http import BrokerHttpClient
 from invest.brokers.security import EndpointAllowlist
 from invest.brokers.storage import PrivateBrokerStore
 
@@ -53,7 +53,7 @@ def _spend_in_process(root):
 class BrokerLiveDisabledTests(unittest.TestCase):
     """No live call or transport invocation is permitted, even with opt-in."""
 
-    def test_explicit_live_rejects_before_injected_transport(self):
+    def test_live_without_store_is_rejected(self):
         class Transport:
             """Unexpected invocation is a security failure."""
 
@@ -62,12 +62,11 @@ class BrokerLiveDisabledTests(unittest.TestCase):
                 raise AssertionError("live request reached transport")
 
         allowlist = EndpointAllowlist({"GET": [PATH]}, host=HOST, query={PATH: {"t", "q", "v"}})
+        # A live request that bypasses the shared budget ledger must not proceed.
         with patch.object(socket.socket, "connect", side_effect=AssertionError("network forbidden")):
             client = BrokerHttpClient(Transport())
             with self.assertRaises(BrokerUnavailableError):
                 client.request("GET", URL, allowlist=allowlist, params={"t": "test", "q": "123", "v": "3"}, live=True)
-            with self.assertRaises(BrokerUnavailableError):
-                UrllibBrokerTransport().request("GET", URL, {}, None, 1, 1)
 
     def test_flex_date_windows_are_checked_offline(self):
         """Only documented and internally consistent date options pass."""

@@ -17,6 +17,9 @@ from .capability_matrix import CAPABILITIES, broker_coverage
 from .config import configuration_status, load_etoro_config, load_ibkr_config
 from .errors import BrokerConfigurationError, BrokerError
 from .etoro_gateway import EToroClient
+from .http import BrokerHttpClient
+from .ibkr_flex import IbkrFlexClient
+from .ibkr_flex_connector import IbkrFlexConnector
 from .ibkr_gateway import IbkrGatewayClient
 from .ibkr_gateway_launcher import GatewayLauncherError, gateway_listening, open_browser, prepare_session
 from .storage import PrivateBrokerStore
@@ -76,7 +79,7 @@ def add_brokers_parser(subparsers) -> argparse.ArgumentParser:
     setup.add_argument("--output", default=None, help="Write output to a file")
     for name in ("test", "sync"):
         command = brokers_sub.add_parser(name, help=f"{name.title()} one or all enabled read-only brokers")
-        command.add_argument("broker", nargs="?", choices=("ibkr", "etoro"), default=None, help="Broker to sync (omit with --all)")
+        command.add_argument("broker", nargs="?", choices=("ibkr", "ibkr-flex", "etoro"), default=None, help="Broker/source to sync (ibkr=gateway, ibkr-flex=Flex, etoro; omit with --all)")
         command.add_argument("--all", action="store_true", dest="all_brokers", help="Sync every configured broker")
         command.add_argument("--profile", default=None)
         command.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
@@ -377,7 +380,14 @@ def _save_evidence(store, profile: str, acquisition, accepted_ids: set[str]) -> 
 
 
 def _sync_gateway(args, connector, store, profile):
-    acquisition = connector.fetch()
+    return _sync_acquisition_to_file(args, connector.fetch(), store, profile)
+
+
+def _sync_flex(args, connector, client, store, profile):
+    return _sync_acquisition_to_file(args, connector.fetch(client), store, profile)
+
+
+def _sync_acquisition_to_file(args, acquisition, store, profile):
     broker = getattr(args, "broker", None) or "ibkr"
     path = resolve_portfolio_path(args.portfolio, broker, getattr(args, "portfolio_id", DEFAULT_PORTFOLIO_ID))
     if args.dry_run:
@@ -407,6 +417,18 @@ def _render(payload: dict, output_format: str) -> str:
     if output_format == "json":
         return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
     return "\n".join(f"{key}={value}" for key, value in payload.items()) + "\n"
+
+
+def _run_flex(args, store, env_map) -> dict:
+    """Test or sync the IBKR Flex source (generate, poll, normalize)."""
+    config = load_ibkr_config(profile=getattr(args, "profile", None) or "default", env_map=env_map)
+    connector = IbkrFlexConnector(config)
+    client = IbkrFlexClient(BrokerHttpClient(store=store), config["ibkr_flex"].get("token"))
+    if args.brokers_command == "test":
+        acquisition = connector.fetch(client)
+        positions = sum(len(batch.get("lots", [])) for batch in acquisition.batches)
+        return {"status": "partial" if acquisition.warnings else "connected", "read_only": True, "source": "ibkr_flex", "statements": len(acquisition.batches), "position_count": positions}
+    return _sync_flex(args, connector, client, store, config["profile"])
 
 
 def _gateway_config(args, env_map, *, port=None):
@@ -495,6 +517,8 @@ def _run_single_broker(args, broker: str, active_store, env_map) -> dict:
     previous = getattr(args, "broker", None)
     args.broker = broker
     try:
+        if broker == "ibkr-flex":
+            return _run_flex(args, active_store, env_map)
         if broker == "etoro":
             config = load_etoro_config(profile=getattr(args, "profile", None) or "default", env_map=env_map)
             connector = EToroClient(config, store=active_store)
