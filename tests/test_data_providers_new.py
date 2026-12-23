@@ -463,3 +463,31 @@ class CurrencyEvidenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CredentialSanitizationTests(unittest.TestCase):
+    """Regression: provider keys must never appear in returned source_url or exceptions."""
+
+    SECRET = "SECRET-KEY-1234567890"
+
+    def _http(self, payload):
+        response = FakeResponse(url=f"https://eodhd.com/api/eod/X?api_token={self.SECRET}&fmt=json", payload=payload)
+        return FakeHttp(response), response
+
+    def test_eod_source_url_is_redacted(self):
+        http, _ = self._http([{"date": "2026-12-22", "close": 1.0, "adjusted_close": 1.0}])
+        result = EodhdClient(http, self.SECRET).eod("X.DE", "2026-12-01", "2026-12-23")
+        self.assertNotIn(self.SECRET, result["source_url"])
+        self.assertIn("REDACTED", result["source_url"])
+
+    def test_symbol_list_source_url_is_redacted(self):
+        http, _ = self._http([{"Code": "XEON", "Exchange": "XETRA", "Currency": "EUR"}])
+        result = EodhdClient(http, self.SECRET).symbol_list("XETRA")
+        self.assertNotIn(self.SECRET, result["source_url"])
+
+    def test_sanitize_url_handles_all_secret_params(self):
+        from invest.data.http import sanitize_url
+
+        for key in ("access_key", "api_token", "apikey", "api_key", "token"):
+            url = f"https://x.example/a?{key}={self.SECRET}&y=1"
+            self.assertNotIn(self.SECRET, sanitize_url(url))

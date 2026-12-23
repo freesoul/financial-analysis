@@ -96,3 +96,38 @@ class NavBridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NavBridgeStatusTests(unittest.TestCase):
+    def test_zero_market_nav_does_not_raise(self):
+        # market NAV zero/absent must not raise on None-percent formatting and reports unknown.
+        broker = _computed([_position("a", currency="EUR", price=100.0, value_base=100.0, source="statement")], 100.0)
+        market = {"base_currency": "EUR", "totals": {"total_net_assets": 0.0, "total_cash": 0.0}, "positions": [], "cash_positions": []}
+        bridge = build_nav_bridge(broker, market, {"coverage": {}}, as_of=date(2026, 12, 23))
+        self.assertEqual(bridge["statuses"]["accounting_reconciliation"], "unknown")
+        self.assertIsNone(bridge["difference_fraction_of_nav"])
+        self.assertIn("zero/absent", " ".join(bridge["notes"]))
+
+    def test_separate_statuses_present_and_overall_is_worst(self):
+        broker = _computed([_position("a", currency="EUR", price=100.0, value_base=1000.0, source="statement")], 1000.0)
+        market = _computed([_position("a", currency="EUR", price=100.0, value_base=1000.0, source="statement")], 1000.0)
+        coverage = {"missing": [{"instrument_id": "a"}], "converted_cross_listing": [], "unit_certificates": {}}
+        bridge = build_nav_bridge(broker, market, {"coverage": coverage}, as_of=date(2026, 12, 23))
+        self.assertEqual(set(bridge["statuses"]), {"accounting_reconciliation", "independent_pricing_coverage", "unexplained_residual", "price_freshness", "liquidation_value_verification"})
+        self.assertEqual(bridge["status"], "fail")  # unresolved exposure fails overall
+        self.assertEqual(bridge["statuses"]["liquidation_value_verification"], "fail")
+        self.assertEqual(bridge["downstream_hint"]["accounting_discrepancy"], 0.0)
+        self.assertGreater(bridge["downstream_hint"]["unavailable_capital"], 0.0)
+
+
+class AcknowledgedRestrictedTests(unittest.TestCase):
+    def test_restricted_is_acknowledged_not_acquisition_failure(self):
+        broker = _computed([_position("n", currency="USD", price=0.64, value_base=1.0, source="statement", instrument_id="etoro_novatek")], 1000.0)
+        market = _computed([_position("n", currency="USD", price=0.64, value_base=1.0, source="statement", instrument_id="etoro_novatek")], 1000.0)
+        coverage = {"missing": [{"instrument_id": "etoro_novatek"}], "converted_cross_listing": [], "unit_certificates": {}}
+        bridge = build_nav_bridge(broker, market, {"coverage": coverage}, as_of=date(2026, 12, 23), restricted_instrument_ids={"etoro_novatek"})
+        self.assertEqual(bridge["positions"][0]["mechanism"], "acknowledged_restricted")
+        self.assertAlmostEqual(bridge["acknowledged_restricted_exposure_base"], 1.0)
+        self.assertAlmostEqual(bridge["unresolved_exposure_base"], 0.0)
+        # Acknowledged restricted exposure does not drive the pricing-coverage failure.
+        self.assertEqual(bridge["statuses"]["independent_pricing_coverage"], "pass")

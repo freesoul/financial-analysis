@@ -480,6 +480,22 @@ def render_risk_markdown(report: dict, *, visualizations_dir: str | None = None)
         market_side = nav_bridge.get("independent_market_revalued_nav") or {}
         br = nav_bridge.get("bridge") or {}
         lines.append(f"- Status {nav_bridge.get('status')}; broker-accounted NAV {_fmt(broker_side.get('nav'))} vs independent market-revalued NAV {_fmt(market_side.get('nav'))}.")
+        statuses = nav_bridge.get("statuses") or {}
+        if statuses:
+            lines.append("- Status detail: " + ", ".join(f"{name}={value}" for name, value in statuses.items()) + ".")
+        hint = nav_bridge.get("downstream_hint") or {}
+        if hint:
+            lines.append(
+                f"- Downstream: unavailable_capital {_fmt(hint.get('unavailable_capital'))} vs accounting_discrepancy {_fmt(hint.get('accounting_discrepancy'))} (distinct); "
+                f"acknowledged restricted exposure {_fmt(hint.get('acknowledged_restricted_capital'))}."
+            )
+        restricted = report.get("restricted_assets") or {}
+        if restricted:
+            lines.append(
+                f"- Restricted/frozen assets: accounting NAV {_fmt(restricted.get('accounting_nav'))}, investable NAV {_fmt(restricted.get('investable_nav'))}, "
+                f"conservative recovery-adjusted NAV {_fmt(restricted.get('conservative_recovery_adjusted_nav'))}; restricted value {_fmt(restricted.get('restricted_value_base'))} "
+                "(carried at accounting value, excluded from investable capital and rebalancing, no probability fabricated)."
+            )
         lines.append(
             f"- Bridge: start {_fmt(br.get('start_broker_accounted_nav'))} + positions revaluation {_fmt(br.get('positions_revaluation'))} + cash FX {_fmt(br.get('cash_fx_conversion'))} = {_fmt(br.get('computed_bridge_nav'))}; residual unexplained {_fmt(br.get('residual_unexplained'))} (no balancing adjustment applied)."
         )
@@ -623,7 +639,8 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
     # The broker-accounted figure is computed without injected market data; the
     # market-revalued figure is ``computed`` (computed downstream with market data).
     broker_computed = compute_portfolio(portfolio, as_of=as_of, analysis_results=analysis_results)
-    nav_bridge = build_nav_bridge(broker_computed, computed, market_data, as_of=as_of)
+    _restricted_ids = {row.get("instrument_id") for row in ((computed.get("restricted_assets") or {}).get("restricted_positions") or [])}
+    nav_bridge = build_nav_bridge(broker_computed, computed, market_data, as_of=as_of, restricted_instrument_ids=_restricted_ids)
     correlations = market_risk_correlation_analysis(computed, market_data, as_of=as_of, config=cfg)
     risk_by_frequency = {"monthly": {"basis": "historical_performance_nav_returns", "risk": performance.get("risk"), "correlations": correlations}}
     benchmark_obj = market_data.get("benchmark") or {}
@@ -691,6 +708,7 @@ def build_full_risk_report(  # pylint: disable=too-many-locals
         },
         "performance": performance,
         "nav_bridge": nav_bridge,
+        "restricted_assets": computed.get("restricted_assets"),
         "lookthrough": {
             "fund_lookthrough": (computed.get("lookthrough_exposure") or {}).get("fund_lookthrough"),
             "company_analysis_coverage": (computed.get("lookthrough_exposure") or {}).get("company_analysis_coverage"),

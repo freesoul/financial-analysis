@@ -50,6 +50,10 @@ def _coverage_block(report: dict) -> dict:
     return {
         "market_data_series_coverage": (((report or {}).get("market_data") or {}).get("coverage") or {}),
         "nav_reconciliation_residual": (exposure.get("bridge") or {}).get("residual_unexplained"),
+        "nav_bridge_statuses": exposure.get("statuses"),
+        "unavailable_capital": (exposure.get("downstream_hint") or {}).get("unavailable_capital"),
+        "acknowledged_restricted_capital": (exposure.get("downstream_hint") or {}).get("acknowledged_restricted_capital"),
+        "accounting_discrepancy": (exposure.get("downstream_hint") or {}).get("accounting_discrepancy"),
         "correlation_publishable": corr.get("publishable"),
         "correlation_effective_observations": corr.get("n_obs"),
         "correlation_excluded_weight": corr.get("excluded_weight_after_covariance_exclusions") or corr.get("excluded_weight"),

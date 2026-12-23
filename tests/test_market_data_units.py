@@ -234,3 +234,35 @@ class MarketDataFallbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_parse_chart_skips_non_numeric_closes(self):
+        from invest.brokers.market_data_acquire import parse_chart
+
+        payload = json.dumps(
+            {
+                "chart": {
+                    "result": [
+                        {
+                            "meta": {"currency": "EUR"},
+                            "timestamp": [1, 2, 3],
+                            "indicators": {"adjclose": [{"adjclose": ["bad", 10.0, None]}], "quote": [{"close": [5.0, 11.0, 12.0]}]},
+                        }
+                    ]
+                }
+            }
+        ).encode()
+        parsed = parse_chart(payload)
+        self.assertEqual(parsed["status"], "ok")
+        self.assertEqual(len(parsed["dates"]), 1)  # only the valid numeric point survives
+        self.assertEqual(parsed["adj_close"], [10.0])
+
+    def test_yahoo_venue_alternates_for_gettex_eur(self):
+        from invest.brokers.market_data_acquire import yahoo_venue_alternates
+
+        alts = yahoo_venue_alternates("OM3G", "EUR", "GETTEX2")
+        self.assertIn("OM3G.MU", alts)
+        # No alternates for non-EUR or already-qualified symbols.
+        self.assertEqual(yahoo_venue_alternates("OM3G", "USD", "NASDAQ"), [])
+        self.assertEqual(yahoo_venue_alternates("RR.L", "EUR", "GETTEX2"), [])

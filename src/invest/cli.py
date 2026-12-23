@@ -366,6 +366,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--xlsx", default=None, help="Excel workbook output (risk-report)")
         sub.add_argument("--visualizations-dir", default=None, help="Directory for SVG visualizations (risk-report)")
         sub.add_argument("--fx-provider", choices=("yahoo", "eodhd"), default=None, help="Primary FX source for nav-bridge auto market data (default yahoo; the other provider cross-checks)")
+        sub.add_argument("--restricted-assets", default=None, help="Path to a restricted/frozen asset declarations JSON (default .cache/invest/brokers/restricted-assets-<portfolio>.json)")
     p_asset = portfolio_sub.add_parser("asset", help="Manage manual external assets (gold/metals, cash, crypto, other)")
     p_asset.add_argument("asset_command", choices=("add", "list", "remove"))
     p_asset.add_argument("--kind", choices=("gold", "metal", "cash", "crypto", "other"), default=None)
@@ -733,6 +734,7 @@ def _auto_acquire_market_data(portfolio: dict, as_of, *, fx_provider: str = "yah
     return market
 
 
+BROKER_CACHE_DIR = Path(".cache") / "invest" / "brokers"
 LIVE_PORTFOLIO_ID = "default"
 
 
@@ -786,6 +788,41 @@ def _handle_asset(args) -> None:
         }
     text = report_to_json(payload) if getattr(args, "portfolio_format", "text") == "json" else "\n".join(f"{k}={v}" for k, v in payload.items()) + "\n"
     _write_output(text, getattr(args, "output", None))
+
+
+def _restricted_declarations_path(args) -> Path:
+    portfolio_id = getattr(args, "portfolio_id", "default") or "default"
+    explicit = getattr(args, "restricted_assets", None)
+    if explicit:
+        return Path(explicit).expanduser()
+    return BROKER_CACHE_DIR / f"restricted-assets-{portfolio_id}.json"
+
+
+def _attach_restricted_declarations(portfolio: dict, args) -> None:
+    """Merge persisted restricted/frozen asset declarations onto the portfolio.
+
+    Declarations are user-supplied (status, reason, recovery scenarios) and live in a
+    gitignored file so they survive re-consolidation from broker snapshots. They never
+    alter accounting value; they mark assets as non-investable and non-rebalanceable.
+    """
+    path = _restricted_declarations_path(args)
+    if not path.is_file():
+        return
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    entries = payload.get("restricted_assets") if isinstance(payload, dict) else payload
+    if not isinstance(entries, list):
+        return
+    from .portfolio.restricted_assets import declare_restricted_asset  # pylint: disable=import-outside-toplevel
+
+    for entry in entries:
+        if isinstance(entry, dict):
+            try:
+                declare_restricted_asset(portfolio, entry)
+            except ValueError:
+                continue
 
 
 def _apply_classification_inputs(portfolio: dict, market_data: dict, analysis: dict) -> None:
@@ -970,6 +1007,7 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
             analysis_paths.append(p)
     analysis = load_analysis_results(analysis_paths)
     risk_commands = {"risk", "correlations", "stress", "factors", "liquidity", "performance", "risk-report", "readiness", "nav-bridge", "lookthrough"}
+    _attach_restricted_declarations(portfolio, args)
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
     if market_data and market_data.get("source") == "auto_provider_matrix":
         # Real public provider series (prices/FX/benchmark) acquired into the risk engine.
@@ -1013,7 +1051,8 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
             if resolved:
                 market_data = resolved
                 computed = compute_portfolio(inject_market_fx(portfolio, market_data), as_of=as_of_date, analysis_results=analysis, market_data=market_data, tolerance=getattr(args, "tolerance", 1.0))
-        bridge = build_nav_bridge(broker_computed, computed, market_data, as_of=as_of_date)
+        restricted_ids = {row.get("instrument_id") for row in ((computed.get("restricted_assets") or {}).get("restricted_positions") or [])}
+        bridge = build_nav_bridge(broker_computed, computed, market_data, as_of=as_of_date, restricted_instrument_ids=restricted_ids)
         text = report_to_json(bridge) if getattr(args, "portfolio_format", "text") == "json" else render_nav_bridge_text(bridge)
         _write_output(text, getattr(args, "output", None))
         print(text)

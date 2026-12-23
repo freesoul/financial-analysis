@@ -1,0 +1,19 @@
+{
+  "restricted_assets": [
+    {
+      "isin": "US6698881090",
+      "symbol": "NVTKL.L",
+      "name": "NOVATEK OAO",
+      "status": "inaccessible",
+      "reason": "Russian issuer; trading suspended and asset inaccessible in the brokerage account for approximately three years following sanctions/delisting.",
+      "tradability": "Not tradable in this account; no executable secondary market access available to the holder.",
+      "liquidation_limitation": "Cannot be sold or transferred via the broker; liquidation would require an external, currently unavailable channel.",
+      "recovery_scenarios": [
+        {"name": "carrying_value", "recovery_multiplier": 1.0, "note": "Broker carrying value retained; no write-down applied."},
+        {"name": "zero_recovery", "recovery_multiplier": 0.0, "note": "Total-loss floor; used only to bound the conservative NAV. No probability assigned."}
+      ],
+      "as_of": "2026-12-23",
+      "source": "manual_declaration"
+    }
+  ]
+}

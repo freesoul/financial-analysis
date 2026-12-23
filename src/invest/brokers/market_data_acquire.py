@@ -166,11 +166,21 @@ def parse_chart(payload: bytes) -> dict:
     for i, ts in enumerate(timestamps):
         a = adj[i] if i < len(adj) else None
         c = close[i] if i < len(close) else None
-        if a is None or a <= 0:
+        # Provider payloads occasionally carry strings/None in price arrays; a non-positive
+        # or non-numeric close is skipped rather than crashing the whole acquisition.
+        try:
+            a_val = float(a)
+        except (TypeError, ValueError):
             continue
+        if a_val <= 0:
+            continue
+        try:
+            c_val = float(c) if c is not None else None
+        except (TypeError, ValueError):
+            c_val = None
         dates.append(datetime.fromtimestamp(float(ts), tz=UTC).date().isoformat())
-        adj_close.append(round(float(a), 6))
-        raw_close.append(round(float(c), 6) if c is not None else None)
+        adj_close.append(round(a_val, 6))
+        raw_close.append(round(c_val, 6) if c_val is not None else None)
     return {"status": "ok" if dates else "empty", "dates": dates, "adj_close": adj_close, "close": raw_close, "currency": meta.get("currency")}
 
 
@@ -399,6 +409,23 @@ def eodhd_fx(eodhd, base: str, currency: str, as_of: date, *, days: int = 30, lo
     return out
 
 
+def yahoo_venue_alternates(symbol: str, venue_currency: str | None, exchange: str | None) -> list[str]:
+    """Yahoo symbols to try after the primary lookup for a EUR German venue listing.
+
+    Some Gettex/OTC German lines (e.g. iShares distribution classes) are only quoted on
+    Yahoo's Munich/Stuttgart/Düsseldorf feeds, not the consolidated ``.DE`` Xetra feed.
+    Only same-currency venue alternates are returned; a different-currency listing is
+    never substituted.
+    """
+    if not symbol or "." in symbol:
+        return []
+    venue = str(exchange or "").upper()
+    currency = str(venue_currency or "").upper()
+    if currency != "EUR" or venue not in {"GETTEX", "GETTEX2", "FWB", "FWB2", "IBIS", "IBIS2", "XETRA", "BET", "MUN", "STU", "DUS"}:
+        return []
+    return [f"{symbol}{suffix}" for suffix in (".MU", ".SG", ".DU", ".F", ".DE") if f"{symbol}{suffix}" != symbol]
+
+
 def eodhd_fallbacks(base_symbol: str, exchange: str | None, venue_currency: str | None) -> list[str]:
     """Return alternative EODHD venue suffixes for the same instrument/currency."""
     venue = str(exchange or "").upper()
@@ -570,7 +597,11 @@ def build_market_data(
             eodhd_custom = f"{base_symbol}{_EODHD_SUFFIX.get(str(exchange or '').upper()) or _CURRENCY_EODHD_VENUE.get(exchange_currency, '')}"
         provider_currency = None
         series = None
-        if ysym:
+        # Try the primary Yahoo symbol, then same-currency German venue alternates (Munich,
+        # Stuttgart, Düsseldorf, Frankfurt, Xetra) for Gettex/OTC lines the .DE feed misses.
+        yahoo_candidates = ([ysym] if ysym else []) + yahoo_venue_alternates(base_symbol, exchange_currency, exchange)
+        for candidate_symbol in yahoo_candidates:
+            ysym = candidate_symbol
             candidate = _fetch_yahoo(ysym)
             _attempts(entry).append({"provider": "yahoo", "symbol": ysym, "status": candidate["status"], "currency": candidate.get("currency")})
             if candidate["status"] == "ok" and candidate["dates"]:
@@ -584,9 +615,10 @@ def build_market_data(
                 handles_pence = raw_currency == "GBp" and _hint in {"GBX", "GBP"}
                 native_match = provider_currency == _hint or handles_pence
                 if not native_match and recorded_currency:
-                    # Do NOT use a mismatched-currency series; fall through to EODHD/next venue.
+                    # Do NOT use a mismatched-currency series; try the next venue/fallback.
                     entry["attempts"][-1]["rejected"] = f"currency_mismatch:{raw_currency}"
                     provider_currency = None
+                    series = None
                 else:
                     if recorded_currency and provider_currency != str(exchange_currency or "").upper() and not handles_pence:
                         # The recorded holding currency for a domestic listing is authoritative
@@ -599,6 +631,7 @@ def build_market_data(
                     entry.setdefault("provider_quote_corroborated", True)
                     series = candidate_series
                     resolved = {"provider": "yahoo", "symbol": ysym}
+                    break
         if resolved is None and eodhd is not None:
             # Try the venue's EODHD suffix first, then other venue suffixes for the same
             # currency: a line may only carry a feed on one exchange (AVGO.EUR exists on

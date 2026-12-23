@@ -12,6 +12,7 @@ from pathlib import Path
 from .classification_apply import classify_portfolio
 from .importers import empty_collections, norm_id, parse_date_value
 from .lookthrough import aggregate_issuer_exposure, build_lookthrough, company_analysis_envelope
+from .restricted_assets import apply_restricted_assets, match_declaration
 
 SCHEMA_VERSION = "7.0"
 _TERMINAL_ORDER_STATUSES = {"filled", "cancelled", "canceled", "rejected"}
@@ -1047,7 +1048,10 @@ def compute_portfolio(
         asset_class = instrument.get("asset_class") or classification.get("asset_class") or "other"
         locked = bool(lot.get("locked"))
         restricted = bool(lot.get("restricted"))
-        nontradable = bool(lot.get("nontradable") or locked or restricted or instrument.get("tradable") is False or listing.get("tradable") is False)
+        # A user-declared restricted/frozen/stranded asset is non-tradable even when the broker
+        # does not flag the lot, so it is excluded from investable capital and rebalancing.
+        restricted_declaration = match_declaration({"instrument_id": lot.get("instrument_id"), "symbol": instrument.get("symbol") or listing.get("ticker"), "isin": instrument.get("isin")}, portfolio)
+        nontradable = bool(lot.get("nontradable") or locked or restricted or restricted_declaration is not None or instrument.get("tradable") is False or listing.get("tradable") is False)
         positions.append(
             {
                 "lot_id": lot.get("lot_id"),
@@ -1425,6 +1429,16 @@ def compute_portfolio(
                 "total_net_assets": "Invested value (all non-cash positions) + total cash; fund-lookthrough rows are excluded to avoid double counting.",
             },
         },
+        "restricted_assets": apply_restricted_assets(
+            portfolio,
+            positions,
+            {
+                "total_net_assets": total_net_assets,
+                "invested_value": invested_value,
+                "liquid_value": liquid_value,
+                "illiquid_or_restricted_value": illiquid_value,
+            },
+        ),
         "positions": positions,
         "cash_positions": cash_rows,
         "pending_orders": pending_orders,
