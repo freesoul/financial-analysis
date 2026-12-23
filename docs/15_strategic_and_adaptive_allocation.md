@@ -1,5 +1,13 @@
 # Milestone 7.2 — Strategic and adaptive asset allocation
 
+> **Reliability audit (post-6e255e2):** a targeted audit corrected automatic CMA
+> acquisition (live FRED), tactical↔conditions wiring, honest recommendation selection
+> (incl. current portfolio), the nine methods (analytic min-variance, full Black-Litterman,
+> verified scenario constraint, distinct 60/40 traditional), empirical covariance,
+> canonical asset-class mapping (no silent equity fallback), simulation-based drawdown &
+> constraint audit, a comprehensive report, and opt-in controlled AI. See
+> `docs/16_allocation_reliability_acceptance.md`.
+
 Aggregate-only, sanitized record. Private NAV/position values stay in gitignored
 storage. Not an allocation or trade recommendation.
 
@@ -86,9 +94,13 @@ reference weights.
 
 ## Limitations
 
-- CMAs are anchored estimates with uncertainty bands, not forecasts.
-- Tactical signals default to neutral; live macro/geopolitical readings must be
-  supplied (the conditions engine can feed them).
+- CMAs are anchored estimates with uncertainty bands, not forecasts; anchors are
+  auto-sourced from live FRED inputs with provenance, and remaining assumptions
+  (e.g. equity earnings yield) are labelled.
+- Tactical signals are derived from the M3 macro/risk/valuation conditions; they
+  are neutral when evidence is weak and `unavailable` (never silently neutral)
+  when inputs are missing.
 - Long-only, no-leverage, asset-class level; individual-security optimization is
   Milestone 7.3.
-- No AI expenditure or subscriptions were used for 7.2; all deterministic.
+- 7.2 is deterministic; AI is opt-in, budget-capped and advisory only (it never
+  changes numbers or weights). No subscriptions were used.

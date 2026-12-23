@@ -2,7 +2,7 @@
 
 Offline-first Python research engine for auditable fundamental and portfolio analysis: recorded real provider snapshots, deterministic calculations, point-in-time evidence and replayable manifests, with a small CLI.
 
-**Milestone 7.1.2 substantially complete (acceptance pass done; not pushed):** read-only sync is live against a local IBKR Client Portal Gateway and the eToro public API, with 100% instrument identity coverage, cross-broker consolidation, dated snapshot accumulation, revision-aware history and manual external assets. Inventory/NAV accounting is ready; advanced analytics (historical performance, market risk, covariance allocation, fundamental scenarios, valuation optimization) remain ineligible for lack of market-data history and company analysis, reported with explicit codes and NAV coverage. See the [broker setup appendix](docs/07_2_broker_integration.md) and the [sanitized implementation audit](docs/07_3_broker_implementation_audit.md). Milestone 7.2 remains out of scope.
+**Milestone 7.2 complete (A–D + reliability audit):** strategic and adaptive asset allocation, built on the live read-only IBKR/eToro sync (100% instrument identity coverage, cross-broker consolidation, dated snapshots, revision-aware history, manual external assets). Investor profiles and capital market assumptions are anchored on automatically sourced, provenance-tagged macro inputs (live FRED); strategic allocation spans nine audited methodologies over asset classes with capital-vs-risk decomposition and hard constraints; empirical/shrinkage/stress/forward covariance is estimated from benchmark histories; tactical overlays derive from the M3 macro/risk/valuation conditions with hysteresis and persistence; Monte-Carlo/block-bootstrap drawdown, multi-period projections, 14 stress scenarios and a transparent multi-criteria selection (with the current portfolio as a candidate) feed a comprehensive report; constrained AI interpretation is opt-in and privacy-guarded. See the [allocation record](docs/15_strategic_and_adaptive_allocation.md), the [reliability acceptance report](docs/16_allocation_reliability_acceptance.md), the [broker setup appendix](docs/07_2_broker_integration.md) and the [sanitized implementation audit](docs/07_3_broker_implementation_audit.md). Milestone 7.2E (advanced red flags / thesis monitoring) is scoped but not started.
 
 ## Capabilities
 
@@ -15,9 +15,10 @@ Offline-first Python research engine for auditable fundamental and portfolio ana
 - **Generic research/valuation:** `invest analyze TICKER [...]` unifies identity, annual/interim/TTM financials, business/management/guidance/red-flag/peer/dependency research, shared conditions, adversarial review, AI stability diagnostics, valuation, claim bounds and external checks. See [generic research report](docs/05_generic_research_reliability.md).
 - **Portfolio inventory:** `invest portfolio import|validate|overview|...` imports IBKR/eToro/generic/manual statements into canonical multi-account/multi-currency accounting with raw provenance, lots, corporate actions, reconciliation, optional analysis enrichment and no look-through double counting. See [portfolio inventory](docs/07_portfolio_inventory.md).
 - **Portfolio risk/stress:** `invest portfolio risk|correlations|stress|factors|liquidity|performance|risk-report` provides TWR/XIRR performance, risk/correlation/risk-contribution analytics, factor look-through, multi-asset models, historical/hypothetical/custom stress, liquidity/survivability and JSON/Markdown/XLSX/SVG exports. See [risk report](docs/09_portfolio_risk_and_stress_testing.md) and [correctness/readiness](docs/10_portfolio_correctness_and_allocation_readiness.md).
+- **Strategic/adaptive allocation:** `invest portfolio policy|assumptions|strategic-allocation|tactical-allocation|allocation-compare|allocation-stress|allocation-report` provides investor profiles, auto-sourced capital market assumptions with provenance, nine allocation methodologies with capital-vs-risk decomposition, empirical covariance, condition-derived tactical overlays, Monte-Carlo/bootstrap drawdown and constraint audits, transparent multi-criteria selection, and a consolidated Markdown/JSON/Excel report. See [allocation record](docs/15_strategic_and_adaptive_allocation.md) and [reliability acceptance](docs/16_allocation_reliability_acceptance.md).
 - **Reports/replay:** text/JSON CLI reports with evidence, diagnostics, cost summaries and manifests; replay verifies input digests with zero external calls.
 
-Detailed status/decisions/limitations are in `PROGRESS.md`; historical audit reports are in `docs/04`–`docs/10` and `docs/audit/`.
+Detailed status/decisions/limitations are in `PROGRESS.md`; historical audit reports are in `docs/04`–`docs/16` and `docs/audit/`.
 
 ## Requirements
 
@@ -62,6 +63,14 @@ PYTHONPATH=src python3 -m invest portfolio validate --portfolio /tmp/portfolio.j
 PYTHONPATH=src python3 -m invest portfolio performance --portfolio fixtures/synthetic/portfolio/diversified_portfolio.json --market-data fixtures/synthetic/portfolio/risk_market_data.json --analysis-results docs/audit/wp_a_dependency_results_v2.json --as-of 2026-12-22 --format json
 PYTHONPATH=src python3 -m invest portfolio risk-report --portfolio fixtures/synthetic/portfolio/diversified_portfolio.json --market-data fixtures/synthetic/portfolio/risk_market_data.json --analysis-results docs/audit/wp_a_dependency_results_v2.json --as-of 2026-12-22 --output docs/audit/m7_1_risk_report_diversified.json --report docs/audit/m7_1_risk_report_diversified.md --xlsx docs/audit/m7_1_risk_report_diversified.xlsx --visualizations-dir docs/audit/m7_1_visuals_diversified
 
+# Strategic and adaptive allocation (Milestone 7.2; --latest uses the synced real portfolio)
+PYTHONPATH=src python3 -m invest portfolio policy --preset balanced --format text
+PYTHONPATH=src python3 -m invest portfolio assumptions --cmas-source auto --format text
+PYTHONPATH=src python3 -m invest portfolio strategic-allocation --latest --covariance empirical --format json
+PYTHONPATH=src python3 -m invest portfolio tactical-allocation --latest --format text
+PYTHONPATH=src python3 -m invest portfolio allocation-compare --latest --format text
+PYTHONPATH=src python3 -m invest portfolio allocation-report --latest --report /tmp/allocation.md --xlsx /tmp/allocation.xlsx --format json
+
 # Tests and static checks
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ruff check .
@@ -84,7 +93,7 @@ src/invest/
   conditions/  dated macro, risk, volatility, event and sector models
   dependencies/ shared factors, recursive discovery, research workflow, estimation, scenarios, graph/DAG, transmission, cache, views
   data/        evidence, resilient HTTP/policies, providers, SEC parser, coverage
-  brokers/     read-only broker connectors and sync scaffolding (Milestone 7.1.2 in progress)
+  brokers/     read-only broker connectors and sync scaffolding
   cases/       offline, data/identity, statements, conditions, company, dependency and valuation reports
   reporting/   text/JSON renderers
   facts.py, artifacts.py  shared fact fields, hashing, manifests and envelopes
