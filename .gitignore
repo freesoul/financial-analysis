@@ -12,3 +12,11 @@ __pycache__/
 # Defense in depth: broker evidence must be outside the repository.
 broker-private/
 private-broker-data/
+
+# Broker/gateway TLS material (never commit)
+*.pem
+*.key
+*.crt
+*.p12
+*.jks
+vertx.jks*
