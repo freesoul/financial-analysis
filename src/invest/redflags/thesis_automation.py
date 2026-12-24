@@ -66,9 +66,14 @@ def thesis_evidence_from_payload(payload: dict, previous: dict | None = None) ->
     revenue_growth = _growth(facts.get("revenue"), prior.get("revenue"))
     margin_now = metrics.get("operating_margin")
     margin_prior = metrics.get("prior_operating_margin")
+    price_now = payload.get("price_at_cutoff")
+    price_prev = previous.get("price_at_cutoff") if previous else None
+    price_change = None
+    if price_now is not None and price_prev:
+        price_change = price_now / price_prev - 1.0
     evidence: dict = {
         "fundamentals_change": None,
-        "price_change": None,
+        "price_change": price_change,
         "discount_rate_change": None,
         "implied_value_change": None,
         "invalidated_conditions_met": [],
@@ -76,6 +81,7 @@ def thesis_evidence_from_payload(payload: dict, previous: dict | None = None) ->
         "confirmed_assumptions": [],
         "critical_threshold_breaches": [],
         "fundamental_snapshot": {
+            "price_at_cutoff": price_now,
             "revenue_growth_yoy": round(revenue_growth, 6) if revenue_growth is not None else None,
             "operating_margin": margin_now,
             "net_debt_over_ebitda": metrics.get("net_debt_over_ebitda"),

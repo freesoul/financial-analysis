@@ -145,8 +145,14 @@ def run_thesis_chronology(issuers, out_dir, cutoff1, cutoff2):
             continue
         store = out_dir / "thesis" / f"{ticker.lower()}_thesis.json"
         payload1 = build_payload_from_analysis(analysis1, as_of=cutoff1)
+        # NOTE: historical prices are not reconstructed point-in-time here (market fallback
+        # reuses the latest cached quote), so price-vs-fundamental classification is left
+        # unset rather than computed from a non-point-in-time price. Fundamentals evolution is
+        # the demonstrated signal; price semantics are covered by deterministic unit tests.
+        payload1["price_at_cutoff"] = None
         first = auto_create_and_assess(store, payload1, payload1.get("findings") or [], as_of=cutoff1)
         payload2 = build_payload_from_analysis(analysis2, as_of=cutoff2)
+        payload2["price_at_cutoff"] = None
         from invest.redflags.service import run_red_flags
 
         run2 = run_red_flags(payload2)

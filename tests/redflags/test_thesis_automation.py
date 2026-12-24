@@ -94,3 +94,26 @@ class ChronologicalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PriceVsFundamentalsTests(unittest.TestCase):
+    def test_price_down_fundamentals_intact(self):
+        from invest.redflags.thesis import assess_thesis
+
+        original = {"origin": "ai", "as_of": "2022-12-31", "rationale": "x"}
+        evidence = {"price_change": -0.30, "fundamentals_change": 0, "implied_value_change": 0.02}
+        self.assertEqual(assess_thesis(original, evidence)["price_vs_fundamentals"], "price_down_fundamentals_intact")
+
+    def test_price_down_thesis_deteriorated(self):
+        from invest.redflags.thesis import assess_thesis
+
+        original = {"origin": "ai", "as_of": "2022-12-31", "rationale": "x"}
+        evidence = {"price_change": -0.30, "fundamentals_change": -1}
+        self.assertEqual(assess_thesis(original, evidence)["price_vs_fundamentals"], "price_down_thesis_deteriorated")
+
+    def test_price_up_overheated(self):
+        from invest.redflags.thesis import assess_thesis
+
+        original = {"origin": "ai", "as_of": "2022-12-31", "rationale": "x"}
+        evidence = {"price_change": 0.60, "fundamentals_change": 1, "implied_value_change": 0.10}
+        self.assertEqual(assess_thesis(original, evidence)["price_vs_fundamentals"], "price_up_overheated")
