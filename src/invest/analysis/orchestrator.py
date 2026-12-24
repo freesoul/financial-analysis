@@ -488,7 +488,12 @@ def _enrich_dependency_lifecycle(dependencies: dict, valuation: dict, isolated_i
                 continue
             if (scenario_audit.get("dependency_schedule") or {}).get("source") != "generic_m51_dependency_schedule":
                 continue
-            if scenario_audit.get("generic_overlay_applied"):
+            # With reconciled scenarios both channels may be present. The dependency counts as actually
+            # affecting the statements whenever its schedule is material and not suppressed by the
+            # overlay; the reconciliation records this explicitly. Only skip when the overlay was
+            # authoritative because the researched dependency was negligible (no double counting).
+            reconciliation = scenario_audit.get("reconciliation") or {}
+            if scenario_audit.get("generic_overlay_applied") and reconciliation.get("dependency_material") is False:
                 continue
             schedule_lines = (schedule_map.get(shared_id) or {}).get("lines") or {}
             schedule_line = schedule_lines.get(row.get("financial_line")) or {}
