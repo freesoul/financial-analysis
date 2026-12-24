@@ -74,12 +74,23 @@ def _is_fund_basis(basis: str | None) -> bool:
     return bool(basis and "fund" in basis)
 
 
-def is_fund_holding(basis: str | None, description: str | None, *, known_name: str | None = None) -> bool:
-    """Classify a resolved holding as a fund/ETF/ETC (look-through) rather than a company."""
+def is_fund_holding(basis: str | None, description: str | None, *, known_name: str | None = None, ticker: str | None = None) -> bool:
+    """Classify a resolved holding as a fund/ETF/ETC (look-through) rather than a company.
+
+    A ticker registered in the held-funds registry (:data:`invest.portfolio.fund_holdings.HELD_FUNDS`)
+    is authoritative (e.g. OM3G whose broker description does not contain a fund keyword).
+    """
     from .issuer_resolution import _is_fund_like_name
 
     if _is_fund_basis(basis):
         return True
+    try:
+        from ..portfolio.fund_holdings import HELD_FUNDS
+
+        if ticker and str(ticker).split(".")[0].upper() in HELD_FUNDS:
+            return True
+    except Exception:  # pylint: disable=broad-except
+        pass
     text = " ".join(str(x or "").lower() for x in (description, known_name))
     return _is_fund_like_name(text) or any(hint in text for hint in _KNOWN_FUND_HINTS)
 
@@ -107,9 +118,9 @@ def identify_portfolio_issuers(portfolio: dict, *, resolver, positions: list[dic
         rows.append(_issuer_row(issuer, outcome))
 
     eligible_nav = round(sum(float(r["nav"]) for r in rows), 2)
-    funds = [r for r in rows if is_fund_holding(r["basis"], r.get("source_text"), known_name=r.get("name"))]
+    funds = [r for r in rows if is_fund_holding(r["basis"], r.get("source_text"), known_name=r.get("name"), ticker=r.get("symbol"))]
     sec = [r for r in rows if r["cik"]]
-    non_sec_equity = [r for r in rows if r["status"] == "resolved" and not r["cik"] and not is_fund_holding(r["basis"], r.get("source_text"), known_name=r.get("name"))]
+    non_sec_equity = [r for r in rows if r["status"] == "resolved" and not r["cik"] and not is_fund_holding(r["basis"], r.get("source_text"), known_name=r.get("name"), ticker=r.get("symbol"))]
     unresolved = [r for r in rows if r["status"] != "resolved"]
     return {
         "as_of": portfolio.get("as_of"),

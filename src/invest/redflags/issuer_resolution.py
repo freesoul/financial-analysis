@@ -548,6 +548,10 @@ class IssuerResolutionService:
             nm = re.sub(r"\s+(INC|CORP|PLC|LTD|AG|SE|NV|SA|SPA|GROUP|HOLDINGS|COMPANY)\.?$", "", nm, flags=re.IGNORECASE)
             if nm and nm.upper() != sym:
                 queries.append(nm[:40])
+                # Initials variant: "WP CAREY" -> "W. P. CAREY" (Finnhub indexes the dotted form).
+                dotted = re.sub(r"\b([A-Z])([A-Z])\b", r"\1. \2.", nm)
+                if dotted != nm and dotted.upper() != sym.upper():
+                    queries.append(dotted[:40])
         provider_problem = None
         for index, query in enumerate(queries):
             if index:
