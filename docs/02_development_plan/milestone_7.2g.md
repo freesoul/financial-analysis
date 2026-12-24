@@ -250,7 +250,7 @@ are reported as outstanding, with all deterministic implementation/testing compl
 | Package | Status | Notes |
 |---|---|---|
 | A research context | not started | |
-| B evidence propagation | not started | fixes #8, #4, #5, #17 |
+| B evidence propagation | **in progress** | fixes #8 (economic-validation rebuild uses full evidence registry); #4, #5, #17 open (routing/preprocessing) |
 | C financial correctness | not started | fixes #6, #7, #14 |
 | D classification | **in progress** | fixes #1, #3; evidence-scoped revenue-model classifier (`analysis/classification.py`), junk-tag suppression, provenance. AI-role proposal wiring deferred. |
 | E research depth | not started | fixes #19 |
