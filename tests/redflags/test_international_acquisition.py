@@ -108,3 +108,21 @@ class StatementsOnlyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SymbolMapReuseTests(unittest.TestCase):
+    def test_reuses_persisted_symbol_map_without_registry_name_match(self):
+        registry = {"NVDA": {"company_name": "NVIDIA CORPORATION", "cik": "1045810"}}
+        with (
+            patch("invest.redflags.international_acquisition._sec_registry", return_value=registry),
+            patch(
+                "invest.redflags.international_acquisition._symbol_map_lookup",
+                return_value={"ticker": "NVDA", "resolved": True},
+            ),
+            TemporaryDirectory() as d,
+        ):
+            resolver = IssuerResolver(http=object(), cache_path=Path(d) / "ids.json")
+            out = resolver.resolve("NVD", name="NVD", symbol="NVD")
+            self.assertTrue(out["resolved"])
+            self.assertEqual(out["cik"], "1045810")
+            self.assertEqual(out["source"], "issuer_resolution_cache")
