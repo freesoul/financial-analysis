@@ -432,6 +432,30 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_refresh.add_argument("--skip-sync", action="store_true", help="Do not contact brokers; only show the last consolidated state")
     p_refresh.add_argument("--format", dest="portfolio_format", choices=("text", "json"), default="text")
     p_refresh.add_argument("--output", default=None)
+    for pname, help_text in (
+        ("red-flags", "Red flags across the latest synchronized portfolio (7.2E)"),
+        ("thesis-changes", "Thesis changes across the latest synchronized portfolio (7.2E)"),
+        ("management", "Management and governance coverage across the latest synchronized portfolio (7.2E)"),
+        ("guidance-history", "Management guidance ledger across the latest synchronized portfolio (7.2E)"),
+    ):
+        sub = portfolio_sub.add_parser(pname, help=help_text)
+        sub.add_argument("--latest", action="store_true", default=True, help="Use the latest synchronized consolidated portfolio (default)")
+        sub.add_argument("--portfolio", default=None, help="Computed portfolio overview JSON (from 'portfolio overview --format json'); omit to consolidate the latest synchronized brokers")
+        sub.add_argument("--portfolio-id", default="default", help="Broker portfolio id to consolidate with --latest (default: default)")
+        sub.add_argument("--as-of", default=None, help="Point-in-time analysis cutoff (YYYY-MM-DD)")
+        sub.add_argument("--analyses-dir", default=".cache/reports/research", help="Directory of exported company analyses (default .cache/reports/research)")
+        sub.add_argument("--cache-dir", default=None, help="Root cache directory for automatic company acquisition (default .cache/invest/analyze)")
+        sub.add_argument("--thesis-file", default=".cache/redflags/thesis.json", help="Thesis store JSON (default .cache/redflags/thesis.json)")
+        sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
+        sub.add_argument("--report", default=None, help="Optional Markdown report output path")
+        sub.add_argument("--json", dest="json_output", default=None, help="Optional JSON report output path")
+        sub.add_argument("--xlsx", dest="xlsx_output", default=None, help="Optional Excel workbook output path")
+        sub.add_argument("--out-dir", default=".cache/redflags/portfolio", help="Private report directory (default .cache/redflags/portfolio)")
+        sub.add_argument("--ai", dest="portfolio_ai", action="store_true", default=False, help="Opt-in controlled AI acquisition (public company data only; budget-capped)")
+        sub.add_argument("--budget-eur", type=float, default=0.75, help="Total AI budget cap in EUR for --ai (default 0.75)")
+        sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only current cached analyses")
+        sub.add_argument("--no-governance", dest="portfolio_governance", action="store_false", default=True, help="Skip governance/filing acquisition")
+        sub.add_argument("--max-workers", type=int, default=4, help="Concurrency for company-analysis acquisition (default 4)")
     analyze = subparsers.add_parser(
         "analyze",
         help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
@@ -1352,9 +1376,91 @@ def _handle_portfolio_refresh(args) -> None:
     _handle_portfolio(view_args)
 
 
-def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements
+def _consolidated_portfolio(args) -> dict:
+    """Consolidate every synced broker file for --latest without writing portfolio data to disk."""
+    brokers = [b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()]
+    portfolio_id = getattr(args, "portfolio_id", "default") or "default"
+    paths = _broker_portfolio_paths(brokers, portfolio_id)
+    manual_path = resolve_portfolio_path(None, "manual", portfolio_id)
+    if manual_path.is_file():
+        paths.append(manual_path)
+    try:
+        return consolidate_paths(paths, base_currency=getattr(args, "base_currency", "EUR") or "EUR")
+    except ConsolidationError as exc:
+        raise EvidenceError(str(exc)) from None
+
+
+def _portfolio_document_for_redflags(args) -> dict:
+    """Load a computed portfolio overview, computing a canonical portfolio when needed."""
+    document = load_portfolio(Path(args.portfolio)) if getattr(args, "portfolio", None) else _consolidated_portfolio(args)
+    if "positions" in document:
+        return document
+    as_of_date = date.fromisoformat(str(args.as_of)[:10]) if getattr(args, "as_of", None) else None
+    if not getattr(args, "portfolio_offline", False) and not document.get("fx_rates"):
+        _auto_acquire_fx(document, as_of_date)
+    return compute_portfolio(document, as_of=as_of_date)
+
+
+def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
+    """Run the 7.2E portfolio red-flag, thesis, management or guidance report."""
+    from .redflags.portfolio_service import (  # pylint: disable=import-outside-toplevel
+        build_portfolio_report,
+        public_report,
+        render_portfolio_markdown,
+        render_portfolio_text,
+        write_portfolio_reports,
+        write_portfolio_xlsx,
+    )
+
+    portfolio = _portfolio_document_for_redflags(args)
+    as_of_text = getattr(args, "as_of", None) or portfolio.get("as_of")
+    cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else None
+    ai_client = None
+    budget = float(getattr(args, "budget_eur", 0.0) or 0.0) if getattr(args, "portfolio_ai", False) else 0.0
+    if budget > 0:
+        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=(cache_root or Path(".cache/invest/analyze")) / "_ai_cache")
+    report = build_portfolio_report(
+        portfolio,
+        analyses_dir=Path(args.analyses_dir),
+        cache=cache_root,
+        thesis_store=Path(args.thesis_file) if getattr(args, "thesis_file", None) else None,
+        as_of=as_of_text,
+        ai_client=ai_client,
+        budget_eur=budget,
+        skip_governance=not bool(getattr(args, "portfolio_governance", True)),
+        offline=bool(getattr(args, "portfolio_offline", False)),
+        max_workers=int(getattr(args, "max_workers", 4) or 4),
+    )
+    report["command"] = args.portfolio_command
+    out_dir = Path(getattr(args, "out_dir", ".cache/redflags/portfolio") or ".cache/redflags/portfolio")
+    paths = write_portfolio_reports(report, out_dir=out_dir)
+    if getattr(args, "report", None):
+        target = Path(args.report)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render_portfolio_markdown(report), encoding="utf-8")
+    if getattr(args, "json_output", None):
+        target = Path(args.json_output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(report_to_json(report), encoding="utf-8")
+    if getattr(args, "xlsx_output", None):
+        write_portfolio_xlsx(report, Path(args.xlsx_output))
+    public = public_report(report)
+    if args.output_format == "json":
+        text = report_to_json(public)
+    elif args.output_format == "markdown":
+        text = render_portfolio_markdown(public)
+    else:
+        text = render_portfolio_text(public, view=args.portfolio_command)
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    sys.stderr.write(f"private portfolio reports written under {out_dir}: {', '.join(paths.values())}\n")
+
+
+def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements,too-many-return-statements
     """Read-only portfolio import, validation, overview and exposure/inventory views."""
     command = args.portfolio_command
+    if command in {"red-flags", "thesis-changes", "management", "guidance-history"}:
+        _handle_portfolio_redflags(args)
+        return
     if command == "asset":
         _handle_asset(args)
         return
