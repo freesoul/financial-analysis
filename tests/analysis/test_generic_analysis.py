@@ -533,3 +533,42 @@ class ValuationRangeSensitivityTests(unittest.TestCase):
 
         self.assertEqual(_sensitivity_grid_values(None), [])
         self.assertEqual(_sensitivity_grid_values({"x": {}}), [])
+
+
+class BusinessRiskCoverageTests(unittest.TestCase):
+    """Insufficient red-flag coverage must never read as low business risk (7.2G #15)."""
+
+    def _args(self, assessed_fraction, coverage_label_overall="partially_assessed"):
+        from invest.analysis.reliability import _confidence_and_uncertainty
+
+        return _confidence_and_uncertainty(
+            profile={"actuals": {}},
+            financial_package={"financial_data_quality": {}},
+            research={"financial_position": {"metrics": {}}},
+            peers={"baskets": {"a": {"adequate": True}}},
+            dependencies={"coverage": {"quantitative_edges": 2}},
+            valuation={},
+            economic_validation={},
+            adversarial={},
+            claims_bounds={},
+            stability=None,
+            market={"sector": "Communication Services"},
+            redflag_consequences={
+                "coverage": {"assessed_fraction": assessed_fraction, "overall": coverage_label_overall},
+                "reduced_confidence_causes": [],
+                "critical_causes": [],
+            },
+        )
+
+    def test_low_coverage_caps_business_risk_and_blocks_low_label(self):
+        result = self._args(0.31)
+        br = result["category_assessment"]["company_business_risk"]
+        self.assertLessEqual(br["score"], 60.0)
+        self.assertNotEqual(br["label"], "low")
+        self.assertEqual(br["risk_coverage"], "insufficient_evidence")
+
+    def test_full_coverage_allows_low_label(self):
+        result = self._args(0.9, "fully_assessed")
+        br = result["category_assessment"]["company_business_risk"]
+        self.assertEqual(br["label"], "low")
+        self.assertEqual(br["risk_coverage"], "assessed")

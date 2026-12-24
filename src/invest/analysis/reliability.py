@@ -212,6 +212,24 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     if any(term in sector for term in ("energy", "materials", "semiconductor", "auto")):
         business_score -= 8.0
         business_issues.append(f"cyclical/regulatory sector exposure: {market.get('sector')}")
+    # Coverage-aware business risk: an issuer whose business/governance risk categories are largely
+    # unassessed must never read as low risk. The score is capped by the assessed fraction and the label
+    # is downgraded to reflect insufficient evidence rather than a clean bill of health.
+    coverage = (redflag_consequences or {}).get("coverage") or {}
+    assessed_fraction = coverage.get("assessed_fraction")
+    coverage_label = "insufficient_evidence"
+    if isinstance(assessed_fraction, (int, float)):
+        coverage_cap = 100.0 * float(assessed_fraction) + 25.0  # e.g. 31% assessed -> cap ~56
+        if business_score > coverage_cap:
+            business_score = coverage_cap
+            business_issues.append(f"business risk capped at {coverage_cap:.0f} because only {assessed_fraction:.0%} of risk categories were assessed")
+        if assessed_fraction < 0.5:
+            coverage_label = "insufficient_evidence"
+        elif assessed_fraction < 0.75:
+            coverage_label = "partially_assessed"
+        else:
+            coverage_label = "assessed"
+            coverage_cap = 100.0
     business_score = max(0.0, min(100.0, business_score))
 
     overall = round(0.35 * data_score + 0.40 * model_score + 0.25 * business_score, 1)
@@ -228,7 +246,14 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
         "category_assessment": {
             "financial_data_quality": {"score": round(data_score, 1), "label": "high" if data_score >= 75 else "medium" if data_score >= 50 else "low", "issues": data_issues},
             "model_uncertainty": {"score": round(model_score, 1), "label": "low" if model_score >= 75 else "medium" if model_score >= 50 else "high", "issues": model_issues},
-            "company_business_risk": {"score": round(business_score, 1), "label": "low" if business_score >= 75 else "medium" if business_score >= 50 else "high", "issues": business_issues},
+            "company_business_risk": {
+                "score": round(business_score, 1),
+                "label": "low" if (business_score >= 75 and coverage_label == "assessed") else "medium" if business_score >= 50 else "high",
+                "issues": business_issues,
+                "risk_coverage": coverage_label,
+                "assessed_fraction": assessed_fraction,
+                "note": "Label reflects both assessed risk severity and how much of the risk taxonomy was actually assessed; insufficient coverage cannot read as low risk.",
+            },
         },
         "dominant_uncertainty_inputs": drivers[:5],
         "terminal_value_share": terminal_share,
