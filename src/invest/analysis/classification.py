@@ -459,7 +459,8 @@ _NON_ISSUER_CONTEXT_RE = re.compile(
     r"self-insurance|self insurance|health insurance|medical insurance|dental insurance|employee benefits?|"
     r"insurance (?:costs?|coverage|premiums? paid|expense)|restricted cash|"
     r"blood bank|data bank|food bank|memory bank|gene bank|bank accounts?|security deposits?|deposits? (?:with|at|held)|"
-    r"deposit insurance|bank of the)\b",
+    r"deposit insurance|bank of the|indemnif\w*|reputational|litigation|adversely|increased (?:insurance )?premiums|"
+    r"higher (?:insurance )?premiums|insurance premiums (?:paid|increased|rose|higher|costs?))\b",
     re.IGNORECASE,
 )
 _EXPOSURE_OFFERING_RE = re.compile(
