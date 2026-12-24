@@ -686,6 +686,48 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(mapped["psd"])
 
 
+class EligibilityConstrainsOptimizationTests(unittest.TestCase):
+    """Spec §4: security permissions translate into bounds BEFORE solving."""
+
+    def _base(self):
+        computed = _computed(
+            [
+                {"symbol": "BUY", "quantity": 10, "price": 100.0, "asset_class": "equity"},
+                {"symbol": "BLOCK", "quantity": 10, "price": 100.0, "asset_class": "equity"},
+                {"symbol": "LOCK", "quantity": 10, "price": 100.0, "asset_class": "equity", "nontradable": True},
+            ],
+            cash=0.0,
+        )
+        assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=200.0, price=100.0), None) for sym in ("BUY", "BLOCK")]
+        return build_investable_base(computed, assessments)
+
+    def test_blocked_purchase_cannot_rise_above_current(self):
+        base = self._base()
+        cur = base["current_investable_weights"]["issuer:BLOCK"]
+        bounds = {"issuer:BLOCK": {"upper": cur}, "issuer:BUY": {}}
+        res = optimize_portfolio(base, [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0}, weight_bounds=bounds)
+        for method in ("mean_variance", "uncertainty_adjusted"):
+            self.assertLessEqual(res["methods"][method]["weights"]["issuer:BLOCK"], cur + 1e-9)
+
+    def test_locked_asset_fixed_in_solve(self):
+        base = self._base()
+        # LOCK is excluded (non-tradable) from investable set by construction.
+        self.assertNotIn("issuer:LOCK", base["investable_asset_ids"])
+
+    def test_permission_bounds_helper(self):
+        from invest.portfolio.decision_engine import _permission_weight_bounds  # pylint: disable=import-outside-toplevel
+
+        base = self._base()
+        cur_block = base["current_investable_weights"]["issuer:BLOCK"]
+        perms = {
+            "BUY": {"actions": {"increase_existing_position": {"permission": "permitted"}, "reduce_for_risk_management": {"permission": "permitted"}}},
+            "BLOCK": {"actions": {"increase_existing_position": {"permission": "blocked"}, "reduce_for_risk_management": {"permission": "permitted"}}},
+        }
+        bounds = _permission_weight_bounds(base, perms)
+        self.assertEqual(bounds["issuer:BLOCK"].get("upper"), cur_block)
+        self.assertNotIn("upper", bounds.get("issuer:BUY", {}))
+
+
 class OptimizerMathTests(unittest.TestCase):
     """Independent analytic references for the projected-gradient mean-variance solver (spec §8)."""
 

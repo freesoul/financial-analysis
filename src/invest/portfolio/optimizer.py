@@ -314,6 +314,8 @@ def _mean_variance_weights(
     risk_aversion: float,
     current: list[float] | None = None,
     turnover_penalty: float = 0.0,
+    lower: list[float] | None = None,
+    upper: list[float] | None = None,
 ) -> tuple[list[float], dict]:
     """Constrained long-only mean-variance via projected gradient descent.
 
@@ -340,7 +342,8 @@ def _mean_variance_weights(
         turn = sum((vec[i] - current[i]) ** 2 for i in range(n)) if current is not None else 0.0
         return ret - 0.5 * risk_aversion * risk - 0.5 * turnover_penalty * turn
 
-    w = [budget / n] * n if budget > 0 else [0.0] * n
+    _init = [budget / n] * n if budget > 0 else [0.0] * n
+    w = _project_long_only_budget(_init, max_single=max_single, budget=budget, lower=lower, upper=upper)
     prev = None
     iterations = 0
     converged = False
@@ -352,7 +355,7 @@ def _mean_variance_weights(
             turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
             grad.append(-(mu_vec[i] - risk_term - turn_term))
         proposal = [w[i] - step * grad[i] for i in range(n)]
-        w = _project_long_only_budget(proposal, max_single=max_single, budget=budget)
+        w = _project_long_only_budget(proposal, max_single=max_single, budget=budget, lower=lower, upper=upper)
         if prev is not None and sum(abs(w[i] - prev[i]) for i in range(n)) < 1e-10:
             converged = True
             break
@@ -365,7 +368,7 @@ def _mean_variance_weights(
         turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
         residual_grad.append(-(mu_vec[i] - risk_term - turn_term))
     step_vec = [step * g for g in residual_grad]
-    projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget)
+    projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget, lower=lower, upper=upper)
     gradient_residual = math.sqrt(sum((projected[i] - w[i]) ** 2 for i in range(n)))
     return w, {
         "method": "projected_gradient_mean_variance",
@@ -380,23 +383,31 @@ def _mean_variance_weights(
     }
 
 
-def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float) -> list[float]:
-    """Project onto ``{w : 0 <= w_i <= max_single, sum(w) <= budget}`` (water-filling for the upper cap)."""
+def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float, lower=None, upper=None) -> list[float]:
+    """Project onto ``{w : lower_i <= w_i <= upper_i, sum(w) <= budget}`` with box bounds.
+
+    ``lower``/``upper`` default to ``[0, max_single]`` for every asset.  The projection of ``v`` is
+    ``clip(v - shift, lower, upper)`` for the Lagrange multiplier ``shift`` on the budget constraint;
+    ``shift`` is found by bisection.  Per-asset upper bounds implement purchase/sale eligibility and
+    per-asset lower bounds implement locked holdings directly inside the solve.
+    """
     n = len(vector)
     if n == 0:
         return []
-    capped_budget = min(budget, max_single * n)
-    # Bisection on a shift so sum((w - shift)+) == capped_budget.
-    lo, hi = min(vector) - 1.0, max(vector) + 1.0
-    for _ in range(100):
+    lower = lower or [0.0] * n
+    upper = upper or [max_single] * n
+    lower = [min(max(0.0, lower[i]), upper[i]) for i in range(n)]
+    capped_budget = max(sum(lower), min(budget, sum(upper)))
+    lo, hi = min(value - upper[i] for i, value in enumerate(vector)) - 1.0, max(value - lower[i] for i, value in enumerate(vector)) + 1.0
+    for _ in range(120):
         mid = (lo + hi) / 2.0
-        total = sum(min(max(0.0, value - mid), max_single) for value in vector)
+        total = sum(min(max(lower[i], vector[i] - mid), upper[i]) for i in range(n))
         if total > capped_budget:
             lo = mid
         else:
             hi = mid
     shift = (lo + hi) / 2.0
-    return [min(max(0.0, value - shift), max_single) for value in vector]
+    return [min(max(lower[i], vector[i] - shift), upper[i]) for i in range(n)]
 
 
 def _weights_dict(order: list[str], vector: list[float]) -> dict[str, float]:
@@ -440,6 +451,7 @@ def optimize_portfolio(
     methods: list[str] | None = None,
     current_weights_override: dict[str, float] | None = None,
     soft_guard: bool = True,
+    weight_bounds: dict[str, dict] | None = None,
 ) -> dict:
     """Run the configured methodologies and report the comparison."""
     config = merge_constraints(constraints)
@@ -474,6 +486,16 @@ def optimize_portfolio(
     # floor is a *constraint* on new targets, never a modification of the current reference.
     current_nav = dict(current_weights_override or base.get("current_investable_weights") or {})
     current_vector_nav = [max(0.0, _num(current_nav.get(a)) or 0.0) for a in order]
+    # Admissible weight ranges translate security permissions directly into the solve: a lower bound
+    # is a floor (sale-blocked/locked), an upper bound is a ceiling (purchase-blocked/restricted).
+    # Defaults are [0, max_single]; when a bound is set it overrides the global cap for that asset.
+    _bounds = weight_bounds or {}
+    lower_vec = [min(max(0.0, _num((_bounds.get(a) or {}).get("lower")) or 0.0), max_single) for a in order]
+    upper_vec = [min(max_single, _num((_bounds.get(a) or {}).get("upper")) if (_bounds.get(a) or {}).get("upper") is not None else max_single) for a in order]
+    # A locked asset's lower == upper == current weight keeps it exactly fixed inside the solve.
+    for i, a in enumerate(order):
+        if (_bounds.get(a) or {}).get("locked"):
+            lower_vec[i] = upper_vec[i] = min(current_vector_nav[i], budget)
     # For weight-level hard constraints (turnover, min-trade), compare against the current investable
     # weights (same basis as the solution weights), not the full NAV book.
     current_optimizable_for_eval = dict(current_nav)
@@ -488,16 +510,18 @@ def optimize_portfolio(
         elif method == "risk_budget":
             weights = _weights_dict(order, _risk_budget_weights(order, cov, budget=budget, max_single=max_single))
         elif method == "mean_variance":
-            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
+            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
             weights = _weights_dict(order, wvec)
         elif method == "downside":
-            wvec, solver_meta = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
+            wvec, solver_meta = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
             weights = _weights_dict(order, wvec)
         elif method == "uncertainty_adjusted":
-            wvec, solver_meta = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
+            wvec, solver_meta = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
             weights = _weights_dict(order, wvec)
         elif method == "turnover_penalized":
-            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty)
+            wvec, solver_meta = _mean_variance_weights(
+                order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty, lower=lower_vec, upper=upper_vec
+            )
             weights = _weights_dict(order, wvec)
         else:
             raise ValueError(f"unknown optimization method: {method}")

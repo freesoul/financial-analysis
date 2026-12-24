@@ -351,7 +351,17 @@ def build_decision_report(
     cov = covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text)
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
-    optimizer_result = optimize_portfolio(base, assessments, covariance=None if cov.get("status") == "unavailable" else cov, constraints=constraints, baseline_return=baseline_return)
+    # Translate security permissions into admissible weight bounds applied INSIDE the solve so the
+    # optimizer never proposes a target it cannot implement (blocked purchase, locked, restricted).
+    weight_bounds = _permission_weight_bounds(base, permissions_by_issuer)
+    optimizer_result = optimize_portfolio(
+        base,
+        assessments,
+        covariance=None if cov.get("status") == "unavailable" else cov,
+        constraints=constraints,
+        baseline_return=baseline_return,
+        weight_bounds=weight_bounds,
+    )
     target_weights = optimizer_result["methods"].get((optimizer_result.get("recommended_method") or {}).get("method") or "current")["weights"] if optimizer_result.get("methods") else {}
     nav = _num(base.get("nav")) or 0.0
     # Target weights from the optimiser are fractions of NAV already; the optimiser budget is the
@@ -514,6 +524,42 @@ def _method_rows(base: dict, optimizer_result: dict) -> dict:
             "constraints": result.get("constraints"),
         }
     return rows
+
+
+def _permission_weight_bounds(base: dict, permissions_by_issuer: dict[str, dict]) -> dict[str, dict]:
+    """Map action permissions to {lower, upper, locked} bounds on optimizable weight (fraction of NAV).
+
+    - restricted/inaccessible -> locked at current weight.
+    - purchase blocked (incl. requires_manual_review) -> upper = current weight (cannot add).
+    - sale blocked -> lower = current weight (cannot reduce); with a full lock, locked.
+    - permitted -> bounds handled by the global single-position cap (no override).
+    Assets without an assessment inherit the market-baseline path and are not purchase-eligible
+    (upper = current weight) so unresearched names never receive capital.
+    """
+    bounds: dict[str, dict] = {}
+    current = base.get("current_investable_weights") or {}
+    for asset_id, holding in (base.get("holdings") or {}).items():
+        if not holding.get("investable"):
+            continue
+        issuer_id = str(holding.get("issuer_id") or "")
+        cur = float(current.get(asset_id, 0.0))
+        perms = permissions_by_issuer.get(issuer_id) or {}
+        actions = perms.get("actions") or {}
+        if perms.get("restricted"):
+            bounds[asset_id] = {"lower": cur, "upper": cur, "locked": True, "reason": "restricted"}
+            continue
+        if not issuer_id or not actions:
+            # Unresearched/unassessed listing: keep at current weight, never add capital.
+            bounds[asset_id] = {"upper": cur, "reason": "no_purchase_permission"}
+            continue
+        increase_perm = (actions.get("increase_existing_position") or {}).get("permission")
+        reduce_perm = (actions.get("reduce_for_risk_management") or {}).get("permission")
+        if increase_perm not in {"permitted", "permitted_with_conditions"}:
+            bounds[asset_id] = {"upper": cur, "reason": f"purchase_{increase_perm or 'blocked'}"}
+        if reduce_perm == "blocked":
+            bounds.setdefault(asset_id, {})["lower"] = cur
+            bounds[asset_id]["reason"] = "sale_blocked"
+    return bounds
 
 
 def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline_return: float = 0.05) -> dict:
