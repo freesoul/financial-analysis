@@ -148,3 +148,225 @@ def serious_claims_need_counterevidence(claims: list[dict]) -> list[dict]:
         if claim.get("category") == "hypothesis" and "fraud" in (claim.get("statement", "").lower()):
             gaps.append({"claim": claim, "issue": "serious hypothesis requires counterevidence investigation and must not be presented as established"})
     return gaps
+
+
+# --- 7.2E-H2: bounded follow-up research on deterministic anomalies --------------------
+
+# Maps a deterministic anomaly to the specific causes worth investigating, so AI does not
+# generically "look for fraud" but tests concrete innocent and adverse explanations.
+ANOMALY_FOLLOWUPS = {
+    "ACC_RECEIVABLES": {
+        "role": "forensic_accounting",
+        "question": "Receivables grew materially faster than revenue. Investigate payment terms, acquisitions, customer mix, seasonality, collection issues and revenue recognition.",
+        "causes": ["payment-term extension", "acquisition consolidation", "customer/geographic mix", "seasonality", "collection problems", "revenue-recognition change"],
+    },
+    "ACC_ACCRUALS": {
+        "role": "forensic_accounting",
+        "question": "Positive accruals are elevated. Distinguish working-capital growth from non-cash gains and revenue-recognition effects.",
+        "causes": ["revenue growth on credit", "non-cash fair-value/FX gains", "deferred revenue", "one-off items"],
+    },
+    "MODEL_BENEISH_M": {
+        "role": "forensic_accounting",
+        "question": "Beneish M-Score breach: identify which variables drive it and whether a benign explanation (industry, growth, model population) applies.",
+        "causes": ["DSRI receivables", "GMI gross-margin", "AQI asset quality", "SGI sales growth", "DEPI depreciation", "SGAI", "LVGI leverage", "TATA accruals"],
+    },
+    "ACC_CASH_CONVERSION": {
+        "role": "forensic_accounting",
+        "question": "Operating cash flow lags net income. Decompose into working capital, non-cash items and one-off cash outflows.",
+        "causes": ["working-capital build", "one-off cash outflow", "capitalised costs", "non-cash gains"],
+    },
+    "CAP_ACQUISITIONS": {
+        "role": "capital_allocation",
+        "question": "Acquisitions were subsequently impaired. Assess acquisition rationale, multiples paid and impairment timing on point-in-time information.",
+        "causes": ["overpayment", "sector downturn", "integration failure", "strategic pivot"],
+    },
+    "GOV_EXEC_TURNOVER": {
+        "role": "management_governance",
+        "question": "Unexpected senior-finance departures: check 8-K/6-K departure disclosures, disagreements and concurrent control issues.",
+        "causes": ["disagreement", "control issue", "personal reasons", "strategic change"],
+    },
+    "GOV_RELATED_PARTY": {
+        "role": "management_governance",
+        "question": "Material related-party transactions: verify independence, fairness and comparability to arm's-length terms.",
+        "causes": ["arm's-length approved", "value transfer", "independence weakness"],
+    },
+    "GUIDE_HIT_RATE": {
+        "role": "promise_extraction",
+        "question": "Guidance hit rate is low. Distinguish execution failure from genuine external shocks and definition changes.",
+        "causes": ["execution failure", "external shock", "definition change", "sandbagging"],
+    },
+}
+
+
+def plan_followups(findings: list, *, max_followups: int = 3) -> list[dict]:
+    """Turn material deterministic anomalies into bounded, cause-specific follow-ups."""
+    from .models import SEVERITY_RANK, Severity
+
+    def _sev(f):
+        value = getattr(f, "severity", None)
+        return value if isinstance(value, Severity) else Severity(str(value))
+
+    def _status(f):
+        value = getattr(f, "status", None)
+        return getattr(value, "value", value)
+
+    candidates = [f for f in findings or [] if _status(f) in ("warning", "serious", "critical") and _sev(f) in (Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL)]
+    candidates.sort(key=lambda f: SEVERITY_RANK[_sev(f)], reverse=True)
+    seen = set()
+    followups = []
+    for f in candidates:
+        rule_id = getattr(f, "rule_id", "")
+        template = ANOMALY_FOLLOWUPS.get(rule_id)
+        if template is None or rule_id in seen:
+            continue
+        seen.add(rule_id)
+        followups.append(
+            {
+                "rule_id": rule_id,
+                "role": template["role"],
+                "question": template["question"],
+                "candidate_causes": template["causes"],
+                "finding_statement": getattr(f, "statement", ""),
+                "evidence_ids": [e.get("evidence_id") for e in getattr(f, "evidence", []) or [] if isinstance(e, dict)],
+            }
+        )
+        if len(followups) >= max_followups:
+            break
+    return followups
+
+
+def _evidence_for_followup(followup: dict, extra_evidence: list[dict]) -> list[dict]:
+    """Collect supplied evidence relevant to a follow-up (cited first, then matching domain)."""
+    wanted = set(followup.get("evidence_ids") or [])
+    picked = [ev for ev in extra_evidence if ev.get("evidence_id") in wanted]
+    if len(picked) < 3:
+        domain_terms = ("receivab", "accru", "revenue", "acquisition", "departure", "related", "guidance", "cash", "inventory", "margin")
+        keywords = " ".join([followup.get("finding_statement") or "", followup.get("question") or ""]).lower()
+        for ev in extra_evidence:
+            if ev in picked:
+                continue
+            text = str(ev.get("text") or "").lower()
+            if any(item in text for item in domain_terms) and any(word in keywords for word in (followup.get("question") or "").lower().split() if len(word) > 5):
+                picked.append(ev)
+            if len(picked) >= 8:
+                break
+    return picked[:10]
+
+
+def verify_quantitative_claims(claims: list[dict], evidence_list: list[dict]) -> list[dict]:
+    """Flag AI claims whose numbers do not appear in any cited evidence passage.
+
+    Numbers are never accepted on the model's authority: every number in a claim must be
+    present (as a string token) in the text of a cited evidence item, else the claim is marked
+    ``unverified`` and excluded from downstream use.
+    """
+    import re as _re  # pylint: disable=import-outside-toplevel
+
+    text_by_id = {ev.get("evidence_id"): str(ev.get("text") or "") for ev in evidence_list}
+    verified = []
+    for claim in claims or []:
+        numbers = _re.findall(r"-?\d+(?:\.\d+)?", str(claim.get("statement") or ""))
+        cited_text = " ".join(text_by_id.get(eid, "") for eid in claim.get("evidence_ids") or [])
+        normalised = _re.sub(r"[, ]", "", cited_text)
+        unverified = [n for n in numbers if n not in normalised and n.replace(".", "") not in normalised]
+        row = dict(claim)
+        row["quantitative_verified"] = not unverified and bool(numbers)
+        if unverified:
+            row["unverified_numbers"] = unverified
+        verified.append(row)
+    return verified
+
+
+def run_controlled_investigation(
+    payload: dict,
+    findings: list,
+    *,
+    client=None,
+    cache_dir=None,
+    budget_eur: float | None = None,
+    roles=None,
+    max_followups: int = 2,
+) -> dict:
+    """Run bounded, source-grounded AI follow-ups on material deterministic anomalies.
+
+    Reuses the existing :class:`OpenAIClient` (budget guard, HTTP cache, replay). When no client
+    is supplied, returns deterministic investigation proposals only (never a fake answer). The
+    evidence supplied is restricted to the issuer's own public evidence in the payload — no
+    portfolio data is ever included.
+    """
+    followups = plan_followups(findings, max_followups=max_followups)
+    evidence_list = _payload_evidence(payload)
+    effective_client = client
+    client_created = False
+    if effective_client is None and budget_eur and _has_api_key():
+        effective_client = _make_client(cache_dir, budget_eur)
+        client_created = True
+    usage_before = effective_client.usage_summary() if effective_client is not None else {}
+    results = []
+    if evidence_list:
+        # Role suite on the issuer evidence (bounded).
+        selected_roles = roles or ["forensic_accounting", "management_governance"]
+        for role in selected_roles:
+            results.append(run_investigation(role, evidence_list[:20], client=effective_client).to_dict())
+        for followup in followups:
+            evidence_for_role = _evidence_for_followup(followup, evidence_list)
+            if not evidence_for_role:
+                results.append({"role": followup["role"], "status": "no_evidence", "followup": followup, "claims": [], "questions": [followup["question"]], "counterevidence": []})
+                continue
+            result = run_investigation(followup["role"], evidence_for_role, client=effective_client).to_dict()
+            result["followup"] = followup
+            result["claims"] = verify_quantitative_claims(result.get("claims") or [], evidence_for_role)
+            results.append(result)
+    usage_after = effective_client.usage_summary() if effective_client is not None else {}
+    usage_delta = _usage_delta(usage_before, usage_after)
+    return {
+        "mode": "live" if effective_client is not None else "offline_proposal",
+        "client_created": client_created,
+        "followups": followups,
+        "results": results,
+        "claims_total": sum(len(r.get("claims") or []) for r in results),
+        "usage": usage_delta,
+        "privacy": "Only the issuer's public evidence in the payload is sent; no portfolio quantities/balances/account ids/tax lots.",
+    }
+
+
+def _payload_evidence(payload: dict) -> list[dict]:
+    raw = payload.get("evidence") or {}
+    items = list(raw.values()) if isinstance(raw, dict) else list(raw)
+    out = []
+    for ev in items:
+        if not isinstance(ev, dict):
+            continue
+        text = ev.get("quote") or ev.get("text") or ""
+        if not text:
+            continue
+        out.append({"evidence_id": ev.get("evidence_id"), "text": text, "source_url": ev.get("source_url") or ev.get("url"), "kind": ev.get("kind")})
+    return out
+
+
+def _has_api_key() -> bool:
+    try:  # pragma: no cover - env dependent
+        from invest.config import env  # pylint: disable=import-outside-toplevel
+
+        return bool(env("OPENAI_API_KEY"))
+    except Exception:  # pylint: disable=broad-except
+        return False
+
+
+def _make_client(cache_dir, budget_eur):
+    from invest.company.ai import OpenAIClient  # pylint: disable=import-outside-toplevel
+    from invest.config import env  # pylint: disable=import-outside-toplevel
+
+    return OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=float(budget_eur), cache_dir=cache_dir)
+
+
+def _usage_delta(before: dict, after: dict) -> dict:
+    if not before or not after:
+        return {}
+    out = {}
+    for key in ("calls", "input_tokens", "output_tokens", "estimated_cost_eur", "estimated_cost_usd"):
+        try:
+            out[key] = round(float(after.get(key, 0)) - float(before.get(key, 0)), 6)
+        except (TypeError, ValueError):
+            out[key] = None
+    return out

@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 import urllib.request
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from .analysis.orchestrator import analyze_ticker
@@ -510,9 +510,15 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     ):
         sub = subparsers.add_parser(name, help=helptext)
         sub.add_argument("ticker", help="Issuer id or ticker")
-        sub.add_argument("--context", default=None, help="Path to a normalized JSON context/fixture")
+        sub.add_argument("--context", default=None, help="Path to a normalized JSON context/fixture (optional; omit to auto-analyze from company research)")
         sub.add_argument("--thesis-file", default=None, help="Path to the thesis store (JSON) for assessment/history")
         sub.add_argument("--history", action="store_true", help="Show thesis history (thesis command)")
+        sub.add_argument("--cache-dir", default=None, help="Cache directory for automatic company analysis (default .cache/invest/analyze/<ticker>)")
+        sub.add_argument("--as-of", default=None, help="Point-in-time cutoff (ISO date/datetime) for automatic analysis")
+        sub.add_argument("--offline", dest="redflag_offline", action="store_true", default=False, help="Do not contact the network; use only cached analysis")
+        sub.add_argument("--no-governance", dest="redflag_governance", action="store_false", default=True, help="Skip governance/filing acquisition (faster)")
+        sub.add_argument("--ai", dest="redflag_ai", action="store_true", default=False, help="Opt-in controlled AI investigation for material anomalies (public facts only; budget-capped)")
+        sub.add_argument("--budget-eur", type=float, default=0.75, help="AI budget cap (EUR) for --ai runs")
         sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
         sub.add_argument("--output", default=None, help="Write the report to a file")
     return parser
@@ -1759,10 +1765,33 @@ def _handle_valuation_templates(args) -> None:
 
 
 def _load_redflag_context(args) -> dict:
-    """Load a normalized red-flag context from --context, else a minimal synthetic stub."""
+    """Load a normalized red-flag context: --context (replay) or automatic company analysis.
+
+    Ordinary company analysis must not require a hand-prepared ``--context`` file. Without one,
+    the production adapter reuses cached/acquired company research; ``--offline`` forbids the
+    network and ``--no-governance`` skips filing acquisition.
+    """
     if getattr(args, "context", None):
-        return json.loads(Path(args.context).read_text(encoding="utf-8"))
-    return {"issuer_id": args.ticker, "as_of": None, "facts": {}, "prior_facts": {}, "metrics": {}}
+        payload = json.loads(Path(args.context).read_text(encoding="utf-8"))
+        payload.setdefault("issuer_id", args.ticker)
+        return payload
+    from .redflags.context_builder import payload_for_cli  # pylint: disable=import-outside-toplevel
+
+    as_of = None
+    if getattr(args, "as_of", None):
+        as_of = datetime.fromisoformat(args.as_of)
+    payload = payload_for_cli(
+        args.ticker,
+        context_path=None,
+        cache_dir=Path(args.cache_dir) if getattr(args, "cache_dir", None) else None,
+        as_of=as_of,
+        allow_live=not getattr(args, "redflag_offline", False),
+        governance=bool(getattr(args, "redflag_governance", True)),
+        ai=bool(getattr(args, "redflag_ai", False)),
+        budget_eur=float(getattr(args, "budget_eur", 0.75)),
+    )
+    payload.setdefault("issuer_id", args.ticker)
+    return payload
 
 
 def _handle_redflags(args) -> None:
@@ -1770,7 +1799,6 @@ def _handle_redflags(args) -> None:
     from .redflags.service import render_markdown, render_text, run_red_flags  # pylint: disable=import-outside-toplevel
 
     payload = _load_redflag_context(args)
-    payload.setdefault("issuer_id", args.ticker)
     category = None
     if args.command == "management":
         category = "management_and_governance"
