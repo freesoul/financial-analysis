@@ -16,6 +16,7 @@ from .allocation import ASSET_ORDER, correlation_matrix
 
 DEFAULT_INFLATION = 0.02
 PERIODS_PER_YEAR_MONTHLY = 12
+_ALL_COLS = list(range(len(ASSET_ORDER)))
 
 
 def _round(value: float, digits: int = 6) -> float:
@@ -302,10 +303,23 @@ def simulate_paths(
         max_dd = 0.0
         dd_path = [] if include_drawdown_series else None
         shocks_all = normals[p]
-        if k:
+        if k == 8 and cols == _ALL_COLS:  # standard 8-asset case: unrolled dot product
+            c0, c1, c2, c3, c4, c5, c6, c7 = coeff
             for period in range(n_periods):
-                shocks = shocks_all[period]
-                port_ret = base + sum(c * shocks[col] for c, col in zip(coeff, cols, strict=True))
+                z = shocks_all[period]
+                port_ret = base + c0 * z[0] + c1 * z[1] + c2 * z[2] + c3 * z[3] + c4 * z[4] + c5 * z[5] + c6 * z[6] + c7 * z[7]
+                wealth *= 1.0 + port_ret
+                if wealth > peak:
+                    peak = wealth
+                dd = (peak - wealth) / peak if peak > 0.0 else 0.0
+                if dd > max_dd:
+                    max_dd = dd
+                if dd_path is not None:
+                    dd_path.append(dd)
+        elif k:
+            for period in range(n_periods):
+                z = shocks_all[period]
+                port_ret = base + sum(c * z[col] for c, col in zip(coeff, cols, strict=True))
                 wealth *= 1.0 + port_ret
                 if wealth > peak:
                     peak = wealth
@@ -530,6 +544,12 @@ def monte_carlo_wealth(
     max_drawdowns: list[float] = []
     depleted_count = 0
     deflation = (1.0 + float(inflation)) ** horizon_years
+    # Unrolled dot product for the standard 8-asset case removes the per-period generator/sum
+    # overhead; draws stay lazy per period so an early depletion break consumes the generator
+    # exactly as the original per-period loop did.
+    full_block = k == 8 and active_cols == _ALL_COLS
+    if full_block:
+        c0, c1, c2, c3, c4, c5, c6, c7 = coeff
 
     for _ in range(n_sims):
         wealth = 1.0
@@ -538,8 +558,11 @@ def monte_carlo_wealth(
         depleted = False
         for _period in range(n_periods):
             if k:
-                raw = _gauss(rng, len(ASSET_ORDER))
-                portfolio_return = base + sum(c * raw[col] for c, col in zip(coeff, active_cols, strict=True))
+                raw = _gauss(rng, 8)
+                if full_block:
+                    portfolio_return = base + c0 * raw[0] + c1 * raw[1] + c2 * raw[2] + c3 * raw[3] + c4 * raw[4] + c5 * raw[5] + c6 * raw[6] + c7 * raw[7]
+                else:
+                    portfolio_return = base + sum(c * raw[col] for c, col in zip(coeff, active_cols, strict=True))
             else:
                 portfolio_return = 0.0
             wealth *= 1.0 + portfolio_return

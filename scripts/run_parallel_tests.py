@@ -3,9 +3,8 @@
 
 Runs each ``tests/**.py`` test module in its own interpreter across N workers,
 using a work-stealing thread pool (each thread only waits on a subprocess, so no
-GIL contention). Modules that spawn the real CLI with ``cwd=ROOT`` and may touch
-the repo-relative ``.cache/invest`` default are run one-at-a-time in a serial
-phase to avoid shared-state collisions; everything else runs in parallel.
+GIL contention). Every worker gets a private ``TMPDIR`` and ``INVEST_CACHE_DIR``
+so modules that shell out to the real CLI never share the repo-relative cache.
 
 The outer ``scripts/run-tests.sh`` still holds the cross-agent ``flock`` — this
 runner never takes its own lock, so a second launch simply waits for the first.
@@ -29,19 +28,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 
-# Modules that shell out to the real CLI with cwd=ROOT (and some use the repo-relative
-# .cache/invest default), so they are serialized rather than run concurrently.
-SERIAL = {
-    "tests.cases.test_cli",
-    "tests.cases.test_coverage_and_report",
-    "tests.allocation.test_allocation_cli",
-    "tests.portfolio.test_portfolio",
-    "tests.dependencies.test_dependencies",
-    "tests.dependencies.test_dependency_research",
-    "tests.valuation.test_valuation_real_cases",
-}
-
-
 def discover(pattern: str) -> list[tuple[str, str]]:
     """Return (dotted_module, source_path) for every test module, including subfolders."""
     found = []
@@ -59,6 +45,7 @@ def _env(worker_tmp: str) -> dict:
     env["PYTHONPATH"] = str(ROOT / "src") + (os.pathsep + existing if existing else "")
     env["PYTHONDONTWRITEBYTECODE"] = "1"  # no __pycache__ write races across workers
     env["TMPDIR"] = worker_tmp
+    env["INVEST_CACHE_DIR"] = str(Path(worker_tmp) / "cache")  # isolate the shared cache dir
     return env
 
 
@@ -91,10 +78,7 @@ def main() -> int:
     parser.add_argument("-p", "--pattern", default="test_*.py")
     args = parser.parse_args()
 
-    modules = [(m, p) for m, p in discover(args.pattern) if not args.k or args.k in m]
-    serial = [m for m, _ in modules if m in SERIAL]
-    parallel = [m for m, _ in modules if m not in SERIAL]
-    # Longest-first scheduling improves balance; discovery order is fine within a tier.
+    parallel = [m for m, _ in discover(args.pattern) if not args.k or args.k in m]
     parallel.sort()
 
     wall = time.monotonic()
@@ -106,27 +90,12 @@ def main() -> int:
             path.mkdir(parents=True, exist_ok=True)
             temps.append(str(path))
 
-        # The CLI group (SERIAL) shares the repo-relative default cache, so its members run
-        # one-at-a-time — but in their own lane, overlapped with the parallel lane so their
-        # wall time hides behind the bulk of the suite instead of being tacked on the end.
-        serial_tmp = str(Path(base) / "serial")
-        Path(serial_tmp).mkdir(parents=True, exist_ok=True)
-
-        def _run_serial_lane() -> bool:
-            lane_ok = True
-            for module in serial:
-                lane_ok = _report(run_one(module, serial_tmp)) and lane_ok
-            return lane_ok
-
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(2, args.jobs)) as pool:
-            serial_future = pool.submit(_run_serial_lane) if serial else None
-            parallel_futures = [pool.submit(run_one, m, temps[i % len(temps)]) for i, m in enumerate(parallel)]
-            for fut in concurrent.futures.as_completed(parallel_futures):
+            futures = [pool.submit(run_one, m, temps[i % len(temps)]) for i, m in enumerate(parallel)]
+            for fut in concurrent.futures.as_completed(futures):
                 ok = _report(fut.result()) and ok
-            if serial_future is not None:
-                ok = serial_future.result() and ok
 
-    total = len(modules)
+    total = len(parallel)
     print(f"\nRan {total} modules in {time.monotonic() - wall:.1f}s with {args.jobs} workers — {'OK' if ok else 'FAILURES'}", flush=True)
     return 0 if ok else 1
 

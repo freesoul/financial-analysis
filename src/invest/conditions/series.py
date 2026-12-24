@@ -152,7 +152,11 @@ def summarize_series(
     dates = [_parse_date(d) for d in dates_raw]
     frequency_name = _clean_frequency(series.get("frequency"))
     if frequency_name in ("daily", "weekly"):
-        pairs = [(d, v) for d, v in zip(dates, values, strict=True) if availability_at(d.isoformat()) <= as_of.astimezone(UTC)]
+        # ``availability_at`` for a date-only close is midnight AFTER the observation, so
+        # ``availability_at(d) <= as_of`` is exactly ``d < as_of.date()``; comparing dates
+        # directly avoids isoformat()+parse+combine for every row of long histories.
+        cutoff_date = as_of.astimezone(UTC).date()
+        pairs = [(d, v) for d, v in zip(dates, values, strict=True) if d < cutoff_date]
     else:
         pairs = [(d, v) for d, v in zip(dates, values, strict=True) if d <= as_of.date()]
     if not pairs:

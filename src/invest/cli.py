@@ -4,6 +4,7 @@
 import argparse
 import copy
 import json
+import os
 import sys
 import tempfile
 import urllib.request
@@ -94,6 +95,11 @@ from .valuation.library import build_template_registry
 from .valuation.workbook import export_valuation_workbook
 
 
+def _default_cache_dir() -> str:
+    """Repo-relative CLI cache dir, overridable via ``INVEST_CACHE_DIR`` (used to isolate parallel test workers)."""
+    return os.environ.get("INVEST_CACHE_DIR") or ".cache/invest"
+
+
 def _json_text(payload: object) -> str:
     return json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
 
@@ -140,7 +146,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     offline.add_argument("--output", default=None, help="Write the report to a file")
     offline.add_argument(
         "--cache-dir",
-        default=".cache/invest",
+        default=_default_cache_dir(),
         help="Directory for the dated evidence cache",
     )
     offline.add_argument(
@@ -175,7 +181,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     )
     coverage.add_argument(
         "--cache-dir",
-        default=".cache/invest",
+        default=_default_cache_dir(),
         help="Directory for cached live HTTP snapshots",
     )
 
@@ -476,7 +482,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     status_parser.add_argument("--output", default=None, help="Write output to a file")
     status_parser.add_argument(
         "--cache-dir",
-        default=".cache/invest",
+        default=_default_cache_dir(),
         help="Cache directory containing http/metrics.json and http/quotas.json",
     )
 
