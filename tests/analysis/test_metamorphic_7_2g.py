@@ -216,3 +216,48 @@ class LiveConditionsPartialFailureTests(unittest.TestCase):
         self.assertIn("CPIAUCSL", doc["series"])  # available retained
         self.assertNotIn("UNRATE", doc["series"])  # failed series dropped
         self.assertIn("UNRATE", doc["missing_series"])  # explicitly recorded
+
+
+class ForecastMaterialFailureTests(unittest.TestCase):
+    """A forecast reconstruction failure must be material -> conditional publication, not silent success (R7)."""
+
+    def test_rebuild_failure_is_material_and_conditional(self):
+        from unittest.mock import patch
+
+        from invest.analysis import economic_validation as ev
+
+        history = [{"period_end": "2024-12-31", "metrics": {"revenue": 1000.0, "operating_income": 200.0, "capex": 50.0, "depreciation_amortization": 40.0}}]
+        profile = {"actuals": {"revenue": 1000.0, "operating_income": 200.0, "cash_tax_rate": 0.21, "depreciation_amortization": 40.0, "capex": 50.0, "nwc_change": 5.0, "diluted_shares": 100.0}}
+        assumptions = [
+            {"metric": m, "values": [v] * 5, "provenance": p, "evidence_ids": (["E1"] if m in ("revenue_growth", "ebit_margin") else []), "rationale": "x", "mechanism": "m"}
+            for m, v, p in [
+                ("revenue_growth", 0.10, "independent_forecast"),
+                ("ebit_margin", 0.20, "independent_forecast"),
+                ("cash_tax_rate", 0.21, "derived_calculation"),
+                ("dep_amort_pct_revenue", 0.04, "derived_calculation"),
+                ("capex_pct_revenue", 0.05, "derived_calculation"),
+                ("nwc_pct_incremental_revenue", 0.05, "independent_forecast"),
+            ]
+        ]
+        evidence = [{"evidence_id": "E1", "kind": "filing_excerpt", "text": "capacity"}]
+        # Force only the validation rebuild to fail, simulate by making build_fcff_forecast raise.
+        from invest.errors import ModelValidationError
+
+        real = ev.build_fcff_forecast
+        calls = {"n": 0}
+
+        def flaky(actuals, assumptions, **kwargs):
+            calls["n"] += 1
+            if calls["n"] >= 1:
+                raise ModelValidationError("simulated rebuild failure")
+            return real(actuals, assumptions, **kwargs)
+
+        with patch.object(ev, "build_fcff_forecast", side_effect=flaky):
+            result = ev.validate_economic_forecast(
+                profile=profile, assumptions=assumptions, ai_validation={}, history=history, peers={"peer_metrics": {}}, evidence=evidence, conditions={}, dependencies={}, horizon=5
+            )
+        self.assertTrue(result["material_validation_failures"])
+        self.assertEqual(result["publication_status"], "conditional_valuation")
+        rebuild = [c for c in result["forecast_checks"] if c["name"] == "forecast_rebuild"]
+        self.assertEqual(rebuild[0]["status"], "material_failure")
+        self.assertTrue(rebuild[0]["material"])

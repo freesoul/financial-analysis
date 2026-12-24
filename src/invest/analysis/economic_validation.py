@@ -223,6 +223,7 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             accepted.append({**row, "economic_validation_flag": "within_historical_peer_envelope"})
     # Forward forecast check for incremental ROIC and capital intensity.
     forecast_checks = []
+    material_validation_failures = []
     fc_validation = {row["metric"]: row for row in accepted if row.get("metric") in OPERATING_FORECAST_METRICS}
     if all(metric in fc_validation for metric in ("revenue_growth", "ebit_margin", "cash_tax_rate", "dep_amort_pct_revenue", "capex_pct_revenue", "nwc_pct_incremental_revenue")):
         try:
@@ -268,7 +269,11 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             if float(forecast.get("metric_safeguards", {}).get("double_tax_guard_violations", 0)) > 0:
                 forecast_checks.append({"name": "double_tax_guard", "status": "warning", "value": forecast.get("metric_safeguards", {})})
         except (ValidationError, ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
-            forecast_checks.append({"name": "forecast_rebuild", "status": "warning", "error": f"{type(exc).__name__}: {exc}"})
+            # A rebuild failure means the accepted forecast could not be reconstructed and re-validated,
+            # which is a material validation failure (not a recoverable diagnostic): publication must be
+            # conditional/refused rather than an unqualified successful valuation.
+            forecast_checks.append({"name": "forecast_rebuild", "status": "material_failure", "material": True, "error": f"{type(exc).__name__}: {exc}"})
+            material_validation_failures.append(f"forecast_rebuild_failed:{type(exc).__name__}")
     # Dependency/macro/sector checks.
     dependency_coverage = dependencies.get("coverage", {})
     macro_flags = []
@@ -290,6 +295,8 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
         "revisions": revisions,
         "accepted_assumptions": accepted,
         "forecast_checks": forecast_checks,
+        "material_validation_failures": material_validation_failures,
+        "publication_status": "conditional_valuation" if material_validation_failures else "validated",
         "dependency_coverage": dependency_coverage,
         "macro_sector_checks": macro_flags,
         "warnings": [f"{item['metric']}:{','.join(item['material_reasons'])}" for item in departures],

@@ -140,7 +140,9 @@ def _sensitivity_grid_values(sensitivity) -> list[float]:
     return values
 
 
-def _analysis_status(*, price_available: bool, valuation_refused: bool, point_estimate_justified: bool, research: dict, financial_package: dict, market: dict) -> dict:
+def _analysis_status(
+    *, price_available: bool, valuation_refused: bool, point_estimate_justified: bool, research: dict, financial_package: dict, market: dict, material_validation_failed: bool = False
+) -> dict:
     """Classify the run as complete/partial/failed/refused (never an apparently successful empty report)."""
     research_sections = [key for key, value in (research or {}).items() if value]
     has_research = len(research_sections) >= 3
@@ -151,6 +153,14 @@ def _analysis_status(*, price_available: bool, valuation_refused: bool, point_es
             "status": "failed",
             "label": "Failed",
             "reason": "no market price and no financial statement research could be acquired",
+            "sections_present": research_sections,
+            "note": independence_note,
+        }
+    if material_validation_failed:
+        return {
+            "status": "conditional_valuation",
+            "label": "Conditional valuation",
+            "reason": "the accepted forecast could not be reconstructed/re-validated; valuation published only conditionally (repair or refusal required)",
             "sections_present": research_sections,
             "note": independence_note,
         }
@@ -1175,6 +1185,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         research=research,
         financial_package=financial_package,
         market=market,
+        material_validation_failed=bool(economic_validation.get("material_validation_failures")),
     )
     result = {
         "milestone": "Generic Research Integration and Valuation Reliability",
