@@ -19,7 +19,7 @@ from ..data.http import CachedHttpClient
 from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
-from ..errors import ValidationError
+from ..errors import ProviderError, ValidationError
 from ..valuation.decision import freeze_valuation
 from ..valuation.engine import value_company
 from ..valuation.external import compare_frozen_to_external, fetch_external_analyst_checks
@@ -1157,18 +1157,35 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     valuation_reliability_refusal = None
     if price_available:
         provider = _scenario_schedule_provider(profile, dependencies)
-        valuation = value_company(
-            profile,
-            cost_cap,
-            base_assumptions=final_base_assumptions,
-            assumptions_fixture=assumptions_fixture,
-            valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
-            evidence_by_id=evidence_by_id,
-            peer_metrics=_peer_metrics_for_engine(peers),
-            ai_validation=ai_validation,
-            horizon=horizon,
-            dependency_schedule_provider=provider,
-        )
+        try:
+            valuation = value_company(
+                profile,
+                cost_cap,
+                base_assumptions=final_base_assumptions,
+                assumptions_fixture=assumptions_fixture,
+                valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
+                evidence_by_id=evidence_by_id,
+                peer_metrics=_peer_metrics_for_engine(peers),
+                ai_validation=ai_validation,
+                horizon=horizon,
+                dependency_schedule_provider=provider,
+            )
+        except ValidationError as exc:
+            # A specialized archetype (e.g. a genuine bank without acquired CET1/ROE inputs) refusing to
+            # fall back to a generic DCF is a correct, explicit refusal — surface it as a refused valuation
+            # instead of aborting the whole analysis run.
+            valuation = {
+                "template_id": None,
+                "status": "refused",
+                "applicable": False,
+                "refused": True,
+                "refusal_reason": f"specialized_archetype_inputs_missing:{exc}",
+                "base_value_per_share": None,
+                "methods": [],
+                "methods_applicable": [],
+                "scenarios": {},
+            }
+            interventions.append(f"valuation_refused:{valuation['refusal_reason']}")
         valuation["cost_of_capital"] = cost_cap
         valuation["profile"] = profile
         if valuation.get("refused"):
@@ -1231,13 +1248,17 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         skip_fmp=not bool(market.get("fmp_available", True)),
     )
     external_for_compare = external_raw
+    _frozen_has_value = bool(
+        frozen.get("value_per_share") is not None
+        or (frozen.get("payload") or {}).get("base_value_per_share") is not None
+    )
     try:
         external_comparison = (
             compare_frozen_to_external(frozen_valuation=frozen, external=external_for_compare)
-            if price_available and not frozen.get("refused")
-            else {"difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")}, "note": "internal valuation refused; comparison withheld"}
+            if price_available and not frozen.get("refused") and _frozen_has_value
+            else {"difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")}, "note": "internal valuation refused or conditional without a published base; comparison withheld"}
         )
-    except (ValidationError, ValueError, KeyError) as exc:
+    except (ValidationError, ValueError, KeyError, ProviderError) as exc:
         external_comparison = {"error": f"{type(exc).__name__}: {exc}", "difference": {"external_target_consensus": None}}
     # 15. Optional repeated AI forecast stability for this company (separate budget).
     stability = None

@@ -346,12 +346,12 @@ _ACTIVITY_PATTERNS = (
     (
         "bank",
         _phrase_pattern(
-            "bank",
             "bank holding",
-            "banking services",
+            "banking group",
             "commercial bank",
             "retail bank",
             "investment bank",
+            "universal bank",
             "mortgage finance",
             "mortgage lending",
             "depository",
@@ -360,23 +360,28 @@ _ACTIVITY_PATTERNS = (
             "savings bank",
             "accepts deposits",
             "accept deposits",
-            "deposit accounts",
-            "customer deposits",
+            "takes deposits",
+            "deposit-taking",
             "net interest income",
-            "interest income",
+            "lending activities",
+            "extends loans",
+            "loan portfolio",
         ),
     ),
     (
         "insurer",
         _phrase_pattern(
-            "insurance",
-            "insurer",
-            "reinsurance",
-            "policyholder",
             "insurance premiums",
             "premium income",
             "gross premiums",
+            "net premiums",
             "underwriting income",
+            "underwriting profit",
+            "policyholder",
+            "underwrites insurance",
+            "underwrites policies",
+            "writes insurance",
+            "reinsurance",
         ),
     ),
     (
@@ -445,6 +450,16 @@ _EXPOSURE_OBJECT_RE = re.compile(
     r"sales? (?:to|into)|used (?:in|by|for)|use in|serv(?:e|es|ing|ic\w*)|customers?|clients?|suppliers?)\b[^.;]{0,40}$",
     re.IGNORECASE,
 )
+# Macro / monetary-authority / risk-factor context: a token here is NOT the issuer's own activity, even
+# when the phrase is superficially a sector mechanism ("actions taken by central banks to counter
+# inflation, including raising interest rates"). This keeps risk-factor boilerplate out of classification.
+_NON_ISSUER_CONTEXT_RE = re.compile(
+    r"\b(?:central banks?|monetary (?:policy|authorit)|inflation|interest rates?|recession|geopolitical|"
+    r"risk factors?|may (?:be )?(?:adversely|materially)|could (?:be )?adversely|uncertaint\w*|macroeconomic|"
+    r"self-insurance|self insurance|health insurance|medical insurance|dental insurance|employee benefits?|"
+    r"insurance (?:costs?|coverage|premiums? paid|expense)|restricted cash)\b",
+    re.IGNORECASE,
+)
 _EXPOSURE_OFFERING_RE = re.compile(
     r"\b(?:sell(?:s|ing)?|sold|suppl(?:y|ies|ying)|provid(?:e|es|ing)|offer(?:s|ing)?|deliver(?:s|ing)?|distribut(?:e|es|ing)|manufactur(?:e|es|ing)|design(?:s|ing)?|"
     r"software|platforms?|equipment|machinery|systems?|components?|services?|solutions?|products?|supplies|tools?|instruments?)"
@@ -484,6 +499,21 @@ def _excerpt(text: str, start: int, end: int, width: int = 60, limit: int = 240)
     return text[max(0, start - width) : min(len(text), end + width)].strip()[:limit]
 
 
+def _is_financial_table_fragment(text: str) -> bool:
+    """True for numeric financial-statement rows (e.g. 'Net interest income (expense) 316 114 843 519').
+
+    A table row is a sequence dominated by figures/percentages, not prose. Income-statement line items
+    ("Net interest income", "Operating income") appear in nearly every income statement, so a row must never
+    be treated as a description of the issuer's own business mechanism.
+    """
+    tokens = str(text or "").split()
+    if len(tokens) < 3:
+        return False
+    numeric = sum(1 for tok in tokens if re.fullmatch(r"\(?-?\$?[\d][\d,\.]*\)?%?|NM|—|-", tok))
+    parens_or_percent = len(re.findall(r"\(|\)|%", text or ""))
+    return numeric / len(tokens) >= 0.30 or parens_or_percent >= 3
+
+
 def _mentions_as_exposure(text: str, start: int, end: int) -> bool:
     """True when the token at ``start`` names a customer/supplier/input rather than the issuer."""
     prefix = re.split(r"[.;!?]", text[max(0, start - 90) : start])[-1]
@@ -491,6 +521,18 @@ def _mentions_as_exposure(text: str, start: int, end: int) -> bool:
         return True
     tail = re.split(r"[.;!?]", text[end : end + 60])[0]
     return bool(_EXPOSURE_AFTER_RE.search(tail))
+
+
+# Provider industry/sector labels are bare nouns ("Banks - Diversified", "Insurance - Diversified",
+# "Media - Content") where the noun itself is the whole description. These are admitted ONLY in
+# noun_phrases mode (provider/segment labels), never in free-text narrative where an incidental mention
+# ("self-insurance", "customer deposits invoiced") would contaminate classification.
+_PROVIDER_NOUN_PATTERNS = (
+    ("bank", _phrase_pattern("bank", "banks", "banking")),
+    ("insurer", _phrase_pattern("insurance", "insurer", "insurers", "reinsurance")),
+    ("equity REIT", _phrase_pattern("reit", "real estate investment trust")),
+    ("regulated utility", _phrase_pattern("utilities", "utility", "electric utilities", "gas utilities")),
+)
 
 
 def _commodity_excerpts(text: str, *, noun_phrases: bool) -> list[str]:
@@ -528,9 +570,20 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
     if not sample:
         return {"archetype": None, "matches": matches, "hard_operating": False}
     for archetype, pattern in _ACTIVITY_PATTERNS:
-        excerpts = [_excerpt(sample, match.start(), match.end()) for match in pattern.finditer(sample) if not _mentions_as_exposure(sample, match.start(), match.end())]
+        excerpts = []
+        for match in pattern.finditer(sample):
+            if _mentions_as_exposure(sample, match.start(), match.end()):
+                continue
+            sentence = re.split(r"[.;!?]", sample[max(0, match.start() - 120) : match.end() + 20])[-1]
+            if _NON_ISSUER_CONTEXT_RE.search(sentence) or _is_financial_table_fragment(sentence):
+                continue
+            excerpts.append(_excerpt(sample, match.start(), match.end()))
         if excerpts:
             matches[archetype] = excerpts
+    if noun_phrases:
+        for archetype, pattern in _PROVIDER_NOUN_PATTERNS:
+            if archetype not in matches and pattern.search(sample):
+                matches[archetype] = [_excerpt(sample, *pattern.search(sample).span())]
     commodity = _commodity_excerpts(sample, noun_phrases=noun_phrases)
     if commodity:
         matches["commodity producer"] = commodity
@@ -562,7 +615,7 @@ def _primary_activity_text(evidence: list[dict]) -> str:
         if record.get("kind") in _NON_BUSINESS_KIND:
             continue
         for sentence in re.split(r"(?<=[.!?])\s+", str(record.get("text") or "")):
-            if not sentence.strip() or _NON_BUSINESS_SENTENCE.search(sentence):
+            if not sentence.strip() or _NON_BUSINESS_SENTENCE.search(sentence) or _NON_ISSUER_CONTEXT_RE.search(sentence) or _is_financial_table_fragment(sentence):
                 continue
             if _activity_evidence(sentence)["archetype"] is not None:
                 parts.append(sentence.strip())
