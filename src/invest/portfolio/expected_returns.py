@@ -182,6 +182,38 @@ def _valid_dcf_anchor(rows, shares, ev, base_value) -> bool:
     return bool(rows) and bool(shares and shares > 0) and ev is not None and ev > 0 and base_value is not None and base_value > 0
 
 
+def _dcf_discounting(valuation: dict) -> dict:
+    """Extract the DCF's own explicit FCFF series, WACC, terminal value and discount factors.
+
+    Used for a GENUINE enterprise-value roll-forward: EV(t) is rebuilt by discounting the *remaining*
+    explicit FCFFs (years t+1..N) plus the terminal value (at year N) back to year t. This does not
+    assume EV(t)/EV(0) = NOI(t)/NOI(0); it uses the actual forecast trajectory and terminal economics.
+    """
+    method = None
+    for candidate in valuation.get("methods") or []:
+        if "dcf" in str(candidate.get("template_id") or "") and (candidate.get("calculations") or {}).get("discounting"):
+            method = candidate
+            break
+    if method is None:
+        return {"available": False, "reason": "no_discounting_block"}
+    calc = method.get("calculations") or {}
+    disc = calc.get("discounting") or {}
+    rows = calc.get("forecast_rows") or (valuation.get("forecast") or valuation.get("base_forecast") or {}).get("rows") or []
+    fcff = [_num(r.get("fcff")) for r in rows]
+    df = [_num(x) for x in (disc.get("discount_factors") or [])]
+    tv = _num(disc.get("terminal_value"))
+    if _incomplete_discounting(fcff, df, tv):
+        return {"available": False, "reason": "incomplete_discounting"}
+    wacc = df[0] - 1.0
+    if not 0 < wacc < 1:
+        return {"available": False, "reason": "invalid_wacc"}
+    return {"available": True, "explicit_fcff": fcff, "wacc": wacc, "terminal_value": tv, "discount_factors": df}
+
+
+def _incomplete_discounting(fcff, df, tv) -> bool:
+    return not fcff or any(value is None for value in fcff) or not df or len(df) != len(fcff) or tv is None or tv <= 0
+
+
 def dcf_parameters(valuation: dict) -> dict:
     """Extract the parameters of the M6 base-method DCF as anchored by ``value_fcff``.
 
@@ -213,9 +245,15 @@ def dcf_parameters(valuation: dict) -> dict:
     anchor_ratio = noi_ps / ev_ps
     growth_stats = _forecast_growth_stats(rows)
     noi_growth = _noi_path_growth(valuation)
+    disc = _dcf_discounting(valuation)
     return {
         "available": True,
         "noi_per_share": noi_ps,
+        "explicit_fcff": disc.get("explicit_fcff"),
+        "wacc": disc.get("wacc"),
+        "terminal_value": disc.get("terminal_value"),
+        "discount_factors": disc.get("discount_factors"),
+        "ev_rebuild_available": disc.get("available"),
         "enterprise_value_per_share": ev_ps,
         "equity_value_per_share": equity_ps,
         "claim_drag_per_share": claim_drag_ps,
@@ -339,26 +377,57 @@ def _noi_path_growth(valuation: dict) -> float | None:
     return (last / first) ** (1.0 / years) - 1.0
 
 
-def _value_growth_factors(model: dict, inputs: dict) -> list[float]:
-    """DCF-equivalent intrinsic-value growth path -- exact anchor-growth closed form.
+def _ev_at(model: dict, year: int) -> float | None:
+    """Genuine DCF enterprise value at ``year`` from the actual remaining FCFFs + terminal value.
 
-    The base DCF is homogeneous in its year-1 NOI, so the value of the *same* perpetuity at t equals
-    ``V0 * (NOI_t / NOI_0)`` where ``NOI_t`` is the year-t net operating income of the identical
-    explicit-then-terminal schedule. With a constant explicit growth ``g`` and terminal ``g_t``:
-    ``NOI_t = NOI_0 * (1+g)^t``              for 0 <= t <= N
-    ``NOI_t = NOI_0 * (1+g)^N * (1+g_t)^(t-N)``  for t > N
-    and ``value(t) = V0 * NOI_t / NOI_0`` because the DCF is re-run on the shifted schedule. This is
-    validated exactly against ``value_fcff`` in the 7.3.1 tests.
+    EV(t) = ( sum_{k=t..N-1} FCFF_k / (1+WACC)^(k-t) ) + TV / (1+WACC)^(N-t). This is a real roll-forward
+    of the DCF (not an NOI-ratio approximation). Returns the value at time ``year`` (0-indexed years
+    consumed). Beyond the explicit forecast the value is the (fixed) terminal value grown at terminal
+    growth if known, else held at the terminal value.
     """
+    fcff = model.get("explicit_fcff")
+    tv = _num(model.get("terminal_value"))
+    wacc = _num(model.get("wacc"))
+    df = model.get("discount_factors")
+    if not model.get("ev_rebuild_available") or not fcff or tv is None or wacc is None or not df:
+        return None
+    n = len(fcff)
+    if year <= n:
+        pv0 = sum(fcff[k] / df[k] for k in range(year, n)) + tv / df[n - 1]
+        return pv0 * (1.0 + wacc) ** year
+    # Beyond the explicit forecast: terminal value grown at terminal growth from year n.
+    ev_n = tv  # terminal value at year n
+    g_t = _num(model.get("terminal_growth"))
+    if g_t is None:
+        g_t = 0.0
+    return ev_n * (1.0 + g_t) ** (year - n)
+
+
+def _value_growth_factors(model: dict, inputs: dict) -> list[float]:
+    """Equity-value growth path value(h)/value(0), from a GENUINE DCF roll-forward when possible.
+
+    Prefers :func:`_ev_at` (real remaining-FCFF + terminal roll-forward). Falls back to the NOI-ratio
+    approximation ONLY when the full discounting series is unavailable, and the result is labelled as an
+    approximation by the caller (``basis``). A genuine roll-forward correctly reflects finite explicit
+    forecasts, changing margins and terminal economics; the NOI ratio does not.
+    """
+    max_h = HORIZONS[-1]
+    factors = []
+    if model.get("ev_rebuild_available"):
+        ev0 = _ev_at(model, 0)
+        if ev0 and ev0 > 0:
+            for h in range(max_h + 1):
+                ev_h = _ev_at(model, h)
+                factors.append(ev_h / ev0 if ev_h else 1.0)
+            return factors
+    # NOI-ratio approximation fallback (labelled by the caller).
     n_explicit = int(model.get("explicit_years") or 0)
     g = _num(model.get("explicit_growth")) or 0.0
     g_t = _num(inputs.get("terminal_growth"))
     if g_t is None:
         g_t = 0.0
-    max_h = HORIZONS[-1]
     if n_explicit <= 0:
         return [(1.0 + g_t) ** h for h in range(max_h + 1)]
-    factors = []
     for h in range(max_h + 1):
         if h <= n_explicit:
             factors.append((1.0 + g) ** h)
@@ -434,6 +503,34 @@ def _convergence_cap(years: int, inputs: dict) -> float:
     return 1.0 if years <= explicit else 0.0
 
 
+def _distribution_yield(inputs: dict, price: float, horizon: int) -> dict:
+    """Annual cash-distribution yield to the shareholder over ``horizon``.
+
+    Gordon consistency: for a fairly-priced firm, total return = cost of capital = growth + yield, so
+    ``distribution_yield = max(0, WACC - intrinsic_growth)`` when explicit dividend/buyback cash is
+    not reported by the research pipeline. When explicit ``dividend_yield`` (and optional
+    ``net_buyback_yield``) are supplied on the inputs, those are used instead. A company that pays out
+    its FCF is NOT a zero-return company: the price return (retained growth) understates total return
+    by the distributed yield. Absence of distribution info is reported as an ESTIMATE (``basis``).
+    """
+    explicit_dy = _num(inputs.get("dividend_yield"))
+    explicit_bb = _num(inputs.get("net_buyback_yield")) or 0.0
+    if explicit_dy is not None:
+        return {"annual_yield": max(0.0, explicit_dy + explicit_bb), "basis": "reported_distributions", "explicit": True}
+    model = inputs.get("dcf_model") or {}
+    wacc = _num(model.get("wacc"))
+    if wacc is None:
+        wacc = _num(inputs.get("wacc"))
+    # intrinsic growth over the horizon (blended), from the value path.
+    factors = inputs.get("_value_growth_factors") or []
+    growth = None
+    if factors and 0 < horizon < len(factors) and factors[0]:
+        growth = factors[horizon] ** (1.0 / horizon) - 1.0
+    if wacc is None or growth is None:
+        return {"annual_yield": None, "basis": "unavailable", "explicit": False}
+    return {"annual_yield": max(0.0, wacc - growth), "basis": "gordon_estimate_wacc_minus_growth", "explicit": False, "caveat": "estimate; explicit dividend/buyback data not provided"}
+
+
 def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> dict:
     """One horizon/convergence return triple (bear, central, bull) from a DCF roll-forward.
 
@@ -460,6 +557,8 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         return {"horizon_years": years, "available": False, "convergence_fraction": convergence_fraction}
     band = _uncertainty_band(inputs)
     cap = _convergence_cap(years, inputs)
+    dist_info = _distribution_yield(inputs, price, years)
+    dist_yield = dist_info["annual_yield"]
 
     def total_return(value_multiplier: float, convergence: float) -> tuple[float, dict]:
         # Future intrinsic value via NOI growth (already includes reinvestment), share effect applied.
@@ -479,13 +578,19 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         # the gap open; contraction widens it. Inside the forecast only ``convergence * cap`` closes.
         ratio_future = ratio_now + convergence * (1.0 - ratio_now) if cap <= 0.0 else ratio_now + convergence * cap * (1.0 - ratio_now)
         end_price = future_intrinsic * ratio_future
-        total = end_price / price - 1.0
+        price_total = end_price / price - 1.0
+        # Total shareholder return adds the (annualised) cash-distribution yield accumulated over the
+        # horizon. Price return alone understates total return for a distributing company.
+        dist_return = (1.0 + dist_yield) ** years - 1.0 if dist_yield is not None else 0.0
+        total = (1.0 + price_total) * (1.0 + dist_return) - 1.0
         detail = {
             "future_intrinsic": future_intrinsic,
             "ratio_now": ratio_now,
             "ratio_future": ratio_future,
             "end_price": end_price,
             "buyback_factor": buyback_factor,
+            "price_total": price_total,
+            "distribution_total": dist_return,
         }
         return total, detail
 
@@ -522,6 +627,10 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         "price_to_value_ratio_future": round(central_detail.get("ratio_future", float("nan")), 6) if central_detail else None,
         "permanent_loss_if_bear": round(max(0.0, -(1.0 + bear_total) + 1.0), 6),
         "undiscounted_gap_pct": round((base_value / price - 1.0), 6),
+        "distribution_yield_annual": round(dist_yield, 6) if dist_yield is not None else None,
+        "distribution_basis": dist_info["basis"],
+        "price_return_total_central": round(central_detail.get("price_total", float("nan")), 6) if central_detail else None,
+        "distribution_return_central": round(central_detail.get("distribution_total", 0.0), 6) if central_detail else None,
     }
 
 

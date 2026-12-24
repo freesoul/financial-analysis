@@ -474,22 +474,27 @@ class DcfArchetypeValidationTests(unittest.TestCase):
     the model refuses or degrades honestly for unsupported (non-DCF) valuation templates.
     """
 
-    def test_substantial_debt_zero_return_at_intrinsic(self):
-        # Zero growth: priced at intrinsic, a levered company returns exactly zero at any horizon.
+    def test_substantial_debt_fair_value_returns_cost_of_capital(self):
+        # Zero growth at intrinsic: PRICE return is zero, but TOTAL shareholder return = cost of
+        # capital (the distributed cash yield), not zero. A zero-growth fairly-priced company is not
+        # a zero-return investment.
         analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=300.0, plowback=0.0)
         analysis["valuation"]["price"] = res.value_per_share
         from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
 
         r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
-        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
+        self.assertAlmostEqual(r["total_return_central"], 0.10, places=2)
 
-    def test_net_cash_zero_return_at_intrinsic(self):
+    def test_net_cash_fair_value_price_return_zero(self):
+        # Net cash, zero growth at intrinsic: price return zero; total return ≈ cost of capital.
         analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=-3000.0, plowback=0.0)
         analysis["valuation"]["price"] = res.value_per_share
         from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
 
         r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
-        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
+        self.assertGreater(r["total_return_central"], 0.0)
 
     def test_buyback_vs_dilution_direction(self):
         base = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=0.0, years=5)[0]
@@ -691,14 +696,13 @@ class ExpectedReturnTests(unittest.TestCase):
         if v5:
             self.assertAlmostEqual(r["end_price_central"], 0.7 * v5, places=6)
 
-    def test_net_debt_drag(self):
-        # With net debt, a zero-growth DCF priced at intrinsic still gives zero return.
+    def test_net_debt_price_return_zero_at_intrinsic(self):
         analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=500.0, plowback=0.0)
         analysis["valuation"]["price"] = res.value_per_share
         from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
 
         r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
-        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
 
     def test_share_buyback_adds_value(self):
         base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
@@ -749,6 +753,100 @@ class ExpectedReturnTests(unittest.TestCase):
     def test_no_probabilities_invented(self):
         analysis, _ = _dcf_analysis()
         self.assertNotIn("probability", repr(investment_return_scenarios(analysis)).lower())
+
+
+def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, diluted=0.0, price=None):
+    """Genuine DCF with a discounting block so the EV roll-forward path (not the NOI fallback) is used.
+
+    Returns (analysis, ev_per_share_at_0, price). ``diluted`` is annual share-count growth (negative=buyback).
+    """
+    n = len(fcff)
+    df = [(1 + wacc) ** (k + 1) for k in range(n)]
+    tv = fcff[-1] * (1 + terminal_growth) / (wacc - terminal_growth)
+    ev = sum(fcff[k] / df[k] for k in range(n)) + tv / df[-1]
+    equity = ev - net_debt
+    value_ps = equity / shares
+    px = value_ps if price is None else price
+    rows = [{"year": k + 1, "fcff": fcff[k], "nopat": fcff[k] * 0.8, "depreciation_amortization": fcff[k] * 0.2, "revenue": 100.0 * (1.02**k), "share_dilution_pct": diluted} for k in range(n)]
+    bridge = {"enterprise_value": ev, "equity_value": equity, "total_debt": net_debt, "diluted_shares": shares, "value_per_share": value_ps}
+    analysis = {
+        "valuation": {
+            "price": px,
+            "base_value_per_share": value_ps,
+            "forecast": {"rows": rows},
+            "methods": [{"template_id": "consolidated_fcff_dcf", "calculations": {"equity_bridge": bridge, "discounting": {"discount_factors": df, "terminal_value": tv}}}],
+            "cost_of_capital": {"wacc": wacc, "terminal_growth": terminal_growth},
+            "valuation_currency": "EUR",
+        },
+        "confidence": {"confidence_label": "high"},
+        "eligibility": {"valuation_available": True},
+    }
+    return analysis, ev / shares, px
+
+
+class ShareholderReturnTests(unittest.TestCase):
+    """Spec §3 mandatory cases A-G: shareholder total return, not NOI growth."""
+
+    def _run(self, analysis, h=1, convergence=1.0):
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        return scenario_return(extract_valuation_inputs(analysis), h, convergence)
+
+    def test_A_distributed_cash_yields_cost_of_capital(self):
+        # Debt-free, zero growth, FCF fully distributed; priced at intrinsic -> total ≈ cost of capital
+        # (8%), with zero *price* return (all value returned as cash distributions).
+        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        r = self._run(analysis, 1, 1.0)
+        self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)  # price flat at fair value
+        self.assertAlmostEqual(r["total_return_central"], 0.08, places=3)  # + distribution yield ~8%
+
+    def test_B_retained_cash_compounds_in_value(self):
+        # Retaining cash (no distribution data handled via price-return path): intrinsic grows, so
+        # price return > 0 while distribution yield is lower; total reconciles >= price return.
+        analysis, ev_ps, _px = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0)
+        r = self._run(analysis, 1, 1.0)
+        self.assertGreaterEqual(r["total_return_central"], r["price_return_total_central"] - 1e-9)
+        self.assertGreater(r["future_intrinsic_value"], ev_ps * 0.999)
+
+    def test_C_debt_repayment_equity_grows_faster(self):
+        # With net debt held constant, equity value grows faster than a debt-free identical EV path.
+        debt, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, net_debt=50.0)
+        nodebt, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, net_debt=0.0)
+        rd = self._run(debt, 5, 0.0)
+        rn = self._run(nodebt, 5, 0.0)
+        self.assertGreater(rd["price_return_total_central"], rn["price_return_total_central"])
+
+    def test_D_buyback_increases_per_share_return(self):
+        base, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=0.0)
+        buyback, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
+        self.assertGreater(self._run(buyback, 5, 0.0)["price_return_total_central"], self._run(base, 5, 0.0)["price_return_total_central"])
+
+    def test_E_high_to_low_terminal_growth(self):
+        # A firm with high explicit growth then low terminal growth: 5y value growth is bounded and
+        # below naive compounding of the explicit rate (terminal drag).
+        analysis, ev_ps, _ = _shareholder_analysis(fcff=[8, 9.6, 11.5, 13.8, 16.6], wacc=0.10, terminal_growth=0.02, shares=100.0)
+        r = self._run(analysis, 5, 0.0)
+        self.assertGreater(r["future_intrinsic_value"], 0.0)
+        # Not 20% compounding for 5 years.
+        self.assertLess(r["future_intrinsic_value"] / ev_ps, 1.20**5)
+
+    def test_F_constant_growth_perpetuity(self):
+        # Constant growth perpetuity: intrinsic grows at g, price return ~ g at fair value.
+        analysis, _ev_ps, _ = _shareholder_analysis(fcff=[8, 8.48, 8.99, 9.53, 10.1], wacc=0.08, terminal_growth=0.06, shares=100.0, price=None)
+        r = self._run(analysis, 5, 0.0)
+        # price return ≈ g (6%) with retained growth; total ≈ wacc (8%).
+        self.assertAlmostEqual(r["price_return_total_central"], (1.06) ** 5 - 1, delta=0.08)
+
+    def test_G_zero_growth_fair_value_not_zero_total_return(self):
+        # The headline correction: a zero-growth business at intrinsic does NOT earn zero total return.
+        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        r = self._run(analysis, 1, 1.0)
+        self.assertGreater(r["total_return_central"], 0.05)
+
+    def test_distribution_basis_reported(self):
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        r = self._run(analysis, 1, 1.0)
+        self.assertIn(r["distribution_basis"], {"gordon_estimate_wacc_minus_growth", "reported_distributions"})
 
 
 class SecurityAssessmentTests(unittest.TestCase):
