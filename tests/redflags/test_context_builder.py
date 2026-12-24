@@ -270,3 +270,25 @@ class CachedAnalysisTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShareCountScaleTests(unittest.TestCase):
+    def test_mixed_unit_share_series_is_sanitised(self):
+        from invest.redflags.context_builder import _consistent_share_series
+
+        # Netflix-like: a 432 (millions) point mixed with ~4200 (thousands) points.
+        series = [("2023-12-31", 432.7), ("2024-12-31", 4277.5), ("2025-12-31", 4222.1)]
+        clean = _consistent_share_series(series)
+        self.assertEqual([p for p, _ in clean], ["2024-12-31", "2025-12-31"])
+
+    def test_spurious_dilution_is_not_reported(self):
+        from invest.redflags.context_builder import _derive_capital
+
+        history = {
+            "shares_outstanding": [("2023-12-31", 432.7), ("2024-12-31", 4277.5), ("2025-12-31", 4222.1)],
+            "diluted_shares": [("2023-12-31", 4494.9), ("2024-12-31", 4392.6), ("2025-12-31", 4343.8)],
+        }
+        capital = _derive_capital({}, {}, history)
+        # ~3% net reduction from consistent diluted shares, NOT an 851% swing
+        self.assertLess(abs(capital.get("net_share_reduction", 0)), 0.1)
+        self.assertFalse(capital.get("net_share_reduction_uncertain", False))

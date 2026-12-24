@@ -533,6 +533,16 @@ def _derive_metrics(period_values: dict[str, dict], current: str | None, prior: 
 # --------------------------------------------------------------------------------------
 
 
+def _consistent_share_series(series: list) -> list:
+    """Drop out-of-scale share-count points (mixed units across periods) using the median."""
+    points = [(p, v) for p, v in (series or []) if v is not None and v > 0]
+    if len(points) < 3:
+        return points
+    values = sorted(v for _, v in points)
+    median = values[len(values) // 2]
+    return [(p, v) for p, v in points if median / 3.0 <= v <= median * 3.0]
+
+
 def _derive_capital(facts: dict, prior_facts: dict, history: dict, explicit_acquisitions: list | None = None) -> dict:
     """Derive an honest, lightweight capital-allocation view from reported facts."""
     capital: dict = {}
@@ -543,21 +553,30 @@ def _derive_capital(facts: dict, prior_facts: dict, history: dict, explicit_acqu
     if dividends is not None:
         capital["dividends_paid"] = dividends
 
-    share_series = history.get("shares_outstanding") or []
+    # Prefer diluted shares (consistently scaled across periods); fall back to basic outstanding.
+    share_series = _consistent_share_series(history.get("diluted_shares") or [])
     if len(share_series) < 2:
-        share_series = history.get("diluted_shares") or share_series
+        share_series = _consistent_share_series(history.get("shares_outstanding") or [])
     if len(share_series) >= 2 and share_series[0][1]:
         first_period, first_value = share_series[0]
         last_period, last_value = share_series[-1]
-        capital["net_share_reduction"] = 1.0 - last_value / first_value
-        capital["net_share_reduction_basis"] = "share-count change over the full available window (positive = net reduction)"
-        capital["share_count_window"] = {"first_period": first_period, "last_period": last_period}
+        if first_value:
+            reduction = 1.0 - last_value / first_value
+            # Guard against residual scale/unit glitches: a >5x swing in share count is a data
+            # error, not economics; report it as unmeasured rather than a spurious flag.
+            if abs(reduction) <= 0.9:
+                capital["net_share_reduction"] = reduction
+                capital["net_share_reduction_basis"] = "share-count change over the full available window (positive = net reduction)"
+                capital["share_count_window"] = {"first_period": first_period, "last_period": last_period}
+            else:
+                capital["net_share_reduction_uncertain"] = True
 
-    diluted = history.get("diluted_shares") or []
+    diluted = _consistent_share_series(history.get("diluted_shares") or [])
     if len(diluted) >= 2 and diluted[0][1]:
         growth = diluted[-1][1] / diluted[0][1] - 1.0
-        capital["sbc_dilution"] = max(0.0, growth)
-        capital["sbc_dilution_basis"] = "net diluted-share-count growth (upper bound; not isolated SBC issuance)"
+        if 0.0 <= growth <= 1.0:
+            capital["sbc_dilution"] = growth
+            capital["sbc_dilution_basis"] = "net diluted-share-count growth (upper bound; not isolated SBC issuance)"
 
     if facts.get("total_debt") is not None and prior_facts.get("total_debt") is not None:
         capital["debt_increase_same_period"] = facts["total_debt"] - prior_facts["total_debt"]
