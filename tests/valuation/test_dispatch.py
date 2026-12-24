@@ -86,11 +86,19 @@ class ReitFixesTests(unittest.TestCase):
     def _assumptions_all(self) -> dict:
         return {"scenarios": {"base": {}}}
 
-    def test_missing_recurring_capex_refuses(self):
+    def test_reported_affo_does_not_require_recurring_capex(self):
+        # With issuer-reported AFFO, recurring capex is not required (no silent default).
         profile = self._profile({"net_income_common": 100.0, "reported_affo": 90.0, "adjusted_ebitda": 120.0, "reported_ffo": 100.0})
+        result = run_reit_valuation(profile, self._fixture(), self._assumptions_all(), {})
+        self.assertEqual(result["methods"][0]["calculations"]["ffo_affo"]["affo_basis"], "issuer_reported_affo")
+
+    def test_derived_affo_without_capex_refuses(self):
+        # No reported AFFO -> AFFO must be derived from FFO less sourced capex; without
+        # capex it refuses rather than fabricating a default.
+        profile = self._profile({"net_income_common": 100.0, "adjusted_ebitda": 120.0, "reported_ffo": 100.0})
         with self.assertRaises(Exception) as ctx:
             run_reit_valuation(profile, self._fixture(), self._assumptions_all(), {})
-        self.assertIn("recurring", str(ctx.exception).lower())
+        self.assertIn("capex", str(ctx.exception).lower())
 
     def test_missing_ffo_and_depreciation_refuses_not_ffo_equals_ni(self):
         profile = self._profile({"net_income_common": 100.0, "reported_affo": 90.0, "adjusted_ebitda": 120.0, "recurring_capex": 5.0})
@@ -138,3 +146,35 @@ class SpecializedDispatchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFixTests(unittest.TestCase):
+    def test_archetype_ordering_and_phrase(self):
+        from invest.valuation.archetypes import canonical_family
+
+        self.assertEqual(canonical_family("regulated regional bank"), "bank")
+        self.assertEqual(canonical_family("real estate investment trust"), "reit")
+        self.assertEqual(canonical_family("regulated utility"), "utility")
+
+    def test_commodity_bridge_uses_net_debt(self):
+        from invest.valuation.specialized import commodity_normalized_cycle
+
+        common = dict(normalized_volume=100.0, normalized_price=50.0, normalized_unit_cost=20.0, royalty_rate=0.0, sustaining_capex=100.0, tax_rate=0.21, discount_rate=0.10, shares=100.0)
+        no_debt = commodity_normalized_cycle(**common, net_debt_claims={"net_debt": 0.0})
+        with_debt = commodity_normalized_cycle(**common, net_debt_claims={"net_debt": 500.0})
+        self.assertLess(with_debt["equity_value"], no_debt["equity_value"])
+
+    def test_refusal_envelope_has_report_keys(self):
+        from invest.valuation.engine import _specialized_refusal
+
+        env = _specialized_refusal("x", "insurer_valuation", ["a"], {"currency": "USD"})
+        for key in ("base_value_per_share", "base_upside_downside_pct", "base_equity_value", "methods", "method_combination", "scenarios"):
+            self.assertIn(key, env)
+        self.assertTrue(env["refused"])
+
+    def test_commodity_not_routed_to_operating_dcf(self):
+        from invest.valuation.library import build_template_registry
+
+        res = build_template_registry().assess({"archetype": "commodity producer"}, available_inputs={"normalized_volume", "normalized_price", "normalized_unit_cost", "royalty_rate", "sustaining_capex", "tax_rate", "discount_rate"})
+        self.assertEqual(res["selected"], "commodity_normalized_cycle")
+        self.assertIn("consolidated_fcff_dcf", {e["template_id"] for e in res["incompatible"]})

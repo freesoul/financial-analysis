@@ -91,8 +91,10 @@ def translate_beta_prices(
     """Translate both price series to return currency using return-currency per unit rates.
 
     FX may be a date->rate map for a single foreign leg, or a currency->date->rate
-    map for two foreign legs. Only exact overlapping dates are used; a missing FX
-    series leaves the raw series intact and produces an explicit warning.
+    map for two foreign legs. Only exact overlapping dates are used. When the stock
+    and benchmark currencies differ and FX is unavailable, empty series are returned
+    (with a warning) so a mixed-currency beta is never computed; callers treat the
+    empty result as an unusable candidate.
     """
     stock_currency = str(stock_currency or "").upper()
     benchmark_currency = str(benchmark_currency or "").upper()

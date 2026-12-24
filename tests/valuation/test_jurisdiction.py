@@ -36,12 +36,16 @@ class TaxTests(unittest.TestCase):
     def test_incomplete_geographic_evidence_refuses(self):
         self.assertTrue(resolve_tax_rate(geographic_weights={"A": 0.5, "B": 0.5}, statutory_by_country={"A": 0.2})["refused"])
 
-    def test_missing_profile_tax_refuses(self):
-        profile = {"company_id": "X", "valuation_currency": "USD", "actuals": {}}
-        cap = {"risk_free_rates": {"USD": {"value_pct": 4}}, "damodaran": {"ctryprem": {"mature_market_erp": 0.05,
+    def test_missing_profile_tax_uses_conditional_estimate(self):
+        # No cash_tax_rate: instead of aborting, use a disclosed conditional estimate
+        # (15%-35% band midpoint) rather than a bare default.
+        profile = {"company_id": "X", "valuation_currency": "USD", "actuals": {}, "market_cap": 1000.0,
+                   "claims": {"total_debt": 100.0, "leases": 0.0}, "archetype": "operating company"}
+        cap = {"risk_free_rates": {"USD": {"value_pct": 4}}, "damodaran": {"ctryprem": {"source": "t", "mature_market_erp": 0.05,
                "country_table": {"United States": {"country_risk_premium": 0}}}}}
-        with self.assertRaisesRegex(ValidationError, "tax rate unavailable"):
-            build_cost_of_capital(profile, cap)
+        result = build_cost_of_capital(profile, cap, beta_data={"company_beta": {"beta": 1.0}, "peers": []})
+        self.assertAlmostEqual(result["tax_rate"], 0.25, places=6)
+        self.assertTrue(result["tax_basis"].get("conditional"))
 
 
 class DebtTests(unittest.TestCase):

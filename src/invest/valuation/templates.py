@@ -158,8 +158,10 @@ class TemplateRegistry:
             reasons = []
             if template_id and template_id != spec.template_id:
                 reasons.append("not_requested")
-            # Allow explicitly requested template override but record mismatch.
-            if archetype and not template_id and not any(archetype in item.lower() or item.lower() in archetype for item in spec.economic_applicability):
+            # Allow explicitly requested template override but record mismatch,
+            # using the SAME compatibility predicate as assess() so the two APIs can
+            # never disagree about whether an archetype is compatible.
+            if archetype and not template_id and self._compatibility(spec, archetype, None):
                 reasons.append(f"business_archetype_mismatch:{archetype}")
             missing = [name for name in spec.required_inputs if name not in provided]
             if missing:
@@ -196,9 +198,22 @@ class TemplateRegistry:
                 break
             family = canonical_family(label)
             # A canonical family (bank/reit/insurer/commodity/utility) is compatible
-            # only when the template's declared applicability names it.
+            # only when a declared applicability item names that family directly, not
+            # when the family keyword merely appears inside a longer *conditional*
+            # phrase (e.g. "commodity producer with normalized terminal cash flow"
+            # belongs to the operating DCF, not the commodity template).
             if family in {"bank", "reit", "insurer", "commodity", "utility"}:
-                if not any(family.split()[0] in item for item in declared):
+                def _names_family(item: str, family: str = family) -> bool:
+                    item_tokens = [tok for tok in re.split(r"[\s\-/,]+", item) if tok]
+                    if not item_tokens:
+                        return False
+                    # Direct family naming: a short applicability phrase (<=2 tokens)
+                    # that names the family (token or substring, covering "reinsurance"
+                    # for insurer). Long conditional phrases belong to other templates.
+                    if len(item_tokens) > 2:
+                        return False
+                    return family in item_tokens or family in item
+                if not any(_names_family(item) for item in declared):
                     reasons.append(f"business_incompatible:{label}")
                     break
                 continue

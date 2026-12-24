@@ -35,12 +35,16 @@ def canonical_family(archetype: str | None) -> str:
     """
     text = str(archetype or "").lower()
     tokens = {t for t in text.replace("-", " ").replace("/", " ").replace(",", " ").split() if t}
-    # Order matters: check specific families before "operating".
-    for family in ("insurer", "commodity", "utility", "reit", "bank"):
+    # Multi-word phrases that a single-token check would miss.
+    if "real estate investment trust" in text:
+        return "reit"
+    # Order matters: specific families before any bare "regulated" fallback so that
+    # e.g. "regulated regional bank" resolves to bank, not utility.
+    for family in ("bank", "insurer", "reit", "commodity"):
         if tokens & set(FAMILY_TOKENS[family]):
             return family
     # "regulated" without another family implies a regulated utility.
-    if "regulated" in tokens:
+    if "regulated" in tokens or (tokens & set(FAMILY_TOKENS["utility"])):
         return "utility"
     return "operating"
 

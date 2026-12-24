@@ -140,6 +140,26 @@ def validate_yield_series(meta: dict, *, currency: str, maturity_years: float = 
     found = next((years for token, years in maturity_tokens.items() if token in title), None)
     if found is not None and abs(found - maturity_years) > tolerance:
         problems.append(f"{series_id}: maturity {found}y is not the claimed {maturity_years}y")
+    # Currency/geography sanity: reject a series whose title clearly names a different
+    # sovereign/currency than the requested one (e.g. a US Treasury series claimed as GBP).
+    sovereign_names = {
+        "USD": ("united states", "u.s.", " treasury", "us treasury", "usa"),
+        "EUR": ("euro area", "euro-area", "eurozone", "german", "germany", "bund", "france", "french", "europ"),
+        "GBP": ("united kingdom", " u.k.", "uk ", "gilt", "british", "england"),
+        "JPY": ("japan", "jgb", "japanese"),
+        "CHF": ("switzerland", "swiss", "switzerland"),
+        "CAD": ("canada", "canadian"),
+        "AUD": ("australia", "australian"),
+    }
+    cur = str(currency or "").upper()
+    expected = sovereign_names.get(cur)
+    if expected is not None:
+        # If the title names a *different* known sovereign, reject.
+        other_sovereigns = [name for c, names in sovereign_names.items() if c != cur for name in names]
+        names_other = any(n in title for n in other_sovereigns)
+        names_expected = any(n in title for n in expected)
+        if names_other and not names_expected:
+            problems.append(f"{series_id}: title {title!r} names a different sovereign than the requested currency {cur}")
     return problems
 
 
@@ -185,8 +205,8 @@ class MarketReference:
     def __init__(self, http, api_key: str | None = None) -> None:
         self.http = http
         self._api_key = api_key
-        # Caches are separated: validated series *mappings* vs raw *observations*.
-        self._mapping_cache: dict[tuple[str, str], SeriesSpec] = {}
+        # Observations cache (validated series identifiers are resolved from the
+        # catalog/AI proposal each call; synthetic triangulations are not cached).
         self._observation_cache: dict[tuple[str, str], dict] = {}
 
     # -- provider plumbing ---------------------------------------------------
@@ -209,9 +229,13 @@ class MarketReference:
         rows = observed.get("observations", [])
         if not rows or rows[0].get("value") is None:
             raise ProviderError(f"FRED series {series_id} returned no observations as of {as_of.date()}")
+        try:
+            value = finite_rate(rows[0]["value"], name=f"FRED series {series_id} observation")
+        except ValidationError as exc:
+            raise ProviderError(str(exc)) from exc
         record = {
             "series_id": series_id,
-            "value": float(rows[0]["value"]),
+            "value": value,
             "observation_date": rows[0].get("date"),
             "source_url": meta.get("source_url"),
             "retrieved_at": meta.get("retrieved_at"),
@@ -227,6 +251,8 @@ class MarketReference:
             raise ValidationError(f"no verified FX series catalogued for currency {code!r}")
         series_id, orientation = entry
         obs = self._latest(series_id, as_of)
+        if obs["value"] <= 0:
+            raise ProviderError(f"FX series {series_id} returned non-positive value {obs['value']!r}")
         usd_per = obs["value"] if orientation > 0 else 1.0 / obs["value"]
         return {**obs, "usd_per_currency": usd_per}
 
@@ -239,13 +265,6 @@ class MarketReference:
             raise ValidationError("fx_rate requires both base and quote currencies")
         if base == quote:
             return {"base": base, "quote": quote, "rate": 1.0, "source": "same_currency", "status": "verified", "path": "identity"}
-        key = (base, quote)
-        if key in self._mapping_cache:
-            spec = self._mapping_cache[key]
-            obs = self._latest(spec.series_id, as_of)
-            rate = obs["value"] if spec.units == "quote_per_base" else 1.0 / obs["value"]
-            return {**obs, "base": base, "quote": quote, "rate": rate, "status": "verified", "path": "catalog"}
-
         # 1) Direct via USD when neither side is USD (avoids the two-leg spread of
         #    using USD as an unnecessary intermediate only when required).
         base_is_usd = base == "USD"

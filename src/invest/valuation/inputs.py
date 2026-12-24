@@ -353,13 +353,28 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
     # rate only. If a caller already embedded country risk in projected cash
     # flows, refuse rather than double-count (see market_reference contract).
     country_risk_in_cash_flows = bool((cap_data.get("country_risk") or {}).get("reflected_in_cash_flows", False))
+    # If the risk-free is a sovereign-yield proxy that already embeds sovereign
+    # credit spreads (e.g. the euro-area aggregate), adding the full country risk
+    # premium would double-count it: zero the CRP and disclose.
+    proxy_warnings = []
+    if rf_info.get("status") == "verified_sovereign_proxy" or rf_info.get("sovereign_spread_warning"):
+        if any(abs(v) > 1e-12 for v in crp_by_country.values()):
+            proxy_warnings.append(
+                "country_risk_zeroed:risk_free_is_sovereign_proxy_with_embedded_spread to avoid double counting"
+            )
+            crp_by_country = {country: 0.0 for country in exposures}
+        country_risk_in_cash_flows = False
     assert_no_country_double_count(crp_by_country=crp_by_country, country_risk_in_cash_flows=country_risk_in_cash_flows)
     beta_data = beta_data or {}
     own_beta = float(beta_data["company_beta"]["beta"]) if beta_data.get("company_beta") and beta_data["company_beta"].get("beta") is not None else None
     peers = beta_data.get("peers", []) or []
     tax_resolution = resolve_tax_rate(historical_effective=profile["actuals"].get("cash_tax_rate"))
     if tax_resolution["refused"]:
-        raise ValidationError(f"tax rate unavailable for {cid}: {tax_resolution['reason']}")
+        # No tax evidence: use a disclosed conditional estimate (broad band midpoint)
+        # rather than aborting the whole analysis. The conditional basis is surfaced.
+        tax_resolution = resolve_tax_rate(historical_effective=profile["actuals"].get("cash_tax_rate"), scenario_range=(0.15, 0.35))
+        tax_resolution["conditional"] = True
+        tax_resolution["warning"] = "cash tax rate unavailable; conditional estimate from a 15%-35% jurisdiction band; treat WACC as conditional"
     tax_rate = tax_resolution["rate"]
     tax_rate = min(0.35, max(0.0, tax_rate))
     market_equity = profile["market_cap"]
@@ -508,7 +523,7 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
         beta_policy_warnings.append("country_risk_premium_uses_domicile_exposure_proxy_not_revenue_or_asset_mix")
     if abs(sum(float(v) for v in exposures.values()) - 1.0) > 1e-6:
         beta_policy_warnings.append("country_exposure_weights_do_not_sum_to_one")
-    warnings = list(wacc_result.get("warnings", [])) + beta_warnings + beta_policy_warnings + list(profile["claims"].get("warnings", []))
+    warnings = list(wacc_result.get("warnings", [])) + beta_warnings + beta_policy_warnings + list(profile["claims"].get("warnings", [])) + proxy_warnings
     return {
         "company_id": cid,
         "currency": currency,
@@ -532,6 +547,7 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
         "selected_beta": beta_selected,
         "beta_choice_basis": beta_choice_basis,
         "tax_rate": tax_rate,
+        "tax_basis": {k: tax_resolution.get(k) for k in ("tier", "basis", "conditional", "warning") if tax_resolution.get(k) is not None},
         "cost_of_debt": cost_debt_info,
         "capital_structure": {
             "market_equity": market_equity,

@@ -715,12 +715,6 @@ def run_reit_valuation(
     reported_affo_raw = reit.get("reported_affo")
     reported_ffo = reit.get("reported_ffo")
     adjusted_ebitda = float(reit.get("adjusted_ebitda", 0.0))
-    # Recurring capex must be sourced (issuer AFFO reconciliation); never a bare default.
-    if reit.get("recurring_capex") is None:
-        raise ValidationError(
-            f"{cid}: REIT recurring/maintenance capex not disclosed; refusing an AFFO bridge built on a fabricated default (supply the issuer's AFFO reconciliation or run NAV-only)"
-        )
-    recurring_capex = float(reit["recurring_capex"])
     # FFO from the sourced figures: use reported FFO when disclosed, else derive it
     # from net income plus real-estate depreciation less property-sale gains. Never
     # assume FFO == net income (which would ignore depreciation for every REIT).
@@ -734,12 +728,19 @@ def run_reit_valuation(
             raise ValidationError(f"{cid}: REIT FFO requires reported FFO or real-estate depreciation; refusing FFO == net income assumption")
         computed_ffo = net_income + depreciation_amortization - gains_on_re_sales
         ffo_basis = "net_income_plus_depreciation_less_gains"
-    # AFFO anchor: prefer the issuer-reported AFFO; else compute from the sourced
-    # FFO less recurring capex (an economically valid AFFO), never a silent zero.
+    # AFFO anchor: prefer the issuer-reported AFFO, which does not need recurring capex.
+    # Only when deriving AFFO from FFO is the sourced recurring capex required; never a
+    # fabricated default and never a silent zero.
     if reported_affo_raw is not None:
         reported_affo = float(reported_affo_raw)
         affo_basis = "issuer_reported_affo"
+        recurring_capex = float(reit["recurring_capex"]) if reit.get("recurring_capex") is not None else 0.0
     else:
+        if reit.get("recurring_capex") is None:
+            raise ValidationError(
+                f"{cid}: REIT AFFO derived from FFO requires sourced recurring/maintenance capex; supply the issuer's AFFO reconciliation or recurring capex (or run NAV-only)"
+            )
+        recurring_capex = float(reit["recurring_capex"])
         reported_affo = computed_ffo - recurring_capex
         affo_basis = "computed_from_sourced_ffo_less_capex"
     cash = float(profile["claims"]["excess_cash"])
@@ -982,6 +983,8 @@ def _specialized_refusal(cid, template_id: str, missing: list[str], inputs: dict
         "currency": inputs.get("currency"),
         # Contract-compatible keys so the orchestrator aggregates without crashing.
         "base_value_per_share": None,
+        "base_upside_downside_pct": None,
+        "base_equity_value": None,
         "outputs": {},
         "methods": [],
         "method_combination": {"methods_used": [], "note": "specialized template refused; no arbitrary default substituted"},
@@ -1041,7 +1044,9 @@ def _run_specialized_if_applicable(  # pylint: disable=too-many-arguments
             missing.append("discount_rate")
         if missing:
             return _specialized_refusal(cid, "commodity_normalized_cycle", missing, inputs)
-        net_debt_claims = {"total_debt": profile["claims"]["total_debt"], "cash": profile["claims"].get("excess_cash", 0.0)}
+        # The calculator reads ``net_debt``; supply it explicitly so enterprise value
+        # is not silently reported as equity value when net debt is non-zero.
+        net_debt_claims = {"net_debt": float(profile["claims"]["total_debt"]) - float(profile["claims"].get("excess_cash", 0.0) or 0.0)}
         result = commodity_normalized_cycle(
             normalized_volume=float(inputs["normalized_volume"]),
             normalized_price=float(inputs["normalized_price"]),

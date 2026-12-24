@@ -210,3 +210,27 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertAlmostEqual(first["rate"], second["rate"], places=12)
         self.assertAlmostEqual(second["rate"], 165.0, places=9)
 
+
+
+class ReviewValidationTests(unittest.TestCase):
+    def test_yield_series_rejects_wrong_currency(self):
+        from invest.data.market_reference import validate_yield_series
+
+        # A US Treasury series claimed as GBP must be rejected.
+        problems = validate_yield_series({"series_id": "DGS10", "title": "10-Year United States Treasury", "units": "Percent"}, currency="GBP", maturity_years=10.0)
+        self.assertTrue(any("different sovereign" in p for p in problems))
+
+    def test_non_finite_fx_rejected(self):
+        ref = _reference({"DEXJPUS": float("nan")})
+        with self.assertRaises(Exception):
+            ref.fx_rate("JPY", "USD", AS_OF)
+
+    def test_eur_sovereign_proxy_zeroes_country_risk(self):
+        from invest.valuation.inputs import build_cost_of_capital
+
+        profile = {"company_id": "E", "valuation_currency": "EUR", "actuals": {"cash_tax_rate": 0.25}, "market_cap": 1000.0,
+                   "claims": {"total_debt": 100.0, "leases": 0.0}, "archetype": "operating company"}
+        ref = _reference({"IRLTLT01EZM156N": 2.6}, {"IRLTLT01EZM156N": {"title": "Long-Term Government Bond Yields: Euro area", "units": "Percent"}})
+        cap = {"damodaran": {"ctryprem": {"source": "t", "mature_market_erp": 0.05, "country_table": {"Italy": {"country_risk_premium": 0.03}}}}}
+        result = build_cost_of_capital(profile, cap, exposures={"Italy": 1.0}, beta_data={"company_beta": {"beta": 1.0}, "peers": []}, reference=ref, as_of=AS_OF)
+        self.assertTrue(any("country_risk_zeroed" in w for w in result["warnings"]))

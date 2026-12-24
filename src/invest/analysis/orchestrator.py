@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import iso_utc
-from ..cases.stock_valuation import GENERIC_SCENARIOS, _classify_archetype, _country_exposure, _fallback_assumptions
+from ..cases.stock_valuation import GENERIC_SCENARIOS, _country_exposure, _fallback_assumptions
 from ..company.ai import OpenAIClient
 from ..config import env, fixtures_dir, load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
@@ -27,6 +27,7 @@ from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
 from .acquisition import _profile_snapshot, estimate_robust_beta
+from .classification import classify_company
 from .dependencies import run_generic_dependency_research
 from .disclosed_sensitivities import extract_disclosed_sensitivities
 from .economic_validation import run_adversarial_review, validate_economic_forecast
@@ -36,7 +37,6 @@ from .financials import acquire_financial_package
 from .peers import discover_peers
 from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, assess_cost_of_capital_valuation_reliability
 from .research import build_company_research
-from .classification import classify_company
 from .stability import _metrics_from_run, run_forecast_stability
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
@@ -123,15 +123,6 @@ def _available_template_ids() -> list[str]:
     return [spec["template_id"] for spec in build_template_registry().specs()]
 
 
-_SPECIALIZED_ARCHETYPE_TAGS = {
-    "bank": {"bank", "lender"},
-    "insurer": {"insurer", "insurance", "property/casualty insurer", "life insurer", "reinsurance"},
-    "equity reit": {"reit", "equity reit", "property company"},
-    "commodity producer": {"commodity producer", "oil and gas upstream", "mining", "commodity"},
-    "regulated utility": {"regulated utility", "utility", "water/gas/electric network"},
-}
-
-
 def _is_specialized_archetype(archetype: str) -> bool:
     """Use the SAME canonical resolver as the valuation engine (no substring drift)."""
     from ..valuation.archetypes import is_specialized
@@ -176,17 +167,19 @@ def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package
     profile; the others are largely filing-specific and remain to be sourced by a
     targeted provider acquisition before they can be used.
     """
-    arch = str(archetype or "").lower()
+    from ..valuation.archetypes import canonical_family
+
+    family = canonical_family(archetype)
     actuals = profile.get("actuals") or {}
     claims = profile.get("claims") or {}
     inputs: dict = {}
-    if "insurer" in arch:
+    if family == "insurer":
         inputs["book_value_common_equity"] = actuals.get("stockholders_equity")
         inputs["normalized_roe"] = actuals.get("roe")
-    if "commodity" in arch:
+    if family == "commodity":
         inputs["sustaining_capex"] = actuals.get("capex")
         inputs["tax_rate"] = actuals.get("cash_tax_rate")
-    if "utility" in arch:
+    if family == "utility":
         inputs["opex"] = actuals.get("operating_expense")
         inputs["tax_rate"] = actuals.get("cash_tax_rate")
     inputs["net_debt"] = (claims.get("total_debt") or 0.0) - (claims.get("excess_cash") or 0.0)
@@ -668,10 +661,6 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     }
     incomes = float(financial_package["company_inputs"]["actuals"].get("revenue") or 0.0)
     op_income = float(financial_package["company_inputs"]["actuals"].get("operating_income") or 0.0)
-    if incomes <= 0 or op_income <= 0:
-        raise ValidationError(
-            f"{ticker}: generic analyze requires positive historical revenue and operating income; loss-making turnaround path is refused without explicit financing/turnaround evidence"
-        )
     classification = classify_company(ai_client, evidence, market, available_templates=_available_template_ids())
     archetype = classification.archetype
     specialized_archetype = _is_specialized_archetype(archetype)

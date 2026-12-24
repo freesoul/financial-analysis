@@ -1113,7 +1113,6 @@ def _business_scopes(industry: str | None, metrics: dict, facts: dict, prior_fac
     tag = str(industry or "").lower()
     m = metrics or {}
     f = facts or {}
-    p = prior_facts or {}
     if tag in {"software", "software-as-a-service"}:
         software = {}
         if m.get("revenue_growth") is not None:
@@ -1136,6 +1135,15 @@ def _business_scopes(industry: str | None, metrics: dict, facts: dict, prior_fac
             reit_debt["interest_coverage"] = m["interest_coverage"]
         if reit_debt:
             scopes["reit_debt"] = reit_debt
+    # Complement with specialized scopes sourced from facts (reit_affo, bank_capital,
+    # software NRR) via the shared classification helper; sourced values only.
+    try:  # classification is optional to keep this module import-light
+        from ..analysis.classification import business_scopes_from_facts  # pylint: disable=import-outside-toplevel
+
+        for scope_name, scope_value in business_scopes_from_facts(tag, {**f, **(m or {}), "industry": tag}).items():
+            scopes.setdefault(scope_name, scope_value)
+    except Exception:  # pragma: no cover - defensive; classification import must not break red flags
+        pass
     return scopes
 
 
