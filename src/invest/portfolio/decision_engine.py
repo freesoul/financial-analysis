@@ -457,10 +457,28 @@ def build_decision_report(
             high_confidence_assets.add(asset_id)
     actionable = bool(optimizer_result.get("actionable", True))
     no_sales = no_sales or contributions_only
-    if actionable:
-        trades = compute_trades(
+    expected_map_full = _expected_map(assessments, base)
+    covariance_model = {"asset_order": cov.get("asset_order") or [], "covariance": cov.get("covariance") or []}
+    current_inv = {aid: base.get("current_investable_weights", {}).get(aid, 0.0) for aid in (base.get("holdings") or {})}
+
+    def _trades_for(targets_weights):
+        if not actionable:
+            return {
+                "status": "no_action",
+                "reason": (optimizer_result.get("recommended_method") or {}).get("reason"),
+                "trades": [],
+                "sells": [],
+                "funded_buys": [],
+                "unfunded_buys": [],
+                "rejected": [],
+                "restricted_or_unsellable": [],
+                "warnings": ["no feasible actionable plan; no trades proposed"],
+                "cash": {},
+                "pending_orders": [],
+            }
+        return compute_trades(
             base,
-            full_targets if nav else {},
+            targets_weights if nav else {},
             computed,
             contributions=contributions,
             withdrawals=withdrawals,
@@ -470,41 +488,44 @@ def build_decision_report(
             high_confidence_set=high_confidence_assets & increase_allowed,
             allowed_increase_assets=increase_allowed,
         )
-    else:
-        # Infeasible mandate / no actionable plan: no trades are proposed.
-        trades = {
-            "status": "no_action",
-            "reason": (optimizer_result.get("recommended_method") or {}).get("reason"),
-            "trades": [],
-            "sells": [],
-            "funded_buys": [],
-            "unfunded_buys": [],
-            "rejected": [],
-            "restricted_or_unsellable": [],
-            "warnings": ["no feasible actionable plan; no trades proposed"],
-            "cash": {},
-            "pending_orders": [],
-        }
-    tax_block = _apply_tax_estimate(trades, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
-    # 5. Decisions, counterfactuals, AI review.
+
+    # First pass: compare alternatives from the optimiser's full target (real trade costs).
+    trades = _trades_for(full_targets)
     counterfactual = compare_alternatives(
         base,
-        current_weights={aid: base.get("current_investable_weights", {}).get(aid, 0.0) for aid in (base.get("holdings") or {})},
+        current_weights=current_inv,
         target_weights=full_targets,
         cash_weight=(base.get("cash_weight") or 0.0),
-        expected_returns=_expected_map(assessments, base),
+        expected_returns=expected_map_full,
         trades=trades,
         constraints=constraints,
-        covariance={"asset_order": cov.get("asset_order") or [], "covariance": cov.get("covariance") or []},
+        covariance=covariance_model,
     )
-    preliminary = build_decisions(base, assessments, permissions_by_issuer, trades, target_weights=full_targets, portfolio_id=computed.get("portfolio_id"), as_of=as_of_text)
+    selection = (counterfactual.get("recommendation") or {}).get("selection")
+    # The final proposed transactions must correspond to the SELECTED alternative, not always to the
+    # full optimiser target. do_nothing -> no trades; lower_turnover -> 50% blend; apply/high_confidence/
+    # cash_only/wait -> the matching plan. Decisions are then built against the effective target so the
+    # report tells one coherent story.
+    effective_targets, effective_trades = _effective_plan(
+        selection=selection,
+        base=base,
+        full_targets=full_targets,
+        current_weights=current_inv,
+        cash_weight=(base.get("cash_weight") or 0.0),
+        trades_full=trades,
+        build_trades=_trades_for,
+        no_sales=no_sales,
+    )
+    trades = effective_trades
+    tax_block = _apply_tax_estimate(trades, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
+    preliminary = build_decisions(base, assessments, permissions_by_issuer, trades, target_weights=effective_targets, portfolio_id=computed.get("portfolio_id"), as_of=as_of_text)
     ai_result = adversarial_review(assessments, preliminary.get("decisions") or [], ai_client=ai_client, budget_eur=budget_eur if not offline else 0.0)
     decisions = build_decisions(
         base,
         assessments,
         permissions_by_issuer,
         trades,
-        target_weights=full_targets,
+        target_weights=effective_targets,
         portfolio_id=computed.get("portfolio_id"),
         as_of=as_of_text,
         adversarial_review=ai_result.get("reviews") or None,
@@ -562,7 +583,7 @@ def build_decision_report(
         },
         "rebalance": {
             "status": trades.get("status"),
-            "targets": _target_rows(base, full_targets, computed),
+            "targets": _target_rows(base, effective_targets, computed),
             "trades": trades,
             "unfunded_buys": trades.get("unfunded_buys") or [],
             "warnings": trades.get("warnings") or [],
@@ -782,6 +803,38 @@ def _research_block(assessments: list[dict], rp: dict, *, coverage: dict | None 
         "note": "Each capability is reported by issuer count and NAV independently; a generic market baseline is not counted as company-specific research. Missing coverage is not treated as healthy.",
     }
     return out
+
+
+def _effective_plan(*, selection: str | None, base: dict, full_targets: dict, current_weights: dict, cash_weight: float, trades_full: dict, build_trades, no_sales: bool) -> tuple[dict, dict]:
+    """Return the effective target weights and trades for the counterfactual-selected alternative.
+
+    Guarantees the reported transactions match the final recommendation: do_nothing/wait -> no
+    trades; lower_turnover -> 50% blend of current and full target; high_confidence/cash_only/apply ->
+    the plan consistent with that alternative. An infeasible full plan falls back to do_nothing.
+    """
+    if selection in {None, "do_nothing", "wait"}:
+        no_action = {
+            "status": "no_action",
+            "reason": f"counterfactual recommendation: {selection or 'do_nothing'}",
+            "trades": [],
+            "sells": [],
+            "funded_buys": [],
+            "unfunded_buys": [],
+            "rejected": [],
+            "restricted_or_unsellable": [],
+            "warnings": [],
+            "cash": trades_full.get("cash") or {},
+            "pending_orders": trades_full.get("pending_orders") or [],
+        }
+        return dict(current_weights), no_action
+    if selection == "lower_turnover":
+        blended = {aid: 0.5 * (current_weights.get(aid, 0.0) + full_targets.get(aid, 0.0)) for aid in set(current_weights) | set(full_targets)}
+        return blended, build_trades(blended)
+    # apply / high_confidence / cash_only: full target (cash_only keeps current and only deploys cash,
+    # which the trade engine already handles via funding).
+    if selection == "cash_only":
+        return dict(current_weights), build_trades(current_weights)
+    return dict(full_targets), trades_full
 
 
 def _summary_block(*, computations: dict, redflags: dict, decisions: dict, counterfactual: dict, optimizer_result: dict) -> dict:

@@ -22,6 +22,7 @@ from invest.portfolio.costs import (
 )
 from invest.portfolio.counterfactuals import compare_alternatives
 from invest.portfolio.coverage import coverage_report, expected_return_distribution
+from invest.portfolio.decision_engine import _effective_plan
 from invest.portfolio.decisions import EXIT, INCREASE, INSUFFICIENT, REDUCE, build_decisions
 from invest.portfolio.eligibility import action_permissions, calibrate_findings
 from invest.portfolio.expected_returns import investment_return_scenarios, scenario_return
@@ -279,6 +280,80 @@ class StrategicAllocationTests(unittest.TestCase):
         sleeve = equity_sleeve_constraints(base)
         self.assertIn("drawdown_tolerance", sleeve["preferences"])
         self.assertIn("no_leverage", sleeve["hard_constraints"])
+
+
+class DecisionConsistencyTests(unittest.TestCase):
+    """Spec §11: the reported transactions must match the final recommendation."""
+
+    def _mk(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=1000.0)
+        assessments = [build_security_assessment({"issuer_id": s, "ticker": s}, _analysis(base_value=130.0, price=100.0), None) for s in ("A", "B")]
+        base = build_investable_base(computed, assessments)
+        return base, computed, {"issuer:A": 0.4, "issuer:B": 0.1}, {"issuer:A": 0.2, "issuer:B": 0.2}
+
+    def _build_trades(self, base, computed):
+        def _bt(targets):
+            return compute_trades(base, targets, computed)
+
+        return _bt
+
+    def test_do_nothing_yields_no_trades(self):
+        base, computed, current, full = self._mk()
+        effective, trades = _effective_plan(
+            selection="do_nothing",
+            base=base,
+            full_targets=full,
+            current_weights=current,
+            cash_weight=base.get("cash_weight") or 0.0,
+            trades_full={"trades": [{"x": 1}], "cash": {}},
+            build_trades=self._build_trades(base, computed),
+            no_sales=False,
+        )
+        self.assertEqual(effective, current)
+        self.assertEqual(trades["trades"], [])
+
+    def test_lower_turnover_yields_blended_target(self):
+        base, computed, current, full = self._mk()
+        effective, _trades = _effective_plan(
+            selection="lower_turnover",
+            base=base,
+            full_targets=full,
+            current_weights=current,
+            cash_weight=base.get("cash_weight") or 0.0,
+            trades_full={"trades": []},
+            build_trades=self._build_trades(base, computed),
+            no_sales=False,
+        )
+        self.assertAlmostEqual(effective["issuer:A"], 0.5 * (current["issuer:A"] + full["issuer:A"]), places=6)
+
+    def test_apply_yields_full_target(self):
+        base, computed, current, full = self._mk()
+        effective, trades = _effective_plan(
+            selection="apply",
+            base=base,
+            full_targets=full,
+            current_weights=current,
+            cash_weight=base.get("cash_weight") or 0.0,
+            trades_full={"trades": [{"x": 1}]},
+            build_trades=self._build_trades(base, computed),
+            no_sales=False,
+        )
+        self.assertEqual(effective, full)
+        self.assertEqual(trades, {"trades": [{"x": 1}]})
+
+    def test_infeasible_full_plan_falls_back_to_nothing(self):
+        base, computed, current, full = self._mk()
+        _effective, trades = _effective_plan(
+            selection="wait",
+            base=base,
+            full_targets=full,
+            current_weights=current,
+            cash_weight=0.0,
+            trades_full={"trades": [{"x": 1}]},
+            build_trades=self._build_trades(base, computed),
+            no_sales=False,
+        )
+        self.assertEqual(trades["trades"], [])
 
 
 class MultiBrokerCashTests(unittest.TestCase):
