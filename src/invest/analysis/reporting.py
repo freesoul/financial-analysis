@@ -146,11 +146,17 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     synthesis = _ai_claims(research, "synthesis", 5) or _claim_lines(research.get("business_model", {}).get("claims"), 4)
     base = result.get("base_value_per_share_published")
     if base is not None:
+        _vr = model.get("valuation_range") or {}
+        _plaus = _vr.get("plausible_range") or {}
+        _range_text = (
+            f"{_fmt(_plaus.get('low'), 2)}-{_fmt(_plaus.get('high'), 2)} (combined plausible range incl. sensitivities and claim bounds)"
+            if _plaus.get("low") is not None
+            else f"{_fmt(_vr.get('low'), 2)}-{_fmt(_vr.get('high'), 2)} (scenarios/methods)"
+        )
         lines.append(
             f"Internal independent base value is **{_fmt(base, 2)} {result.get('profile', {}).get('valuation_currency')} per share**, "
             f"versus reference price {_fmt(market.get('price'), 2)} ({_pct(valuation.get('base_upside_downside_pct'))} base case). "
-            f"Value range spans {_fmt((model.get('valuation_range') or {}).get('low'), 2)}-{_fmt((model.get('valuation_range') or {}).get('high'), 2)} "
-            "across scenarios, methods and bounded claim adjustments."
+            f"Plausible value range: {_range_text}."
         )
     else:
         lines.append(
@@ -388,7 +394,19 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     # Valuation ranges
     lines.append("## Independent valuation ranges and methods")
     vr = model.get("valuation_range") or {}
-    lines.append(f"- Range: low {_fmt(vr.get('low'), 2)}, base {_fmt(vr.get('base'), 2)}, high {_fmt(vr.get('high'), 2)}; basis: {vr.get('basis')}.")
+    lines.append(f"- Scenario/method range: low {_fmt(vr.get('low'), 2)}, base {_fmt(vr.get('base'), 2)}, high {_fmt(vr.get('high'), 2)}; basis: {vr.get('basis')}.")
+    sens = vr.get("sensitivity_range") or {}
+    if sens.get("low") is not None:
+        lines.append(
+            f"- Determination sensitivity range: {_fmt(sens.get('low'), 2)}-{_fmt(sens.get('high'), 2)} ({sens.get('count')} one-at-a-time perturbations; deterministic, not a statistical confidence interval)."
+        )
+    plaus = vr.get("plausible_range") or {}
+    if plaus.get("low") is not None:
+        lines.append(
+            f"- Combined plausible range (scenarios + methods + claim bounds + sensitivities): {_fmt(plaus.get('low'), 2)}-{_fmt(plaus.get('high'), 2)}. Reconciliation: {plaus.get('reconciliation')}"
+        )
+    if vr.get("claim_bound_low") is not None or vr.get("claim_bound_high") is not None:
+        lines.append(f"- Claim-bound endpoints (included in combined range): {_fmt(vr.get('claim_bound_low'), 2)} to {_fmt(vr.get('claim_bound_high'), 2)}.")
     for m in valuation.get("methods", []):
         lines.append(
             f"- {m.get('template_id')} (applicable={m.get('applicable', True)}): value {_fmt((m.get('outputs') or {}).get('value_per_share'), 2)}; warnings {m.get('warnings')}; refusal {m.get('refusal_reasons')}"
