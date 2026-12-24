@@ -130,6 +130,58 @@ def apply_accounting_bridge_to_actuals(actuals: dict, bridge: dict) -> dict:
     return augmented
 
 
+def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actuals: dict, bridge: dict, assumptions: list[dict], horizon: int) -> dict:
+    """Deterministically verify the bridge actually changes forecast FCFF (counterfactual).
+
+    Rebuilds the FCFF forecast twice with identical assumptions/horizon — once on the un-bridged actuals
+    and once on the bridged actuals — and reports the per-year FCFF delta. A bridge that applies to the
+    forecast MUST change FCFF above numerical tolerance; a zero delta is reported as ``verification_failed``
+    rather than silently accepted. Never fabricates a delta when a forecast cannot be built.
+    """
+    from ..valuation.forecasting import build_fcff_forecast  # local import avoids a valuation<->analysis cycle
+
+    result = {
+        "applies_to_forecast": bool(bridge.get("applies_to_forecast")),
+        "status": "not_applicable",
+        "fcff_delta_year1": None,
+        "fcff_delta_total": None,
+        "method": "fcff_counterfactual_bridged_vs_unbridged",
+        "note": None,
+    }
+    if not bridge.get("applies_to_forecast"):
+        result["note"] = "bridge does not adjust forecast cash flows"
+        return result
+    try:
+        base_fc = build_fcff_forecast(dict(unadjusted_actuals), assumptions, horizon=horizon)
+        adj_fc = build_fcff_forecast(dict(adjusted_actuals), assumptions, horizon=horizon)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        result["status"] = "not_comparable"
+        result["note"] = f"could not rebuild FCFF for the counterfactual: {type(exc).__name__}: {exc}"
+        return result
+    try:
+        base_rows = base_fc.get("rows") or []
+        adj_rows = adj_fc.get("rows") or []
+        deltas = [float(a.get("fcff", 0.0)) - float(b.get("fcff", 0.0)) for a, b in zip(adj_rows, base_rows, strict=False)]
+    except (TypeError, ValueError):  # pragma: no cover - defensive
+        result["status"] = "not_comparable"
+        result["note"] = "non-numeric FCFF rows"
+        return result
+    if not deltas:
+        result["status"] = "not_comparable"
+        result["note"] = "no forecast rows produced"
+        return result
+    result["fcff_delta_year1"] = deltas[0]
+    result["fcff_delta_total"] = sum(deltas)
+    result["fcff_deltas_by_year"] = deltas
+    if abs(result["fcff_delta_total"]) > 1e-9:
+        result["status"] = "verified"
+        result["note"] = "incremental cash investment reduces forecast FCFF as expected"
+    else:
+        result["status"] = "verification_failed"
+        result["note"] = "bridge applies to the forecast but produced no FCFF change; propagation is unverified"
+    return result
+
+
 def _num(value):
     if value is None:
         return None
@@ -139,4 +191,4 @@ def _num(value):
         return None
 
 
-__all__ = ["apply_accounting_bridge_to_actuals", "assess_accounting_bridge"]
+__all__ = ["apply_accounting_bridge_to_actuals", "assess_accounting_bridge", "verify_accounting_bridge_effect"]

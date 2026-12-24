@@ -26,7 +26,7 @@ from ..valuation.external import compare_frozen_to_external, fetch_external_anal
 from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
-from .accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge
+from .accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge, verify_accounting_bridge_effect
 from .acquisition import _profile_snapshot, estimate_robust_beta
 from .classification import classify_company
 from .dependencies import run_generic_dependency_research
@@ -35,6 +35,7 @@ from .economic_validation import run_adversarial_review, validate_economic_forec
 from .eligibility import assess_eligibility
 from .evidence import run_initial_acquisition
 from .financials import acquire_financial_package
+from .geopolitical import investigate_geopolitical_exposure
 from .guidance import (
     build_structured_guidance,
     compare_guidance_to_forecast,
@@ -42,9 +43,12 @@ from .guidance import (
     management_quality_from_ledger,
     summary_for_research,
 )
+from .news import assess_news_evidence
+from .operating_drivers import apply_driver_forecast, extract_operating_drivers, propose_driver_forecast
 from .peers import discover_peers
 from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, assess_cost_of_capital_valuation_reliability
 from .research import build_company_research
+from .research_loop import collect_research_gaps, research_policy_for_depth, run_research_loop
 from .stability import _metrics_from_run, run_forecast_stability
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
@@ -357,6 +361,63 @@ def _dependency_summary(dependencies: dict) -> dict:
         "materials": rows,
         "unquantified": dependencies.get("qualitative_dependencies", [])[:5],
     }
+
+
+def _geo_period(financial_package: dict) -> str | None:
+    """Derive an FYxxxx reporting period label from the annual filing date, if present."""
+    report_date = str((financial_package.get("company_inputs", {}).get("annual_filing") or {}).get("report_date") or "")
+    return f"FY{report_date[:4]}" if len(report_date) >= 4 else None
+
+
+def _news_items_from_evidence(evidence: list[dict], company_id: str) -> list[dict]:
+    """Map news/earnings evidence records into the news-assessment item shape."""
+    items = []
+    for record in evidence or []:
+        kind = str(record.get("kind") or "")
+        if kind not in {"news_headline", "news_excerpt", "earnings_release_excerpt", "press_release_excerpt"}:
+            continue
+        items.append(
+            {
+                "title": record.get("title"),
+                "summary": record.get("text") or record.get("excerpt"),
+                "text": record.get("text"),
+                "url": record.get("url"),
+                "publisher": record.get("publisher") or (record.get("metadata") or {}).get("publisher"),
+                "published": (record.get("metadata") or {}).get("published") or record.get("published"),
+                "kind": kind,
+                "evidence_id": record.get("evidence_id"),
+                "company_id": record.get("company_id") or company_id,
+            }
+        )
+    return items
+
+
+def _run_r9_research_loop(*, depth: str, state: dict, as_of) -> dict:
+    """Run the deterministic R9 research loop over a stage-gap registry.
+
+    Adapters are offline: they never perform live re-acquisition in the default pipeline, so the artifact
+    honestly records which material gaps remain open/refused (routes_unavailable) rather than fabricating
+    resolution. Depth selects the policy objectives/thresholds, so quick/standard/deep differ by stopping
+    criteria, not merely by round count.
+    """
+    policy = research_policy_for_depth(depth)
+    adapters: dict = {}
+
+    def _no_live_adapter(gap, _state, _budget):  # pragma: no cover - exercised via loop semantics
+        return {
+            "evidence": [],
+            "new_usable_evidence_count": 0,
+            "requests": 0,
+            "cost_eur": 0.0,
+            "error": None,
+            "state_updates": {},
+        }
+
+    for stage in policy.objectives:
+        adapters[stage] = _no_live_adapter
+    artifact = run_research_loop(state=state, acquisition=state, policy=policy, adapters=adapters, as_of=as_of)
+    artifact["gaps_collected"] = [gap.to_dict() for gap in collect_research_gaps(state, as_of=as_of)]
+    return artifact
 
 
 def _scenario_schedule_provider(profile: dict, dependencies: dict):
@@ -848,11 +909,73 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # residual uncertainty must be disclosed, not merely warned. Applied before valuation so the forecast,
     # reinvestment, cash flows and intrinsic value all reflect it.
     accounting_bridge = assess_accounting_bridge(profile, research.get("business_model"))
+    _pre_bridge_actuals = dict(profile["actuals"])
     if accounting_bridge.get("applies_to_forecast"):
         profile["actuals"] = apply_accounting_bridge_to_actuals(profile["actuals"], accounting_bridge)
         interventions.append(f"accounting_bridge:{accounting_bridge['archetype']}")
     elif accounting_bridge.get("limitation"):
         interventions.append(f"accounting_bridge_limitation:{accounting_bridge['archetype']}")
+    # 7b. R9 structured company-specific geopolitical exposure, news evidence assessment and
+    # business-specific operating drivers. Deterministic, evidence-linked, refusal-honest.
+    geopolitical_exposure = investigate_geopolitical_exposure(
+        identity={**identity, "company_id": company_id, "ticker": ticker},
+        classification=classification.to_dict(),
+        segments={
+            "segments": classification.to_dict().get("segment_classifications") or [],
+            "period": _geo_period(financial_package),
+            "consolidated_revenue": financial_package["company_inputs"]["actuals"].get("revenue"),
+            "total_assets": financial_package["company_inputs"]["actuals"].get("total_assets"),
+        },
+        evidence=evidence,
+        conditions=acquisition["conditions_report"],
+        as_of=as_of,
+    )
+    profile["geopolitical_exposure"] = geopolitical_exposure
+    research["geopolitical_exposure_assessment"] = geopolitical_exposure
+    news_assessment = assess_news_evidence(
+        items=research.get("news_and_material_developments", {}).get("items") or _news_items_from_evidence(evidence, company_id),
+        identity={**identity, "company_id": company_id, "ticker": ticker},
+        as_of=as_of,
+    )
+    if isinstance(research.get("news_and_material_developments"), dict):
+        research["news_and_material_developments"]["evidence_assessment"] = news_assessment
+    operating_drivers = extract_operating_drivers(
+        classification=classification.to_dict(),
+        segment_financials=profile.get("segment_financials") or {},
+        evidence=evidence,
+        as_of=as_of,
+    )
+    # R9 autonomous research loop: gap registry + VOI-based material stopping criteria. The adapters are
+    # deterministic and offline (no live re-acquisition by default) so the loop is reproducible and honest
+    # about which gaps remain open/refused; live acquisition enrichment is provided by the depth policy in
+    # deep mode only through existing planner plumbing when an AI client is present.
+    research_loop_artifact = _run_r9_research_loop(
+        depth=depth,
+        state={
+            "classification": {**classification.to_dict(), "confidence": getattr(classification, "confidence", 0.0)},
+            "guidance": {"available": bool(research.get("management_guidance_and_accuracy"))},
+            "peers": peers,
+            "dependencies": dependencies,
+            "operating_drivers": operating_drivers,
+            "segmentation": segmentation,
+            "accounting_bridge": accounting_bridge,
+            "geopolitical": {
+                "available": geopolitical_exposure.get("available"),
+                "material_exposure": bool(geopolitical_exposure.get("exposures")),
+                "decision_blocker": bool(geopolitical_exposure.get("exposures")) or not (geopolitical_exposure.get("coverage") or {}).get("revenue_geography_known"),
+                "assessment": geopolitical_exposure,
+            },
+            "news": news_assessment,
+        },
+        as_of=as_of,
+    )
+    profile["operating_drivers"] = {
+        "available": operating_drivers.get("available"),
+        "pairs": operating_drivers.get("pairs"),
+        "coverage": operating_drivers.get("coverage"),
+        "refusals": operating_drivers.get("refusals"),
+        "limitations": operating_drivers.get("limitations"),
+    }
     # 8. Cost of capital with peer beta inputs and domicile country exposure.
     exposures, exposure_basis, exposure_warning = _country_exposure(market, cap_data)
     if exposure_warning:
@@ -927,6 +1050,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "shares_m": profile["shares"],
         "actuals": profile["actuals"],
         "history": history_rows,
+        "operating_drivers": profile.get("operating_drivers") or {},
         "claims": {
             k: v
             for k, v in profile["claims"].items()
@@ -947,6 +1071,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         },
     }
     proposal = propose_forecast_assumptions(
+        ai_client,
         company_id=company_id,
         profile=prompt_profile,
         evidence=evidence,
@@ -964,6 +1089,33 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     ai_validation["proposal_call"] = proposal.get("call")
     ai_validation["proposal_mode"] = proposal.get("mode")
+    # R9 business-specific operating drivers: apply a validated volume x price revenue path ONCE (only when
+    # both factors are sourced and reconciled to reported revenue); otherwise the model is unchanged and the
+    # refusal/driver limitation is recorded. This is the single revenue_growth layer; scenario overlays and
+    # dependency schedules remain separate and reconciled downstream.
+    driver_forecast = propose_driver_forecast(
+        drivers=operating_drivers,
+        history=history_rows,
+        horizon=horizon,
+    )
+    base_assumptions, driver_apply_meta = apply_driver_forecast(assumptions=base_assumptions, driver_forecast=driver_forecast)
+    ai_validation["operating_driver_forecast"] = {
+        **driver_apply_meta,
+        "extraction": {key: operating_drivers.get(key) for key in ("available", "coverage", "refusals", "limitations")},
+        "refusals": driver_forecast.get("refusals") or [],
+    }
+    # Verify the industry accounting bridge actually changes forecast FCFF (not merely disclosed); a bridge
+    # that applies but produces no FCFF change is flagged verification_failed, never silently accepted.
+    accounting_bridge_verification = verify_accounting_bridge_effect(
+        unadjusted_actuals=_pre_bridge_actuals,
+        adjusted_actuals=profile["actuals"],
+        bridge=accounting_bridge,
+        assumptions=base_assumptions,
+        horizon=horizon,
+    )
+    ai_validation["accounting_bridge_verification"] = accounting_bridge_verification
+    if accounting_bridge_verification.get("status") == "verification_failed":
+        interventions.append("accounting_bridge_fcff_effect_unverified")
     # Terminal assumptions proposed by AI (optional; fallback used if absent/rejected).
     saved_terminal = {}
     for row in ai_validation.get("accepted", []):
@@ -1300,6 +1452,12 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "peers": peers,
         "peer_metrics_for_engine": _peer_metrics_for_engine(peers),
         "research": research,
+        "research_loop": research_loop_artifact,
+        "geopolitical_exposure": geopolitical_exposure,
+        "news_evidence_assessment": news_assessment,
+        "operating_drivers": profile.get("operating_drivers"),
+        "accounting_bridge": accounting_bridge,
+        "accounting_bridge_verification": accounting_bridge_verification,
         "management_guidance": {
             "available": structured_guidance.get("available"),
             "credibility": structured_guidance.get("credibility"),

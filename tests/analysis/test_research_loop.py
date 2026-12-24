@@ -1,0 +1,699 @@
+"""Deterministic offline tests for the Milestone 7.2G R9 research loop.
+
+The loop is exercised with synthetic research state and pure fake adapters: no network, AI or provider
+imports. The suite covers gap collection/status, the VOI heuristic, deterministic VOI ordering, every
+material stopping criterion, metamorphic invariants (order, dedupe, threshold monotonicity, deep-vs-quick
+budgets, hard budget clamping) and replay determinism.
+"""
+
+from __future__ import annotations
+
+import json
+import unittest
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from invest.analysis.research_loop import (
+    VOI_FORMULA_VERSION,
+    ResearchGap,
+    ResearchPolicy,
+    collect_research_gaps,
+    research_policy_for_depth,
+    run_research_loop,
+    score_research_gap,
+)
+from invest.errors import ValidationError
+
+AS_OF = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def _evidence(evidence_id: str, text: str | None = None) -> dict:
+    return {"evidence_id": evidence_id, "kind": "filing_excerpt", "text": text or f"evidence {evidence_id}", "provider": "test"}
+
+
+def _policy(**overrides) -> ResearchPolicy:
+    values = {
+        "objectives": (),
+        "min_material_voi": 0.01,
+        "max_actions": 8,
+        "max_http_requests": 20,
+        "max_document_bytes": 1_000_000,
+        "max_ai_cost_eur": 1.0,
+        "max_actions_per_gap": 2,
+        "depth": "custom",
+    }
+    values.update(overrides)
+    return ResearchPolicy(**values)
+
+
+def _yielding_adapter(prefix: str = "EV", *, requests: int = 1, cost_eur: float = 0.0, cache_hit: bool = False, updates: dict | None = None):
+    def adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
+        del state, budget
+        return {
+            "evidence": [_evidence(f"{prefix}-{gap.gap_id}")],
+            "new_usable_evidence_count": 1,
+            "requests": requests,
+            "cost_eur": cost_eur,
+            "cache_hit": cache_hit,
+            "error": None,
+            "state_updates": dict(updates or {}),
+        }
+
+    return adapter
+
+
+def _gap_pair_state(news_impact: float, geopolitical_impact: float) -> dict:
+    return {
+        "company_id": "testco",
+        "news": {"items": []},
+        "geopolitical": {"risk_evidence": []},
+        "gap_inputs": {
+            "news": {"impact_low": news_impact, "uncertainty": 1.0, "resolvability": 1.0},
+            "geopolitical": {"impact_low": geopolitical_impact, "uncertainty": 1.0, "resolvability": 1.0},
+        },
+    }
+
+
+def _news_state(impact: float = 0.5) -> dict:
+    return {"company_id": "testco", "news": {"items": []}, "gap_inputs": {"news": {"impact_low": impact, "uncertainty": 1.0, "resolvability": 1.0}}}
+
+
+def _full_state() -> dict:
+    """Synthetic state exercising every gap family with mixed statuses."""
+    return {
+        "company_id": "testco",
+        "classification": {
+            "archetype": "operating company",
+            "confidence": 0.5,
+            "ambiguity": {"status": "material_conflict", "competing_archetypes": ["operating company", "commodity producer"]},
+        },
+        "guidance": {"available": True, "by_metric": {"revenue": {"evidence_ids": ["G1"]}}},
+        "peers": {"peer_metrics": {"PEER1": {"included": True}}, "baskets": {"direct": {"adequate": True}}, "refusals": []},
+        "dependencies": {
+            "dependencies": [
+                {"edge_id": "e1", "quantified": True, "evidence_ids": ["D1"]},
+                {"edge_id": "e2", "quantified": False, "evidence_ids": ["D2"]},
+            ],
+            "coverage": {"accepted_edges": 2, "quantitative_edges": 1, "qualitative_factor_ids": ["fx"]},
+            "material_driver_candidates": [{"factor_id": "fx", "score": 2}],
+        },
+        "accounting_bridge": {"applies_to_forecast": False, "limitation": "content investment not fully reconstructed"},
+        "segmentation": {"approach": "consolidated", "reason": "insufficient_segment_evidence"},
+        "research": {
+            "geopolitical_and_regulatory_exposure": {"risk_evidence": []},
+            "news_and_material_developments": {"items": []},
+        },
+    }
+
+
+class PresetTests(unittest.TestCase):
+    """Depth preset thresholds and override validation."""
+
+    def test_depth_presets_and_budget_overrides(self):
+        quick = research_policy_for_depth("quick")
+        self.assertEqual(quick.depth, "quick")
+        self.assertEqual(quick.objectives, ("decision_blockers", "peers", "news"))
+        self.assertEqual(quick.min_material_voi, 0.02)
+        self.assertEqual(quick.max_actions, 4)
+
+        standard = research_policy_for_depth("standard")
+        self.assertEqual(standard.min_material_voi, 0.01)
+        self.assertEqual(standard.max_actions, 8)
+        for stage in ("operating_drivers", "segments", "dependencies"):
+            self.assertIn(stage, standard.objectives)
+
+        deep = research_policy_for_depth("deep")
+        self.assertEqual(deep.min_material_voi, 0.005)
+        self.assertEqual(deep.max_actions, 12)
+        for stage in ("geopolitical", "corroboration"):
+            self.assertIn(stage, deep.objectives)
+
+        custom = research_policy_for_depth("deep", budget_overrides={"max_actions": 20, "max_http_requests": 5})
+        self.assertEqual(custom.max_actions, 20)
+        self.assertEqual(custom.max_http_requests, 5)
+        self.assertEqual(custom.depth, "deep")
+
+        with self.assertRaises(ValidationError):
+            research_policy_for_depth("unknown")
+        with self.assertRaises(ValidationError):
+            research_policy_for_depth("quick", budget_overrides={"not_a_policy_field": 1})
+
+
+class GapCollectionTests(unittest.TestCase):
+    """Gap registry construction, statuses and order invariance."""
+
+    def test_collects_every_gap_family_with_status(self):
+        gaps = {gap.gap_id: gap for gap in collect_research_gaps(_full_state(), as_of=AS_OF)}
+        self.assertEqual(
+            set(gaps),
+            {
+                "classification_ambiguity",
+                "guidance",
+                "peers",
+                "dependencies",
+                "operating_drivers",
+                "segment_accounting",
+                "geopolitical_exposure",
+                "news_and_events",
+            },
+        )
+        self.assertEqual(gaps["classification_ambiguity"].status, "open")
+        self.assertTrue(gaps["classification_ambiguity"].decision_blocker)
+        self.assertEqual(gaps["guidance"].status, "resolved")
+        self.assertEqual(gaps["guidance"].evidence_ids, ("G1",))
+        self.assertEqual(gaps["peers"].status, "resolved")
+        self.assertEqual(gaps["dependencies"].status, "open")
+        self.assertEqual(gaps["dependencies"].evidence_ids, ("D2",))
+        self.assertTrue(gaps["dependencies"].decision_blocker)
+        self.assertEqual(gaps["operating_drivers"].status, "open")
+        self.assertEqual(gaps["segment_accounting"].status, "open")
+        self.assertTrue(gaps["segment_accounting"].decision_blocker)
+        self.assertEqual(gaps["geopolitical_exposure"].status, "open")
+        self.assertEqual(gaps["news_and_events"].status, "open")
+        # Every gap is a JSON-serialisable registry entry.
+        json.dumps([gap.to_dict() for gap in gaps.values()])
+
+    def test_collection_is_insertion_order_invariant(self):
+        state = _full_state()
+        state["gap_inputs"] = {"news": {"impact_low": 0.1}, "peers": {"uncertainty": 0.2}}
+        forward = [gap.to_dict() for gap in collect_research_gaps(state, as_of=AS_OF)]
+        reordered = dict(reversed(list(state.items())))
+        reordered["gap_inputs"] = dict(reversed(list(state["gap_inputs"].items())))
+        backward = [gap.to_dict() for gap in collect_research_gaps(reordered, as_of=AS_OF)]
+        self.assertEqual(forward, backward)
+
+    def test_terminal_statuses_come_from_state(self):
+        state = {
+            "company_id": "testco",
+            "guidance": {"refused": True},
+            "peers": {"peer_metrics": {}, "baskets": {}, "refusals": [{"reason": "no comparable peers"}]},
+            "dependencies": {"status": "refused", "refusal_reason": "no dependency evidence"},
+            "operating_drivers": {"status": "unavailable"},
+            "news": {"items": [], "unavailable": True},
+            "corroboration": {"independent_sources": 2},
+        }
+        gaps = {gap.gap_id: gap for gap in collect_research_gaps(state, as_of=AS_OF)}
+        self.assertEqual(gaps["guidance"].status, "refused")
+        self.assertEqual(gaps["guidance"].refusal_reason, "management_guidance_refused")
+        self.assertEqual(gaps["peers"].status, "refused")
+        self.assertIn("no comparable peers", gaps["peers"].refusal_reason)
+        self.assertEqual(gaps["dependencies"].status, "refused")
+        self.assertEqual(gaps["dependencies"].refusal_reason, "no dependency evidence")
+        self.assertEqual(gaps["news_and_events"].status, "unavailable")
+        self.assertEqual(gaps["evidence_corroboration"].status, "resolved")
+        self.assertTrue(all(gap.status != "open" for gap in gaps.values()))
+
+    def test_missing_domains_produce_no_gaps(self):
+        self.assertEqual(collect_research_gaps({}, as_of=AS_OF), [])
+
+
+class ScoringTests(unittest.TestCase):
+    """VOI formula, unknown-impact path and review priority."""
+
+    def test_voi_formula_and_inputs(self):
+        gap = ResearchGap(gap_id="g", stage="dependencies", question="q", scope="testco", impact_low=-0.2, impact_high=0.1, uncertainty=0.5, resolvability=0.5)
+        score = score_research_gap(gap, state={})
+        self.assertAlmostEqual(score["voi"], 0.05)
+        self.assertFalse(score["impact_unknown"])
+        self.assertAlmostEqual(score["priority"], 0.05)
+        self.assertEqual(score["inputs"]["potential_impact"], 0.2)
+        self.assertEqual(score["formula_version"], VOI_FORMULA_VERSION)
+
+    def test_unknown_impact_is_not_fabricated(self):
+        blocker = ResearchGap(gap_id="g", stage="dependencies", question="q", scope="testco", decision_blocker=True)
+        score = score_research_gap(blocker, state={})
+        self.assertIsNone(score["voi"])
+        self.assertTrue(score["impact_unknown"])
+        self.assertIsNone(score["inputs"]["potential_impact"])
+        self.assertEqual(score["priority"], 1.0)
+
+        non_blocker = replace(blocker, decision_blocker=False)
+        self.assertEqual(score_research_gap(non_blocker, state={})["priority"], 0.0)
+
+    def test_state_gap_inputs_can_update_materiality(self):
+        gap = ResearchGap(gap_id="news_and_events", stage="news", question="q", scope="testco")
+        self.assertIsNone(score_research_gap(gap, state={})["voi"])
+        state = {"gap_inputs": {"news": {"impact_low": 0.4, "uncertainty": 0.5, "resolvability": 0.5}}}
+        score = score_research_gap(gap, state=state)
+        self.assertAlmostEqual(score["voi"], 0.1)
+        self.assertFalse(score["impact_unknown"])
+
+    def test_decision_blocker_review_priority_is_separate_from_voi(self):
+        gap = ResearchGap(gap_id="g", stage="guidance", question="q", scope="testco", decision_blocker=True, impact_low=0.1, uncertainty=1.0, resolvability=1.0)
+        score = score_research_gap(gap, state={})
+        self.assertAlmostEqual(score["voi"], 0.1)
+        self.assertAlmostEqual(score["priority"], 1.1)
+
+
+class SelectionTests(unittest.TestCase):
+    """Deterministic selection order and adapter contract."""
+
+    def test_executes_adapters_in_voi_order(self):
+        state = _gap_pair_state(news_impact=0.9, geopolitical_impact=0.1)
+        calls = []
+
+        def record(stage):
+            def adapter(gap, state, budget):
+                del state, budget
+                calls.append(gap.gap_id)
+                return {"evidence": [_evidence(f"{stage}-{gap.gap_id}")], "requests": 1, "cost_eur": 0.0}
+
+            return adapter
+
+        adapters = {"news": record("news"), "geopolitical": record("geo")}
+        artifact = run_research_loop(state=state, acquisition={"evidence": []}, policy=_policy(max_actions=5), adapters=adapters, as_of=AS_OF)
+        self.assertEqual(calls, ["news_and_events", "geopolitical_exposure"])
+        self.assertEqual([row["gap_id"] for row in artifact["actions"]], calls)
+        self.assertEqual(artifact["stopping_reasons"], ["all_gaps_resolved"])
+        self.assertTrue(all(gap["status"] == "resolved" for gap in artifact["final_gaps"]))
+        self.assertEqual(artifact["budget_used"]["actions"], 2)
+
+    def test_equal_voi_tie_breaks_by_stage_then_gap_id(self):
+        state = _gap_pair_state(news_impact=0.5, geopolitical_impact=0.5)
+        calls = []
+
+        def record(gap, state, budget):
+            del state, budget
+            calls.append(gap.gap_id)
+            return {"evidence": [_evidence(f"EV-{gap.gap_id}")], "requests": 1}
+
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(max_actions=5),
+            adapters={"news": record, "geopolitical": record},
+            as_of=AS_OF,
+        )
+        # Ascending stage name is the deterministic tie-break: geopolitical < news.
+        self.assertEqual(calls, ["geopolitical_exposure", "news_and_events"])
+        self.assertEqual(artifact["budget_used"]["actions"], 2)
+
+    def test_decision_blockers_are_eligible_even_with_unknown_impact(self):
+        state = {
+            "company_id": "testco",
+            "classification": {"archetype": "operating company", "ambiguity": {"status": "material_conflict", "competing_archetypes": ["a", "b"]}},
+        }
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(min_material_voi=0.99, max_actions=2),
+            adapters={"classification": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        self.assertEqual([row["gap_id"] for row in artifact["actions"]], ["classification_ambiguity"])
+        self.assertIsNone(artifact["actions"][0]["score_inputs"]["potential_impact"])
+        self.assertEqual(artifact["final_gaps"][0]["status"], "resolved")
+
+    def test_adapter_contract_applies_state_updates_evidence_and_budget(self):
+        state = _news_state()
+        seen = {}
+
+        def adapter(gap, research_state, budget):
+            seen["gap_id"] = gap.gap_id
+            seen["budget"] = budget
+            seen["state_is_same"] = research_state is state
+            return {
+                "evidence": [_evidence("NEWS-1", "material development")],
+                "new_usable_evidence_count": 1,
+                "requests": 2,
+                "document_bytes": 19,
+                "cache_hit": True,
+                "cost_eur": 0.25,
+                "error": None,
+                "state_updates": {"news": {"items": [{"evidence_id": "NEWS-1"}]}},
+            }
+
+        acquisition = {"evidence": [], "evidence_by_id": {}}
+        artifact = run_research_loop(
+            state=state,
+            acquisition=acquisition,
+            policy=_policy(max_actions=2),
+            adapters={"news": adapter},
+            as_of=AS_OF,
+        )
+        self.assertEqual(seen["gap_id"], "news_and_events")
+        self.assertTrue(seen["state_is_same"])
+        self.assertEqual(seen["budget"]["remaining_actions"], 2)
+        self.assertEqual(seen["budget"]["remaining_http_requests"], 20)
+        self.assertEqual(seen["budget"]["remaining_gap_actions"], 2)
+        self.assertEqual(state["news"]["items"], [{"evidence_id": "NEWS-1"}])
+        self.assertEqual([row["evidence_id"] for row in acquisition["evidence"]], ["NEWS-1"])
+        self.assertEqual(acquisition["evidence_by_id"]["NEWS-1"]["text"], "material development")
+        action = artifact["actions"][0]
+        self.assertTrue(action["cache_hit"])
+        self.assertEqual(action["http_requests"], 2)
+        self.assertEqual(action["document_bytes"], 19)
+        self.assertAlmostEqual(action["cost_eur"], 0.25)
+        self.assertEqual(artifact["budget_used"], {"actions": 1, "http_requests": 2, "document_bytes": 19, "cost_eur": 0.25})
+        # The adapter-reported state update resolves the gap on recompute.
+        self.assertEqual(artifact["final_gaps"][0]["status"], "resolved")
+
+
+class StoppingTests(unittest.TestCase):
+    """Every material stopping criterion."""
+
+    def test_stops_on_voi_below_materiality(self):
+        state = {"company_id": "testco", "news": {"items": []}, "gap_inputs": {"news": {"impact_low": 0.001, "uncertainty": 1.0, "resolvability": 1.0}}}
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(min_material_voi=0.02),
+            adapters={"news": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        self.assertEqual(artifact["actions"], [])
+        self.assertEqual(artifact["stopping_reasons"], ["voi_below_materiality"])
+        self.assertEqual(artifact["final_gaps"][0]["status"], "open")
+
+    def test_zero_yield_suppresses_only_that_gap(self):
+        state = _gap_pair_state(news_impact=0.9, geopolitical_impact=0.1)
+        calls = []
+
+        def empty(gap, research_state, budget):
+            del research_state, budget
+            calls.append(gap.gap_id)
+            return {"evidence": [], "requests": 1, "cost_eur": 0.0, "error": None}
+
+        def geo_ok(gap, research_state, budget):
+            calls.append(gap.gap_id)
+            return _yielding_adapter()(gap, research_state, budget)
+
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(max_actions=5),
+            adapters={"news": empty, "geopolitical": geo_ok},
+            as_of=AS_OF,
+        )
+        self.assertEqual(calls, ["news_and_events", "geopolitical_exposure"])
+        # A per-gap zero yield is not a global stopping reason when another gap yields.
+        self.assertNotIn("zero_yield", artifact["stopping_reasons"])
+        self.assertIn("all_gaps_resolved", artifact["stopping_reasons"])
+        final = {gap["gap_id"]: gap for gap in artifact["final_gaps"]}
+        self.assertEqual(final["news_and_events"]["status"], "unavailable")
+        self.assertEqual(final["news_and_events"]["refusal_reason"], "zero_usable_evidence_yield")
+        self.assertEqual(final["geopolitical_exposure"]["status"], "resolved")
+        self.assertEqual(artifact["gap_yield"]["news_and_events"]["new_usable_evidence_count"], 0)
+        self.assertEqual(artifact["gap_yield"]["news_and_events"]["reason"], "zero_yield")
+
+    def test_global_zero_yield_recorded_when_no_gap_yields(self):
+        state = _news_state()
+
+        def empty(gap, research_state, budget):
+            del gap, research_state, budget
+            return {"evidence": [], "requests": 1, "cost_eur": 0.0, "error": None}
+
+        artifact = run_research_loop(state=state, acquisition={"evidence": []}, policy=_policy(), adapters={"news": empty}, as_of=AS_OF)
+        self.assertIn("zero_yield", artifact["stopping_reasons"])
+        self.assertIn("all_gaps_resolved", artifact["stopping_reasons"])
+        self.assertEqual(artifact["final_gaps"][0]["status"], "unavailable")
+
+    def test_stops_on_budget_exhausted(self):
+        state = _gap_pair_state(news_impact=0.9, geopolitical_impact=0.5)
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(max_http_requests=1),
+            adapters={"news": _yielding_adapter(requests=1), "geopolitical": _yielding_adapter(requests=1)},
+            as_of=AS_OF,
+        )
+        self.assertEqual(len(artifact["actions"]), 1)
+        self.assertEqual(artifact["budget_used"]["http_requests"], 1)
+        self.assertIn("budget_exhausted", artifact["stopping_reasons"])
+        final = {gap["gap_id"]: gap for gap in artifact["final_gaps"]}
+        self.assertEqual(final["geopolitical_exposure"]["status"], "open")
+
+    def test_stops_on_action_cap(self):
+        state = _gap_pair_state(news_impact=0.9, geopolitical_impact=0.5)
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(max_actions=1),
+            adapters={"news": _yielding_adapter(), "geopolitical": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        self.assertEqual(len(artifact["actions"]), 1)
+        self.assertEqual(artifact["stopping_reasons"], ["action_cap"])
+        final = {gap["gap_id"]: gap for gap in artifact["final_gaps"]}
+        self.assertEqual(final["geopolitical_exposure"]["status"], "open")
+
+    def test_stops_when_all_gaps_resolved(self):
+        state = _news_state()
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(),
+            adapters={"news": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        self.assertEqual(artifact["stopping_reasons"], ["all_gaps_resolved"])
+        self.assertTrue(all(gap["status"] == "resolved" for gap in artifact["final_gaps"]))
+
+    def test_depth_objectives_met_stops_before_deeper_gaps(self):
+        state = {
+            "company_id": "testco",
+            "peers": {"peer_metrics": {"PEER1": {"included": True}}},
+            "research": {"news_and_material_developments": {"items": [{"evidence_id": "N1"}]}},
+            "dependencies": {"coverage": {"accepted_edges": 1, "quantitative_edges": 1, "qualitative_factor_ids": ["fx"]}},
+        }
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=research_policy_for_depth("quick"),
+            adapters={"operating_drivers": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        self.assertEqual(artifact["actions"], [])
+        self.assertEqual(artifact["stopping_reasons"], ["depth_objectives_met"])
+        final = {gap["gap_id"]: gap for gap in artifact["final_gaps"]}
+        self.assertEqual(final["operating_drivers"]["status"], "open")
+        self.assertEqual(final["peers"]["status"], "resolved")
+        self.assertEqual(final["news_and_events"]["status"], "resolved")
+
+    def test_routes_unavailable_is_recorded_and_bounded(self):
+        state = _news_state()
+        artifact = run_research_loop(state=state, acquisition={"evidence": []}, policy=_policy(), adapters={}, as_of=AS_OF)
+        self.assertIn("routes_unavailable", artifact["stopping_reasons"])
+        self.assertIn("all_gaps_resolved", artifact["stopping_reasons"])
+        self.assertEqual(len(artifact["actions"]), 1)
+        self.assertEqual(artifact["actions"][0]["refusal"], "no_adapter_for_route:news_search")
+        self.assertEqual(artifact["final_gaps"][0]["status"], "unavailable")
+
+    def test_adapter_error_marks_gap_unavailable_and_continues(self):
+        state = _gap_pair_state(news_impact=0.9, geopolitical_impact=0.5)
+
+        def broken(gap, research_state, budget):
+            del gap, research_state, budget
+            raise RuntimeError("provider route failed")
+
+        artifact = run_research_loop(
+            state=state,
+            acquisition={"evidence": []},
+            policy=_policy(max_actions=5),
+            adapters={"news": broken, "geopolitical": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        final = {gap["gap_id"]: gap for gap in artifact["final_gaps"]}
+        self.assertEqual(final["news_and_events"]["status"], "unavailable")
+        self.assertIn("RuntimeError: provider route failed", final["news_and_events"]["refusal_reason"])
+        self.assertEqual(final["geopolitical_exposure"]["status"], "resolved")
+        self.assertIn("routes_unavailable", artifact["stopping_reasons"])
+        self.assertEqual(len(artifact["actions"]), 2)
+
+
+class MetamorphicTests(unittest.TestCase):
+    """Order, dedupe, threshold, depth and budget invariants."""
+
+    def test_reordering_state_does_not_change_artifact(self):
+        inputs = {
+            "classification": {"impact_low": 0.2, "uncertainty": 1.0, "resolvability": 1.0},
+            "dependencies": {"impact_low": 0.15, "uncertainty": 1.0, "resolvability": 1.0},
+            "operating_drivers": {"impact_low": 0.1, "uncertainty": 1.0, "resolvability": 1.0},
+            "segments": {"impact_low": 0.05, "uncertainty": 1.0, "resolvability": 1.0},
+            "geopolitical": {"impact_low": 0.03, "uncertainty": 1.0, "resolvability": 1.0},
+            "news": {"impact_low": 0.01, "uncertainty": 1.0, "resolvability": 1.0},
+        }
+        state_a = _full_state()
+        state_a["gap_inputs"] = dict(inputs)
+        state_b = dict(reversed(list(state_a.items())))
+        state_b["gap_inputs"] = dict(reversed(list(inputs.items())))
+        adapters_a = {stage: _yielding_adapter(prefix="A") for stage in inputs}
+        adapters_b = {stage: _yielding_adapter(prefix="A") for stage in reversed(list(inputs))}
+        policy = _policy(max_actions=20, max_http_requests=100, max_document_bytes=10_000_000, max_ai_cost_eur=5.0)
+        artifact_a = run_research_loop(state=state_a, acquisition={"evidence": []}, policy=policy, adapters=adapters_a, as_of=AS_OF)
+        artifact_b = run_research_loop(state=state_b, acquisition={"evidence": []}, policy=policy, adapters=adapters_b, as_of=AS_OF)
+        self.assertEqual(json.dumps(artifact_a, sort_keys=True), json.dumps(artifact_b, sort_keys=True))
+        self.assertEqual([row["gap_id"] for row in artifact_a["actions"]], [row["gap_id"] for row in artifact_b["actions"]])
+
+    def test_duplicate_evidence_does_not_increase_yield(self):
+        state = _news_state()
+        acquisition = {"evidence": [_evidence("DUP", "identical text")], "evidence_by_id": {"DUP": _evidence("DUP", "identical text")}}
+
+        def adapter(gap, research_state, budget):
+            del gap, research_state, budget
+            return {
+                "evidence": [_evidence("DUP", "identical text"), _evidence("DUP-COPY", "identical text"), _evidence("NEW", "unique text")],
+                "new_usable_evidence_count": 3,
+                "requests": 1,
+            }
+
+        artifact = run_research_loop(state=state, acquisition=acquisition, policy=_policy(), adapters={"news": adapter}, as_of=AS_OF)
+        self.assertEqual(artifact["actions"][0]["new_usable_evidence_count"], 1)
+        self.assertEqual(artifact["actions"][0]["evidence_ids"], ["NEW"])
+        self.assertEqual([row["evidence_id"] for row in acquisition["evidence"]], ["DUP", "NEW"])
+        self.assertIn("NEW", acquisition["evidence_by_id"])
+        self.assertNotIn("DUP-COPY", acquisition["evidence_by_id"])
+
+    def test_adapter_that_already_appended_evidence_is_not_duplicated(self):
+        """Planner-backed adapters (run_planner_round) append before returning; the loop must not duplicate."""
+        state = _news_state()
+        acquisition = {"evidence": [], "evidence_by_id": {}}
+
+        def planner_style(gap, research_state, budget):
+            del gap, research_state, budget
+            record = _evidence("PLANNER-1")
+            acquisition["evidence"].append(record)
+            acquisition["evidence_by_id"]["PLANNER-1"] = record
+            return {"evidence": [record], "new_usable_evidence_count": 1, "requests": 1, "cost_eur": 0.0}
+
+        artifact = run_research_loop(state=state, acquisition=acquisition, policy=_policy(), adapters={"news": planner_style}, as_of=AS_OF)
+        self.assertEqual([row["evidence_id"] for row in acquisition["evidence"]], ["PLANNER-1"])
+        self.assertEqual(artifact["actions"][0]["new_usable_evidence_count"], 1)
+        self.assertEqual(artifact["actions"][0]["evidence_ids"], ["PLANNER-1"])
+        self.assertEqual(artifact["final_gaps"][0]["status"], "resolved")
+
+    def test_content_duplicate_alone_yields_zero(self):
+        state = _news_state()
+        acquisition = {"evidence": [_evidence("DUP", "identical text")], "evidence_by_id": {}}
+
+        def adapter(gap, research_state, budget):
+            del gap, research_state, budget
+            return {"evidence": [_evidence("DUP-COPY", "identical text")], "new_usable_evidence_count": 1, "requests": 1}
+
+        artifact = run_research_loop(state=state, acquisition=acquisition, policy=_policy(), adapters={"news": adapter}, as_of=AS_OF)
+        self.assertEqual(artifact["actions"][0]["new_usable_evidence_count"], 0)
+        self.assertIn("zero_yield", artifact["stopping_reasons"])
+        self.assertEqual(artifact["final_gaps"][0]["status"], "unavailable")
+
+    def test_raising_materiality_threshold_cannot_add_actions(self):
+        state = _gap_pair_state(news_impact=0.5, geopolitical_impact=0.02)
+        low = run_research_loop(
+            state=dict(state),
+            acquisition={"evidence": []},
+            policy=_policy(min_material_voi=0.001),
+            adapters={"news": _yielding_adapter(), "geopolitical": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        high = run_research_loop(
+            state=dict(state),
+            acquisition={"evidence": []},
+            policy=_policy(min_material_voi=0.1),
+            adapters={"news": _yielding_adapter(), "geopolitical": _yielding_adapter()},
+            as_of=AS_OF,
+        )
+        low_ids = [row["gap_id"] for row in low["actions"]]
+        high_ids = [row["gap_id"] for row in high["actions"]]
+        self.assertLessEqual(set(high_ids), set(low_ids))
+        self.assertLessEqual(len(high_ids), len(low_ids))
+        self.assertEqual(high_ids, ["news_and_events"])
+
+    def test_deeper_policy_exposes_more_actions_without_exceeding_budget(self):
+        state = {
+            "company_id": "testco",
+            "news": {"items": []},
+            "geopolitical": {"risk_evidence": []},
+            "peers": {"peer_metrics": {}, "baskets": {}},
+            "gap_inputs": {
+                "news": {"impact_low": 0.03, "uncertainty": 1.0, "resolvability": 1.0},
+                "geopolitical": {"impact_low": 0.015, "uncertainty": 1.0, "resolvability": 1.0},
+                "peers": {"impact_low": 0.008, "uncertainty": 1.0, "resolvability": 1.0},
+            },
+        }
+        quick = replace(research_policy_for_depth("quick"), objectives=())
+        deep = replace(research_policy_for_depth("deep"), objectives=())
+        adapters = {"news": _yielding_adapter(), "geopolitical": _yielding_adapter(), "peers": _yielding_adapter()}
+        quick_artifact = run_research_loop(state=dict(state), acquisition={"evidence": []}, policy=quick, adapters=adapters, as_of=AS_OF)
+        deep_artifact = run_research_loop(state=dict(state), acquisition={"evidence": []}, policy=deep, adapters=adapters, as_of=AS_OF)
+        self.assertEqual([row["gap_id"] for row in quick_artifact["actions"]], ["news_and_events"])
+        self.assertEqual([row["gap_id"] for row in deep_artifact["actions"]], ["news_and_events", "geopolitical_exposure", "peers"])
+        self.assertGreater(len(deep_artifact["actions"]), len(quick_artifact["actions"]))
+        self.assertLessEqual(deep_artifact["budget_used"]["actions"], deep.max_actions)
+        for artifact, policy in ((quick_artifact, quick), (deep_artifact, deep)):
+            self.assertLessEqual(artifact["budget_used"]["http_requests"], policy.max_http_requests)
+            self.assertLessEqual(artifact["budget_used"]["document_bytes"], policy.max_document_bytes)
+            self.assertLessEqual(artifact["budget_used"]["cost_eur"], policy.max_ai_cost_eur + 1e-12)
+
+    def test_total_budget_never_exceeded_when_adapter_overreports(self):
+        state = _gap_pair_state(news_impact=0.9, geopolitical_impact=0.5)
+
+        def greedy(gap, research_state, budget):
+            del gap, research_state, budget
+            return {"evidence": [_evidence("HUGE", "x" * 1000)], "requests": 999, "cost_eur": 999.0}
+
+        policy = _policy(max_actions=10, max_http_requests=5, max_document_bytes=500, max_ai_cost_eur=1.0)
+        artifact = run_research_loop(state=state, acquisition={"evidence": []}, policy=policy, adapters={"news": greedy, "geopolitical": greedy}, as_of=AS_OF)
+        self.assertLessEqual(artifact["budget_used"]["actions"], policy.max_actions)
+        self.assertLessEqual(artifact["budget_used"]["http_requests"], policy.max_http_requests)
+        self.assertLessEqual(artifact["budget_used"]["document_bytes"], policy.max_document_bytes)
+        self.assertLessEqual(artifact["budget_used"]["cost_eur"], policy.max_ai_cost_eur + 1e-12)
+        self.assertEqual(artifact["budget_used"]["http_requests"], policy.max_http_requests)
+        self.assertEqual(artifact["budget_used"]["document_bytes"], policy.max_document_bytes)
+        self.assertAlmostEqual(artifact["budget_used"]["cost_eur"], policy.max_ai_cost_eur)
+        self.assertIn("adapter_exceeded_allocated_budget", artifact["actions"][0]["error"])
+        self.assertIn("budget_exhausted", artifact["stopping_reasons"])
+
+    def test_replay_determinism(self):
+        state = _full_state()
+        scene = {
+            "classification": {"impact_low": 0.2, "uncertainty": 1.0, "resolvability": 1.0},
+            "dependencies": {"impact_low": 0.15, "uncertainty": 1.0, "resolvability": 1.0},
+            "operating_drivers": {"impact_low": 0.1, "uncertainty": 1.0, "resolvability": 1.0},
+            "segments": {"impact_low": 0.05, "uncertainty": 1.0, "resolvability": 1.0},
+            "geopolitical": {"impact_low": 0.03, "uncertainty": 1.0, "resolvability": 1.0},
+            "news": {"impact_low": 0.01, "uncertainty": 1.0, "resolvability": 1.0},
+        }
+        state["gap_inputs"] = scene
+        adapters = {stage: _yielding_adapter(prefix="R") for stage in scene}
+        policy = _policy(max_actions=20, max_http_requests=100, max_document_bytes=10_000_000, max_ai_cost_eur=5.0)
+        first = run_research_loop(state=dict(state), acquisition={"evidence": []}, policy=policy, adapters=adapters, as_of=AS_OF)
+        second = run_research_loop(state=dict(state), acquisition={"evidence": []}, policy=policy, adapters=adapters, as_of=AS_OF)
+        self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
+
+
+class ArtifactTests(unittest.TestCase):
+    """Artifact schema, JSON serialisability and unresolved blockers."""
+
+    def test_artifact_schema_and_unresolved_blockers(self):
+        state = {
+            "company_id": "testco",
+            "classification": {"archetype": "operating company", "ambiguity": {"status": "material_conflict", "competing_archetypes": ["a", "b"]}},
+        }
+        artifact = run_research_loop(state=state, acquisition={"evidence": []}, policy=_policy(), adapters={}, as_of=AS_OF)
+        for key in ("initial_gaps", "final_gaps", "policy", "actions", "stopping_reasons", "unresolved_material_blockers", "budget_used", "depth", "gap_yield"):
+            self.assertIn(key, artifact)
+        self.assertEqual(set(artifact["budget_used"]), {"actions", "http_requests", "document_bytes", "cost_eur"})
+        action = artifact["actions"][0]
+        for key in (
+            "gap_id",
+            "stage",
+            "question",
+            "score_inputs",
+            "route",
+            "new_usable_evidence_count",
+            "evidence_ids",
+            "cost_eur",
+            "http_requests",
+            "document_bytes",
+            "cache_hit",
+            "error",
+            "refusal",
+        ):
+            self.assertIn(key, action)
+        self.assertEqual([row["gap_id"] for row in artifact["unresolved_material_blockers"]], ["classification_ambiguity"])
+        self.assertEqual(artifact["depth"], "custom")
+        self.assertEqual(artifact["as_of"], AS_OF.isoformat())
+        json.dumps(artifact)
+
+
+if __name__ == "__main__":
+    unittest.main()

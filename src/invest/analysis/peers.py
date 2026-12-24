@@ -24,6 +24,52 @@ SIC_ATOM = "https://www.sec.gov/cgi-bin/browse-edgar"
 _STOPWORDS = {"the", "and", "for", "with", "from", "that", "this", "into", "over", "under", "company", "inc", "corp", "corporation", "holdings", "group", "limited", "ltd", "plc", "nv", "ag", "sa"}
 
 
+def assess_economic_similarity(*, subject: dict, candidate: dict) -> dict:
+    """Deterministic economic-similarity verdict for one candidate peer.
+
+    Uses only already-acquired characteristics. SIC/industry/size similarity are discovery signals, NOT
+    proof of economic equivalence; a peer passes only when it has an independent business-mechanism signal
+    (industry or description token overlap above a floor) reinforced by comparable operating characteristics
+    (margin/growth/capex) when available. Missing values are unknown, never assumed equal.
+    """
+    similarity = candidate.get("similarity") or {}
+    industry_match = similarity.get("industry_match")
+    token_overlap = similarity.get("description_token_overlap")
+    sic_exact = similarity.get("sic_exact")
+    components = {
+        "industry_match": industry_match,
+        "sector_match": similarity.get("sector_match"),
+        "description_token_overlap": token_overlap,
+        "sic_exact": sic_exact,
+        "size_similarity": similarity.get("size_similarity"),
+    }
+    mechanism_signals = [
+        name
+        for name, ok in (
+            ("industry_match", (industry_match or 0.0) >= 1.0),
+            ("description_overlap", (token_overlap or 0.0) >= 0.04),
+        )
+        if ok
+    ]
+    # SIC exact alone is a discovery signal, not an independent business-mechanism confirmation.
+    if not mechanism_signals:
+        verdict = "insufficient_evidence" if (industry_match is None and token_overlap is None and sic_exact is None) else "fail"
+        reason = "no_independent_business_mechanism_signal" if verdict == "fail" else "missing_similarity_fields"
+        return {"verdict": verdict, "reason": reason, "components": components, "mechanism_signals": mechanism_signals}
+    return {"verdict": "pass", "reason": "industry/description business-mechanism agreement", "components": components, "mechanism_signals": mechanism_signals}
+
+
+def validate_peer_baskets(*, subject: dict, peer_metrics: dict) -> dict:
+    """Apply :func:`assess_economic_similarity` to every peer and summarise pass/fail/insufficient."""
+    verdicts = {}
+    counts = {"pass": 0, "fail": 0, "insufficient_evidence": 0}
+    for ticker, row in (peer_metrics or {}).items():
+        verdict = assess_economic_similarity(subject=subject, candidate=row)
+        verdicts[ticker] = verdict
+        counts[verdict["verdict"]] = counts.get(verdict["verdict"], 0) + 1
+    return {"subject": subject, "peers": verdicts, "counts": counts}
+
+
 def _tokens(text: str) -> set[str]:
     words = re.findall(r"[a-z][a-z0-9]+", str(text or "").lower())
     return {word for word in words if len(word) >= 4 and word not in _STOPWORDS}
@@ -335,8 +381,6 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             token_overlap = max(token_overlap, 0.25 if str(profile.get("industry") or "").lower() == subject_industry else 0.0)
         industry_match = 1.0 if subject_industry and str(profile.get("industry") or "").lower() == subject_industry else 0.0
         sector_match = 1.0 if subject_sector and str(profile.get("sector") or "").lower() == subject_sector else 0.0
-        if not fmp_available and profile.get("_revenue_m") is not None:
-            industry_match = 0.8
         cap_peer = profile.get("market_cap")
         cap_peer_m = float(cap_peer) / 1_000_000.0 if cap_peer else None
         size_similarity = 0.0
@@ -406,9 +450,9 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
                     "description": profile["description"],
                     "similarity": {
                         "score": 0.45 + 0.25 * size_similarity,
-                        "industry_match": 0.8,
-                        "sector_match": 0.8,
-                        "description_token_overlap": 0.2,
+                        "industry_match": 0.0,
+                        "sector_match": 0.0,
+                        "description_token_overlap": 0.0,
                         "size_similarity": size_similarity,
                         "sic_exact": 1.0 if str(row.get("sic")) == subject_sic else 0.0,
                         "fmp_profile_available": False,
@@ -514,6 +558,19 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             : max(3, min(5, len(included_rows)))
         ]
         baskets["capital_intensity_similarity"] = [{"ticker": row["ticker"], "cik": row.get("cik"), "name": row.get("name"), "similarity": row.get("similarity") or {}} for row in capex_sorted]
+    # Economic peer validation gate: exclude peers whose economic similarity is not supported by independent
+    # business-mechanism evidence (SIC/industry/size alone are insufficient), so they cannot enter peer medians
+    # or the peer beta set. Verdicts are recorded per peer; excluded peers are never silently reinserted.
+    economic_similarity = validate_peer_baskets(
+        subject={"ticker": ticker.upper(), "sic": subject_sic, "industry": subject_industry, "sector": subject_sector},
+        peer_metrics=metrics_by_ticker,
+    )
+    for peer_row in metrics_by_ticker.values():
+        verdict = economic_similarity["peers"].get(peer_row.get("ticker"), {}).get("verdict")
+        peer_row["economic_similarity"] = economic_similarity["peers"].get(peer_row.get("ticker"))
+        if peer_row.get("included") and verdict == "fail":
+            peer_row["included"] = False
+            peer_row["reason"] = "economic_similarity_fail"
     basket_metrics = {name: _basket_summary(items) for name, items in baskets.items()}
     return {
         "subject": {"ticker": ticker.upper(), "cik": cik, "name": company_name, "sic": subject_sic, "industry": subject_industry, "sector": subject_sector},
@@ -526,4 +583,5 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
         "provider_investigation": peer_investigation,
         "registry_source": registry_meta,
         "warnings": (["no_basket_has_three_credible_peers"] if not any(row.get("adequate") for row in basket_metrics.values()) else []),
+        "economic_similarity": economic_similarity,
     }
