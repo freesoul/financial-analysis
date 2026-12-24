@@ -333,9 +333,19 @@ def _mean_variance_weights(
     step = min(step, 0.5)
     _ = lipschitz
     mu_vec = [_num(mu.get(order[i])) or 0.0 for i in range(n)]
+
+    def _objective(vec: list[float]) -> float:
+        ret = sum(mu_vec[i] * vec[i] for i in range(n))
+        risk = sum(vec[i] * cov[i][j] * vec[j] for i in range(n) for j in range(n))
+        turn = sum((vec[i] - current[i]) ** 2 for i in range(n)) if current is not None else 0.0
+        return ret - 0.5 * risk_aversion * risk - 0.5 * turnover_penalty * turn
+
     w = [budget / n] * n if budget > 0 else [0.0] * n
     prev = None
+    iterations = 0
+    converged = False
     for _iteration in range(MAX_ITERATIONS):
+        iterations = _iteration + 1
         grad = []
         for i in range(n):
             risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
@@ -344,9 +354,30 @@ def _mean_variance_weights(
         proposal = [w[i] - step * grad[i] for i in range(n)]
         w = _project_long_only_budget(proposal, max_single=max_single, budget=budget)
         if prev is not None and sum(abs(w[i] - prev[i]) for i in range(n)) < 1e-10:
+            converged = True
             break
         prev = list(w)
-    return w, {"method": "projected_gradient_mean_variance", "step": step, "risk_aversion": risk_aversion, "turnover_penalty": turnover_penalty}
+    # Optimality residual: norm of the projected-gradient step at the solution (0 == KKT-optimal
+    # within the active set). Reported separately from constraint feasibility.
+    residual_grad = []
+    for i in range(n):
+        risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
+        turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
+        residual_grad.append(-(mu_vec[i] - risk_term - turn_term))
+    step_vec = [step * g for g in residual_grad]
+    projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget)
+    gradient_residual = math.sqrt(sum((projected[i] - w[i]) ** 2 for i in range(n)))
+    return w, {
+        "method": "projected_gradient_mean_variance",
+        "step": step,
+        "risk_aversion": risk_aversion,
+        "turnover_penalty": turnover_penalty,
+        "iterations": iterations,
+        "converged": converged or gradient_residual < 1e-8,
+        "gradient_residual": gradient_residual,
+        "objective": _objective(w),
+        "hit_iteration_cap": iterations >= MAX_ITERATIONS and not converged,
+    }
 
 
 def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float) -> list[float]:
@@ -451,22 +482,23 @@ def optimize_portfolio(
     results = {}
     requested = methods or ["current", "risk_budget", "mean_variance", "downside", "uncertainty_adjusted", "turnover_penalized"]
     for method in requested:
+        solver_meta = {"method": method, "converged": None, "size_method": "analytic"}
         if method == "current":
             weights = _weights_dict(order, current_vector_nav)
         elif method == "risk_budget":
             weights = _weights_dict(order, _risk_budget_weights(order, cov, budget=budget, max_single=max_single))
         elif method == "mean_variance":
-            weights, _ = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
-            weights = _weights_dict(order, weights)
+            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
+            weights = _weights_dict(order, wvec)
         elif method == "downside":
-            weights, _ = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
-            weights = _weights_dict(order, weights)
+            wvec, solver_meta = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
+            weights = _weights_dict(order, wvec)
         elif method == "uncertainty_adjusted":
-            weights, _ = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
-            weights = _weights_dict(order, weights)
+            wvec, solver_meta = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
+            weights = _weights_dict(order, wvec)
         elif method == "turnover_penalized":
-            vector, _meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty)
-            weights = _weights_dict(order, vector)
+            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty)
+            weights = _weights_dict(order, wvec)
         else:
             raise ValueError(f"unknown optimization method: {method}")
         cash_weight = max(0.0, 1.0 - sum(weights.values()))
@@ -488,6 +520,7 @@ def optimize_portfolio(
             "weights": weights,
             "nav_weights": nav_weights,
             "cash_weight": cash_weight,
+            "solver": solver_meta,
             "turnover_vs_current": turnover,
             "expected_return": stats["expected_return"],
             "volatility": stats["volatility"],
@@ -535,8 +568,13 @@ def optimize_portfolio(
         "methods": results,
         "recommended_method": recommended,
         "actionable": actionable,
-        "convergence": {"status": "converged" if all(result["constraints"]["feasible"] for result in results.values()) else "constraint_violations"},
+        "convergence": {
+            "solver_converged": all((result.get("solver") or {}).get("converged") in (True, None) for result in results.values()),
+            "all_feasible": all(result["constraints"]["feasible"] for result in results.values()),
+            "note": "solver_converged is the numerical optimisation status; all_feasible is constraint satisfaction; recommendation_eligible is separate (see recommended_method).",
+        },
         "optimality_diagnostics": {
+            "solver_meta": {method: result.get("solver") for method, result in results.items()},
             "estimation_error_safeguards": [
                 "capped expected returns",
                 "expected-return shrinkage toward the cross-sectional mean",

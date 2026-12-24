@@ -25,7 +25,7 @@ from invest.portfolio.decisions import EXIT, INCREASE, INSUFFICIENT, REDUCE, bui
 from invest.portfolio.eligibility import action_permissions, calibrate_findings
 from invest.portfolio.expected_returns import investment_return_scenarios, scenario_return
 from invest.portfolio.multiaccount import compute_trades, round_quantity
-from invest.portfolio.optimizer import build_investable_base, optimize_portfolio
+from invest.portfolio.optimizer import _mean_variance_weights, build_investable_base, optimize_portfolio
 from invest.portfolio.optimizer_constraints import evaluate_constraints
 from invest.portfolio.research_decisions import decisions_for_issuer, record_decision
 from invest.portfolio.research_plan import research_plan
@@ -684,6 +684,95 @@ class OptimizerTests(unittest.TestCase):
         mapped = covariance_for_assets(result, ["A", "B", "C"], 0.0225)
         self.assertEqual(len(mapped["covariance"]), 3)
         self.assertTrue(mapped["psd"])
+
+
+class OptimizerMathTests(unittest.TestCase):
+    """Independent analytic references for the projected-gradient mean-variance solver (spec §8)."""
+
+    def test_two_asset_min_variance_matches_analytic(self):
+        s1, s2, rho = 0.20, 0.30, 0.20
+        cov = [[s1 * s1, rho * s1 * s2], [rho * s1 * s2, s2 * s2]]
+        w, meta = _mean_variance_weights(["A", "B"], {"A": 0.0, "B": 0.0}, cov, budget=1.0, max_single=1.0, risk_aversion=1000.0)
+        analytic_w1 = (s2 * s2 - rho * s1 * s2) / (s1 * s1 + s2 * s2 - 2 * rho * s1 * s2)
+        self.assertAlmostEqual(w[0], analytic_w1, places=3)
+        self.assertTrue(meta["converged"])
+
+    def test_three_asset_unconstrained_solution(self):
+        cov = [[0.04, 0.01, 0.0], [0.01, 0.09, 0.02], [0.0, 0.02, 0.16]]
+        mu = {"A": 0.10, "B": 0.08, "C": 0.12}
+        w, meta = _mean_variance_weights(["A", "B", "C"], mu, cov, budget=1.0, max_single=1.0, risk_aversion=2.0)
+        # KKT (interior, budget binding, long-only inactive, risk_aversion λ):
+        #   μ - λΣw - lambda1 = 0  =>  w = Σ⁻¹(μ - lambda1)/λ,  with lambda set so 1'w = budget.
+        inv = _inv(cov)
+        muv = [mu["A"], mu["B"], mu["C"]]
+        lam = 2.0
+        s1 = [sum(inv[i]) for i in range(3)]
+        a = sum(inv[i][j] * muv[j] for i in range(3) for j in range(3))
+        nu = (a - lam * 1.0) / sum(s1)
+        expected = [sum(inv[i][j] * (muv[j] - nu) for j in range(3)) / lam for i in range(3)]
+        for i in range(3):
+            self.assertAlmostEqual(w[i], expected[i], places=3)
+        self.assertTrue(meta["converged"])
+        self.assertLess(meta["gradient_residual"], 1e-4)
+
+    def test_single_position_cap_binds(self):
+        cov = [[0.04, 0.0], [0.0, 0.09]]
+        mu = {"A": 0.30, "B": 0.02}
+        w, _ = _mean_variance_weights(["A", "B"], mu, cov, budget=1.0, max_single=0.25, risk_aversion=2.0)
+        self.assertLessEqual(w[0], 0.25 + 1e-9)
+
+    def test_zero_budget_allocates_zero(self):
+        cov = [[0.04]]
+        w, _ = _mean_variance_weights(["A"], {"A": 0.2}, cov, budget=0.0, max_single=1.0, risk_aversion=2.0)
+        self.assertAlmostEqual(sum(w), 0.0, places=9)
+
+    def test_negative_expected_returns_long_only_and_bounded(self):
+        # Long-only MV never shorts; with all-negative mu it may still hold the budget (cash has no
+        # modelled return) but it must stay non-negative and converge. A single deeply negative name
+        # surrounded by zero-return peers is driven to zero.
+        cov = [[0.04, 0.0], [0.0, 0.04]]
+        w, meta = _mean_variance_weights(["A", "B"], {"A": -0.5, "B": 0.0}, cov, budget=1.0, max_single=1.0, risk_aversion=5.0)
+        self.assertTrue(all(x >= -1e-9 for x in w))
+        self.assertLessEqual(w[0], 0.05)  # the negative-return asset is essentially excluded
+        self.assertTrue(meta["converged"])
+
+    def test_solver_convergence_reported_separately(self):
+        # Build a simple base and assert diagnostics keys exist and are separate booleans.
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=0.0)
+        assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=120.0, price=100.0), None) for sym in ("A", "B")]
+        b = build_investable_base(computed, assessments)
+        res = optimize_portfolio(b, assessments, covariance=None, constraints={"max_single_position": 1.0})
+        self.assertIn("solver_converged", res["convergence"])
+        self.assertIn("all_feasible", res["convergence"])
+        self.assertIn("solver_meta", res["optimality_diagnostics"])
+
+    def test_dominated_portfolio_no_improvement(self):
+        # Identical assets, identical returns: no method should beat current materially; current wins.
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=0.0)
+        assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=100.0, price=100.0), None) for sym in ("A", "B")]
+        b = build_investable_base(computed, assessments)
+        res = optimize_portfolio(b, assessments, covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 0.0})
+        # With zero turnover allowed, current (feasible) should be retained.
+        self.assertEqual(res["recommended_method"]["method"], "current")
+
+
+def _inv(m):
+    a = [list(row) for row in m]
+    n = len(a)
+    inv = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(a[r][col]))
+        a[col], a[pivot] = a[pivot], a[col]
+        inv[col], inv[pivot] = inv[pivot], inv[col]
+        pv = a[col][col]
+        a[col] = [x / pv for x in a[col]]
+        inv[col] = [x / pv for x in inv[col]]
+        for r in range(n):
+            if r != col and abs(a[r][col]) > 1e-15:
+                f = a[r][col]
+                a[r] = [a[r][k] - f * a[col][k] for k in range(n)]
+                inv[r] = [inv[r][k] - f * inv[col][k] for k in range(n)]
+    return inv
 
 
 class CostAndTaxTests(unittest.TestCase):
