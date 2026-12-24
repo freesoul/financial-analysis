@@ -235,8 +235,13 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             implied_roics = []
             prev_nopat = float(profile["actuals"].get("operating_income") or 0.0) * (1.0 - float(profile["actuals"].get("cash_tax_rate") or 0.21))
             prev_revenue = float(profile["actuals"].get("revenue") or 0.0)
+            # Reinvestment base must include intangible/content investment, not just tangible capex, or a
+            # capital-light business (e.g. streaming content expensed via amortization) shows an
+            # implausibility-high incremental ROIC because invested capital is understated.
+            content_base = float(profile["actuals"].get("capex_intangible") or 0.0) + float(profile["actuals"].get("content_additions") or 0.0) + float(profile["actuals"].get("content_cash") or 0.0)
             for row in rows:
-                invested_increment = float(row.get("capex", 0.0)) - float(row.get("depreciation_amortization", 0.0)) + float(row.get("nwc_change", 0.0))
+                intangible = float(row.get("capex_intangible") or 0.0) + float(row.get("content_additions") or 0.0)
+                invested_increment = float(row.get("capex", 0.0)) + intangible - float(row.get("depreciation_amortization", 0.0)) + float(row.get("nwc_change", 0.0))
                 nopat = float(row.get("ebit", 0.0)) * (1.0 - float(row.get("cash_tax_rate", 0.21)))
                 if invested_increment > 0 and nopat > prev_nopat:
                     implied_roics.append((nopat - prev_nopat) / invested_increment)
@@ -244,14 +249,22 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
             avg_roic = _median(implied_roics)
             historical_roic = anchors.get("current_roic") or anchors.get("roic_median")
             if avg_roic is not None:
-                forecast_checks.append(
-                    {
-                        "name": "implied_incremental_roic",
-                        "value": avg_roic,
-                        "historical_roic": historical_roic,
-                        "status": "warning" if historical_roic is not None and abs(avg_roic - historical_roic) > 0.12 else "pass",
-                    }
-                )
+                implausibly_high = avg_roic > 1.0 and content_base == 0.0
+                check = {
+                    "name": "implied_incremental_roic",
+                    "value": avg_roic,
+                    "historical_roic": historical_roic,
+                    "status": "warning" if historical_roic is not None and abs(avg_roic - historical_roic) > 0.12 else "pass",
+                }
+                if implausibly_high:
+                    # The reinvestment base omits expensed content/intangible investment; do not present
+                    # the inflated figure as a normal ROIC signal.
+                    check["status"] = "reinvestment_base_incomplete"
+                    check["note"] = (
+                        "Implied incremental ROIC exceeds 100% because expensed content/intangible investment is not in the tangible-capital base; treat as not comparable to historical ROIC."
+                    )
+                    check["reinvestment_base_reliable"] = False
+                forecast_checks.append(check)
             if float(forecast.get("metric_safeguards", {}).get("double_tax_guard_violations", 0)) > 0:
                 forecast_checks.append({"name": "double_tax_guard", "status": "warning", "value": forecast.get("metric_safeguards", {})})
         except (ValidationError, ValueError, KeyError, TypeError, ZeroDivisionError) as exc:

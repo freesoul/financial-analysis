@@ -134,3 +134,31 @@ class ValuationRangeInvariants(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReinvestmentBaseInvariants(unittest.TestCase):
+    """Content/intangible investment omitted from the tangible base must not yield a 'normal' ROIC (7.2G #12)."""
+
+    def test_implausibly_high_roic_flagged_incomplete_base(self):
+        from invest.analysis.economic_validation import validate_economic_forecast
+
+        # Netflix-like capital-light economics: small tangible capex vs large operating leverage ->
+        # incremental ROIC far above 100% because expensed content investment is not in the base.
+        history = [{"period_end": "2024-12-31", "metrics": {"revenue": 39000.0, "operating_income": 10000.0, "capex": 600.0, "depreciation_amortization": 300.0}}]
+        profile = {"actuals": {"revenue": 49734.0, "operating_income": 15564.0, "cash_tax_rate": 0.21, "depreciation_amortization": 333.0, "capex": 688.0, "nwc_change": 50.0, "diluted_shares": 430.0}}
+        assumptions = [
+            {"metric": "revenue_growth", "values": [0.12] * 5, "provenance": "independent_forecast", "evidence_ids": ["E1"], "rationale": "x", "mechanism": "capacity"},
+            {"metric": "ebit_margin", "values": [0.31] * 5, "provenance": "independent_forecast", "evidence_ids": ["E1"], "rationale": "x", "mechanism": "leverage"},
+            {"metric": "cash_tax_rate", "values": [0.21] * 5, "provenance": "derived_calculation", "evidence_ids": [], "rationale": "x"},
+            {"metric": "dep_amort_pct_revenue", "values": [0.0067] * 5, "provenance": "derived_calculation", "evidence_ids": [], "rationale": "x"},
+            {"metric": "capex_pct_revenue", "values": [0.0138] * 5, "provenance": "derived_calculation", "evidence_ids": [], "rationale": "x"},
+            {"metric": "nwc_pct_incremental_revenue", "values": [0.02] * 5, "provenance": "independent_forecast", "evidence_ids": [], "rationale": "x"},
+        ]
+        evidence = [{"evidence_id": "E1", "kind": "filing_excerpt", "text": "Capacity and pricing support growth."}]
+        result = validate_economic_forecast(
+            profile=profile, assumptions=assumptions, ai_validation={}, history=history, peers={"peer_metrics": {}}, evidence=evidence, conditions={}, dependencies={}, horizon=5
+        )
+        check = [c for c in result["forecast_checks"] if c["name"] == "implied_incremental_roic"]
+        self.assertTrue(check)
+        self.assertEqual(check[0]["status"], "reinvestment_base_incomplete")
+        self.assertFalse(check[0]["reinvestment_base_reliable"])
