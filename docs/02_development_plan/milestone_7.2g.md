@@ -255,11 +255,11 @@ are reported as outstanding, with all deterministic implementation/testing compl
 | D classification | **in progress** | fixes #1, #3; evidence-scoped revenue-model classifier (`analysis/classification.py`), junk-tag suppression, provenance. AI-role proposal wiring deferred. |
 | E research depth | **in progress** | fixes #19; horizon from business economics, independent of depth. Controlled quick/std/deep comparison pending. |
 | F management/guidance | not started | fixes #4, #5 |
-| G dependencies | not started | fixes #9, #10, #11 |
+| G dependencies | **in progress** | fixes #10, #11 (scenario transmission now material: overlay applies alongside schedule; NFLX bear/bull spread $3.32). #9 (A-D before E) open. |
 | H macro/sector/news | **in progress** | fixes #2 (sector) and #17 (cover-page/address/table news filter). Deeper news reliability ranking open. |
 | I accounting/valuation | not started | fixes #12, #13 |
 | J forecasts/uncertainty | **in progress** | fixes #16 (valuation range now reconciles with WACC/terminal sensitivity); scenario transmission (#10,#11) open. |
 | K peers | not started | fixes #11 |
 | L red flags | **in progress** | fixes #15 (coverage-aware business risk: insufficient coverage never 'low'); #7 exercised via period consistency. Legacy-vs-7.2E consolidation open. |
-| M report | not started | fixes #18 |
+| M report | **in progress** | fixes #18 (readable status/coverage header; no raw dict/tuple dumps in prose). Full 13-section redesign + charts open. |
 | N validation | not started | baseline regen + metamorphic |
