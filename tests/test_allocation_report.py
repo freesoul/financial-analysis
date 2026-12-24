@@ -87,7 +87,8 @@ class AllocationReportTests(unittest.TestCase):
 
     def test_no_action_and_guarantee(self):
         report = _report()
-        self.assertEqual(report["11_drawdown"]["guarantee"], "none (drawdowns are probabilistic, not guaranteed)")
+        self.assertIn("drawdowns are probabilistic, not guaranteed", report["11_drawdown"]["guarantee"])
+        self.assertIn("zero observed exceedances is not zero risk", report["11_drawdown"]["guarantee"])
         self.assertIn("delta_return", report["16_no_action_comparison"])
 
 

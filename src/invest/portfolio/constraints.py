@@ -9,18 +9,20 @@ Never guarantees a maximum drawdown.
 
 from __future__ import annotations
 
+import math
+
 from .allocation_sim import (
     allocation_stress,
     block_bootstrap_returns,
+    covariance_model_from_override,
     default_stress_scenarios,
+    exceedance_statistics,
     monte_carlo_wealth,
 )
 
 
 def _approx_drawdown_diagnostic(vol: float, horizon: int) -> float:
     """Legacy heuristic retained ONLY as a labelled diagnostic (not a decision input)."""
-    import math
-
     return min(0.95, vol * math.sqrt(max(1, horizon)) * 1.3)
 
 
@@ -36,29 +38,29 @@ def assess_drawdown(
     portfolio_return_sample: list[float] | None = None,
     seed: int = 11,
     n_sims: int = 4000,
+    model: dict | None = None,
 ) -> dict:
     """Simulation-based drawdown and tolerance analysis for a candidate allocation.
 
-    Returns median / severe drawdown percentiles from a Monte Carlo, the conditional
-    frequency of exceeding the investor's drawdown tolerance, the worst applicable
-    stress-scenario loss, a block-bootstrap view when a return sample exists, and a
-    liquidity-shortfall flag. The legacy heuristic is reported only as ``diagnostic``.
+    Drawdown percentiles and the tolerance-exceedance frequency are computed from the
+    SAME set of ``n_sims`` Monte-Carlo paths (on the shared covariance ``model``): the
+    exceedance frequency is the empirical fraction of simulated paths whose max drawdown
+    exceeds ``investor_max_drawdown`` — never an interpolation of the percentiles — and its
+    95% Wilson interval is reported. Zero observed exceedances does not imply zero risk:
+    the interval upper bound quantifies the residual plausible frequency. The legacy
+    heuristic is reported only as ``diagnostic``.
     """
-    mc = monte_carlo_wealth(mu, vol, weights, horizon_years=horizon_years, n_sims=n_sims, periods_per_year=12, withdrawals=withdrawals, inflation=inflation, seed=seed)
+    if model is None:
+        model = covariance_model_from_override(vol, None)
+    mc = monte_carlo_wealth(mu, vol, weights, horizon_years=horizon_years, n_sims=n_sims, periods_per_year=12, withdrawals=withdrawals, inflation=inflation, seed=seed, model=model)
     dd = mc.get("max_drawdown_distribution") or {}
     median_dd = dd.get("p50")
     p90_dd = dd.get("p90")
     p95_dd = dd.get("p95")
-    exceed_freq = None
-    if investor_max_drawdown is not None and median_dd is not None and p95_dd is not None:
-        # Rough conditional frequency: interpolate the tolerance within [p50, p95].
-        if investor_max_drawdown <= median_dd:
-            exceed_freq = 0.5
-        elif investor_max_drawdown >= p95_dd:
-            exceed_freq = 0.05
-        else:
-            span = p95_dd - median_dd
-            exceed_freq = 0.5 - 0.45 * ((investor_max_drawdown - median_dd) / span) if span > 0 else 0.5
+    paths = mc.get("drawdown_paths") or []
+    exceed = None
+    if investor_max_drawdown is not None and paths:
+        exceed = exceedance_statistics(paths, float(investor_max_drawdown))
     stress = allocation_stress(weights, default_stress_scenarios())
     worst = None
     worst_name = None
@@ -88,11 +90,16 @@ def assess_drawdown(
         "simulation": "monte_carlo_max_drawdown",
         "n_sims": mc.get("n_sims"),
         "horizon_years": horizon_years,
+        "periods_per_year": mc.get("periods_per_year"),
+        "seed": seed,
+        "covariance_fingerprint": mc.get("covariance_fingerprint"),
+        "covariance_source": mc.get("covariance_source"),
         "median_max_drawdown": median_dd,
         "severe_drawdown_p90": p90_dd,
         "severe_drawdown_p95": p95_dd,
         "investor_max_drawdown": investor_max_drawdown,
-        "frequency_exceeding_tolerance": exceed_freq,
+        "drawdown_exceedance": exceed,
+        "frequency_exceeding_tolerance": exceed.get("empirical_frequency") if exceed else None,
         "median_within_tolerance": tolerance_within,
         "worst_stress_scenario": worst_name,
         "worst_stress_return": worst,

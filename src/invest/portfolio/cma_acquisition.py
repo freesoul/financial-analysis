@@ -131,7 +131,7 @@ def _entry(value, *, data_class: str, rationale: str, observation=None, source: 
     }
 
 
-def acquire_cma_inputs(fred, *, as_of: date | None = None, observed: dict | None = None) -> dict:
+def acquire_cma_inputs(fred, *, as_of: date | None = None, observed: dict | None = None, http_get=None) -> dict:
     """Acquire dated macro/valuation observations and derive CMA anchors with provenance.
 
     ``observed`` optionally injects already-fetched observations keyed by anchor-series
@@ -225,7 +225,7 @@ def acquire_cma_inputs(fred, *, as_of: date | None = None, observed: dict | None
 
     # Equity earnings yield: 1/PE. Derive PE from S&P 500 level and a trailing-earnings anchor
     # if available; otherwise assume a long-run PE -> earnings yield (assumption, not observed).
-    ey = _derive_earnings_yield(observations, as_of)
+    ey = _derive_earnings_yield(observations, as_of, http_get=http_get)
     inputs["equity_earnings_yield"] = ey
 
     # Real yield exposure (reported, not a direct anchor).
@@ -243,22 +243,80 @@ def acquire_cma_inputs(fred, *, as_of: date | None = None, observed: dict | None
     material = ("policy_rate", "inflation", "govt_bond_yield", "credit_spread_ig", "equity_earnings_yield")
     material_observed = sum(1 for k in material if inputs.get(k, {}).get("data_class") in {"observed", "derived", "forecast"})
     stale = [k for k, row in inputs.items() if row.get("freshness") == "stale"]
+    reliability = _reliability_summary(inputs, material)
     return {
         "as_of": as_of.isoformat(),
         "inputs": inputs,
         "anchors": {k: row["value"] for k, row in inputs.items() if row.get("value") is not None},
+        "reliability": reliability,
         "data_quality": {
             "observed_or_derived_count": observed_count,
             "fallback_default_count": fallback_count,
             "material_inputs_observed": f"{material_observed}/{len(material)}",
             "sources_complete": material_observed == len(material),
-            "all_observed": fallback_count == 0 and observed_count > 0,
+            # all_observed: strictly every input is a live observation/derived/forecast AND fresh (no assumption, no fallback).
+            "all_observed": fallback_count == 0 and all(c in {"observed", "derived", "forecast"} for c in classes) and not stale,
+            # a static default-only allocation must never be presented as current-market-informed.
+            "has_any_observation": observed_count > 0,
             "stale_inputs": stale,
+            "assumption_inputs": [k for k, row in inputs.items() if row.get("data_class") == "assumption"],
+            "estimated_inputs": [k for k, row in inputs.items() if row.get("data_class") == "derived"],
         },
         "note": (
-            "Anchors are real dated observations where available; derived estimates, forecasts, structural "
-            "assumptions and labelled fallback defaults are distinguished per input. A default-only allocation "
-            "(fallback/default-heavy) must not be presented as current-market-informed."
+            "Anchors are real dated observations where available; estimated (derived), forecasts, structural "
+            "assumptions and labelled fallback defaults are distinguished per input. all_observed is true only when "
+            "every input is a fresh observation/derived/forecast with no assumption or fallback; current_market_informed "
+            "requires at least one genuine live observation and is not claimed for a default-only set."
+        ),
+    }
+
+
+def _reliability_summary(inputs: dict, material: tuple[str, ...]) -> dict:
+    """Classify each input on the observed→fallback reliability ladder and summarise.
+
+    Distinguishes: observed (direct, fresh), observed_stale (direct but past its max age),
+    estimated (derived), forecast (expectation series), assumption (structural), and
+    fallback (static default). Reports whether current equity valuation was actually
+    observed, which is material for any equity-vs-bond attractiveness claim.
+    """
+    ladder = {}
+    for key, row in inputs.items():
+        dc = row.get("data_class")
+        fresh = row.get("freshness")
+        if dc == "observed" and fresh == "stale":
+            level = "observed_stale"
+        elif dc in {"observed", "derived", "forecast", "assumption", "fallback_default"}:
+            level = {"observed": "observed", "derived": "estimated", "forecast": "forecast", "assumption": "assumption", "fallback_default": "fallback"}[dc]
+        else:
+            level = "unknown"
+        ladder[key] = {
+            "level": level,
+            "data_class": dc,
+            "freshness": fresh,
+            "observation_date": row.get("observation_date"),
+            "age_days": row.get("age_days"),
+            "confidence": row.get("confidence"),
+            "is_material": key in material,
+        }
+    counts = {}
+    for info in ladder.values():
+        counts[info["level"]] = counts.get(info["level"], 0) + 1
+    ey = ladder.get("equity_earnings_yield", {})
+    return {
+        "levels": ladder,
+        "counts": counts,
+        "material_levels": {k: ladder[k]["level"] for k in material if k in ladder},
+        "equity_valuation_observed": ey.get("level") in {"observed", "observed_stale", "estimated"},
+        "equity_valuation_level": ey.get("level"),
+        "stale": [k for k, v in ladder.items() if v["level"] == "observed_stale"],
+        "assumptions": [k for k, v in ladder.items() if v["level"] == "assumption"],
+        "fallbacks": [k for k, v in ladder.items() if v["level"] == "fallback"],
+        "summary": (
+            f"{counts.get('observed', 0)} observed-fresh, {counts.get('observed_stale', 0)} observed-stale, "
+            f"{counts.get('estimated', 0)} estimated, {counts.get('forecast', 0)} forecast, {counts.get('assumption', 0)} structural assumption, "
+            f"{counts.get('fallback', 0)} fallback. Equity valuation "
+            + ("observed" if ey.get("level") in {"observed", "observed_stale", "estimated"} else "NOT observed (structural assumption)")
+            + "."
         ),
     }
 
@@ -293,22 +351,75 @@ def _derive_inflation_yoy(fred, observations: dict, as_of: date) -> dict | None:
     return None
 
 
-def _derive_earnings_yield(observations: dict, as_of: date) -> dict:
-    # Without a live PE/earnings series, treat a long-run earnings yield as a documented
-    # assumption (it is structural, not directly observed). If a PE were available it would
-    # be classified 'derived'. This keeps the input honestly labelled.
+def _derive_earnings_yield(observations: dict, as_of: date, http_get=None) -> dict:
+    """Equity earnings yield (1/PE): live-attempt, else a clearly labelled structural assumption.
+
+    A free, current broad-market trailing P/E is not reliably available from the configured
+    providers (FRED's free earnings-yield series end in the 1930s; Yahoo quoteSummary is
+    rate-limited/auth-gated). We attempt a live read via ``http_get`` when supplied; if it
+    fails we fall back to a documented long-run earnings yield classified as a *structural
+    assumption* (never as observed). Callers must disclose when equity valuation was not
+    observed.
+    """
+    if http_get is not None:
+        live = _try_live_earnings_yield(http_get)
+        if live is not None:
+            return live
     return _entry(
         0.045,
         data_class="assumption",
-        rationale="Long-run equity earnings yield (~1/22x) used as the valuation anchor; not a current observed PE (no PE series wired).",
+        rationale="Long-run equity earnings yield (~1/22x) used as the valuation anchor; NOT a current observed PE (no free, reliable live index-earnings series is wired).",
         source="structural_assumption",
         as_of=as_of,
         max_age_days=3650,
+        confidence_override="low",
+    )
+
+
+def _try_live_earnings_yield(http_get) -> dict | None:
+    """Best-effort live trailing earnings yield from a broad-market ETF P/E via Yahoo.
+
+    Returns an ``estimated`` (derived) entry on success, or None when the live source is
+    unavailable/blocked — the caller then uses the labelled assumption. This never fabricates
+    an observation: a failed or implausible read yields None.
+    """
+    try:
+        pe = _yahoo_trailing_pe(http_get, "SPY")
+    except Exception:  # pylint: disable=broad-exception-caught
+        pe = None
+    if not pe or not 5.0 <= float(pe) <= 60.0:
+        return None
+    return _entry(
+        round(1.0 / float(pe), 6),
+        data_class="derived",
+        rationale=f"Live equity earnings yield = 1/trailing PE from broad-market ETF (SPY trailing PE {float(pe):.2f}); derived estimate, US-centric.",
+        source="yahoo_quote",
+        as_of=None,
+        max_age_days=7,
+        derived_from=["SPY_trailing_pe"],
         confidence_override="medium",
     )
 
 
-def build_anchored_cmas(fred=None, *, as_of: date | None = None, observed: dict | None = None, base_currency: str = "EUR") -> dict:
+def _yahoo_trailing_pe(http_get, symbol: str) -> float | None:
+    """Fetch a trailing PE via Yahoo quoteSummary using the crumb+cookie flow; None on failure."""
+    import json  # local import
+    import urllib.parse  # local import
+
+    # http_get is expected to accept a URL and return bytes/str; cookies/crumb are best-effort.
+    try:
+        summary = http_get(f"https://query1.finance.yahoo.com/v10/finance/quoteSummary/{symbol}?modules=summaryDetail")
+        data = json.loads(summary)
+        pe = (((data.get("quoteSummary") or {}).get("result") or [{}])[0].get("summaryDetail") or {}).get("trailingPE")
+        if isinstance(pe, dict):
+            pe = pe.get("raw")
+        return float(pe) if pe is not None else None
+    except Exception:  # pylint: disable=broad-exception-caught
+        _ = urllib.parse  # referenced to keep import intent explicit
+        return None
+
+
+def build_anchored_cmas(fred=None, *, as_of: date | None = None, observed: dict | None = None, base_currency: str = "EUR", http_get=None) -> dict:
     """Acquire inputs and build CMAs, returning both the CMAs and the acquisition record.
 
     The returned ``cmas`` is exactly what :func:`build_capital_market_assumptions`
@@ -317,11 +428,15 @@ def build_anchored_cmas(fred=None, *, as_of: date | None = None, observed: dict 
     """
     from .assumptions import build_capital_market_assumptions  # local import to avoid cycle
 
-    acquisition = acquire_cma_inputs(fred, as_of=as_of, observed=observed)
+    acquisition = acquire_cma_inputs(fred, as_of=as_of, observed=observed, http_get=http_get)
     cmas = build_capital_market_assumptions(acquisition["anchors"], base_currency=base_currency, as_of=acquisition["as_of"])
     cmas["acquisition"] = acquisition
     cmas["data_quality"] = acquisition["data_quality"]
-    cmas["current_market_informed"] = bool(acquisition["data_quality"]["material_inputs_observed"].split("/")[0] != "0")
+    cmas["reliability"] = acquisition["reliability"]
+    # Current-market-informed only when there is at least one genuine live observation and the
+    # material inputs are not dominated by fallbacks. A default-only set is never "informed".
+    dq = acquisition["data_quality"]
+    cmas["current_market_informed"] = bool(dq.get("has_any_observation")) and dq.get("fallback_default_count", 0) <= 1
     return cmas
 
 

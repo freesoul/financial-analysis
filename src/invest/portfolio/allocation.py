@@ -681,10 +681,14 @@ def strategic_allocation(
         vol=vols,
         inflation=inflation,
         current_weights=current_weights,
+        covariance_override=covariance_override,
     )
+    shared_cov_model = selection.get("covariance_model") or {}
     selected_name = selection.get("selected")
-    recommendation = results.get(selected_name) or results.get("reference")
-    fit = _profile_fit(recommendation, profile, cmas, horizon)
+    infeasible = bool(selection.get("infeasible"))
+    # Never fall back to a least-bad candidate when the mandate is infeasible: no recommendation.
+    recommendation = None if infeasible else (results.get(selected_name) or results.get("reference"))
+    fit = _profile_fit(recommendation, profile, cmas, horizon) if recommendation else {"infeasible": True, "binding_constraints": selection.get("binding_constraints")}
     compare = _compare(results)
     current = {}
     if current_weights:
@@ -697,19 +701,26 @@ def strategic_allocation(
         "constraints": cons,
         "methodologies": results,
         "comparison": compare,
-        "recommendation_method": selected_name or "reference",
+        "recommendation_method": (None if infeasible else (selected_name or "reference")),
         "recommendation": recommendation,
+        "status": "infeasible" if infeasible else "selected",
+        "infeasible": infeasible,
+        "binding_constraints": selection.get("binding_constraints") if infeasible else [],
+        "diagnostic_alternatives": selection.get("diagnostic_alternatives") if infeasible else None,
         "selection": selection,
         "profile_fit": fit,
         "current": current,
-        "incompatibility": fit.get("incompatibility"),
+        "incompatibility": (fit.get("incompatibility") if recommendation else [b["detail"] for b in (selection.get("binding_constraints") or [])]),
         "covariance": _covariance_summary(covariance_meta, cov, vols),
+        "covariance_fingerprint": shared_cov_model.get("fingerprint"),
+        "covariance_model": {k: shared_cov_model.get(k) for k in ("source", "method", "fingerprint", "meta")},
         "asset_order": list(ASSET_ORDER),
         "note": (
             "Allocations are long-only, constrained, no-leverage asset-class weights. The recommendation is "
             "selected by a balanced multi-criteria comparison (objective fit, downside, drawdown, robustness, "
             "concentration, cost), not by maximum return or Sharpe; the current portfolio is a candidate and no "
-            "change is forced. Capital allocation and risk contribution are reported separately."
+            "change is forced. When every candidate violates a mandatory constraint the result is 'infeasible' "
+            "with no recommendation. Capital allocation and risk contribution are reported separately."
         ),
     }
 

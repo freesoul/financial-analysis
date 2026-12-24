@@ -16,14 +16,41 @@ from __future__ import annotations
 from .constraints import assess_drawdown
 
 # Criteria weights (sum ~1). Downside/objective fit dominate; raw return is deliberately muted.
+# NOTE (7.2 correction): ``estimation_robustness`` now reflects genuine parameter-uncertainty
+# sensitivity (return drift error + covariance-regime stress), NOT asset volatility. The
+# previous proxy (weight*vol) double-counted intrinsic risk already captured by drawdown and
+# downside, systematically penalising equity-heavy allocations; that is fixed below.
 CRITERIA_WEIGHTS = {
     "objective_fit": 0.28,  # drawdown within tolerance + real return + liquidity
     "downside_robustness": 0.22,  # downside CMA and worst stress
     "drawdown": 0.18,  # simulated drawdown vs tolerance
-    "estimation_robustness": 0.12,  # sensitivity to return/vol error
+    "estimation_robustness": 0.12,  # sensitivity to return error / covariance-regime change
     "concentration": 0.08,  # concentration penalty
     "implementation_cost": 0.07,  # turnover/cost
     "expected_return": 0.05,  # present but low weight (not a return maximiser)
+}
+
+# Plausible alternative preference weightings (used only to test scoring sensitivity;
+# the base CRITERIA_WEIGHTS stays the recommendation authority). Each scheme is a set of
+# directional intent + weight dict, so the report can show whether the winner changes.
+SCORING_SENSITIVITY_SCHEMES = {
+    "base": {"intent": "balanced (default)", "weights": CRITERIA_WEIGHTS},
+    "return_tilted": {
+        "intent": "growth-seeking investor (return and upside weighted more, drawdown less)",
+        "weights": {"objective_fit": 0.20, "downside_robustness": 0.12, "drawdown": 0.10, "estimation_robustness": 0.10, "concentration": 0.06, "implementation_cost": 0.05, "expected_return": 0.37},
+    },
+    "downside_tilted": {
+        "intent": "capital-preservation investor (downside and drawdown heavily weighted)",
+        "weights": {"objective_fit": 0.24, "downside_robustness": 0.30, "drawdown": 0.30, "estimation_robustness": 0.08, "concentration": 0.04, "implementation_cost": 0.02, "expected_return": 0.02},
+    },
+    "return_only": {
+        "intent": "pure return maximiser (single criterion)",
+        "weights": {"objective_fit": 0.0, "downside_robustness": 0.0, "drawdown": 0.0, "estimation_robustness": 0.0, "concentration": 0.0, "implementation_cost": 0.0, "expected_return": 1.0},
+    },
+    "sharpe_like": {
+        "intent": "risk-adjusted return (return per unit volatility)",
+        "weights": {"objective_fit": 0.10, "downside_robustness": 0.10, "drawdown": 0.10, "estimation_robustness": 0.10, "concentration": 0.00, "implementation_cost": 0.05, "expected_return": 0.55},
+    },
 }
 
 
@@ -35,6 +62,20 @@ def _score_higher_better(value: float, lo: float, hi: float) -> float:
 
 def _score_lower_better(value: float, lo: float, hi: float) -> float:
     return 1.0 - _score_higher_better(value, lo, hi)
+
+
+def _estimation_uncertainty_score(weights: dict[str, float]) -> float:
+    """Score penalty for sensitivity to *estimation* (not intrinsic) uncertainty [0..1, higher=better].
+
+    Intrinsic volatility is already captured by the drawdown and downside criteria. This
+    criterion isolates how much a portfolio's expected return depends on the least certain
+    return assumptions: equity/real-estate/crypto expected returns carry the widest
+    plausible error bands, government bonds/cash the narrowest. Weighting toward
+    wide-error assets thus lowers the score — without re-penalising their volatility.
+    """
+    error_band = {"equities": 0.03, "real_estate": 0.028, "crypto": 0.05, "corporate_bonds": 0.02, "gold": 0.025, "commodities": 0.025, "government_bonds": 0.012, "cash": 0.005}
+    exposure = sum(abs(weights.get(a, 0.0)) * error_band.get(a, 0.02) for a in weights)
+    return _score_lower_better(exposure, 0.005, 0.035)
 
 
 def evaluate_candidates(
@@ -49,27 +90,36 @@ def evaluate_candidates(
     inflation: float,
     current_weights: dict[str, float] | None = None,
     include_current: bool = True,
+    covariance_model: dict | None = None,
+    covariance_override: dict | None = None,
+    weights_scheme: dict | None = None,
 ) -> dict:
     """Evaluate and rank candidate allocations; return the selected one with rationale.
 
-    ``candidates`` maps method name -> {"weights": {...}}. The current portfolio is added as
-    the ``current`` candidate. Each candidate is scored on the criteria; disqualified
-    candidates (drawdown tolerance violated, constraint breach, infeasible) are rejected
-    with a reason and excluded from selection (unless every candidate is disqualified, in
-    which case the least-bad is returned and flagged).
+    Hard (mandatory) constraints — the investor drawdown tolerance and the required cash
+    floor — disqualify a candidate. Soft preferences (return, downside, robustness) only
+    lower the score. When EVERY candidate violates a hard constraint, the result is
+    ``recommendation=None`` with ``status='infeasible'``: the binding constraints are
+    explained and the least-bad candidates are returned as *diagnostics only*, never as an
+    actionable recommendation (mandatory constraints are never silently relaxed).
     """
     pool = dict(candidates)
     if include_current and current_weights:
         pool["current"] = {"weights": dict(current_weights)}
     max_dd = float(profile.get("max_acceptable_drawdown", 0.35) or 0.35)
     min_cash = float(profile.get("min_cash_fraction", 0.0) or 0.0)
+    scheme = weights_scheme or CRITERIA_WEIGHTS
+    if covariance_model is None:
+        from .constraints import covariance_model_from_override  # reuse the existing constraints edge; avoids a new import cycle
+
+        covariance_model = covariance_model_from_override(vol, covariance_override)
 
     scored = {}
     for name, data in pool.items():
         weights = data.get("weights") or {}
         if not weights:
             continue
-        dd = assess_drawdown(weights, mu_central, {a: vol.get(a, 0.1) for a in weights}, horizon_years=horizon, inflation=inflation, investor_max_drawdown=max_dd, n_sims=800)
+        dd = assess_drawdown(weights, mu_central, {a: vol.get(a, 0.1) for a in weights}, horizon_years=horizon, inflation=inflation, investor_max_drawdown=max_dd, n_sims=800, model=covariance_model)
         # Objective fit: drawdown within tolerance, real return, cash floor.
         dd_ok = dd.get("median_within_tolerance")
         cash_ok = weights.get("cash", 0.0) + 1e-9 >= min_cash
@@ -86,10 +136,8 @@ def evaluate_candidates(
         # Concentration: higher max weight / HHI -> worse.
         hhi = sum(w * w for w in weights.values())
         concentration = _score_lower_better(hhi, 0.1, 0.9)
-        # Estimation robustness: penalise assets with high vol & illiquid; approximate by
-        # vol-weighted dispersion (higher -> less robust).
-        vol_dispersion = sum(weights.get(a, 0.0) * vol.get(a, 0.1) for a in weights)
-        robustness = _score_lower_better(vol_dispersion, 0.02, 0.35)
+        # Estimation robustness: sensitivity to return-assumption error (NOT intrinsic vol).
+        robustness = _estimation_uncertainty_score(weights)
         # Implementation cost/turnover vs current (if known).
         turnover = None
         if current_weights:
@@ -107,7 +155,7 @@ def evaluate_candidates(
             "implementation_cost": round(cost_score, 4),
             "expected_return": round(ret_score, 4),
         }
-        total = sum(CRITERIA_WEIGHTS[k] * components[k] for k in CRITERIA_WEIGHTS)
+        total = sum(scheme[k] * components[k] for k in scheme)
         disqualified = []
         if dd_ok is False:
             disqualified.append(f"simulated median drawdown {med_dd:.1%} exceeds tolerated {max_dd:.1%}")
@@ -117,8 +165,18 @@ def evaluate_candidates(
             "weights": {a: round(v, 6) for a, v in weights.items() if v > 1e-9},
             "score": round(total, 6),
             "component_scores": components,
+            "component_contributions": {k: round(scheme[k] * components[k], 6) for k in scheme},
             "drawdown": {
-                k: dd.get(k) for k in ("median_max_drawdown", "severe_drawdown_p95", "frequency_exceeding_tolerance", "median_within_tolerance", "worst_stress_scenario", "worst_stress_return")
+                k: dd.get(k)
+                for k in (
+                    "median_max_drawdown",
+                    "severe_drawdown_p95",
+                    "frequency_exceeding_tolerance",
+                    "drawdown_exceedance",
+                    "median_within_tolerance",
+                    "worst_stress_scenario",
+                    "worst_stress_return",
+                )
             },
             "real_return": round(real_ret, 6),
             "expected_return": round(exp_ret_central, 6),
@@ -133,16 +191,22 @@ def evaluate_candidates(
         selected_name = max(eligible.items(), key=lambda kv: kv[1]["score"])[0]
         status = "selected"
     elif scored:
-        selected_name = max(scored.items(), key=lambda kv: kv[1]["score"])[0]
-        status = "least_bad_all_disqualified"
+        # All candidates violate a hard constraint: refuse to recommend anything.
+        selected_name = None
+        status = "infeasible"
     else:
         selected_name = None
         status = "no_candidates"
-    rationale = _rationale(selected_name, scored, ranking, current_weights)
+    binding, diagnostic = _binding_constraints(scored, max_dd, min_cash) if status == "infeasible" else ([], None)
+    rationale = _rationale(selected_name, scored, ranking, current_weights) if status != "infeasible" else _infeasible_rationale(scored, binding)
     return {
         "selected": selected_name,
         "status": status,
+        "infeasible": status == "infeasible",
+        "covariance_model": covariance_model,
         "selected_detail": scored.get(selected_name),
+        "binding_constraints": binding,
+        "diagnostic_alternatives": diagnostic,
         "ranking": [
             {
                 "candidate": name,
@@ -150,21 +214,62 @@ def evaluate_candidates(
                 "eligible": row["eligible"],
                 "disqualified": row["disqualified"],
                 "component_scores": row["component_scores"],
+                "component_contributions": row["component_contributions"],
                 "turnover_vs_current": row["turnover_vs_current"],
             }
             for name, row in ranking
         ],
-        "criteria_weights": CRITERIA_WEIGHTS,
+        "criteria_weights": scheme,
         "rationale": rationale,
         "current_included": "current" in scored,
-        "forces_change": (selected_name not in (None, "current")) if current_weights else None,
+        "forces_change": (selected_name not in (None, "current")) if (current_weights and selected_name) else None,
         "note": (
             "Selection is a balanced multi-criteria comparison (objective fit, downside, drawdown, "
             "estimation robustness, concentration, implementation cost, with expected return lightly "
             "weighted). It is not a return/Sharpe maximiser; the current portfolio can be preferred and no "
-            "change is forced. Disqualified candidates list the specific violation."
+            "change is forced. Hard constraints (drawdown tolerance, cash floor) disqualify candidates; if ALL "
+            "candidates violate a hard constraint the result is 'infeasible' with NO recommendation and the "
+            "binding constraints are explained."
         ),
     }
+
+
+def _binding_constraints(scored: dict, max_dd: float, min_cash: float) -> tuple[list[dict], dict | None]:
+    """Explain which hard constraints bind when every candidate is disqualified."""
+    drawdown_fail = [(n, r["drawdown"].get("median_max_drawdown")) for n, r in scored.items() if any("drawdown" in d for d in r["disqualified"])]
+    cash_fail = [(n, r["weights"].get("cash", 0.0)) for n, r in scored.items() if any("cash" in d for d in r["disqualified"])]
+    binding = []
+    if drawdown_fail:
+        binding.append(
+            {
+                "constraint": "max_acceptable_drawdown",
+                "limit": max_dd,
+                "detail": f"every candidate's simulated median drawdown exceeds {max_dd:.1%}; the minimum observed across candidates is "
+                f"{min((d for _, d in drawdown_fail if d is not None), default=None):.1%}. Relax the drawdown tolerance or change the asset universe.",
+            }
+        )
+    if cash_fail:
+        binding.append({"constraint": "min_cash_fraction", "limit": min_cash, "detail": f"every candidate holds less than the required minimum cash {min_cash:.1%}."})
+    if not binding:
+        binding.append({"constraint": "multiple", "limit": None, "detail": "candidates are disqualified by combined hard constraints; see per-candidate reasons."})
+    # Diagnostic: least-bad candidates, labelled as diagnostics only — never a recommendation.
+    ranked = sorted(scored.items(), key=lambda kv: kv[1]["score"], reverse=True)
+    diagnostic = {
+        "note": "diagnostic-only: these violate mandatory constraints and must NOT be acted on; provided to show the least-bad shape.",
+        "candidates": [{"candidate": n, "score": r["score"], "violations": r["disqualified"]} for n, r in ranked[:3]],
+    }
+    return binding, diagnostic
+
+
+def _infeasible_rationale(scored, binding) -> list[dict]:
+    return [
+        {
+            "candidate": name,
+            "decision": "reject",
+            "reason": "all candidates violate mandatory constraints; no recommendation (infeasible mandate). Binding: " + "; ".join(b["constraint"] for b in binding),
+        }
+        for name in scored
+    ]
 
 
 def _rationale(selected_name, scored, ranking, current_weights) -> list[dict]:

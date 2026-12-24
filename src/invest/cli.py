@@ -932,7 +932,13 @@ def _allocation_cmas(args, computed: dict | None = None) -> dict:
             from .portfolio.cma_acquisition import build_anchored_cmas  # pylint: disable=import-outside-toplevel
 
             client = CachedHttpClient(cache_dir=Path(".cache/invest/http"), user_agent="invest/0.1", min_interval_seconds=0.2)
-            cmas = build_anchored_cmas(FredClient(client, env("FRED_API_KEY")), as_of=as_of, base_currency=base)
+
+            def _http_get(url):
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; invest-research/0.1)", "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    return resp.read().decode("utf-8")
+
+            cmas = build_anchored_cmas(FredClient(client, env("FRED_API_KEY")), as_of=as_of, base_currency=base, http_get=_http_get)
             return cmas
         except Exception as exc:  # pylint: disable=broad-exception-caught
             import sys as _sys  # pylint: disable=import-outside-toplevel
@@ -1023,7 +1029,7 @@ def _tactical_signals(args, cmas: dict, previous_signals: dict | None = None) ->
 
 def _handle_allocation(command: str, args, portfolio: dict, computed: dict, market_data: dict, analysis: dict) -> None:  # pylint: disable=unused-argument
     """Dispatch Milestone 7.2 allocation commands."""
-    from .portfolio.allocation import strategic_allocation  # pylint: disable=import-outside-toplevel
+    from .portfolio.allocation import ASSET_ORDER, strategic_allocation  # pylint: disable=import-outside-toplevel
     from .portfolio.assumptions import cma_annual_returns  # pylint: disable=import-outside-toplevel
 
     fmt = getattr(args, "portfolio_format", "text")
@@ -1043,37 +1049,59 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
         covariance_override = _allocation_covariance(args, computed)
         strategic = strategic_allocation(cmas, profile, current_weights=current, horizon=horizon, methods=getattr(args, "method", None), covariance_override=covariance_override)
         strategic["current_classification"] = current_classification
+        infeasible = bool(strategic.get("infeasible"))
+        recommendation = strategic.get("recommendation") or {}
+        rec_weights = recommendation.get("weights") or {}
         if command == "strategic-allocation":
             payload = strategic
             text = report_to_json(payload) if fmt == "json" else _render_strategic_text(strategic)
         elif command == "allocation-compare":
-            payload = {"comparison": strategic["comparison"], "horizon_years": horizon}
+            payload = {"comparison": strategic["comparison"], "horizon_years": horizon, "infeasible": infeasible, "binding_constraints": strategic.get("binding_constraints")}
             text = report_to_json(payload) if fmt == "json" else _render_compare_text(strategic)
+        elif command in {"tactical-allocation", "allocation-stress", "allocation-report"} and infeasible:
+            # Infeasible mandate: refuse downstream allocation work; never propagate a least-bad mix.
+            payload = {
+                "status": "infeasible",
+                "infeasible": True,
+                "binding_constraints": strategic.get("binding_constraints"),
+                "diagnostic_alternatives": strategic.get("diagnostic_alternatives"),
+                "note": "No recommendation exists because every candidate violates a mandatory constraint; tactical/stress/report are withheld.",
+            }
+            text = report_to_json(payload) if fmt == "json" else _render_strategic_text(strategic)
         elif command == "tactical-allocation":
+            from .portfolio.allocation_sim import covariance_model_from_override  # pylint: disable=import-outside-toplevel
             from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
 
             signals = _tactical_signals(args, cmas).get("signals") if getattr(args, "use_conditions", True) else None
-            payload = tactical_allocation(strategic["recommendation"]["weights"], signals)
+            _vols = {a: float((cmas["assumptions"].get(a) or {}).get("volatility_annual", 0.1)) for a in ASSET_ORDER}
+            _model = covariance_model_from_override(_vols, covariance_override)
+            payload = tactical_allocation(rec_weights, signals, covariance_model=_model)
+            payload["covariance"] = {k: _model.get(k) for k in ("source", "method", "fingerprint")}
             payload["constraints_after_tactical"] = _post_tactical_constraints(payload["tactical_weights"], profile, current)
             text = report_to_json(payload) if fmt == "json" else _render_tactical_text(payload)
         elif command == "allocation-stress":
-            from .portfolio.allocation_sim import allocation_stress, default_stress_scenarios, robustness_tests  # pylint: disable=import-outside-toplevel
+            from .portfolio.allocation_sim import allocation_stress, covariance_model_from_override, default_stress_scenarios, robustness_tests  # pylint: disable=import-outside-toplevel
 
-            weights = strategic["recommendation"]["weights"]
+            weights = rec_weights
             vols = {a: float((cmas["assumptions"].get(a) or {}).get("volatility_annual", 0.1)) for a in weights}
             mu = cma_annual_returns(cmas, f"central_{horizon}y")
+            model = covariance_model_from_override(vols, covariance_override)
             payload = {
                 "weights": weights,
                 "stress": allocation_stress(weights, default_stress_scenarios()),
                 "robustness": robustness_tests(mu, vols, weights),
+                "covariance": {k: model.get(k) for k in ("source", "method", "fingerprint")},
             }
             text = report_to_json(payload) if fmt == "json" else _render_stress_text(payload)
         elif command == "allocation-report":
             from .portfolio.allocation_report import allocation_workbook_sheets, build_allocation_report, render_allocation_markdown  # pylint: disable=import-outside-toplevel
+            from .portfolio.allocation_sim import covariance_model_from_override  # pylint: disable=import-outside-toplevel
             from .portfolio.tactical import tactical_allocation  # pylint: disable=import-outside-toplevel
 
             signals = _tactical_signals(args, cmas).get("signals") if getattr(args, "use_conditions", True) else None
-            tactical = tactical_allocation(strategic["recommendation"]["weights"], signals)
+            _vols = {a: float((cmas["assumptions"].get(a) or {}).get("volatility_annual", 0.1)) for a in ASSET_ORDER}
+            _model = covariance_model_from_override(_vols, covariance_override)
+            tactical = tactical_allocation(rec_weights, signals, covariance_model=_model)
             tactical["constraints_after_tactical"] = _post_tactical_constraints(tactical["tactical_weights"], profile, current)
             env = {}
             try:
@@ -1093,6 +1121,7 @@ def _handle_allocation(command: str, args, portfolio: dict, computed: dict, mark
                 readiness={"note": "see portfolio readiness"},
                 total_nav=total_nav,
                 horizon_years=horizon,
+                covariance_override=covariance_override,
             )
             if getattr(args, "use_ai", False):
                 comprehensive["20_economic_intelligence"] = _run_economic_intelligence(cmas, tactical.get("tactical_weights"))
@@ -1159,6 +1188,14 @@ def _render_strategic_text(result: dict) -> str:
     cls = result.get("current_classification") or {}
     if cls:
         lines.append(f"- Current unresolved/restricted weight: {_fmt_pct(cls.get('unresolved_weight'))} (not redistributed); restricted {_fmt_pct(cls.get('restricted_weight'))}.")
+    if result.get("infeasible") or result.get("status") == "infeasible":
+        lines.append("- STATUS: INFEASIBLE — no recommendation. Every candidate violates a mandatory constraint:")
+        for b in result.get("binding_constraints") or []:
+            lines.append(f"  - {b.get('constraint')}: {b.get('detail')}")
+        diag = result.get("diagnostic_alternatives") or {}
+        for c in diag.get("candidates") or []:
+            lines.append(f"  - (diagnostic only) {c.get('candidate')}: {'; '.join(c.get('violations') or [])}")
+        return "\n".join(lines) + "\n"
     lines.append("Recommended weights and risk contribution:")
     for asset, weight in (rec.get("weights") or {}).items():
         rc = (rec.get("risk_contribution") or {}).get(asset, 0.0)

@@ -7,6 +7,8 @@ classes in :mod:`invest.portfolio.allocation`.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import random
 
@@ -18,6 +20,132 @@ PERIODS_PER_YEAR_MONTHLY = 12
 
 def _round(value: float, digits: int = 6) -> float:
     return round(float(value), digits)
+
+
+# ---------------------------------------------------------------------------
+# Shared covariance model — one object carried through every risk consumer so
+# candidate construction, scoring, current/proposed risk, risk contributions,
+# tactical tracking error, Monte Carlo, drawdown and robustness all use the
+# *same* matrix (never a silent static reconstruction).
+# ---------------------------------------------------------------------------
+
+COVARIANCE_MODEL_VERSION = "1"
+
+
+def _matrix_fingerprint(matrix: list[list[float]], extra: dict | None = None) -> str:
+    """Deterministic short fingerprint of an ordered covariance matrix (finite floats)."""
+    rows = [[0.0 if not math.isfinite(v) else round(float(v), 12) for v in row] for row in matrix]
+    payload = json.dumps({"rows": rows, "extra": extra or {}}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def covariance_model(matrix: list[list[float]], *, source: str, method: str | None = None, meta: dict | None = None) -> dict:
+    """Wrap a covariance matrix over :data:`ASSET_ORDER` into the shared model record.
+
+    ``matrix`` must be a square PSD matrix ordered exactly by :data:`ASSET_ORDER`.
+    ``meta`` may carry provenance (asset_ids, coverage, observation window,
+    fallback assumptions, estimation confidence) which is retained for reporting.
+    """
+    n = len(ASSET_ORDER)
+    if len(matrix) != n or any(len(row) != n for row in matrix):
+        raise ValueError(f"covariance matrix must be {n}x{n} in ASSET_ORDER order")
+    meta = dict(meta or {})
+    fingerprint = _matrix_fingerprint(matrix, {"order": list(ASSET_ORDER), "source": source, "method": method})
+    return {
+        "matrix": [list(row) for row in matrix],
+        "asset_order": list(ASSET_ORDER),
+        "source": source,
+        "method": method,
+        "fingerprint": fingerprint,
+        "meta": meta,
+        "model_version": COVARIANCE_MODEL_VERSION,
+    }
+
+
+def covariance_model_from_override(vols: dict[str, float], override: dict | None) -> dict:
+    """Build the shared covariance model from an empirical override or the static fallback.
+
+    Reuses :func:`invest.portfolio.allocation._build_covariance` so the *same* hybrid
+    embedding (empirical sub-block + static variance / zero cross-correlation for
+    missing classes) is used everywhere. Missing-class zero cross-correlation is
+    recorded in ``meta['artificial_diversification_classes']`` so callers can assess it.
+    """
+    from .allocation import _build_covariance
+    from .allocation import covariance_matrix as _static_cov  # local import to avoid cycle
+
+    static = _static_cov(vols)
+    matrix, meta = _build_covariance(vols, override)
+    missing = [a for a in ASSET_ORDER if a not in (meta.get("empirical_asset_ids") or [])] if meta.get("source") == "empirical_hybrid" else []
+    meta = dict(meta)
+    meta["artificial_diversification_classes"] = missing
+    meta["artificial_diversification_note"] = (
+        "Classes without an empirical proxy use the static variance with ZERO cross-correlation. This can overstate diversification for: " + (", ".join(missing) if missing else "none")
+        if missing
+        else "No cross-correlation was zeroed by default; the empirical block covers every class."
+    )
+    if meta.get("source") == "static_fallback":
+        meta.setdefault("window", None)
+        meta.setdefault("n_obs", None)
+    base = {"source": meta.get("source"), "method": meta.get("method")}
+    model = covariance_model(matrix, source=meta.get("source") or "static", method=meta.get("method"), meta={**meta})
+    model["static_matrix"] = static
+    model["fingerprint_static"] = _matrix_fingerprint(static, {"order": list(ASSET_ORDER), "source": "static_fallback", "method": "static"})
+    return {**model, **base}
+
+
+def model_portfolio_stats(weights: dict[str, float], model: dict) -> tuple[float, float]:
+    """Annual expected-systematic and volatility of ``weights`` under the shared model."""
+
+    cov = model["matrix"]
+    w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
+    var = sum(w[i] * w[j] * cov[i][j] for i in range(len(ASSET_ORDER)) for j in range(len(ASSET_ORDER)))
+    return 0.0, math.sqrt(max(0.0, var))
+
+
+def model_risk_contributions(weights: dict[str, float], model: dict) -> list[float]:
+    """Fraction-of-variance risk contributions under the shared model."""
+    cov = model["matrix"]
+    n = len(ASSET_ORDER)
+    w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
+    port_var = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
+    port_vol = math.sqrt(max(0.0, port_var))
+    if port_vol <= 1e-12:
+        return [0.0] * n
+    return [w[i] * (sum(cov[i][j] * w[j] for j in range(n)) / port_vol) / port_vol for i in range(n)]
+
+
+def model_tracking_error(weights: dict[str, float], benchmark: dict[str, float], model: dict) -> dict:
+    """Ex-ante tracking error (volatility of active return) of ``weights`` vs ``benchmark``."""
+    active = [float(weights.get(a, 0.0)) - float(benchmark.get(a, 0.0)) for a in ASSET_ORDER]
+    cov = model["matrix"]
+    var = sum(active[i] * active[j] * cov[i][j] for i in range(len(ASSET_ORDER)) for j in range(len(ASSET_ORDER)))
+    n = len(ASSET_ORDER)
+    port_var = sum(float(weights.get(ASSET_ORDER[i], 0.0)) * float(weights.get(ASSET_ORDER[j], 0.0)) * cov[i][j] for i in range(n) for j in range(n))
+    active_var = max(0.0, var)
+    return {
+        "tracking_error_annual": round(math.sqrt(active_var), 6),
+        "tracking_error_fraction_of_risk": round(math.sqrt(active_var) / math.sqrt(port_var), 6) if port_var > 1e-15 else None,
+        "covariance_fingerprint": model["fingerprint"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Common-random-numbers simulation core
+# ---------------------------------------------------------------------------
+
+
+def _standard_normals(rng: random.Random, n_paths: int, n_periods: int, k: int) -> list[list[list[float]]]:
+    """Draw a fixed [path][period][asset] block of standard normals (shared across candidates)."""
+    return [[[rng.gauss(0.0, 1.0) for _ in range(k)] for _ in range(n_periods)] for _ in range(n_paths)]
+
+
+def _cholesky_active(model: dict, active: list[str], ppy: int) -> list[list[float]]:
+    """Per-period Cholesky factor of the shared covariance restricted to ``active`` assets."""
+    idx = {a: i for i, a in enumerate(ASSET_ORDER)}
+    cov = model["matrix"]
+    k = len(active)
+    per_period = [[cov[idx[active[i]]][idx[active[j]]] / ppy for j in range(k)] for i in range(k)]
+    return _cholesky(per_period)
 
 
 def _percentile(values: list[float], pct: float) -> float:
@@ -81,6 +209,112 @@ def _cholesky(matrix: list[list[float]]) -> list[list[float]]:
             elif lower[j][j] > 1e-15:
                 lower[i][j] = (matrix[i][j] - total) / lower[j][j]
     return lower
+
+
+def simulate_paths(
+    model: dict,
+    weights: dict[str, float],
+    mu: dict[str, float],
+    *,
+    horizon_years: int = 10,
+    n_paths: int = 3000,
+    periods_per_year: int = 12,
+    seed: int = 11,
+    normals: list[list[list[float]]] | None = None,
+    active_assets: list[str] | None = None,
+    inflation: float = 0.02,
+) -> dict:
+    """Simulate one allocation on the shared covariance model, returning per-path drawdowns and wealth.
+
+    Uses a fixed block of standard normals (common random numbers) so two candidates with
+    the same ``active_assets`` and ``normals`` share identical shocks — the only difference
+    is the weights, giving a paired comparison. The SAME set of simulated paths feeds both
+    the drawdown percentiles and the exceedance frequencies *and* the terminal-wealth
+    percentiles, so they are mutually consistent by construction.
+
+    ``drawdown_paths`` are per-path max drawdowns (peak-to-trough fraction of a unit-wealth
+    path); ``terminal_real``/``terminal_nominal`` are per-path terminal wealth (deflated
+    when ``inflation`` given). Returns raw arrays (callers decide rounding/summary).
+    """
+    active = active_assets if active_assets is not None else [a for a in ASSET_ORDER if abs(float(weights.get(a, 0.0))) > 0.0]
+    idx = {a: i for i, a in enumerate(ASSET_ORDER)}
+    ppy = max(1, int(periods_per_year))
+    n_periods = max(1, round(horizon_years * ppy))
+    k = len(active)
+    lower = _cholesky_active(model, active, ppy) if k else []
+    w = [float(weights.get(a, 0.0)) for a in active]
+    mu_period = [float(mu.get(a, 0.0)) / ppy for a in active]
+    # Align the shared normals to the active set (draw full-ASSET_ORDER block, subset columns).
+    if normals is None:
+        normals = _standard_normals(random.Random(seed), n_paths, n_periods, len(ASSET_ORDER))
+    cols = [idx[a] for a in active]
+    deflation = (1.0 + float(inflation)) ** horizon_years
+
+    drawdowns: list[float] = []
+    terminal_nominal: list[float] = []
+    terminal_real: list[float] = []
+    max_dd_paths: list[list[float]] = []
+    for p in range(n_paths):
+        wealth = 1.0
+        peak = 1.0
+        max_dd = 0.0
+        dd_path = []
+        shocks_all = normals[p]
+        for period in range(n_periods):
+            shocks = [shocks_all[period][c] for c in cols]
+            if k:
+                active_returns = [mu_period[i] + sum(lower[i][j] * shocks[j] for j in range(i + 1)) for i in range(k)]
+                port_ret = sum(w[i] * active_returns[i] for i in range(k))
+            else:
+                port_ret = 0.0
+            wealth *= 1.0 + port_ret
+            if wealth > peak:
+                peak = wealth
+            dd = (peak - wealth) / peak if peak > 0.0 else 0.0
+            if dd > max_dd:
+                max_dd = dd
+            dd_path.append(dd)
+        drawdowns.append(max_dd)
+        terminal_nominal.append(wealth)
+        terminal_real.append(wealth / deflation)
+        max_dd_paths.append(dd_path)
+    return {
+        "drawdown_paths": drawdowns,
+        "terminal_nominal": terminal_nominal,
+        "terminal_real": terminal_real,
+        "drawdown_series": max_dd_paths,
+        "n_paths": n_paths,
+        "n_periods": n_periods,
+        "periods_per_year": ppy,
+        "horizon_years": horizon_years,
+    }
+
+
+def exceedance_statistics(drawdown_paths: list[float], threshold: float) -> dict:
+    """Empirical frequency that a per-path max drawdown exceeds ``threshold``.
+
+    Returns path count, exceedance count, empirical frequency and a 95% Wilson score
+    confidence interval. Zero observed exceedances does NOT imply zero true risk — the
+    Wilson upper bound reports the plausible worst-case frequency given the sample size.
+    """
+    n = len(drawdown_paths)
+    if n == 0:
+        return {"n_paths": 0, "n_exceedances": 0, "empirical_frequency": None, "ci95_low": None, "ci95_high": None}
+    exceed = sum(1 for d in drawdown_paths if d > threshold + 1e-12)
+    p = exceed / n
+    # Wilson score interval (z = 1.96), well-behaved at 0 and 1.
+    z = 1.959963985
+    denom = 1.0 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(max(0.0, p * (1.0 - p) / n + z * z / (4 * n * n))) / denom
+    return {
+        "n_paths": n,
+        "n_exceedances": exceed,
+        "empirical_frequency": _round(p),
+        "ci95_low": _round(max(0.0, centre - half)),
+        "ci95_high": _round(min(1.0, centre + half)),
+        "threshold": _round(threshold),
+    }
 
 
 def portfolio_moments(mu: dict[str, float], vol: dict[str, float], cov_or_none: list[list[float]] | dict | None = None) -> dict:
@@ -201,16 +435,23 @@ def monte_carlo_wealth(
     inflation: float = 0.02,
     seed: int = 11,
     goal: float | None = None,
+    model: dict | None = None,
+    include_drawdown_paths: bool = True,
 ) -> dict:
     """Parametric multivariate normal simulation of a unit-wealth portfolio.
 
-    Correlated asset returns are drawn from the supplied annual ``mu``/``vol`` and
-    ``correlation_matrix()``, scaled to ``periods_per_year`` periods (monthly when
-    12, annual when 1). Starting wealth is 1.0. ``contributions`` and
-    ``withdrawals`` are cash flows per period; sequence-of-returns risk is captured
-    because returns and flows arrive in a random order. Terminal wealth is reported
-    both nominally and deflated by ``inflation``. Depletion occurs when wealth
-    reaches zero at any point in the path.
+    Correlated asset returns are drawn from the supplied annual ``mu`` and the SHARED
+    covariance ``model`` (``model['matrix']``, ordered by :data:`ASSET_ORDER`); when no
+    model is supplied the static ``correlation_matrix()`` and ``vol`` are used, labelled
+    in ``covariance_fingerprint`` so callers can see which matrix produced the numbers.
+    Scaled to ``periods_per_year`` periods (monthly when 12, annual when 1). Starting
+    wealth is 1.0. ``contributions``/``withdrawals`` are cash flows per period;
+    sequence-of-returns risk is captured. Terminal wealth is reported nominally and in
+    real terms. Depletion occurs when wealth reaches zero at any point in the path.
+
+    ``drawdown_paths`` (per-path max drawdowns) are returned so the same simulated paths
+    that produce the percentiles also drive empirical exceedance frequencies, rather than
+    a separate simulation of a different size.
     """
     contrib_per_period = float(contributions) if contributions is not None else 0.0
     withdraw_per_period = float(withdrawals) if withdrawals is not None else 0.0
@@ -220,11 +461,19 @@ def monte_carlo_wealth(
     index = {asset: i for i, asset in enumerate(ASSET_ORDER)}
     active = [a for a in ASSET_ORDER if abs(float(weights.get(a, 0.0))) > 0.0]
     w_active = [float(weights.get(a, 0.0)) for a in active]
-    rho = correlation_matrix()
-    vols_period = [float(vol.get(a, 0.0)) / math.sqrt(ppy) for a in active]
+    if model is not None:
+        lower = _cholesky_active(model, active, ppy) if active else []
+        fingerprint = model.get("fingerprint")
+        cov_source = model.get("source")
+    else:
+        rho = correlation_matrix()
+        vols_period = [float(vol.get(a, 0.0)) / math.sqrt(ppy) for a in active]
+        cov_period = [[rho[index[a]][index[b]] * vols_period[i] * vols_period[j] for j, b in enumerate(active)] for i, a in enumerate(active)]
+        lower = _cholesky(cov_period) if active else []
+        fingerprint = _matrix_fingerprint(correlation_matrix(), {"order": list(ASSET_ORDER), "source": "static_correlation"})
+        cov_source = "static_correlation"
     mu_period = [float(mu.get(a, 0.0)) / ppy for a in active]
-    cov_period = [[rho[index[a]][index[b]] * vols_period[i] * vols_period[j] for j, b in enumerate(active)] for i, a in enumerate(active)]
-    lower = _cholesky(cov_period)
+    active_cols = [index[a] for a in active]
 
     rng = random.Random(seed)
     nominal_terminal: list[float] = []
@@ -240,7 +489,8 @@ def monte_carlo_wealth(
         depleted = False
         for _period in range(n_periods):
             if active:
-                shocks = [rng.gauss(0.0, 1.0) for _ in active]
+                raw = [rng.gauss(0.0, 1.0) for _ in ASSET_ORDER]
+                shocks = [raw[c] for c in active_cols]
                 asset_returns = [mu_period[i] + sum(lower[i][j] * shocks[j] for j in range(i + 1)) for i in range(len(active))]
                 portfolio_return = sum(w_active[i] * asset_returns[i] for i in range(len(active)))
             else:
@@ -268,7 +518,7 @@ def monte_carlo_wealth(
     if goal is not None and n_sims > 0:
         prob_met_goal = sum(1 for value in real_terminal if value >= goal) / n_sims
 
-    return {
+    result = {
         "n_sims": n_sims,
         "horizon_years": horizon_years,
         "periods_per_year": ppy,
@@ -281,12 +531,17 @@ def monte_carlo_wealth(
             "p90": _round(_percentile(max_drawdowns, 90)),
             "p95": _round(_percentile(max_drawdowns, 95)),
         },
+        "covariance_fingerprint": fingerprint,
+        "covariance_source": cov_source,
         "sequence_risk_note": (
             "Sequence-of-returns risk: early losses combined with withdrawals permanently reduce terminal wealth "
             "more than the same average return experienced after withdrawals; simulated paths draw returns and "
             "cash flows period by period in random order."
         ),
     }
+    if include_drawdown_paths:
+        result["drawdown_paths"] = max_drawdowns
+    return result
 
 
 def multi_period_projection(

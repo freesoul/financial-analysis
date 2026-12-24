@@ -14,11 +14,26 @@ for real runs); private capital amounts only appear in that local artifact.
 
 from __future__ import annotations
 
-from .allocation import ASSET_ORDER, _portfolio_stats, _risk_contributions, covariance_matrix
-from .allocation_sim import allocation_stress, block_bootstrap_returns, default_stress_scenarios, monte_carlo_wealth, robustness_tests
-from .constraints import assess_drawdown, audit_constraints
+import math
+
+from .allocation import ASSET_ORDER, _portfolio_stats
+from .allocation_sim import (
+    allocation_stress,
+    block_bootstrap_returns,
+    covariance_model_from_override,
+    default_stress_scenarios,
+    exceedance_statistics,
+    model_risk_contributions,
+    model_tracking_error,
+    monte_carlo_wealth,
+    robustness_tests,
+)
+from .constraints import audit_constraints
 
 ALLOCATION_BAND = 0.05  # recommended +/- band around each proposed weight
+PER_100K = 100_000.0  # sanitised wealth projection base
+COMPARISON_HORIZONS = (5, 10, 15, 20)
+COMPARISON_SEED = 20261223  # fixed seed so candidates share identical random paths (CRN)
 
 
 def _pct(value) -> str:
@@ -35,6 +50,24 @@ def _eur(value) -> str:
         return "n/a"
 
 
+def _simulate_report(*, mu_central, vols, model, tactical_weights, current_weights, horizon_years, inflation, max_dd, n_sims):
+    """Run one Monte-Carlo path set on the proposed allocation (and the current one).
+
+    The SAME per-path drawdowns feed the drawdown percentiles, the tolerance-exceedance
+    frequency and (via a second identical call) the terminal-wealth summary, so results are
+    reconciled by construction. Returns (mc_summary, drawdown_proposed, drawdown_current).
+    """
+    kw = {"horizon_years": horizon_years, "n_sims": n_sims, "periods_per_year": 12, "inflation": inflation, "model": model, "seed": COMPARISON_SEED}
+    mc = monte_carlo_wealth(mu_central, vols, tactical_weights, include_drawdown_paths=False, **kw)
+    paths = monte_carlo_wealth(mu_central, vols, tactical_weights, include_drawdown_paths=True, **kw)["drawdown_paths"]
+    dd_prop = drawdown_from_paths(paths, horizon_years=horizon_years, investor_max_drawdown=max_dd, weights=tactical_weights, model=model, seed=COMPARISON_SEED)
+    dd_cur = None
+    if current_weights:
+        cur_paths = monte_carlo_wealth(mu_central, vols, current_weights, include_drawdown_paths=True, **kw)["drawdown_paths"]
+        dd_cur = drawdown_from_paths(cur_paths, horizon_years=horizon_years, investor_max_drawdown=max_dd, weights=current_weights, model=model, seed=COMPARISON_SEED)
+    return mc, dd_prop, dd_cur
+
+
 def build_allocation_report(
     *,
     profile: dict,
@@ -48,8 +81,17 @@ def build_allocation_report(
     total_nav: float | None = None,
     portfolio_return_sample: list[float] | None = None,
     horizon_years: int = 5,
+    covariance_override: dict | None = None,
 ) -> dict:
-    """Build the full allocation report payload (structured; JSON-serialisable)."""
+    """Build the full allocation report payload (structured; JSON-serialisable).
+
+    All risk numbers (current/proposed volatility, risk contributions, tactical tracking
+    error, Monte Carlo, drawdown, robustness) are computed from ONE shared covariance model
+    (``covariance_model_from_override``) so they cannot silently disagree. One set of
+    simulated paths (``n_sims`` Monte Carlo) produces the drawdown percentiles AND the
+    tolerance-exceedance frequency AND the terminal-wealth percentiles — they are reconciled
+    in ``11_drawdown.simulation_reconciliation``.
+    """
     selected = strategic.get("recommendation") or {}
     strategic_weights = selected.get("weights") or {}
     tactical_weights = tactical.get("tactical_weights") or strategic_weights
@@ -57,24 +99,60 @@ def build_allocation_report(
     inflation = float(cmas.get("inflation_assumption", 0.02) or 0.02)
     vols = {a: float((cmas["assumptions"].get(a) or {}).get("volatility_annual", 0.1)) for a in ASSET_ORDER}
     mu_central = {a: float(((cmas["assumptions"].get(a) or {}).get("horizons", {}).get(horizon_years) or {}).get("nominal_annual_central", 0.0)) for a in ASSET_ORDER}
-    cov = covariance_matrix(vols)
+    mu_down = {a: float(((cmas["assumptions"].get(a) or {}).get("horizons", {}).get(horizon_years) or {}).get("nominal_annual_downside", 0.0)) for a in ASSET_ORDER}
+    model = covariance_model_from_override(vols, covariance_override)
+    cov = model["matrix"]
+    max_dd = profile.get("max_acceptable_drawdown")
 
     def _moments(weights):
         w = [float(weights.get(a, 0.0)) for a in ASSET_ORDER]
-        return _portfolio_stats(w, [mu_central[a] for a in ASSET_ORDER], cov), _risk_contributions(w, cov)
+        return _portfolio_stats(w, [mu_central[a] for a in ASSET_ORDER], cov), model_risk_contributions(weights, model)
 
     (cur_ret, cur_vol), cur_rc = _moments(current_weights)
     (prop_ret, prop_vol), prop_rc = _moments(tactical_weights)
 
-    # Monte Carlo / bootstrap on the final proposed allocation.
-    mc = monte_carlo_wealth(mu_central, vols, tactical_weights, horizon_years=horizon_years, n_sims=3000, periods_per_year=12, inflation=inflation)
+    # Monte Carlo / bootstrap on the final proposed allocation — the shared path set.
+    mc, drawdown_prop, drawdown_current = _simulate_report(
+        mu_central=mu_central,
+        vols=vols,
+        model=model,
+        tactical_weights=tactical_weights,
+        current_weights=current_weights,
+        horizon_years=horizon_years,
+        inflation=inflation,
+        max_dd=max_dd,
+        n_sims=3000,
+    )
     bootstrap = None
     if portfolio_return_sample and len(portfolio_return_sample) >= 12:
         bootstrap = block_bootstrap_returns(portfolio_return_sample, horizon_years=horizon_years)
     robustness = robustness_tests(mu_central, vols, tactical_weights)
     stress_proposed = allocation_stress(tactical_weights, default_stress_scenarios())
     stress_current = allocation_stress(current_weights, default_stress_scenarios()) if current_weights else {}
-    drawdown = assess_drawdown(tactical_weights, mu_central, vols, horizon_years=horizon_years, inflation=inflation, investor_max_drawdown=profile.get("max_acceptable_drawdown"), n_sims=1500)
+
+    # Ex-ante tactical tracking error under the SAME covariance model.
+    tactical_te = model_tracking_error(tactical_weights, strategic_weights, model)
+
+    # Candidate comparison harness (6 candidates) on consistent assumptions, CRN.
+    comparison = compare_candidates(
+        strategic=strategic,
+        current_weights=current_weights,
+        mu_central=mu_central,
+        model=model,
+        inflation=inflation,
+        max_dd=float(max_dd or 0.35),
+        horizons=COMPARISON_HORIZONS,
+    )
+    scoring_sensitivity = scoring_sensitivity_analysis(
+        strategic=strategic,
+        current_weights=current_weights,
+        mu_central=mu_central,
+        mu_down=mu_down,
+        vol=vols,
+        inflation=inflation,
+        model=model,
+        horizon=horizon_years,
+    )
 
     # Capital amounts and bands.
     nav = float(total_nav) if total_nav is not None else None
@@ -104,13 +182,27 @@ def build_allocation_report(
         "proposed_real_return": round((1 + prop_ret) / (1 + inflation) - 1, 6),
         "delta_return": round(prop_ret - cur_ret, 6),
         "delta_vol": round(prop_vol - cur_vol, 6),
-        "note": "No-action comparison uses the same CMAs and covariance; it is not a trade recommendation.",
+        "note": "No-action comparison uses the same CMAs and shared covariance model; it is not a trade recommendation.",
     }
 
     constraints = audit_constraints(
         tactical_weights, profile=profile, portfolio_context={"previous_weights": current_weights, "restricted": {"restricted_weight": current_classification.get("restricted_weight", 0.0)}}
     )
     selection = strategic.get("selection") or {}
+
+    model_summary = {
+        "source": model.get("source"),
+        "method": model.get("method"),
+        "fingerprint": model.get("fingerprint"),
+        "asset_order": model.get("asset_order"),
+        "observation_window": (model.get("meta") or {}).get("window"),
+        "n_obs": (model.get("meta") or {}).get("n_obs"),
+        "coverage_fraction": (model.get("meta") or {}).get("coverage_fraction"),
+        "estimation_confidence": (model.get("meta") or {}).get("estimation_confidence"),
+        "fallback_assumptions": (model.get("meta") or {}).get("artificial_diversification_note"),
+        "artificial_diversification_classes": (model.get("meta") or {}).get("artificial_diversification_classes"),
+        "diagonal_volatility": (model.get("meta") or {}).get("diagonal_volatility"),
+    }
 
     report = {
         "milestone": "7.2",
@@ -128,14 +220,23 @@ def build_allocation_report(
         "4_capital_market_assumptions": {
             "current_market_informed": cmas.get("current_market_informed"),
             "data_quality": cmas.get("data_quality"),
+            "reliability": (cmas.get("acquisition") or {}).get("reliability") if isinstance(cmas.get("acquisition"), dict) else None,
             "anchors": cmas.get("anchors"),
             "assumptions_summary": {a: (cmas.get("assumptions", {}).get(a, {}).get("horizons", {}).get(horizon_years)) for a in ASSET_ORDER},
         },
         "5_strategic_alternatives": strategic.get("comparison"),
-        "6_selected_strategic": {"method": strategic.get("recommendation_method"), "weights": strategic_weights, "selection": selection},
+        "6_selected_strategic": {
+            "method": strategic.get("recommendation_method"),
+            "status": strategic.get("status"),
+            "infeasible": strategic.get("infeasible"),
+            "binding_constraints": strategic.get("binding_constraints"),
+            "weights": strategic_weights,
+            "selection": selection,
+        },
         "7_tactical_adjustments": {
             "adjustments": tactical.get("adjustments"),
-            "tracking_error": tactical.get("tracking_error_vs_strategic"),
+            "tracking_error_idioms": tactical.get("tracking_error_vs_strategic"),
+            "ex_ante_tracking_error": tactical_te,
             "dynamic_cash_reserve": tactical.get("dynamic_cash_reserve"),
             "signals_summary": tactical.get("signals"),
         },
@@ -148,7 +249,8 @@ def build_allocation_report(
             "current_real": round((1 + cur_ret) / (1 + inflation) - 1, 6),
             "inflation": inflation,
         },
-        "11_drawdown": drawdown,
+        "11_drawdown": drawdown_prop,
+        "11b_drawdown_current": drawdown_current,
         "12_stress": {"proposed": stress_proposed, "current": stress_current},
         "13_monte_carlo": mc,
         "14_block_bootstrap": bootstrap,
@@ -159,8 +261,13 @@ def build_allocation_report(
             "limitations": [
                 "Asset-class level; individual-security optimization is 7.3.",
                 "CMAs are anchored estimates with uncertainty, not forecasts.",
-                "Empirical covariance depends on proxy history and can be short.",
-                "Drawdowns are probabilistic; no maximum drawdown is guaranteed.",
+                "Empirical covariance depends on proxy history and can be short."
+                + (
+                    f" Classes without an empirical proxy use static variance with ZERO cross-correlation ({', '.join(model_summary['artificial_diversification_classes']) or 'none'}), which can overstate diversification."
+                    if model_summary["artificial_diversification_classes"]
+                    else ""
+                ),
+                "Drawdowns are probabilistic; no maximum drawdown is guaranteed. Zero observed exceedances is not zero risk (see 95% Wilson bound).",
                 "Tactical signals depend on supplied conditions; neutral when evidence is weak.",
                 "Geographic/currency/broker constraints are enforced at the security/execution layer (7.3).",
             ],
@@ -168,12 +275,259 @@ def build_allocation_report(
         "18_readiness_and_permissions": readiness or {"note": "readiness not supplied"},
         "19_evidence_trail": {
             "cma_sources": (cmas.get("acquisition") or {}).get("inputs"),
-            "covariance": strategic.get("covariance"),
+            "covariance": model_summary,
+            "covariance_fingerprint": model.get("fingerprint"),
             "cmas_method": cmas.get("method"),
         },
+        "20_candidate_comparison": comparison,
+        "21_scoring_sensitivity": scoring_sensitivity,
         "not_an_allocation_or_trade_recommendation": True,
     }
     return report
+
+
+def drawdown_from_paths(
+    drawdown_paths: list[float],
+    *,
+    horizon_years: int,
+    investor_max_drawdown: float | None,
+    weights: dict[str, float],
+    model: dict,
+    seed: int,
+) -> dict:
+    """Drawdown summary from a fixed per-path max-drawdown sample (percentiles + empirical exceedance)."""
+
+    def _pctile(values, p):
+        if not values:
+            return None
+        vals = sorted(values)
+        rank = (len(vals) - 1) * p / 100.0
+        lo, hi = math.floor(rank), math.ceil(rank)
+        if lo == hi:
+            return vals[lo]
+        return vals[lo] * (1 - (rank - lo)) + vals[hi] * (rank - lo)
+
+    exceed = exceedance_statistics(drawdown_paths, float(investor_max_drawdown)) if investor_max_drawdown is not None and drawdown_paths else None
+    stress = allocation_stress(weights, default_stress_scenarios())
+    worst_name, worst = None, None
+    for name, data in stress.items():
+        ret = data.get("portfolio_return")
+        if ret is not None and (worst is None or ret < worst):
+            worst, worst_name = ret, name
+    return {
+        "simulation": "monte_carlo_max_drawdown",
+        "n_sims": len(drawdown_paths),
+        "horizon_years": horizon_years,
+        "periods_per_year": 12,
+        "seed": seed,
+        "covariance_fingerprint": model.get("fingerprint"),
+        "covariance_source": model.get("source"),
+        "median_max_drawdown": round(_pctile(drawdown_paths, 50), 6) if drawdown_paths else None,
+        "severe_drawdown_p90": round(_pctile(drawdown_paths, 90), 6) if drawdown_paths else None,
+        "severe_drawdown_p95": round(_pctile(drawdown_paths, 95), 6) if drawdown_paths else None,
+        "investor_max_drawdown": investor_max_drawdown,
+        "drawdown_exceedance": exceed,
+        "frequency_exceeding_tolerance": exceed.get("empirical_frequency") if exceed else None,
+        "median_within_tolerance": (round(_pctile(drawdown_paths, 50), 6) <= investor_max_drawdown) if (investor_max_drawdown is not None and drawdown_paths) else None,
+        "worst_stress_scenario": worst_name,
+        "worst_stress_return": worst,
+        "guarantee": "none (drawdowns are probabilistic, not guaranteed; zero observed exceedances is not zero risk — see drawdown_exceedance.ci95_high)",
+        "simulation_reconciliation": {
+            "note": "Drawdown percentiles and the tolerance-exceedance frequency are computed from the SAME simulated path set (single Monte Carlo), not a separate smaller simulation.",
+            "n_paths": len(drawdown_paths),
+        },
+    }
+
+
+def _candidate_set(strategic: dict, current_weights: dict) -> dict:
+    """Assemble the six candidate portfolios compared on consistent assumptions."""
+
+    def _w(d):
+        return {a: float((d or {}).get(a, 0.0)) for a in ASSET_ORDER}
+
+    methods = strategic.get("methodologies") or {}
+    rec_method = strategic.get("recommendation_method")
+    chosen = (methods.get(rec_method) or {}).get("weights") or (strategic.get("recommendation") or {}).get("weights") or {}
+    cands = {
+        "current": _w(current_weights),
+        "selected": _w(chosen),
+        "reference": _w((methods.get("reference") or {}).get("weights")),
+        "traditional_60_40": _w((methods.get("traditional") or {}).get("weights")),
+        "growth_80_20": {a: 0.0 for a in ASSET_ORDER} | {"equities": 0.80, "government_bonds": 0.20},
+        "risk_parity": _w((methods.get("risk_parity") or {}).get("weights")),
+        "mean_variance": _w((methods.get("mean_variance") or {}).get("weights")),
+    }
+    return {k: v for k, v in cands.items() if sum(v.values()) > 0.0}
+
+
+def _terminal_stats(paths: list[float]) -> dict:
+    def _pctile(values, p):
+        vals = sorted(values)
+        rank = (len(vals) - 1) * p / 100.0
+        lo, hi = math.floor(rank), math.ceil(rank)
+        return vals[lo] if lo == hi else vals[lo] * (1 - (rank - lo)) + vals[hi] * (rank - lo)
+
+    return {"p05_cum": _pctile(paths, 5), "p25_cum": _pctile(paths, 25), "median_cum": _pctile(paths, 50), "p75_cum": _pctile(paths, 75), "p95_cum": _pctile(paths, 95)}
+
+
+def _recovery_estimate(weights: dict, mu_central: dict) -> dict:
+    ret = max(1e-6, sum(weights.get(a, 0.0) * mu_central.get(a, 0.0) for a in weights))
+    trough = 0.25
+    years = math.log(1.0 / (1.0 - trough)) / math.log(1.0 + ret)
+    return {
+        "trough": trough,
+        "expected_years_to_recover": round(years, 2),
+        "expected_return": round(ret, 6),
+        "note": "rough: expected-drift years to recover a representative 25% dip; not a guarantee.",
+    }
+
+
+def _stress_worst(weights: dict) -> dict:
+    stress = allocation_stress(weights, default_stress_scenarios())
+    worst_name, worst = None, None
+    for name, data in stress.items():
+        ret = data.get("portfolio_return")
+        if ret is not None and (worst is None or ret < worst):
+            worst, worst_name = ret, name
+    return {"scenario": worst_name, "portfolio_return": worst}
+
+
+def _turnover_cost(weights: dict, current: dict | None, bps: float = 30.0) -> dict:
+    if not current:
+        return {"turnover": None, "cost_bps": bps, "cost_fraction": None}
+    turnover = 0.5 * sum(abs(float(weights.get(a, 0.0)) - float(current.get(a, 0.0))) for a in ASSET_ORDER)
+    return {"turnover": round(turnover, 6), "cost_bps": bps, "cost_fraction": round(turnover * bps / 10000.0, 6)}
+
+
+def compare_candidates(
+    *,
+    strategic: dict,
+    current_weights: dict,
+    mu_central: dict,
+    model: dict,
+    inflation: float,
+    max_dd: float,
+    horizons: tuple[int, ...] = COMPARISON_HORIZONS,
+    seed: int = COMPARISON_SEED,
+) -> dict:
+    """Compare candidate portfolios on consistent assumptions across horizons (CRN).
+
+    Each candidate is simulated on the shared covariance model with the SAME random path
+    block (common random numbers), so differences are attributable to weights, not noise.
+    Wealth is per €100,000 of initial capital; opportunity cost is vs the growth 80/20 mix.
+    """
+    import random
+
+    from .allocation_sim import _standard_normals, simulate_paths
+
+    cands = _candidate_set(strategic, current_weights)
+    growth = cands.get("growth_80_20")
+    results = {}
+    for h in horizons:
+        n_paths = 3000
+        normals = _standard_normals(random.Random(seed + h), n_paths, h * 12, len(ASSET_ORDER))
+        growth_median = None
+        if growth is not None:
+            gpaths = simulate_paths(model, growth, mu_central, horizon_years=h, n_paths=n_paths, periods_per_year=12, normals=normals, active_assets=list(ASSET_ORDER), inflation=inflation)
+            growth_median = sorted(gpaths["terminal_real"])[len(gpaths["terminal_real"]) // 2] - 1.0
+        per_cand = {}
+        for name, weights in cands.items():
+            paths = simulate_paths(model, weights, mu_central, horizon_years=h, n_paths=n_paths, periods_per_year=12, normals=normals, active_assets=list(ASSET_ORDER), inflation=inflation)
+            term_real = paths["terminal_real"]
+            stats = _terminal_stats(term_real)
+            prob_loss = sum(1 for w in term_real if w < 1.0) / len(term_real)
+            exp_ret = sum(weights.get(a, 0.0) * mu_central.get(a, 0.0) for a in weights)
+            cagr = ((1 + exp_ret) ** h) ** (1.0 / h) - 1.0
+            per_cand[name] = {
+                "expected_nominal_annual": round(exp_ret, 6),
+                "expected_real_annual": round((1 + exp_ret) / (1 + inflation) - 1, 6),
+                "expected_compound_annual": round(cagr, 6),
+                "terminal_wealth_per_100k": {
+                    "p05": round(PER_100K * (1 + stats["p05_cum"]), 0),
+                    "p25": round(PER_100K * (1 + stats["p25_cum"]), 0),
+                    "median": round(PER_100K * (1 + stats["median_cum"]), 0),
+                    "p75": round(PER_100K * (1 + stats["p75_cum"]), 0),
+                    "p95": round(PER_100K * (1 + stats["p95_cum"]), 0),
+                },
+                "prob_capital_loss_after_inflation": round(prob_loss, 6),
+                "drawdown_exceedance": exceedance_statistics(paths["drawdown_paths"], max_dd) if max_dd is not None else None,
+                "median_max_drawdown": round(sorted(paths["drawdown_paths"])[len(paths["drawdown_paths"]) // 2], 6),
+                "recovery": _recovery_estimate(weights, mu_central),
+                "severe_stress": _stress_worst(weights),
+                "turnover_cost": _turnover_cost(weights, current_weights),
+                "opportunity_cost_vs_growth_real_median": (round(PER_100K * (stats["median_cum"] - growth_median), 0) if growth_median is not None else None),
+            }
+        results[f"{h}y"] = per_cand
+    return {
+        "horizons": list(horizons),
+        "candidates": list(cands),
+        "per_100k_initial": PER_100K,
+        "common_random_numbers": True,
+        "seed": seed,
+        "covariance_fingerprint": model.get("fingerprint"),
+        "results": results,
+        "note": "All candidates share identical random paths (CRN) and the same CMAs & covariance; terminal wealth is real (inflation-deflated) per €100,000. Opportunity cost vs growth = candidate median real wealth minus the 80/20 growth median real wealth (negative = candidate is behind growth).",
+    }
+
+
+def scoring_sensitivity_analysis(
+    *,
+    strategic: dict,
+    current_weights: dict,
+    mu_central: dict,
+    mu_down: dict,
+    vol: dict,
+    inflation: float,
+    model: dict,
+    horizon: int,
+) -> dict:
+    """Re-rank candidates under plausible alternative preference weight schemes."""
+    from .selection import SCORING_SENSITIVITY_SCHEMES, evaluate_candidates
+
+    pool = {name: {"weights": w} for name, w in _candidate_set(strategic, current_weights).items() if name != "selected"}
+    out = {}
+    for scheme_name, spec in SCORING_SENSITIVITY_SCHEMES.items():
+        res = evaluate_candidates(
+            pool,
+            profile={"max_acceptable_drawdown": 1.0, "min_cash_fraction": 0.0},
+            cmas={},
+            horizon=horizon,
+            mu_central=mu_central,
+            mu_down=mu_down,
+            vol=vol,
+            inflation=inflation,
+            current_weights=current_weights,
+            include_current="current" not in pool,
+            covariance_model=model,
+            weights_scheme=spec["weights"],
+        )
+        out[scheme_name] = {"intent": spec["intent"], "winner": res.get("selected"), "ranking": [(r["candidate"], r["score"]) for r in res["ranking"][:4]]}
+    return out
+
+
+def _render_comparison_section(report: dict) -> list[str]:
+    """Render the candidate-comparison table and scoring-sensitivity rows."""
+    out = []
+    comp = report.get("20_candidate_comparison") or {}
+    if comp:
+        out.append(f"\n## 20. Candidate comparison (per 100,000 real; CRN, covariance {comp.get('covariance_fingerprint')})")
+        out.append(
+            "| Candidate | Horizon | Exp. nominal | Exp. real | Exp. CAGR | Median real | P5 | P25 | P75 | P95 | P(loss real) | Median DD | DD exceed. | Recovery yrs | Worst stress | Turnover | Opp. cost vs growth |"
+        )
+        out.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|")
+        for horizon_key in [f"{h}y" for h in COMPARISON_HORIZONS]:
+            for name, row in (comp.get("results", {}).get(horizon_key) or {}).items():
+                tw = row.get("terminal_wealth_per_100k") or {}
+                ex = row.get("drawdown_exceedance") or {}
+                cost = row.get("turnover_cost") or {}
+                stress = row.get("severe_stress") or {}
+                out.append(
+                    f"| {name} | {horizon_key} | {_pct(row.get('expected_nominal_annual'))} | {_pct(row.get('expected_real_annual'))} | {_pct(row.get('expected_compound_annual'))} | "
+                    f"{_eur(tw.get('median'))} | {_eur(tw.get('p05'))} | {_eur(tw.get('p25'))} | {_eur(tw.get('p75'))} | {_eur(tw.get('p95'))} | {_pct(row.get('prob_capital_loss_after_inflation'))} | "
+                    f"{_pct(row.get('median_max_drawdown'))} | {_pct(ex.get('empirical_frequency'))} | {row.get('recovery', {}).get('expected_years_to_recover')} | {stress.get('scenario')} {_pct(stress.get('portfolio_return'))} | "
+                    f"{_pct(cost.get('turnover'))} | {_eur(row.get('opportunity_cost_vs_growth_real_median'))} |"
+                )
+    return out
 
 
 def render_allocation_markdown(report: dict) -> str:
@@ -201,15 +555,28 @@ def render_allocation_markdown(report: dict) -> str:
     )
     cma = report["4_capital_market_assumptions"]
     lines.append(f"\n## 4. Capital market assumptions\n- Current-market-informed: **{cma.get('current_market_informed')}**; data quality: {cma.get('data_quality')}")
+    rel = cma.get("reliability") or {}
+    if rel:
+        lines.append(f"- Reliability: {rel.get('summary')}")
+        if rel.get("equity_valuation_observed") is False:
+            lines.append(
+                "- **Equity valuation has NOT been observed**: the equity earnings-yield anchor is a structural assumption, not a current market reading; equity-vs-bond attractiveness is therefore partially assumed."
+            )
     lines.append("\n## 5. Strategic alternatives")
     for row in report.get("5_strategic_alternatives") or []:
         lines.append(f"- {row['method']}: ret {_pct(row['expected_return_annual'])}, vol {_pct(row['volatility_annual'])}, equities {_pct(row['equities'])}, cash {_pct(row['cash'])}")
     sel = report["6_selected_strategic"]
-    lines.append(f"\n## 6. Selected strategic allocation\n- Method: **{sel.get('method')}** (selection status {(sel.get('selection') or {}).get('status')})")
-    for r in (sel.get("selection") or {}).get("rationale") or []:
-        lines.append(f"  - {r['candidate']}: {r['decision']} — {r['reason']}")
+    if sel.get("infeasible"):
+        lines.append(f"\n## 6. Selected strategic allocation\n- **INFEASIBLE — no recommendation.** Binding: {sel.get('binding_constraints')}")
+    else:
+        lines.append(f"\n## 6. Selected strategic allocation\n- Method: **{sel.get('method')}** (selection status {(sel.get('selection') or {}).get('status')})")
+        for r in (sel.get("selection") or {}).get("rationale") or []:
+            lines.append(f"  - {r['candidate']}: {r['decision']} — {r['reason']}")
     tac = report["7_tactical_adjustments"]
-    lines.append(f"\n## 7. Tactical adjustments\n- Tracking error vs strategic {_pct(tac.get('tracking_error'))}")
+    te = tac.get("ex_ante_tracking_error") or {}
+    lines.append(
+        f"\n## 7. Tactical adjustments\n- Tracking error vs strategic (idioms/L1): {_pct(tac.get('tracking_error_idioms'))}; ex-ante TE under shared covariance: {_pct(te.get('tracking_error_annual'))}"
+    )
     for adj in tac.get("adjustments") or []:
         lines.append(f"  - {adj['asset_class']} {adj['tilt']:+.2%} via {adj['signal']} — {adj['evidence']}")
     if not tac.get("adjustments"):
@@ -230,9 +597,14 @@ def render_allocation_markdown(report: dict) -> str:
         f"\n## 10. Expected returns\n- Proposed nominal {_pct(ret['expected_nominal'])}, real {_pct(ret['expected_real'])}; current nominal {_pct(ret['current_nominal'])}, real {_pct(ret['current_real'])} (inflation {_pct(ret['inflation'])})"
     )
     dd = report["11_drawdown"]
+    ex = dd.get("drawdown_exceedance") or {}
     lines.append(
-        f"\n## 11. Drawdown (simulated)\n- Median max drawdown {_pct(dd.get('median_max_drawdown'))}, p95 {_pct(dd.get('severe_drawdown_p95'))}, freq exceeding tolerance {dd.get('frequency_exceeding_tolerance')}; worst stress {dd.get('worst_stress_scenario')} {_pct(dd.get('worst_stress_return'))}; guarantee: {dd.get('guarantee')}"
+        f"\n## 11. Drawdown (simulated)\n- Median max drawdown {_pct(dd.get('median_max_drawdown'))}, p90 {_pct(dd.get('severe_drawdown_p90'))}, p95 {_pct(dd.get('severe_drawdown_p95'))}; "
+        f"tolerance {_pct(dd.get('investor_max_drawdown'))}; exceedance {ex.get('n_exceedances')}/{ex.get('n_paths')} paths = {_pct(ex.get('empirical_frequency'))} "
+        f"(95% CI {_pct(ex.get('ci95_low'))}-{_pct(ex.get('ci95_high'))}); worst stress {dd.get('worst_stress_scenario')} {_pct(dd.get('worst_stress_return'))}"
     )
+    lines.append(f"- {dd.get('guarantee')}")
+    lines.append(f"- Reconciliation: {(dd.get('simulation_reconciliation') or {}).get('note')} (n_paths={(dd.get('simulation_reconciliation') or {}).get('n_paths')})")
     lines.append("\n## 12. Stress (proposed vs current)")
     for name, data in (report["12_stress"].get("proposed") or {}).items():
         cur_ret = (report["12_stress"].get("current") or {}).get(name, {}).get("portfolio_return")
@@ -256,6 +628,12 @@ def render_allocation_markdown(report: dict) -> str:
     lines.append("\n## 19. Evidence trail")
     lines.append(f"- CMAs: {(report.get('19_evidence_trail') or {}).get('cmas_method')}")
     lines.append(f"- Covariance: {(report.get('19_evidence_trail') or {}).get('covariance')}")
+    lines.extend(_render_comparison_section(report))
+    sens = report.get("21_scoring_sensitivity") or {}
+    if sens:
+        lines.append("\n## 21. Scoring sensitivity (does the winner change under plausible preference weights?)")
+        for scheme, row in sens.items():
+            lines.append(f"- {scheme} ({row.get('intent')}): winner **{row.get('winner')}**; top: {row.get('ranking')}")
     return "\n".join(lines) + "\n"
 
 

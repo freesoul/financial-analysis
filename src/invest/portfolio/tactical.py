@@ -85,6 +85,7 @@ def tactical_allocation(
     min_tilt_size: float = 0.01,
     max_tracking_error: float = 0.10,
     cash_opportunity_cost_rate: float | None = None,
+    covariance_model: dict | None = None,
 ) -> dict:
     """Apply bounded, evidence-tagged tactical tilts to a strategic allocation.
 
@@ -181,11 +182,22 @@ def tactical_allocation(
         defensive_excess = tactical["cash"] - base_cash
         opportunity_cost = round(defensive_excess * float(cash_opportunity_cost_rate), 6)
 
+    # Ex-ante tracking error under the shared covariance model (when provided), so the
+    # "tracking error" cap and downstream revalidation use a real covariance, not only L1.
+    ex_ante_te = None
+    if covariance_model is not None:
+        from .allocation_sim import model_tracking_error  # local import
+
+        ex_ante_te = model_tracking_error(tactical, base, covariance_model)
+        ex_ante_te["l1_idioms_tracking_error"] = round(tracking_error, 6)
+        ex_ante_te["capped_on_l1"] = over_cap
+
     return {
         "strategic_weights": {a: round(base[a], 6) for a in ASSET_ORDER},
         "tactical_weights": {a: round(tactical[a], 6) for a in ASSET_ORDER},
         "adjustments": adjustments,
         "tracking_error_vs_strategic": round(tracking_error, 6),
+        "ex_ante_tracking_error": ex_ante_te,
         "tracking_error_capped": over_cap,
         "max_tracking_error": max_tracking_error,
         "dynamic_cash_reserve": cash_detail,
