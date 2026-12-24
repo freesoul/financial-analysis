@@ -3,6 +3,7 @@
 
 import argparse
 import copy
+import hashlib
 import json
 import os
 import sys
@@ -759,11 +760,29 @@ def _write_consolidated_temp(args) -> Path:
 
 
 def _auto_acquire_fx(portfolio: dict, as_of) -> None:
-    """Fetch reference FX for the portfolio's currencies so analysis needs no manual rates."""
+    """Fetch reference FX for the portfolio's currencies so analysis needs no manual rates.
+
+    Responses are cached on disk so a prior successful ECB acquisition is reused and an
+    intermittent network failure does not silently drop FX (which would understate NAV).
+    """
+    from pathlib import Path  # pylint: disable=import-outside-toplevel
+
+    cache_dir = Path(".cache/invest/fx_ecb")
 
     def http_get(url):
-        with urllib.request.urlopen(url, timeout=15) as resp:
-            return resp.read().decode("utf-8")
+        cached = cache_dir / (hashlib.sha256(url.encode()).hexdigest() + ".csv")
+        try:
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                text = resp.read().decode("utf-8")
+            if text:
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                cached.write_text(text, encoding="utf-8")
+                return text
+        except Exception:  # pylint: disable=broad-exception-caught
+            if cached.is_file():
+                return cached.read_text(encoding="utf-8")
+            raise
+        return cached.read_text(encoding="utf-8") if cached.is_file() else ""
 
     reference = as_of or date.today()
     try:
