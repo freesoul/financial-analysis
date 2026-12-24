@@ -32,7 +32,7 @@ from .methods import (
     normalized_terminal_fcff,
     peer_method_for_company,
 )
-from .specialized import bank_residual_income, high_growth_valuation, reit_nav_affo
+from .specialized import bank_residual_income, commodity_normalized_cycle, high_growth_valuation, insurer_valuation, regulated_utility_valuation, reit_nav_affo
 
 
 def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-statements
@@ -712,9 +712,27 @@ def run_reit_valuation(
     cap_rate = float(assumptions_fixture["assumptions"]["noi_cap_rate"][0])
     net_income = float(reit.get("net_income_common", actuals.get("net_income", 0.0)))
     reported_affo = float(reit.get("reported_affo", 0.0))
+    reported_ffo = reit.get("reported_ffo")
     adjusted_ebitda = float(reit.get("adjusted_ebitda", 0.0))
-    recurring_capex = float(reit.get("recurring_capex", 1.238))
-    computed_ffo = net_income  # VICI real estate depreciation reported as zero in FFO reconciliation
+    # Recurring capex must be sourced (issuer AFFO reconciliation); never a bare default.
+    if reit.get("recurring_capex") is None:
+        raise ValidationError(
+            f"{cid}: REIT recurring/maintenance capex not disclosed; refusing an AFFO bridge built on a fabricated default (supply the issuer's AFFO reconciliation or run NAV-only)"
+        )
+    recurring_capex = float(reit["recurring_capex"])
+    # FFO from the sourced figures: use reported FFO when disclosed, else derive it
+    # from net income plus real-estate depreciation less property-sale gains. Never
+    # assume FFO == net income (which would ignore depreciation for every REIT).
+    gains_on_re_sales = float(reit.get("gains_on_real_estate_sales", 0.0) or 0.0)
+    if reported_ffo is not None:
+        computed_ffo = float(reported_ffo)
+        ffo_basis = "issuer_reported_ffo"
+    else:
+        depreciation_amortization = float(reit.get("depreciation_amortization", reit.get("other_depreciation", 0.0)) or 0.0)
+        if depreciation_amortization <= 0:
+            raise ValidationError(f"{cid}: REIT FFO requires reported FFO or real-estate depreciation; refusing FFO == net income assumption")
+        computed_ffo = net_income + depreciation_amortization - gains_on_re_sales
+        ffo_basis = "net_income_plus_depreciation_less_gains"
     cash = float(profile["claims"]["excess_cash"])
     total_debt = float(profile["claims"]["total_debt"])
     leases = float(profile["claims"]["leases"])
@@ -722,6 +740,16 @@ def run_reit_valuation(
     shares = profile["shares"]
 
     def _run_reit(noi_proxy: float, affo: float, cap: float, multiple: float) -> dict:
+        # Derive the D&A / gains figures passed to the bridge so that
+        # net_income + D&A - gains == computed_ffo for this FFO basis.
+        if ffo_basis == "issuer_reported_ffo":
+            bridge_dep = computed_ffo - net_income + gains_on_re_sales
+            bridge_gains = gains_on_re_sales
+            if bridge_dep < 0:  # reported FFO below NI: reconcile via gains instead
+                bridge_dep, bridge_gains = 0.0, net_income - computed_ffo
+        else:
+            bridge_dep = float(reit.get("depreciation_amortization", reit.get("other_depreciation", 0.0)) or 0.0)
+            bridge_gains = gains_on_re_sales
         dynamic_other_adjustments = affo - (computed_ffo - recurring_capex)
         result = reit_nav_affo(
             property_segments=[{"name": "Net-lease property portfolio (NOI proxy: Adjusted EBITDA)", "noi": noi_proxy, "cap_rate": cap}],
@@ -732,8 +760,8 @@ def run_reit_valuation(
             minority_interest=minority_interest,
             shares=shares,
             net_income=net_income,
-            depreciation_amortization=0.0,
-            gains_on_real_estate_sales=0.0,
+            depreciation_amortization=bridge_dep,
+            gains_on_real_estate_sales=bridge_gains,
             recurring_capex=recurring_capex,
             straight_line_rent_adjustment=0.0,
             other_adjustments=dynamic_other_adjustments,
@@ -744,6 +772,7 @@ def run_reit_valuation(
         # Ensure AFFO matches reported AFFO via reconciliation adjustment.
         result["ffo_affo"]["affo_override_applied"] = True
         result["ffo_affo"]["reported_affo"] = affo
+        result["ffo_affo"]["ffo_basis"] = ffo_basis
         result["ffo_affo"]["reconciliation_adjustments"] = dynamic_other_adjustments
         return result
 
@@ -923,6 +952,135 @@ def run_reit_valuation(
     }
 
 
+def _specialized_refusal(cid, template_id: str, missing: list[str], inputs: dict) -> dict:
+    """Explicit refusal result for a specialized template lacking essential inputs.
+
+    Never fabricate the missing inputs; surface exactly what is needed so the
+    caller's acquisition loop can try to obtain them.
+    """
+    return {
+        "template_id": template_id,
+        "template_version": "1.0.0",
+        "status": "production",
+        "applicable": False,
+        "refused": True,
+        "refusal_reason": f"template_refused:{template_id}:missing_inputs:" + ",".join(missing),
+        "missing_inputs": missing,
+        "currency": inputs.get("currency"),
+        "outputs": {},
+        "calculations": {},
+        "checks": [],
+        "confidence": "n/a",
+        "warnings": [f"specialized valuation refused: missing essential inputs {missing}; supply sourced values via profile['specialized_inputs']"],
+        "evidence_ids": [],
+    }
+
+
+def _run_specialized_if_applicable(  # pylint: disable=too-many-arguments
+    profile: dict, tags: set, cost_cap: dict, assumptions_fixture: dict, valuation_assumptions_all: dict, ai_validation: dict
+) -> dict | None:
+    """Route insurer / commodity / regulated-utility / high-growth archetypes.
+
+    Returns ``None`` when the archetype is not specialized (caller falls through to
+    the operating DCF). When specialized but essential inputs are missing, returns
+    an explicit refusal — never an operating fallback silently substituting data.
+    """
+    cid = profile.get("company_id")
+    inputs = dict(profile.get("specialized_inputs") or {})
+    inputs.setdefault("shares", profile.get("shares"))
+    inputs.setdefault("currency", profile.get("valuation_currency"))
+    cost_cap = cost_cap or {}
+    assumptions = (assumptions_fixture or {}).get("assumptions", {})
+
+    if tags & {"insurer", "insurance", "property/casualty insurer", "life insurer", "reinsurance"}:
+        required = ["book_value_common_equity", "normalized_roe", "growth"]
+        missing = [k for k in required if inputs.get(k) is None]
+        coe = cost_cap.get("cost_of_equity")
+        if coe is None:
+            missing.append("cost_of_equity")
+        if missing:
+            return _specialized_refusal(cid, "insurer_valuation", missing, inputs)
+        result = insurer_valuation(
+            book_value_common_equity=float(inputs["book_value_common_equity"]),
+            shares=float(inputs["shares"]),
+            normalized_roe=float(inputs["normalized_roe"]),
+            cost_of_equity=float(coe),
+            growth=float(inputs["growth"]),
+            combined_ratio=inputs.get("combined_ratio"),
+            reserve_development_ratio=inputs.get("reserve_development_ratio"),
+            solvency_ratio=inputs.get("solvency_ratio"),
+            currency=inputs.get("currency") or "USD",
+        )
+        return _wrap_specialized("insurer_valuation", result, profile)
+
+    if tags & {"commodity producer", "oil and gas upstream", "mining", "commodity"}:
+        required = ["normalized_volume", "normalized_price", "normalized_unit_cost", "royalty_rate", "sustaining_capex", "tax_rate"]
+        missing = [k for k in required if inputs.get(k) is None]
+        if cost_cap.get("wacc") is None:
+            missing.append("discount_rate")
+        if missing:
+            return _specialized_refusal(cid, "commodity_normalized_cycle", missing, inputs)
+        net_debt_claims = {"total_debt": profile["claims"]["total_debt"], "cash": profile["claims"].get("excess_cash", 0.0)}
+        result = commodity_normalized_cycle(
+            normalized_volume=float(inputs["normalized_volume"]),
+            normalized_price=float(inputs["normalized_price"]),
+            normalized_unit_cost=float(inputs["normalized_unit_cost"]),
+            royalty_rate=float(inputs["royalty_rate"]),
+            sustaining_capex=float(inputs["sustaining_capex"]),
+            tax_rate=float(inputs["tax_rate"]),
+            discount_rate=float(cost_cap["wacc"]),
+            horizon=int(inputs.get("horizon", 5)),
+            net_debt_claims=net_debt_claims,
+            shares=float(inputs["shares"]),
+            currency=inputs.get("currency") or "USD",
+        )
+        return _wrap_specialized("commodity_normalized_cycle", result, profile)
+
+    if tags & {"regulated utility", "utility", "water/gas/electric network"}:
+        required = ["rab_opening", "capex_path", "depreciation_path", "allowed_return", "regulatory_lag_years", "disallowance_rate", "opex", "tax_rate"]
+        missing = [k for k in required if inputs.get(k) is None]
+        if cost_cap.get("wacc") is None:
+            missing.append("wacc")
+        if missing:
+            return _specialized_refusal(cid, "regulated_utility_valuation", missing, inputs)
+        result = regulated_utility_valuation(
+            rab_opening=float(inputs["rab_opening"]),
+            capex_path=[float(x) for x in inputs["capex_path"]],
+            depreciation_path=[float(x) for x in inputs["depreciation_path"]],
+            allowed_return=float(inputs["allowed_return"]),
+            regulatory_lag_years=int(inputs["regulatory_lag_years"]),
+            disallowance_rate=float(inputs["disallowance_rate"]),
+            opex=float(inputs["opex"]),
+            tax_rate=float(inputs["tax_rate"]),
+            wacc=float(cost_cap["wacc"]),
+            terminal_growth=float(inputs.get("terminal_growth", assumptions.get("terminal_growth") or 0.02)),
+            net_debt=float(profile["claims"]["total_debt"] - profile["claims"].get("excess_cash", 0.0)),
+            shares=float(inputs["shares"]),
+            currency=inputs.get("currency") or "USD",
+        )
+        return _wrap_specialized("regulated_utility_valuation", result, profile)
+    return None
+
+
+def _wrap_specialized(template_id: str, result: dict, profile: dict) -> dict:
+    """Wrap a raw specialized calculator result in a uniform valuation envelope."""
+    value_per_share = result.get("value_per_share", result.get("outputs", {}).get("value_per_share"))
+    return {
+        "template_id": template_id,
+        "template_version": "1.0.0",
+        "status": "production",
+        "applicable": True,
+        "currency": profile.get("valuation_currency"),
+        "unit": profile.get("unit"),
+        "outputs": {"value_per_share": value_per_share, **(result.get("outputs") or {})},
+        "calculations": result,
+        "checks": result.get("checks", []),
+        "confidence": result.get("confidence", "medium"),
+        "warnings": result.get("warnings", []),
+        "evidence_ids": result.get("evidence_ids", []),
+    }
+
+
 def value_company(
     profile: dict,
     cost_cap: dict,
@@ -937,16 +1095,26 @@ def value_company(
     dependency_schedule_provider: Callable[[str, str, int], tuple[dict | None, dict]] | None = None,
 ) -> dict:
     """Dispatch valuation by economic archetype and verified inputs, never by company identifier."""
-    archetype = str(profile.get("archetype", "operating company")).lower()
+    archetype = str(profile.get("archetype", "operating company")).strip()
+    arch_l = archetype.lower()
     evidence_by_id = evidence_by_id or {}
     peer_metrics = peer_metrics or {"metrics": {}}
     ai_validation = ai_validation or {"accepted": [], "rejected": [], "warnings": [], "missing_information": [], "scenario_differences": {}, "forecasting_requirements": []}
-    if "bank" in archetype:
+    # Explicit archetype -> template-family routing (normalized labels, not raw
+    # substring match). A classification may carry ancestry in `archetype_tags`.
+    tags = {arch_l}
+    for extra in profile.get("archetype_tags") or []:
+        tags.add(str(extra).lower())
+    if tags & {"bank", "lender", "deposit-taking financial institution"}:
         if "stockholders_equity" not in profile.get("actuals", {}) or "roe_path" not in assumptions_fixture.get("assumptions", {}):
             raise ValidationError("bank archetype requires common equity and an explicit ROE path; refusing generic DCF fallback")
         return run_bank_valuation(profile, cost_cap, assumptions_fixture, valuation_assumptions_all, ai_validation)
-    if "reit" in archetype:
+    if tags & {"equity reit", "reit", "property company"}:
         return run_reit_valuation(profile, assumptions_fixture, valuation_assumptions_all, ai_validation)
+    if profile.get("require_specialized"):
+        specialized = _run_specialized_if_applicable(profile, tags, cost_cap, assumptions_fixture, valuation_assumptions_all, ai_validation)
+        if specialized is not None:
+            return specialized
     if not base_assumptions:
         raise ValidationError("operating company valuation requires validated forecast assumptions")
     return run_operating_valuation(

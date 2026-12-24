@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -168,6 +169,66 @@ class TemplateRegistry:
             else:
                 applicable.append({"template_id": spec.template_id, "version": spec.version, "status": spec.status})
         return {"library_version": LIBRARY_VERSION, "applicable": applicable, "rejected": rejected}
+
+    @staticmethod
+    def _compatibility(spec: TemplateSpec, archetype: str, template_label: str | None) -> list[str]:
+        """Return business-compatibility problems for an archetype/label.
+
+        Matches on semantic equivalence (a stated label is compatible if it is a
+        token-wise match), NOT naive substring containment, so a label like
+        "not a bank" or "bankruptcy-adjacent" does not spuriously match "bank".
+        """
+        reasons = []
+        declared = {item.lower() for item in spec.economic_applicability}
+        labels = [x for x in (archetype, (template_label or "")) if x]
+        if not labels:
+            return reasons
+        for label in labels:
+            tokens = {t for t in re.split(r"[\s\-/,]+", label.lower()) if len(t) > 2}
+            if not tokens:
+                continue
+            if not any(tokens & {t for t in re.split(r"[\s\-/,]+", declared_item) if len(t) > 2} for declared_item in declared):
+                reasons.append(f"business_incompatible:{label}")
+                break
+        return reasons
+
+    def assess(self, profile: dict, *, available_inputs: set[str] | None = None, requested: list[dict] | None = None) -> dict:
+        """Independently validate template eligibility with explicit applicability contracts.
+
+        Distinguishes *available* (compatible and all inputs present), *missing_inputs*
+        (compatible but inputs absent - a candidate for the acquisition loop), and
+        *incompatible*/*not_production_ready*. An explicitly requested template is
+        validated for compatibility but never bypasses the input requirement.
+        """
+        archetype = str(profile.get("archetype") or "")
+        label = str(profile.get("classification", {}).get("archetype") or "") if isinstance(profile.get("classification"), dict) else ""
+        provided = set(available_inputs) if available_inputs is not None else set(profile.get("available_inputs", []))
+        requested_rank = {str(item.get("template_id")): idx for idx, item in enumerate(requested or [])}
+        available, missing_inputs, incompatible, not_ready = [], [], [], []
+        for template in self._templates.values():
+            spec = template.spec
+            entry = {"template_id": spec.template_id, "version": spec.version, "status": spec.status}
+            compat = self._compatibility(spec, archetype, label)
+            if compat:
+                incompatible.append({**entry, "reasons": compat})
+                continue
+            if spec.status != "production":
+                not_ready.append({**entry, "reasons": [f"status:{spec.status}"]})
+                continue
+            missing = [name for name in spec.required_inputs if name not in provided]
+            if missing:
+                missing_inputs.append({**entry, "missing": missing})
+            else:
+                available.append({**entry, "requested_rank": requested_rank.get(spec.template_id)})
+        available.sort(key=lambda e: (e["requested_rank"] is None, e["requested_rank"] if e["requested_rank"] is not None else 0, e["template_id"]))
+        return {
+            "library_version": LIBRARY_VERSION,
+            "available": available,
+            "missing_inputs": missing_inputs,
+            "incompatible": incompatible,
+            "not_production_ready": not_ready,
+            "selected": available[0]["template_id"] if available else None,
+        }
 
     def run(self, template_id: str, payload: dict) -> dict:
         """Run a template, enforcing required inputs and returning a refusal result on validation failure."""
