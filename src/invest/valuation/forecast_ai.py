@@ -154,7 +154,8 @@ def propose_forecast_assumptions(
             "evidence": [{"evidence_id": r["evidence_id"], "kind": r.get("kind"), "text": (r.get("text") or "")[:900]} for r in selected],
             "dependencies_summary": dependencies_summary or {},
             "horizon_years": horizon,
-            "guidance_hints": guidance_hints or {},            "allowed_assumption_metrics": sorted(SUPPORTED_ASSUMPTION_METRICS),
+            "guidance_hints": guidance_hints or {},
+            "allowed_assumption_metrics": sorted(SUPPORTED_ASSUMPTION_METRICS),
             "provenance_labels_allowed": ["historical_observation", "management_guidance", "independent_forecast", "empirical_estimate", "scenario_assumption"],
             "constraints": [
                 (
