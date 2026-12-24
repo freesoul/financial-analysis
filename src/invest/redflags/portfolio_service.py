@@ -1152,7 +1152,9 @@ def build_portfolio_report(
                 "findings": findings,
             }
         )
-    resolved_tickers = {iid: (item.get("analysis_ticker") or item.get("ticker")) for iid, item in per_issuer.items()}
+    # Only issuers that actually produced an analysis have a verified resolvable identifier; a
+    # broker code with no verified mapping stays unresolved so the funnel is honest.
+    resolved_tickers = {iid: item.get("analysis_ticker") for iid, item in per_issuer.items() if item.get("analysis_available")}
     assessed_ids = {iid for iid, item in per_issuer.items() if item.get("analysis_available")}
     funnel = research_funnel(
         resolved,

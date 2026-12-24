@@ -165,7 +165,7 @@ def research_funnel(unique_issuers: list[dict], *, resolved_tickers: dict | None
             continue
         stages["operating_companies"].append(issuer_id)
         stages["research_eligible"].append(issuer_id)
-        ticker = resolved_tickers.get(issuer_id) if resolved_tickers else row.get("ticker")
+        ticker = resolved_tickers.get(issuer_id)
         if ticker:
             stages["resolved_identifier"].append(issuer_id)
         else:

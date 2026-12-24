@@ -187,7 +187,15 @@ def _sec_cik_for_ticker(ticker: str, name_index: dict[str, list[dict]]) -> tuple
 # statement acquisition (statements-only analysis for partial reuse)
 # --------------------------------------------------------------------------------------------
 def _cached_analysis(ticker: str, cache_root: Path, as_of: datetime) -> dict | None:
-    for candidate in (cache_root / ticker.casefold() / "analysis.json", ANALYSIS_CACHE / ticker.casefold() / "analysis.json", Path(".cache/reports/research") / f"{ticker.casefold()}.json"):
+    # ``cache_root`` is the per-issuer directory (already includes the ticker); also accept the
+    # legacy ``<root>/<ticker>/analysis.json`` layout and the shared analysis caches.
+    candidates = (
+        cache_root / "analysis.json",
+        cache_root / ticker.casefold() / "analysis.json",
+        ANALYSIS_CACHE / ticker.casefold() / "analysis.json",
+        Path(".cache/reports/research") / f"{ticker.casefold()}.json",
+    )
+    for candidate in candidates:
         document = _load_json(candidate)
         if not document:
             continue
@@ -222,18 +230,25 @@ def acquire_statements_only(ticker: str, *, cik: str, identity_name: str, http, 
         "industry": "unknown",
         "country": None,
     }
-    try:
-        package = acquire_financial_package(
-            ticker=ticker,
-            cik=cik,
-            identity_name=identity_name,
-            market=snapshot_market,
-            http=http,
-            as_of=as_of_dt,
-            allow_fmp=allow_fmp,
-        )
-    except Exception as exc:  # pylint: disable=broad-except
-        return {"analysis": None, "source": None, "partial": False, "error": f"{type(exc).__name__}: {exc}"}
+    package = None
+    last_error = None
+    for _attempt in range(2):  # one retry for transient SEC/network hiccups
+        try:
+            package = acquire_financial_package(
+                ticker=ticker,
+                cik=cik,
+                identity_name=identity_name,
+                market=snapshot_market,
+                http=http,
+                as_of=as_of_dt,
+                allow_fmp=allow_fmp,
+            )
+            break
+        except Exception as exc:  # pylint: disable=broad-except
+            last_error = f"{type(exc).__name__}: {exc}"
+            package = None
+    if package is None:
+        return {"analysis": None, "source": None, "partial": False, "error": last_error or "acquisition failed"}
     company_inputs = package.get("company_inputs") or {}
     if not company_inputs.get("facts") and not company_inputs.get("history"):
         return {"analysis": None, "source": "sec", "partial": False, "error": "no financial statements available from SEC"}
