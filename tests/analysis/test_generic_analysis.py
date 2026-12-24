@@ -637,3 +637,50 @@ class FinancialFreshnessTests(unittest.TestCase):
         result = _financial_freshness("ttm_income_from_sec_10q_bridge", "2025-11-28", {"ttm": {"period_end": "2026-08-28"}}, subs, None)
         self.assertEqual(result["status"], "current_within_anchor")
         self.assertFalse(result["anchor_may_understate_most_recent_period"])
+
+
+class ReportPresentationTests(unittest.TestCase):
+    """Report must present readable prose, not raw dicts/tuples, and show status (7.2G #18)."""
+
+    def _minimal_result(self):
+        return {
+            "ticker": "TEST",
+            "as_of": "2026-01-01T00:00:00Z",
+            "research_depth": "standard",
+            "horizon_years": 5,
+            "analysis_status": {"status": "complete", "label": "Complete", "reason": "price and bounded valuation"},
+            "financial_data_quality": {"reporting_currency": "USD", "financial_freshness": {"status": "current_within_anchor", "anchor_period_end": "2025-12-31"}},
+            "redflag_consequences": {"coverage": {"assessed_fraction": 0.62}},
+            "identity": {"name": "Test Co", "ticker": "TEST"},
+            "profile": {"valuation_currency": "USD"},
+            "market": {"price": 100.0},
+            "research": {
+                "business_model": {"classification": "media and content business", "tags": ["media"]},
+                "sector_and_cycle": {"sector": "Communication Services", "summary": "Steady sector growth", "shared_conditions": {"region": "united states"}},
+                "financial_position": {"facts": {"revenue": 1000.0}, "metrics": {"operating_margin": 0.2}},
+            },
+            "peers": {"baskets": {}, "peer_metrics": {}},
+            "dependencies": {"coverage": {}, "dependencies": []},
+            "valuation_model": {"valuation_range": {"low": 90.0, "high": 120.0}, "cost_of_capital": {}, "valuation_reliability": {}},
+            "valuation": {"base_upside_downside_pct": 10.0},
+            "base_value_per_share_published": 110.0,
+            "adversarial_review": {},
+            "claims_bounds": {},
+            "confidence": {},
+            "eligibility": {},
+            "isolated_factor_valuations": {},
+            "dependency_value_impacts": {},
+            "dependency_summary": {},
+        }
+
+    def test_report_has_status_and_no_raw_dict_dumps(self):
+        from invest.analysis.reporting import render_company_report
+
+        md = render_company_report(self._minimal_result())
+        self.assertIn("Analysis status:", md)
+        self.assertIn("Complete", md)
+        # No raw python dict/tuple literals of internal structures in prose.
+        self.assertNotIn("shared_conditions", md)
+        self.assertNotIn("edge contributions", md)
+        # Real analysis content present.
+        self.assertIn("media and content business", md)

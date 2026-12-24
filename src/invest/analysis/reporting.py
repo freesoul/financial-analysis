@@ -40,6 +40,45 @@ def _ai_claims(research: dict, role: str, limit=5):
     return _claim_lines(role_payload.get("claims"), limit=limit)
 
 
+def _list_text(values, limit=4):
+    """Render a list/str compactly without dumping a raw Python repr of nested structures."""
+    if not values:
+        return "none"
+    if isinstance(values, str):
+        return values
+    items = list(values)
+    rendered = [str(item) if not isinstance(item, (dict, list)) else str(item.get("name") or item.get("metric") or item.get("evidence_id") or item) for item in items[:limit]]
+    suffix = f" (+{len(items) - limit} more)" if len(items) > limit else ""
+    return "; ".join(rendered) + suffix
+
+
+def _scenario_contributions_text(contributions) -> str:
+    """Summarise per-scenario dependency contributions as readable 'scenario=x' pairs."""
+    if not isinstance(contributions, dict) or not contributions:
+        return "none"
+    parts = []
+    for scenario, row in contributions.items():
+        value = row.get("sum_base", row.get("base")) if isinstance(row, dict) else row
+        parts.append(f"{scenario}={_fmt(value, 2)}")
+    return ", ".join(parts)
+
+
+def _sector_cycle_summary(sec_cycle: dict) -> str:
+    """Readable sector/cycle summary instead of a raw shared-conditions dict dump."""
+    if not sec_cycle:
+        return "sector/cycle context unavailable"
+    parts = []
+    for key in ("sector", "subsector", "cyclical_position", "cycle_position", "summary"):
+        if sec_cycle.get(key):
+            parts.append(f"{key.replace('_', ' ')}: {sec_cycle[key]}")
+    shared = sec_cycle.get("shared_conditions")
+    if isinstance(shared, dict) and shared:
+        parts.append("shared conditions: " + _list_text([f"{k}={v}" for k, v in shared.items()]))
+    elif shared:
+        parts.append(str(shared)[:300])
+    return "; ".join(parts) if parts else "sector/cycle context unavailable"
+
+
 def render_company_report(result: dict) -> str:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     """Render one company's complete investment research report as Markdown text."""
     ticker = result.get("ticker")
@@ -71,6 +110,14 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         f"({result.get('point_in_time', {}).get('status')}); requested cutoff {result.get('point_in_time', {}).get('requested_as_of')}"
     )
     lines.append(f"**Research depth:** {result.get('research_depth')} | **Horizon:** {result.get('horizon_years')} years | **Frozen fingerprint:** `{frozen.get('fingerprint')}`")
+    status = result.get("analysis_status") or {}
+    fresh = fq.get("financial_freshness") or {}
+    coverage = (result.get("redflag_consequences") or {}).get("coverage") or {}
+    lines.append(
+        f"**Analysis status:** {status.get('label') or status.get('status') or 'unknown'} — {status.get('reason') or ''} | "
+        f"**Financial freshness:** {fresh.get('status') or 'n/a'} (anchor {fresh.get('anchor_period_end') or 'n/a'}) | "
+        f"**Red-flag coverage:** {_pct((coverage.get('assessed_fraction') or 0) * 100 if coverage.get('assessed_fraction') is not None else None)}"
+    )
     lines.append("")
 
     # Executive thesis
@@ -164,7 +211,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     if geo.get("risk_evidence"):
         lines.append("- Geopolitical/regulatory evidence: " + "; ".join(f"{item['evidence_id']}: {item['text'][:160]}" for item in geo["risk_evidence"][:4]))
     sec_cycle = research.get("sector_and_cycle") or {}
-    lines.append(f"- Shared sector/cycle conditions: {str(sec_cycle.get('shared_conditions'))[:700]}")
+    lines.append(f"- Macro/sector context: {_sector_cycle_summary(sec_cycle)}")
     lines.append("")
 
     # Management
@@ -231,7 +278,7 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append(
             f"- **{dep.get('financial_line')}** ← {dep.get('cause_id')} via {dep.get('estimation_method')} ({'quantified' if dep.get('quantified') else 'unquantified/refused'}; direction {dep.get('direction')}/{dep.get('direction_status')}): {dep.get('mechanism')} "
             f"[compiled active {lifecycle.get('compiled_active')}; statements {lifecycle.get('affects_financial_statements')}; valuation {lifecycle.get('affects_valuation')}; "
-            f"superseded by {lifecycle.get('superseded_by_edge_id')}; scenario contributions {dep.get('scenario_contributions')}; missing {dep.get('missing_information')}]"
+            f"superseded by {lifecycle.get('superseded_by_edge_id')}; scenario contributions {_scenario_contributions_text(dep.get('scenario_contributions'))}; missing {_list_text(dep.get('missing_information'))}]"
         )
     if dependencies.get("graph_reconciliation"):
         recon = dependencies["graph_reconciliation"]
@@ -255,8 +302,8 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             iv = impact.get("intrinsic_value_per_share") or {}
             ff = impact.get("forecast_fcff") or {}
             lines.append(
-                f"  - {factor_id}: {impact.get('status') or 'evaluated'}; edge contributions {[(c.get('edge_id'), [(p.get('period'), round(float(p.get('delta_base') or 0), 4)) for p in c.get('periods') or []]) for c in (impact.get('dependency_edges') or [])[:3]]}; "
-                f"year1 statement adjustments {impact.get('financial_statement_adjustments_year1')}; FCFF year1 {_fmt(ff.get('base_year1'), 2)} → {_fmt(ff.get('shocked_year1'), 2)} (Δ {_fmt(ff.get('delta_year1'), 2)}); "
+                f"  - {factor_id}: {impact.get('status') or 'evaluated'}; edges {', '.join(str(c.get('edge_id')) for c in (impact.get('dependency_edges') or [])[:3]) or 'none'}; "
+                f"year-1 FCFF {_fmt(ff.get('base_year1'), 2)} → {_fmt(ff.get('shocked_year1'), 2)} (Δ {_fmt(ff.get('delta_year1'), 2)}); "
                 f"value/share {_fmt(iv.get('base'), 2)} → {_fmt(iv.get('shocked'), 2)} (Δ {_fmt(iv.get('value_change'), 2)}); dependency_only={impact.get('dependency_only')}."
             )
     if result.get("dependency_value_impacts"):
