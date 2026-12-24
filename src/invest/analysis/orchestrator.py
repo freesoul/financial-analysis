@@ -102,6 +102,50 @@ def _integrate_redflags(result: dict) -> None:
     (result.get("valuation_model") or {}).setdefault("redflag_scenario_references", references)
 
 
+def _analysis_status(*, price_available: bool, valuation_refused: bool, point_estimate_justified: bool, research: dict, financial_package: dict, market: dict) -> dict:
+    """Classify the run as complete/partial/failed/refused (never an apparently successful empty report)."""
+    research_sections = [key for key, value in (research or {}).items() if value]
+    has_research = len(research_sections) >= 3
+    has_financials = bool((financial_package.get("company_inputs") or {}).get("actuals"))
+    independence_note = (
+        "Statement, fundamental and research analysis proceeds independently of market price; "
+        "valuation is explicitly refused when price-derived inputs are unavailable."
+    )
+    if not has_financials and not has_research and not price_available:
+        return {"status": "failed", "label": "Failed", "reason": "no market price and no financial statement research could be acquired", "sections_present": research_sections, "note": independence_note}
+    if price_available and not valuation_refused and point_estimate_justified:
+        return {
+            "status": "complete",
+            "label": "Complete",
+            "reason": "price acquired and a fully bounded valuation was published",
+            "sections_present": research_sections,
+            "note": independence_note,
+        }
+    if price_available:
+        return {
+            "status": "partial",
+            "label": "Partial",
+            "reason": "price acquired but valuation was refused or bounded; see refusal reasons",
+            "sections_present": research_sections,
+            "note": independence_note,
+        }
+    if valuation_refused and has_research:
+        return {
+            "status": "refused",
+            "label": "Refused (valuation)",
+            "reason": "market price unavailable; valuation refused while independent research proceeded",
+            "sections_present": research_sections,
+            "note": independence_note,
+        }
+    return {
+        "status": "partial",
+        "label": "Partial",
+        "reason": "market price unavailable; independent research proceeded",
+        "sections_present": research_sections,
+        "note": independence_note,
+    }
+
+
 def _load_cap_data(fixtures: Path) -> dict:
     path = fixtures / "valuation" / "cost_of_capital_data.json"
     if not path.exists():
@@ -410,17 +454,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
     ai_before = ai_client.usage_summary()
     interventions = []
-    # 1. Identity and market profile.
+    # 1. Identity and market profile (price routed through every configured provider, never fatal).
     identity = resolve_unseen_company(http, ticker)
     company_id = ticker.lower()
-    market = _profile_snapshot(ticker, http, identity, as_of)
+    market = _profile_snapshot(ticker, http, identity, as_of, exchange=exchange)
     if exchange:
         market["requested_exchange"] = exchange
     if (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited":
-        interventions.append("beta_fallback_warning: EODHD short-window daily beta used because FMP beta unavailable; beta is lower-confidence and should be sensitivity-tested")
+        interventions.append("beta_fallback_warning: daily short-window beta used because a provider beta/monthly regression was unavailable; beta is lower-confidence and should be sensitivity-tested")
     if market["price_currency"] != str(reporting_currency or market["price_currency"]):
         # reporting_currency is an override for SEC facts, not market price; keep listing currency for valuation.
         pass
+    price_available = market.get("price") is not None
+    price_refusal_reason = None
+    if not price_available:
+        price_refusal_reason = market.get("price_unavailable_reason") or "no market-data provider returned a listing price"
+        interventions.append(f"price_unavailable:{price_refusal_reason}")
     point_in_time_status = "quotes_within_requested_cutoff"
     if market.get("retrieved_at"):
         try:
@@ -445,13 +494,13 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if fq["fx_translation"]["status"] != "verified":
         raise ValidationError(f"{ticker}: FX translation unavailable")
     ads = financial_package["ads_ratio"]
-    if not market.get("market_cap"):
+    if not market.get("market_cap") and price_available:
         actuals_for_cap = financial_package["company_inputs"]["actuals"]
         raw_sec_shares = actuals_for_cap.get("shares_outstanding") or actuals_for_cap.get("diluted_shares")
         if raw_sec_shares and ads.get("ratio"):
             market["market_cap"] = float(market["price"]) * (float(raw_sec_shares) / float(ads["ratio"]))
-            market["market_cap_source"] = "EODHD price x SEC share count / estimated ADS ratio fallback"
-            interventions.append("market_cap_fallback: FMP profile market cap unavailable; computed from EODHD price and SEC shares/ADS ratio")
+            market["market_cap_source"] = f"{market.get('market_data_provider') or 'market'} price x SEC share count / estimated ADS ratio fallback"
+            interventions.append("market_cap_fallback: provider profile market cap unavailable; computed from listing price and SEC shares/ADS ratio")
     # Compute historical growth early for peer size/growth basket selection and economic validation.
     history_rows = financial_package["company_inputs"].get("history", [])
     revs = [(float(r["metrics"]["revenue"]), str(r["period_end"])) for r in history_rows if (r.get("metrics") or {}).get("revenue")]
@@ -638,14 +687,18 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if beta_own is None:
         beta_data["company_beta"] = {"beta": 1.0, "source": "fallback beta 1.0 (company monthly beta unavailable)", "window": "fallback"}
         interventions.append("beta_fallback: company monthly beta unavailable; used 1.0 with disclosed low confidence")
-    cost_cap = build_cost_of_capital(
-        profile,
-        cap_data,
-        company_id=company_id,
-        exposures=exposures,
-        exposure_basis=exposure_basis + "; peer beta set from discovered peer profiles",
-        beta_data=beta_data,
-    )
+    cost_cap = None
+    if price_available:
+        cost_cap = build_cost_of_capital(
+            profile,
+            cap_data,
+            company_id=company_id,
+            exposures=exposures,
+            exposure_basis=exposure_basis + "; peer beta set from discovered peer profiles",
+            beta_data=beta_data,
+        )
+    else:
+        interventions.append("cost_of_capital_refused: WACC/DCF requires a market capitalisation that depends on a listing price")
     # 9. Fallback forecast assumptions and AI forecast proposal.
     fallback_fixture = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     fallback_fixture["archetype"] = archetype
@@ -734,45 +787,72 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     ai_validation["economic_validation"] = economic_validation
     ai_validation["adversarial_review"] = adversarial
     # 11. Independent valuation with dependency schedules, peer method, scenarios, reverse DCF, sensitivities.
-    provider = _scenario_schedule_provider(profile, dependencies)
-    valuation = value_company(
-        profile,
-        cost_cap,
-        base_assumptions=final_base_assumptions,
-        assumptions_fixture=assumptions_fixture,
-        valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
-        evidence_by_id=evidence_by_id,
-        peer_metrics=_peer_metrics_for_engine(peers),
-        ai_validation=ai_validation,
-        horizon=horizon,
-        dependency_schedule_provider=provider,
-    )
-    valuation["cost_of_capital"] = cost_cap
-    valuation["profile"] = profile
-    valuation_reliability = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
-    valuation["valuation_reliability"] = valuation_reliability
-    if valuation_reliability.get("central_estimate_refused"):
-        interventions.append("cost_of_capital_valuation_reliability:" + ",".join(valuation_reliability.get("refusal_reasons") or []))
-    isolated_factor_valuations = _run_isolated_factor_valuations(
-        profile=profile,
-        cost_cap=cost_cap,
-        base_assumptions=final_base_assumptions,
-        assumptions_fixture=assumptions_fixture,
-        evidence_by_id=evidence_by_id,
-        peer_metrics=_peer_metrics_for_engine(peers),
-        ai_validation=ai_validation,
-        horizon=horizon,
-        dependencies=dependencies,
-        base_valuation=valuation,
-    )
-    _enrich_dependency_lifecycle(dependencies, valuation, isolated_factor_valuations)
+    # Valuation is explicitly refused when a listing price is unavailable (it cannot be fabricated).
+    valuation_reliability_refusal = None
+    if price_available:
+        provider = _scenario_schedule_provider(profile, dependencies)
+        valuation = value_company(
+            profile,
+            cost_cap,
+            base_assumptions=final_base_assumptions,
+            assumptions_fixture=assumptions_fixture,
+            valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
+            evidence_by_id=evidence_by_id,
+            peer_metrics=_peer_metrics_for_engine(peers),
+            ai_validation=ai_validation,
+            horizon=horizon,
+            dependency_schedule_provider=provider,
+        )
+        valuation["cost_of_capital"] = cost_cap
+        valuation["profile"] = profile
+        valuation_reliability = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
+        valuation["valuation_reliability"] = valuation_reliability
+        if valuation_reliability.get("central_estimate_refused"):
+            interventions.append("cost_of_capital_valuation_reliability:" + ",".join(valuation_reliability.get("refusal_reasons") or []))
+        isolated_factor_valuations = _run_isolated_factor_valuations(
+            profile=profile,
+            cost_cap=cost_cap,
+            base_assumptions=final_base_assumptions,
+            assumptions_fixture=assumptions_fixture,
+            evidence_by_id=evidence_by_id,
+            peer_metrics=_peer_metrics_for_engine(peers),
+            ai_validation=ai_validation,
+            horizon=horizon,
+            dependencies=dependencies,
+            base_valuation=valuation,
+        )
+        _enrich_dependency_lifecycle(dependencies, valuation, isolated_factor_valuations)
+    else:
+        valuation_reliability_refusal = f"valuation_refused_missing_market_price: {price_refusal_reason}"
+        valuation = {
+            "applicable": False,
+            "refused": True,
+            "refusal_reasons": [valuation_reliability_refusal],
+            "methods": [],
+            "scenarios": {},
+            "base_value_per_share": None,
+            "base_upside_downside_pct": None,
+            "profile": profile,
+            "cost_of_capital": None,
+        }
+        valuation_reliability = {
+            "status": "refused",
+            "central_estimate_refused": True,
+            "refusal_reasons": [valuation_reliability_refusal],
+        }
+        valuation["valuation_reliability"] = valuation_reliability
+        isolated_factor_valuations = {}
+        interventions.append(valuation_reliability_refusal)
     # 12. Claim bounds, uncertainty and conditional/refusal handling.
     claims_bounds = _compute_claim_bounds(profile, peers, financial_package["company_inputs"].get("stale_metrics", {}), valuation)
     if adv_high := [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]:
         interventions.append(f"adversarial_high_severity_challenges:{len(adv_high)}")
     # 13. Freeze internal valuation BEFORE external analyst data retrieval.
-    frozen_payload = build_frozen_valuation_payload(profile, valuation, as_of, include_refused_methods=False)
-    frozen = freeze_valuation(frozen_payload, as_of=as_of)
+    if price_available:
+        frozen_payload = build_frozen_valuation_payload(profile, valuation, as_of, include_refused_methods=False)
+        frozen = freeze_valuation(frozen_payload, as_of=as_of)
+    else:
+        frozen = {"fingerprint": None, "refused": True, "refusal_reasons": [valuation_reliability_refusal]}
     frozen_at = iso_utc(datetime.now(UTC))
     # 14. External analyst cross-checks acquired only after freeze.
     external_raw = fetch_external_analyst_checks(
@@ -784,7 +864,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     external_for_compare = external_raw
     try:
-        external_comparison = compare_frozen_to_external(frozen_valuation=frozen, external=external_for_compare)
+        external_comparison = compare_frozen_to_external(frozen_valuation=frozen, external=external_for_compare) if price_available and not frozen.get("refused") else {"difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")}, "note": "internal valuation refused; comparison withheld"}
     except (ValidationError, ValueError, KeyError) as exc:
         external_comparison = {"error": f"{type(exc).__name__}: {exc}", "difference": {"external_target_consensus": None}}
     # 15. Optional repeated AI forecast stability for this company (separate budget).
@@ -904,9 +984,18 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     point_estimate_justified = not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused")
     point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
+    analysis_status = _analysis_status(
+        price_available=price_available,
+        valuation_refused=bool(valuation.get("refused")),
+        point_estimate_justified=point_estimate_justified,
+        research=research,
+        financial_package=financial_package,
+        market=market,
+    )
     result = {
         "milestone": "Generic Research Integration and Valuation Reliability",
         "mode": "unified_generic_analysis",
+        "analysis_status": analysis_status,
         "as_of": iso_utc(as_of),
         "ticker": ticker,
         "exchange": exchange or market.get("exchange"),
@@ -914,6 +1003,18 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "horizon_years": horizon,
         "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": financial_package["reporting_currency"]},
         "market": market,
+        "market_data": {
+            "provider": market.get("market_data_provider"),
+            "price": market.get("price"),
+            "currency": market.get("price_currency"),
+            "latest_date": market.get("latest_market_date"),
+            "recency": market.get("price_recency"),
+            "quote_state": market.get("quote_state") or ("ok" if price_available else "unavailable"),
+            "fallback_used": market.get("market_data_fallback_used"),
+            "attempts": market.get("market_data_attempts") or [],
+            "diagnostics": market.get("market_data_diagnostics") or [],
+            "unavailable_reason": market.get("price_unavailable_reason"),
+        },
         "point_in_time": {"requested_as_of": iso_utc(as_of), "market_retrieved_at": market.get("retrieved_at"), "status": point_in_time_status},
         "financial_package": {k: v for k, v in financial_package.items() if k != "fmp_statements"},
         "financial_data_quality": financial_package["financial_data_quality"],

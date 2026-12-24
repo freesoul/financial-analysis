@@ -8,16 +8,17 @@ from __future__ import annotations
 import math
 import re
 import urllib.parse
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from ..config import env
 from ..data.http import CachedHttpClient
-from ..data.providers import EodhdClient, FmpClient
+from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..dependencies.cold_start import fetch_sec_ticker_registry
 from ..errors import ProviderError, ValidationError
 from ..valuation.data import extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
 from .financials import _resolve_fx
+from .market_data import fetch_listing_price
 
 SIC_ATOM = "https://www.sec.gov/cgi-bin/browse-edgar"
 _STOPWORDS = {"the", "and", "for", "with", "from", "that", "this", "into", "over", "under", "company", "inc", "corp", "corporation", "holdings", "group", "limited", "ltd", "plc", "nv", "ag", "sa"}
@@ -131,15 +132,14 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
     market_cap_source = "profile_market_cap" if market_cap_m is not None else None
     price_currency = str(profile.get("price_currency") or profile.get("currency") or "USD")
     if market_cap_m is None:
-        # Alternative price acquisition when FMP profile quota is unavailable.
+        # Alternative price acquisition through the shared provider router when the FMP profile is unavailable.
         try:
-            eod = EodhdClient(http, env("EODHD_API_KEY")).eod(f"{ticker}.US", (as_of.date() - timedelta(days=14)).isoformat(), as_of.date().isoformat(), limit_rows=5)
-            latest = eod.get("latest") or {}
-            price_alt = float(latest.get("adjusted_close") or latest.get("close"))
+            routed = fetch_listing_price(ticker, http=http, as_of=as_of)
+            price_alt = routed.get("price")
             shares_m = actuals.get("shares_outstanding") or actuals.get("diluted_shares")
-            if shares_m:
-                market_cap_m = price_alt * float(shares_m)
-                market_cap_source = "EODHD price x SEC reported shares (missing ADS ratio fallback assumed 1:1)"
+            if price_alt and shares_m:
+                market_cap_m = float(price_alt) * float(shares_m)
+                market_cap_source = f"{routed.get('provider') or 'routed'} price x SEC reported shares (missing ADS ratio fallback assumed 1:1)"
         except (ProviderError, ValidationError, ValueError, KeyError, OSError):
             market_cap_m = None
     if market_cap_m is not None and price_currency != valuation_currency:
@@ -240,7 +240,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             {"provider": "SEC XBRL revenue frames", "status": "available; used to rank SIC candidates by revenue when FMP profile quota is unavailable", "independent_of_multiples": True},
             {
                 "provider": "FMP stable profile",
-                "status": "available" if fmp_available else "HTTP 429/402 quota/access unavailable during this run; SEC/EODHD fallback used",
+                "status": "available" if fmp_available else "HTTP 429/402 quota/access unavailable during this run; SEC/EODHD/Yahoo fallback used",
                 "independent_of_multiples": True,
             },
             {
@@ -250,8 +250,8 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             },
             {"provider": "FMP company screener", "status": "HTTP 402 restricted under current subscription", "independent_of_multiples": True},
             {
-                "provider": "EODHD EOD prices",
-                "status": "available under existing paid EOD plan; used for fallback listing prices; fundamentals not allowed on current plan",
+                "provider": "Market listing prices (Yahoo chart, EODHD, Finnhub, FMP, Marketstack)",
+                "status": "routed through shared fallback resolver; SEC/EODHD/Yahoo used when FMP is unavailable; EODHD EOD only with entitlement",
                 "independent_of_multiples": True,
             },
         ],

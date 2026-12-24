@@ -471,9 +471,46 @@ def render_comparison_table(results: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_analysis_markdown(results: list[dict]) -> str:
+def render_run_status_banner(results: list[dict], errors: list[dict] | None = None) -> str:
+    """Render a prominent status banner (errors first) distinguishing complete/partial/failed/refused."""
+    errors = errors or []
+    lines = ["# Analysis run status", ""]
+    if errors or any((r.get("analysis_status") or {}).get("status") in {"failed", "refused", "partial"} for r in results):
+        lines.append("> **ATTENTION — this run did not complete cleanly.** Failures and degradations are listed below before any analysis.")
+        lines.append("")
+    if errors:
+        lines.append("## ❌ Failed tickers")
+        for err in errors:
+            lines.append(f"- **{err.get('ticker')}**: {err.get('error')}")
+        lines.append("")
+    if results:
+        lines.append("## Per-ticker status")
+        lines.append("| Ticker | Status | Reason | Independent research sections |")
+        lines.append("|---|---|---|---|")
+        for r in results:
+            status = r.get("analysis_status") or {}
+            sections = status.get("sections_present") or []
+            lines.append(f"| {r.get('ticker')} | {status.get('label') or status.get('status') or 'unknown'} | {status.get('reason') or ''} | {', '.join(sections) or 'none'} |")
+        lines.append("")
+        for r in results:
+            md = r.get("market_data") or {}
+            if md.get("quote_state") != "ok" or md.get("fallback_used"):
+                lines.append(f"**{r.get('ticker')} market data:** provider={md.get('provider')} price={_fmt(md.get('price'), 2)} {md.get('currency') or ''}; fallback_used={md.get('fallback_used')}.")
+                for diag in md.get("diagnostics") or []:
+                    lines.append(f"- {diag}")
+                if md.get("unavailable_reason"):
+                    lines.append(f"- **Price unavailable:** {md.get('unavailable_reason')}; valuation refused, independent research continued.")
+                lines.append("")
+    if not errors and all((r.get("analysis_status") or {}).get("status") == "complete" for r in results) and results:
+        lines.append("> Status: **Complete.** Every ticker acquired a market price and published a bounded valuation.")
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+def render_analysis_markdown(results: list[dict], errors: list[dict] | None = None) -> str:
     """Render consolidated table, shared-factor verification and full report for each company."""
-    parts = [render_comparison_table(results)]
+    parts = [render_run_status_banner(results, errors)]
+    parts.append(render_comparison_table(results))
     reuse = shared_factor_reuse_summary(results)
     parts.append("\n## Shared-factor reuse verification\n")
     parts.append(f"- Companies analyzed: {', '.join(reuse['companies_analyzed'])}")

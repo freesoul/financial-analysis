@@ -1911,8 +1911,19 @@ def _handle_analyze(args) -> None:
         for run in stability.get("runs", []):
             stability_calls += int((run.get("usage") or {}).get("calls", 0) or 0)
             stability_cost_eur += float((run.get("usage") or {}).get("estimated_cost_eur", 0.0) or 0.0)
+    statuses = [(result.get("analysis_status") or {}).get("status") for result in results]
+    if not results:
+        run_status = "failed"
+    elif all(status == "complete" for status in statuses):
+        run_status = "complete"
+    elif any(status in {"partial", "refused", None} for status in statuses) or errors:
+        run_status = "partial"
+    else:
+        run_status = "complete"
+    exit_code = {"complete": 0, "partial": 1, "failed": 2}.get(run_status, 1)
     report = {
         "mode": "unified_generic_analysis_report",
+        "run_status": run_status,
         "as_of": results[0]["as_of"] if results else (iso_utc(as_of) if as_of else None),
         "tickers": tickers,
         "results": results,
@@ -1930,16 +1941,17 @@ def _handle_analyze(args) -> None:
     }
     if args.report:
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.report).write_text(render_analysis_markdown(results) + "\n## Run errors\n" + (json.dumps(errors, indent=2) if errors else "None") + "\n", encoding="utf-8")
+        Path(args.report).write_text(render_analysis_markdown(results, errors) + "\n## Run errors\n" + (json.dumps(errors, indent=2) if errors else "None") + "\n", encoding="utf-8")
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if args.analyze_format == "json":
         print(report_to_json(report))
     else:
-        print(render_analysis_markdown(results))
+        print(render_analysis_markdown(results, errors))
         if errors:
             print("\n## Run errors\n" + json.dumps(errors, indent=2))
+    return exit_code
 
 
 def _handle_valuation_stock(args) -> None:
@@ -2131,8 +2143,8 @@ def main(argv: list[str] | None = None) -> int:
         "thesis": lambda: _handle_thesis(args),
     }
     try:
-        handlers[args.command]()
-        return 0
+        result = handlers[args.command]()
+        return 0 if result is None else int(result)
     except (InvestError, ValueError, OSError) as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2

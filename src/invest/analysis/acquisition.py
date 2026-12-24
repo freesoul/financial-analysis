@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from ..artifacts import iso_utc
-from ..config import env
 from ..data.http import CachedHttpClient
-from ..data.providers import EodhdClient
 from ..data.sec import SecEdgarClient
 from ..errors import ProviderError, ValidationError
-from ..valuation.data import fetch_market_snapshot
+from .market_data import beta_from_daily_closes, fetch_daily_history, fetch_listing_price, fetch_month_end_series
 
 
 def _sector_from_sic(sic: str, description: str) -> str:  # pylint: disable=too-many-return-statements
@@ -101,134 +99,122 @@ def _blume_adjust_beta(raw_beta: float) -> float:
     return 0.67 * float(raw_beta) + 0.33 * 1.0
 
 
-def _eodhd_history_price_beta(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
-    """Free/paid EODHD fallback for listing price and beta when FMP profile is unavailable."""
-    client = EodhdClient(http, env("EODHD_API_KEY"))
-    symbol = f"{ticker.upper()}.US"
-    to_date = as_of.date().isoformat()
-    from_date = (as_of.date() - timedelta(days=14)).isoformat()
-    price_result = client.eod(symbol, from_date, to_date, limit_rows=10)
-    latest = price_result.get("latest") or {}
-    price = float(latest.get("adjusted_close") or latest.get("close"))
-    beta_result = {"beta": None, "source": "EODHD daily returns vs SPY", "window_days": None, "status": "not_computed"}
+def _short_window_beta(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
+    """Best-effort short-window beta from any daily price source (Yahoo, then EODHD).
+
+    Never fatal: an unavailable history is reported as ``not_computed`` with a diagnostic so the
+    pipeline can continue with monthly beta or a disclosed fallback.
+    """
+    beta_result = {"beta": None, "source": None, "window_days": None, "status": "not_computed"}
     try:
-        hist_from = (as_of.date() - timedelta(days=370)).isoformat()
-        stock = client.eod(symbol, hist_from, to_date, limit_rows=400)
-        market = client.eod("SPY.US", hist_from, to_date, limit_rows=400)
-        stock_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in stock.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
-        market_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in market.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
-        dates = sorted(set(stock_map) & set(market_map))
-        if len(dates) >= 60:
-            sr = [math.log(stock_map[dates[i]] / stock_map[dates[i - 1]]) for i in range(1, len(dates))]
-            mr = [math.log(market_map[dates[i]] / market_map[dates[i - 1]]) for i in range(1, len(dates))]
-            mean_s = sum(sr) / len(sr)
-            mean_m = sum(mr) / len(mr)
-            cov = sum((a - mean_s) * (b - mean_m) for a, b in zip(sr, mr, strict=True))
-            var = sum((b - mean_m) ** 2 for b in mr)
-            if var > 0:
-                beta_result = {
-                    "beta": cov / var,
-                    "source": "EODHD daily returns vs SPY.US",
-                    "window_days": len(dates),
-                    "status": "computed_short_window_provider_limited",
-                    "warning": "EODHD endpoint returned approximately one year of daily history under current plan; beta uses short-window OLS and is lower-confidence than a five-year monthly beta.",
-                }
+        stock = fetch_daily_history(ticker, http=http, as_of=as_of, lookback_days=370)
+        market = fetch_daily_history("SPY", http=http, as_of=as_of, lookback_days=370)
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         beta_result["error"] = f"{type(exc).__name__}: {exc}"
-    return {
-        "price": price,
-        "price_currency": "USD",
-        "latest_date": latest.get("date"),
-        "beta": beta_result.get("beta"),
-        "beta_detail": beta_result,
-        "source_url": price_result.get("source_url"),
-        "retrieved_at": price_result.get("retrieved_at"),
-        "sha256": price_result.get("sha256"),
+        return beta_result
+    if stock.get("status") != "ok" or market.get("status") != "ok":
+        beta_result["error"] = stock.get("error") or market.get("error") or "daily history unavailable"
+        return beta_result
+    stats = beta_from_daily_closes(stock["closes"], market["closes"])
+    if stats.get("status") != "ok":
+        beta_result["error"] = stats.get("error")
+        return beta_result
+    provider = stock.get("provider") or "provider"
+    beta_result.update(
+        {
+            "beta": stats["beta"],
+            "source": f"{provider} daily returns vs SPY",
+            "window_days": stats.get("window_days"),
+            "status": "computed_short_window_provider_limited",
+            "correlation": stats.get("correlation"),
+            "observations": stats.get("observations"),
+            "warning": "Daily-history beta is a short-window OLS estimate and is lower-confidence than a five-year monthly beta.",
+        }
+    )
+    return beta_result
+
+
+def _profile_snapshot(ticker: str, http: CachedHttpClient, identity: dict, as_of: datetime, exchange: str | None = None) -> dict:
+    """Resolve listing price, market cap and beta through every configured market-data provider.
+
+    The profile never raises on a missing market price: it records per-provider attempts and a
+    failure reason, so independent statement/fundamental research can still proceed and the
+    valuation step can explicitly refuse what needs a price.
+    """
+    routed = fetch_listing_price(ticker, http=http, as_of=as_of, exchange=exchange, prefer_fmp_profile=True)
+    sec = SecEdgarClient(http)
+    submissions, _ = sec.fetch_submissions(identity["cik"])
+    sic = str(submissions.get("sic") or "")
+    sic_desc = str(submissions.get("sicDescription") or "")
+    profile_extra = routed.get("profile") or {}
+    base = {
+        "ticker": ticker.upper(),
+        "company_name": profile_extra.get("company_name") or submissions.get("name") or identity.get("name"),
+        "price": routed.get("price"),
+        "price_currency": str(routed.get("currency") or "USD").upper() if routed.get("price") is not None else None,
+        "market_cap": routed.get("market_cap"),
+        "market_cap_source": "provider_profile_market_cap" if routed.get("market_cap") is not None else None,
+        "cik": identity.get("cik"),
+        "exchange": profile_extra.get("exchange") or (submissions.get("exchanges") or [None])[0] or exchange,
+        "industry": profile_extra.get("industry") or sic_desc or "unknown",
+        "sector": profile_extra.get("sector") or _sector_from_sic(sic, sic_desc),
+        "country": profile_extra.get("country") or _country_from_submissions(submissions),
+        "description": profile_extra.get("description") or f"SEC SIC {sic}: {sic_desc}",
+        "employees": profile_extra.get("employees"),
+        "beta": routed.get("beta"),
+        "beta_detail": {"source": "provider profile beta", "status": "provider_estimate"} if routed.get("beta") is not None else {"status": "unavailable"},
+        "currency": str(routed.get("currency") or "USD").upper(),
+        "source_url": routed.get("source_url") or "",
+        "retrieved_at": routed.get("retrieved_at") or iso_utc(datetime.now(UTC)),
+        "sha256": routed.get("sha256"),
+        "latest_market_date": routed.get("latest_date"),
+        "provider": f"{routed.get('provider') or 'SEC EDGAR'} market data" if routed.get("price") is not None else "SEC EDGAR submissions",
+        "fmp_available": routed.get("provider") == "fmp",
+        "market_data_provider": routed.get("provider"),
+        "market_data_attempts": routed.get("attempts"),
+        "market_data_diagnostics": routed.get("diagnostics"),
+        "market_data_fallback_used": routed.get("fallback_used"),
+        "quote_state": routed.get("quote_state"),
+        "price_recency": routed.get("recency"),
     }
+    if routed.get("price") is None:
+        base["price_currency"] = str(reporting_guess(profile_extra, base)).upper()
+        base["price_unavailable_reason"] = "; ".join(routed.get("diagnostics") or ["no provider returned a price"])
+        base["quote_state"] = "unavailable"
+    elif routed.get("provider") != "fmp":
+        base["market_cap_source"] = base["market_cap_source"] or "to_be_computed_from_price_and_SEC_shares_with_ADS_ratio"
+        base["fmp_fallback_reason"] = "FMP profile unavailable; listing price routed through fallback market-data providers"
+    if routed.get("price") is None or routed.get("beta") is None:
+        beta = _short_window_beta(ticker, http, as_of)
+        if base.get("beta") is None and beta.get("beta") is not None:
+            base["beta"] = beta["beta"]
+            base["beta_detail"] = beta
+        elif base.get("beta") is not None:
+            base["short_window_beta_detail"] = beta
+        else:
+            base["beta_detail"] = beta
+    return base
 
 
-def _profile_snapshot(ticker: str, http: CachedHttpClient, identity: dict, as_of: datetime) -> dict:
-    try:
-        snapshot = fetch_market_snapshot(ticker, http=http)
-        if snapshot.get("price") is None:
-            raise ProviderError(f"FMP profile missing price for {ticker}")
-        snapshot["price_currency"] = str(snapshot.get("price_currency") or "USD").upper()
-        snapshot["currency"] = snapshot["price_currency"]
-        snapshot["beta_detail"] = {"source": "FMP profile beta", "status": "provider_estimate"}
-        snapshot["fmp_available"] = True
-        return snapshot
-    except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
-        sec = SecEdgarClient(http)
-        submissions, _ = sec.fetch_submissions(identity["cik"])
-        eod = _eodhd_history_price_beta(ticker, http, as_of)
-        sic = str(submissions.get("sic") or "")
-        sic_desc = str(submissions.get("sicDescription") or "")
-        return {
-            "ticker": ticker.upper(),
-            "company_name": submissions.get("name") or identity.get("name"),
-            "price": eod["price"],
-            "price_currency": eod["price_currency"],
-            "market_cap": None,
-            "market_cap_source": "to_be_computed_from_EODHD_price_and_SEC_shares_with_ADS_ratio",
-            "cik": identity.get("cik"),
-            "exchange": (submissions.get("exchanges") or [None])[0],
-            "industry": sic_desc or "unknown",
-            "sector": _sector_from_sic(sic, sic_desc),
-            "country": _country_from_submissions(submissions),
-            "description": f"SEC SIC {sic}: {sic_desc}",
-            "employees": None,
-            "beta": eod.get("beta"),
-            "beta_detail": eod.get("beta_detail"),
-            "currency": eod["price_currency"],
-            "source_url": eod.get("source_url") or "",
-            "retrieved_at": eod.get("retrieved_at") or iso_utc(datetime.now(UTC)),
-            "sha256": eod.get("sha256"),
-            "latest_market_date": eod.get("latest_date"),
-            "provider": "SEC EDGAR submissions + EODHD EOD fallback",
-            "fmp_available": False,
-            "fmp_fallback_reason": f"{type(exc).__name__}: {str(exc)[:180]}",
-        }
+def reporting_guess(profile_extra: dict, base: dict) -> str:
+    """Best guess of listing currency when no price provider supplied one."""
+    return str(profile_extra.get("currency") or (base.get("currency") if base.get("currency") not in (None, "NONE") else "USD") or "USD")
 
 
-def _yahoo_monthly_series(ticker: str, http: CachedHttpClient, as_of: datetime, lookback_years: int) -> dict:
-    """Fetch month-end adjusted closes from Yahoo's public chart endpoint for beta estimation."""
-    import json as _json  # pylint: disable=import-outside-toplevel
-    import urllib.parse  # pylint: disable=import-outside-toplevel
-
-    symbol = urllib.parse.quote(str(ticker).upper())
-    period2 = int(as_of.timestamp())
-    period1 = int((as_of - timedelta(days=int(365.25 * lookback_years))).timestamp())
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1={period1}&period2={period2}&interval=1mo&events=div%2Csplit"
-    try:
-        response = http.get(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-        if response.status != 200:
-            raise ProviderError(f"Yahoo chart HTTP {response.status} for {ticker}")
-        payload = _json.loads(response.text())
-        result = ((payload.get("chart") or {}).get("result") or [None])[0]
-        if not result:
-            raise ProviderError(f"Yahoo chart returned no result for {ticker}")
-        timestamps = result.get("timestamp") or []
-        closes = (((result.get("indicators") or {}).get("adjclose") or [{}])[0]).get("adjclose") or []
-        prices = {}
-        for ts, close in zip(timestamps, closes, strict=False):
-            if close is None or close <= 0:
-                continue
-            month = datetime.fromtimestamp(float(ts), tz=UTC).strftime("%Y-%m")
-            prices[month] = float(close)
-        if len(prices) < 24:
-            raise ProviderError(f"Yahoo chart returned only {len(prices)} monthly observations for {ticker}")
-        return {
-            "status": "ok",
-            "ticker": str(ticker).upper(),
-            "currency": ((result.get("meta") or {}).get("currency")),
-            "prices": prices,
-            "observations": len(prices),
-            "source_url": response.url,
-            "retrieved_at": response.retrieved_at.isoformat().replace("+00:00", "Z"),
-            "sha256": response.sha256,
-        }
-    except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
-        return {"status": "error", "ticker": str(ticker).upper(), "error": f"{type(exc).__name__}: {exc}", "prices": {}}
+def _yahoo_monthly_series(ticker: str, http: CachedHttpClient, as_of: datetime, lookback_years: int, exchange: str | None = None) -> dict:
+    """Fetch month-end adjusted closes through the shared provider router (Yahoo then EODHD)."""
+    series = fetch_month_end_series(ticker, http=http, as_of=as_of, lookback_years=lookback_years, exchange=exchange)
+    if series.get("status") != "ok":
+        return {"status": "error", "ticker": str(ticker).upper(), "error": series.get("error") or "no monthly series", "prices": {}, "attempts": series.get("attempts")}
+    return {
+        "status": "ok",
+        "ticker": str(ticker).upper(),
+        "currency": series.get("currency"),
+        "prices": series["prices"],
+        "observations": series["observations"],
+        "provider": series.get("provider"),
+        "attempts": series.get("attempts"),
+    }
 
 
 def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_observations: int = 24, months: int | None = None) -> dict:
@@ -268,15 +254,18 @@ def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_ob
 
 
 def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
-    """Compute multiple short daily windows from the provider-limited EODHD history."""
+    """Compute multiple short daily windows from any available daily history (Yahoo, then EODHD)."""
     try:
-        client = EodhdClient(http, env("EODHD_API_KEY"))
-        to_date = as_of.date().isoformat()
-        hist_from = (as_of.date() - timedelta(days=370)).isoformat()
-        stock = client.eod(f"{ticker.upper()}.US", hist_from, to_date, limit_rows=400)
-        market = client.eod("SPY.US", hist_from, to_date, limit_rows=400)
-        stock_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in stock.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
-        market_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in market.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
+        stock_series = fetch_daily_history(ticker, http=http, as_of=as_of, lookback_days=370)
+        market_series = fetch_daily_history("SPY", http=http, as_of=as_of, lookback_days=370)
+        if stock_series.get("status") != "ok" or market_series.get("status") != "ok":
+            return {
+                "status": "error",
+                "error": stock_series.get("error") or market_series.get("error") or "daily history unavailable",
+                "windows": {},
+            }
+        stock_map = stock_series["closes"]
+        market_map = market_series["closes"]
         dates = sorted(set(stock_map) & set(market_map))
         windows = {}
         for window in (63, 126, 251):
@@ -300,11 +289,12 @@ def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: dateti
                     "window_start": selected[0],
                     "window_end": selected[-1],
                 }
+        provider = stock_series.get("provider") or "provider"
         return {
             "status": "ok" if windows else "error",
             "windows": windows,
-            "source": "EODHD daily adjusted close vs SPY.US",
-            "provider_limitation": "Current plan returns approximately one year of daily history; daily windows are short-window and lower-confidence than monthly multi-year beta.",
+            "source": f"{provider} daily adjusted close vs SPY",
+            "provider_limitation": "Short daily windows are lower-confidence than monthly multi-year beta.",
         }
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         return {"status": "error", "error": f"{type(exc).__name__}: {exc}", "windows": {}}

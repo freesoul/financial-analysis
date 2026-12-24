@@ -366,8 +366,8 @@ class CachedHttpClient:
             raise AuthenticationError(f"HTTP {response.status} authentication/authorization error from {url}")
         if response.status in (404, 410):
             raise MissingDataError(f"HTTP {response.status} missing data from {url}")
-        if response.status == 429:
-            raise QuotaExhaustedError(f"HTTP 429 quota/throttling response from {url}")
+        if response.status in (402, 429):
+            raise QuotaExhaustedError(f"HTTP {response.status} quota/plan-entitlement response from {url}")
         if response.status in (408, 425) or response.status >= 500:
             raise TransientProviderError(f"HTTP {response.status} transient error from {url}")
         raise ProviderError(f"HTTP {response.status} from {url}")
@@ -395,7 +395,7 @@ class CachedHttpClient:
             return policy.negative_ttl_auth_seconds
         if status in (404, 410):
             return policy.negative_ttl_missing_seconds
-        if status == 429:
+        if status in (402, 429):
             return max(policy.negative_ttl_quota_seconds, retry_after or 0.0)
         if status in (408, 425) or status >= 500:
             return policy.negative_ttl_transient_seconds
@@ -649,6 +649,8 @@ class CachedHttpClient:
             self.metrics_collector.record_error(provider, "AuthenticationError")
         elif status in (404, 410):
             self.metrics_collector.record_error(provider, "MissingDataError")
+        elif status in (402, 429):
+            self.metrics_collector.record_error(provider, "QuotaExhaustedError")
         elif not 200 <= status < 300:
             self.metrics_collector.record_error(provider, "ProviderError")
         return response
