@@ -117,10 +117,14 @@ class ScenarioTransmissionMaterialityTests(unittest.TestCase):
         src = inspect.getsource(engine.run_operating_valuation)
         self.assertNotIn("if schedule is None and scenario.get", src)  # old skip guard gone
         for key in (
+            "method",
             "overlay_only_value_per_share",
             "dependency_only_value_per_share",
-            "combined_value_per_share",
+            "combined_naive_value_per_share",
+            "reconciled_value_per_share",
             "double_count_eliminated_per_share",
             "overlap_resolution",
+            "overlay_revenue_overlap",
+            "overlay_margin_overlap",
         ):
             self.assertIn(key, src, f"reconciliation must expose {key}")

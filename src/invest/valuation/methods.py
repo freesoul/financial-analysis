@@ -51,6 +51,59 @@ def select_adjustment_lines(lines: dict) -> dict:
     return {line: data for line, data in lines.items() if abs(sum(float(row.get("delta", 0.0)) for row in data.get("periods", []))) > 1e-12}
 
 
+def reconcile_overlay_against_schedule(overlay: dict, schedule: dict | None) -> tuple[dict, dict]:
+    """Mechanism-level reconciliation of a generic macro overlay against a dependency schedule.
+
+    The generic overlay is a labeled macro *assumption* expressed as revenue-growth and margin shifts;
+    the dependency schedule is line-level researched dollar transmission. This reconciles per financial
+    line so independent economic mechanisms are both preserved and only genuinely overlapping lines are
+    de-duplicated. No aggregate materiality threshold is used: whenever the researched dependency
+    schedule evidences a line it is authoritative for that line (evidence beats a labeled assumption),
+    while the overlay is retained on every line the dependency does not touch. Independent mechanisms
+    (e.g. a macro margin move plus a researched demand revenue move) therefore both survive; opposing
+    signs on the same line are preserved because both channels are combined in the forecast.
+
+    Returns ``(reconciled_overlay, meta)`` where ``meta`` describes the overlap resolution.
+    """
+    overlay = overlay or {}
+    dep_lines = []
+    for line_key, line_val in ((schedule or {}).get("lines") or {}).items():
+        if not isinstance(line_val, dict):
+            continue
+        values = line_val.get("values")
+        has_values = values is not None and any(abs(float(v)) > 1e-12 for v in (values or []))
+        has_delta = not has_values and abs(float(line_val.get("year1_annual_delta") or 0.0)) > 1e-12
+        if has_values or has_delta:
+            dep_lines.append(str(line_key).lower())
+    overlay_revenue_overlaps = any("revenue" in ln for ln in dep_lines) and ("revenue_growth_shift_y1" in overlay or "revenue_growth_shift_y2" in overlay)
+    overlay_margin_overlaps = any(any(tag in ln for tag in ("ebit", "operating_income", "net_income", "earnings", "income")) for ln in dep_lines) and (
+        "margin_shift_y1" in overlay or "margin_shift_y2" in overlay
+    )
+    reconciled = dict(overlay)
+    if overlay_revenue_overlaps:
+        reconciled.pop("revenue_growth_shift_y1", None)
+        reconciled.pop("revenue_growth_shift_y2", None)
+    if overlay_margin_overlaps:
+        reconciled.pop("margin_shift_y1", None)
+        reconciled.pop("margin_shift_y2", None)
+    if overlay_revenue_overlaps and overlay_margin_overlaps:
+        resolution = "same-line overlap: dependency owns revenue and margin lines; overlay suppressed on both"
+    elif overlay_revenue_overlaps:
+        resolution = "partial overlap on revenue: dependency authoritative for revenue, overlay margin retained"
+    elif overlay_margin_overlaps:
+        resolution = "partial overlap on margin: dependency authoritative for margin/earnings, overlay revenue retained"
+    else:
+        resolution = "independent mechanisms: overlay and dependency affect disjoint lines; both retained"
+    meta = {
+        "overlay_revenue_overlap": bool(overlay_revenue_overlaps),
+        "overlay_margin_overlap": bool(overlay_margin_overlaps),
+        "dependency_lines": dep_lines,
+        "overlap_resolution": resolution,
+        "overlay_channels_retained": sorted(reconciled),
+    }
+    return reconciled, meta
+
+
 def _with_generic_overlay(assumptions_rows: list[dict], overlay: dict, scenario_id: str, description: str, horizon: int) -> tuple[list[dict], list[dict]]:
     """Apply an explicit generic macro overlay to forecast assumptions and return applied overrides."""
     if not overlay:

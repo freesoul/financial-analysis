@@ -32,6 +32,7 @@ from .methods import (
     consistency_checks_for_forecast,
     normalized_terminal_fcff,
     peer_method_for_company,
+    reconcile_overlay_against_schedule,
 )
 from .specialized import bank_residual_income, commodity_normalized_cycle, high_growth_valuation, insurer_valuation, regulated_utility_valuation, reit_nav_affo
 
@@ -325,41 +326,60 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                     generic_applied = True
                 scenario_audit[scenario_id] = {"dependency_schedule": schedule_audit, "generic_overlay_applied": generic_applied, "assumption_overrides": sc_overrides, "schedule": schedule}
                 if overlay:
-                    # Economic-channel reconciliation: base / overlay-only / dependency-only / combined.
-                    # The researched dependency schedule is authoritative for lines it materially affects;
-                    # the generic overlay (a labeled assumption) then contributes only where the dependency
-                    # is negligible, so a mechanism is never counted twice.
-                    overlay_fc, overlay_val = _value_from(copy.deepcopy(sc_rows), None, scenario_id)
-                    dep_fc, dep_val = _value_from(copy.deepcopy(base_assumptions), schedule, scenario_id)
+                    # Mechanism-level reconciliation (review #1 follow-up). The generic overlay is a
+                    # macro *assumption* (revenue-growth and margin shifts); the dependency schedule is
+                    # line-level researched *dollar* transmission. Rather than winner-takes-all on the
+                    # aggregate value, reconcile per financial line so independent economic mechanisms
+                    # are both retained and only genuinely overlapping lines are de-duplicated:
+                    #   - revenue-growth overlay -> revenue line
+                    #   - margin overlay -> ebit/operating-income/net-income lines
+                    # When the researched dependency schedule evidences a line, that researched channel is
+                    # authoritative for the line (evidence beats a labeled assumption, and no size
+                    # threshold is used), so the overlay's shift on that line is dropped; overlay shifts
+                    # are kept for every line the dependency does not evidence. Independent mechanisms
+                    # (e.g. macro margin move + researched demand revenue move) therefore both survive.
+                    reconciled_overlay, recon_meta = reconcile_overlay_against_schedule(overlay, schedule)
+                    dep_lines = recon_meta["dependency_lines"]
+                    overlay_revenue_overlaps = recon_meta["overlay_revenue_overlap"]
+                    overlay_margin_overlaps = recon_meta["overlay_margin_overlap"]
+                    reconciled_rows = copy.deepcopy(base_assumptions)
+                    if reconciled_overlay:
+                        reconciled_rows, _recon_overrides = _with_generic_overlay(reconciled_rows, reconciled_overlay, scenario_id, scenario.get("description", ""), horizon)
+                    # Decomposition: base, overlay-only, dependency-only, combined (naive), and the
+                    # reconciled (mechanism-level) valuation actually used.
+                    _overlay_fc, overlay_val = _value_from(copy.deepcopy(sc_rows), None, scenario_id)
+                    _dep_fc, dep_val = _value_from(copy.deepcopy(base_assumptions), schedule, scenario_id)
                     _combined_fc, combined_val = _value_from(sc_rows, schedule, scenario_id)
+                    reconciled_fc, reconciled_val = _value_from(copy.deepcopy(reconciled_rows), schedule, scenario_id)
                     base_v = float(_base_value)
                     overlay_effect = float(overlay_val["outputs"]["value_per_share"]) - base_v
                     dep_effect = float(dep_val["outputs"]["value_per_share"]) - base_v
                     combined_effect = float(combined_val["outputs"]["value_per_share"]) - base_v
-                    dep_material = schedule is not None and abs(dep_effect) >= max(0.005 * abs(base_v), 0.01)
-                    if dep_material:
-                        reconciled_effect = dep_effect
-                        overlap = "dependency_schedule_authoritative; overlay double-count suppressed on researched channels"
-                        sc_forecast, sc_val = dep_fc, dep_val
-                    else:
-                        reconciled_effect = overlay_effect
-                        overlap = "overlay_only; researched dependency negligible" if abs(dep_effect) < 1e-9 else "overlay_primary + negligible dependency residual"
-                        sc_forecast, sc_val = overlay_fc, overlay_val
+                    reconciled_effect = float(reconciled_val["outputs"]["value_per_share"]) - base_v
+                    sc_forecast, sc_val = reconciled_fc, reconciled_val
+                    overlap = recon_meta["overlap_resolution"]
                     reconciliation = {
+                        "method": "mechanism_level_line_reconciliation",
                         "base_value_per_share": base_v,
                         "overlay_only_value_per_share": float(overlay_val["outputs"]["value_per_share"]),
                         "dependency_only_value_per_share": float(dep_val["outputs"]["value_per_share"]),
-                        "combined_value_per_share": float(combined_val["outputs"]["value_per_share"]),
+                        "combined_naive_value_per_share": float(combined_val["outputs"]["value_per_share"]),
+                        "reconciled_value_per_share": float(reconciled_val["outputs"]["value_per_share"]),
                         "overlay_effect_per_share": overlay_effect,
                         "dependency_effect_per_share": dep_effect,
                         "combined_additive_or_interaction_effect_per_share": combined_effect,
                         "reconciled_effect_per_share": reconciled_effect,
-                        "double_count_eliminated_per_share": (overlay_effect + dep_effect) - reconciled_effect,
+                        "double_count_eliminated_per_share": combined_effect - reconciled_effect,
                         "overlap_resolution": overlap,
-                        "dependency_material": dep_material,
-                        "dependency_channels": list((schedule or {}).get("applied_lines", [])),
+                        "overlay_revenue_overlap": bool(overlay_revenue_overlaps),
+                        "overlay_margin_overlap": bool(overlay_margin_overlaps),
+                        "dependency_lines": dep_lines,
                         "overlay_channels": [item.get("metric") for item in sc_overrides],
-                        "note": "Overlay is a labeled macro assumption, not demonstrated company-specific transmission; the researched dependency schedule is the transmission channel.",
+                        "overlay_channels_retained": [k for k in reconciled_overlay],
+                        "note": (
+                            "Dependency schedule is line-level researched transmission; overlay is a labeled macro assumption retained only "
+                            "on lines the dependency does not evidence. No aggregate materiality threshold is used to discard mechanisms."
+                        ),
                     }
                     scenario_audit[scenario_id]["reconciliation"] = reconciliation
                 else:
