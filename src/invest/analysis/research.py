@@ -191,6 +191,7 @@ def build_company_research(
 ) -> dict:
     """Build business, management, guidance, red-flag, news, geopolitical and sector/cycle analysis."""
     facts = _facts_for_m4(profile, history, company_inputs)
+    facts["_metric_periods"] = (financial_data_quality or {}).get("metric_periods") or {}
     metrics = _financial_metrics(facts)
     role_evidence = _select_role_evidence(evidence)
     conditions_ctx = _conditions_summary(conditions_report, market)

@@ -453,3 +453,45 @@ class TaxonomyHelpersTests(unittest.TestCase):
         self.assertEqual(fallback, _classify_business_model({"alpha_tag", "zeta_tag"}))
         self.assertIn("alpha_tag", fallback)
         self.assertIn("zeta_tag", fallback)
+
+
+class PeriodConsistencyTests(unittest.TestCase):
+    """Ratios must not mix TTM income with annual cash flows (7.2G #7)."""
+
+    def _facts(self, periods):
+        return {
+            "revenue": 49_734.6,
+            "operating_income": 15_564.9,
+            "net_income": 14_766.7,
+            "operating_cash_flow": 10_149.3,
+            "capex": 688.2,
+            "assets": 55_597.0,
+            "total_debt": 14_463.0,
+            "equity": 26_615.0,
+            "cash_and_equivalents": 9_033.0,
+            "_metric_periods": periods,
+        }
+
+    def test_mixed_period_fcf_margin_is_suppressed(self):
+        from invest.company.analysis import _financial_metrics
+
+        metrics = _financial_metrics(self._facts({"revenue": "ttm", "net_income": "ttm", "operating_cash_flow": "ttm", "capex": "annual"}))
+        self.assertIsNone(metrics.get("fcf_margin"))
+        self.assertIn("different periods", metrics.get("fcf_margin_suppressed_reason", ""))
+
+    def test_mixed_period_cash_conversion_flag_is_unknown_not_misleading(self):
+        from invest.company.analysis import _financial_metrics, _red_flags
+
+        facts = self._facts({"revenue": "ttm", "net_income": "ttm", "operating_cash_flow": "annual", "capex": "annual"})
+        metrics = _financial_metrics(facts)
+        self.assertIsNone(metrics.get("cash_conversion"))
+        flags = {f["name"]: f for f in _red_flags({"company_id": "x", "name": "X"}, facts, metrics, [])}
+        self.assertEqual(flags["cash_conversion"]["status"], "unknown")
+        self.assertIn("different periods", flags["cash_conversion"]["statement"])
+
+    def test_same_period_cash_conversion_is_computed(self):
+        from invest.company.analysis import _financial_metrics
+
+        metrics = _financial_metrics(self._facts({"revenue": "ttm", "net_income": "ttm", "operating_cash_flow": "ttm", "capex": "ttm"}))
+        self.assertAlmostEqual(metrics["cash_conversion"], 10_149.3 / 14_766.7, places=4)
+        self.assertIsNotNone(metrics.get("fcf_margin"))

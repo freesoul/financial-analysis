@@ -442,7 +442,10 @@ def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None,
         return status
     ttm_metrics = {}
     reconciliation = []
-    for metric in ("revenue", "operating_income", "net_income", "pretax_income", "income_tax_expense", "cash_taxes_paid"):
+    # Income flows plus recurring cash-flow flows (OCF, D&A, SBC) so the TTM anchor does not mix TTM
+    # earnings with stale annual cash flows (which produced contradictory cash-conversion ratios).
+    bridge_metrics = ("revenue", "operating_income", "net_income", "pretax_income", "income_tax_expense", "cash_taxes_paid", "operating_cash_flow", "depreciation_amortization", "sbc")
+    for metric in bridge_metrics:
         cur = _sec_period_record(facts, metric, min_days=max(30, current_days - 35), max_days=current_days + 35, as_of=as_of, end_near=current_end)
         prev = _sec_period_record(facts, metric, min_days=max(30, current_days - 35), max_days=current_days + 35, as_of=as_of, end_near=prior_end)
         annual_value = actuals.get(metric)
@@ -451,7 +454,7 @@ def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None,
             continue
         ttm_value = float(annual_value) + float(cur["value"]) - float(prev["value"])
         ttm_metrics[f"{metric}_m"] = ttm_value
-        if metric in {"revenue", "operating_income", "net_income"}:
+        if metric in {"revenue", "operating_income", "net_income", "operating_cash_flow"}:
             diff = (ttm_value - float(annual_value)) / abs(float(annual_value)) if annual_value else None
             reconciliation.append({"metric": metric, "annual_anchor_m": annual_value, "ttm_m": ttm_value, "relative_difference": diff, "ytd_current_m": cur["value"], "ytd_prior_m": prev["value"]})
     if not ttm_metrics.get("revenue_m"):
@@ -920,15 +923,31 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         else:
             interim["foreign_6k_fallback"] = foreign_6k
     anchor_basis = "latest_annual_sec"
+    metric_periods = {key: "annual" for key in actuals if isinstance(actuals.get(key), (int, float))}
     if interim.get("ttm_supersedes_annual") and interim.get("ttm"):
         ttm = interim["ttm"]
         if ttm.get("revenue_m") and ttm.get("operating_income_m") is not None:
             actuals["revenue"] = ttm["revenue_m"]
             actuals["operating_income"] = ttm["operating_income_m"]
+            metric_periods["revenue"] = "ttm"
+            metric_periods["operating_income"] = "ttm"
             if ttm.get("net_income_m") is not None:
                 actuals["net_income"] = ttm["net_income_m"]
+                metric_periods["net_income"] = "ttm"
             if ttm.get("pretax_income_m") and ttm.get("income_tax_expense_m") is not None:
                 actuals["cash_tax_rate"] = ttm["income_tax_expense_m"] / ttm["pretax_income_m"]
+                metric_periods["cash_tax_rate"] = "ttm"
+            # Recurring cash-flow flows bridged to TTM where 10-Q YTD data were available; otherwise
+            # they remain annual and are explicitly recorded so mixed-period ratios can be refused.
+            for metric_key, ttm_key in (("operating_cash_flow", "operating_cash_flow_m"), ("depreciation_amortization", "depreciation_amortization_m"), ("sbc", "sbc_m")):
+                if ttm.get(ttm_key) is not None:
+                    actuals[metric_key] = ttm[ttm_key]
+                    metric_periods[metric_key] = "ttm"
+                else:
+                    metric_periods[metric_key] = "annual"
+            if ttm.get("cash_taxes_paid_m") is not None:
+                actuals["cash_taxes_paid"] = ttm["cash_taxes_paid_m"]
+                metric_periods["cash_taxes_paid"] = "ttm"
             source_label = str(interim.get("source") or "")
             if "6-K" in source_label:
                 anchor_basis = "ttm_income_from_6k_exhibit"
@@ -938,12 +957,14 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 anchor_basis = "ttm_income_from_fmp_quarterly"
             interim["valuation_anchor_applied"] = True
             interim["valuation_anchor_note"] = (
-                "TTM revenue/operating income replace stale annual income anchors; annual cash-flow ratios continue to anchor capex/D&A until quarterly cash-flow data are acquired."
+                "TTM revenue/operating income and any available TTM cash-flow flows replace stale annual values; "
+                "metrics left annual (e.g. capex without a quarterly bridge) are recorded in metric_periods so mixed-period ratios can be refused."
             )
         else:
             interim["valuation_anchor_applied"] = False
     else:
         interim["valuation_anchor_applied"] = False
+    interim["metric_periods"] = metric_periods
     # Interim status for foreign private issuers or missing quarterly data.
     if not interim.get("available"):
         interim["foreign_or_missing_note"] = (
@@ -972,6 +993,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         "reporting_currency_override_used": reporting_currency_override is not None,
         "exchange": exchange,
         "anchor_basis": anchor_basis,
+        "metric_periods": interim.get("metric_periods", {}),
         "missing_metric_count": len(inputs.get("missing_metrics", [])),
         "stale_metric_count": len(inputs.get("stale_metrics", {})),
         "foreign_20f_text_fallback": annual_text_fallback,
@@ -1003,7 +1025,9 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     if not interim.get("available"):
         warnings.append("interim_quarterly_numeric_unavailable_qualitative_filings_used")
     elif interim.get("ttm_supersedes_annual"):
-        warnings.append("valuation_anchor_uses_ttm_income_with_annual_cashflow_ratios")
+        periods = interim.get("metric_periods", {})
+        unbridged_cashflow = sorted(metric for metric in ("operating_cash_flow", "capex", "depreciation_amortization", "sbc") if periods.get(metric) == "annual")
+        warnings.append("valuation_anchor_uses_ttm_income; cash-flow metrics carry explicit periods in metric_periods" + (f"; annual-not-bridged:{unbridged_cashflow}" if unbridged_cashflow else ""))
     data_quality["warnings"] = warnings
     return {
         "company_inputs": {

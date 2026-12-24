@@ -1057,14 +1057,29 @@ def _financial_metrics(facts: dict) -> dict:
     capex = facts.get("capex")
     assets = facts.get("assets")
     debt = facts.get("total_debt")
+    periods = facts.get("_metric_periods") or {}
     metrics = {}
+    # Ratios that combine a numerator and denominator from different periods (e.g. TTM income with
+    # annual cash flow) are not comparable and must not be published as if they were.
+    mixed_period = len({periods.get(k) for k in ("revenue", "net_income", "operating_cash_flow", "capex") if periods.get(k)}) > 1
     if revenue:
         for key, value in (("net_margin", net_income), ("ocf_margin", ocf), ("capex_intensity", capex)):
             if value is not None:
                 metrics[key] = value / revenue
         if ocf is not None and capex is not None:
             metrics["free_cash_flow"] = ocf - capex
-            metrics["fcf_margin"] = (ocf - capex) / revenue
+            if periods.get("operating_cash_flow") == periods.get("capex") or not (periods.get("operating_cash_flow") and periods.get("capex")):
+                metrics["fcf_margin"] = (ocf - capex) / revenue
+            else:
+                metrics["fcf_margin"] = None
+                metrics["fcf_margin_suppressed_reason"] = "operating_cash_flow and capex use different periods"
+    if ocf is not None and net_income:
+        ocf_period, ni_period = periods.get("operating_cash_flow"), periods.get("net_income")
+        if not (ocf_period and ni_period) or ocf_period == ni_period:
+            metrics["cash_conversion"] = ocf / net_income
+        else:
+            metrics["cash_conversion"] = None
+            metrics["cash_conversion_suppressed_reason"] = f"operating_cash_flow({ocf_period}) and net_income({ni_period}) use different periods"
     if assets:
         if debt is not None:
             metrics["debt_to_assets"] = debt / assets
@@ -1074,6 +1089,8 @@ def _financial_metrics(facts: dict) -> dict:
         metrics["net_debt"] = debt - facts["cash_and_equivalents"]
     if facts.get("prior_revenue"):
         metrics["revenue_growth_yoy"] = revenue / facts["prior_revenue"] - 1.0
+    if mixed_period:
+        metrics["period_mix_warning"] = "some ratios combine TTM and annual figures; mixed-period ratios are suppressed"
     return metrics
 
 
@@ -1095,7 +1112,10 @@ def _red_flags(company: dict, facts: dict, metrics: dict, evidence_ids: list[str
             }
         )
 
-    if facts.get("operating_cash_flow") is not None and facts.get("net_income"):
+    _periods = facts.get("_metric_periods") or {}
+    _ocf_period, _ni_period = _periods.get("operating_cash_flow"), _periods.get("net_income")
+    _cash_mixed = bool(_ocf_period and _ni_period and _ocf_period != _ni_period)
+    if facts.get("operating_cash_flow") is not None and facts.get("net_income") and not _cash_mixed:
         ratio = facts["operating_cash_flow"] / facts["net_income"]
         flag(
             "cash_conversion",
@@ -1105,6 +1125,16 @@ def _red_flags(company: dict, facts: dict, metrics: dict, evidence_ids: list[str
             [fact_ids.get("operating_cash_flow"), fact_ids.get("net_income")],
             "Weak cash conversion can indicate accrual or working-capital pressure.",
             "Inspect receivables, deferred revenue and other working-capital lines.",
+        )
+    elif _cash_mixed:
+        flag(
+            "cash_conversion",
+            "unknown",
+            "unknown",
+            f"OCF ({_ocf_period}) and net income ({_ni_period}) use different periods; cash conversion not computable without period reconciliation",
+            [],
+            "Accrual quality cannot be assessed across mismatched periods.",
+            "Bridge operating cash flow to the same TTM period as net income.",
         )
     else:
         flag(
