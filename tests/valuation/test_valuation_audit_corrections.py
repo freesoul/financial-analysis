@@ -14,7 +14,7 @@ from invest.valuation.general import consolidated_fcff_dcf, reverse_dcf_fcff
 from invest.valuation.inputs import build_claims
 from invest.valuation.specialized import bank_residual_income
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 FROZEN_REPORT = ROOT / "fixtures" / "real" / "valuation" / "live_valuation_report_frozen_m6.json"
 
 

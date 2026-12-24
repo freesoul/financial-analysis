@@ -12,7 +12,7 @@ from invest.portfolio.accounting import compute_portfolio
 from invest.portfolio.risk_market import current_holdings_risk_metrics, load_market_data, performance_analysis
 from invest.portfolio.stress import stress_test
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
 
 class RealHistoricalValidationTests(unittest.TestCase):

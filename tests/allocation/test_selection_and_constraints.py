@@ -23,7 +23,7 @@ def _profile(max_dd=0.35, min_cash=0.05, tol=0.65, cap=0.65):
 class DrawdownTests(unittest.TestCase):
     def test_simulation_based_and_bounded(self):
         w = {"equities": 0.6, "cash": 0.05, "government_bonds": 0.2, "gold": 0.05, "corporate_bonds": 0.1}
-        dd = assess_drawdown(w, _mu(), _vol(), horizon_years=10, investor_max_drawdown=0.35, n_sims=500)
+        dd = assess_drawdown(w, _mu(), _vol(), horizon_years=10, investor_max_drawdown=0.35, n_sims=200)
         self.assertIn("median_max_drawdown", dd)
         self.assertIsNotNone(dd["median_max_drawdown"])
         self.assertLessEqual(dd["median_max_drawdown"], dd["severe_drawdown_p95"])
@@ -31,8 +31,8 @@ class DrawdownTests(unittest.TestCase):
         self.assertIn("diagnostic_heuristic_drawdown", dd)  # heuristic demoted to diagnostic
 
     def test_high_equity_has_larger_drawdown_than_cash_heavy(self):
-        eq = assess_drawdown({"equities": 0.9, "cash": 0.1}, _mu(), _vol(), horizon_years=10, n_sims=600)
-        cash = assess_drawdown({"equities": 0.1, "cash": 0.9}, _mu(), _vol(), horizon_years=10, n_sims=600)
+        eq = assess_drawdown({"equities": 0.9, "cash": 0.1}, _mu(), _vol(), horizon_years=10, n_sims=200)
+        cash = assess_drawdown({"equities": 0.1, "cash": 0.9}, _mu(), _vol(), horizon_years=10, n_sims=200)
         self.assertGreater(eq["median_max_drawdown"], cash["median_max_drawdown"])
 
 

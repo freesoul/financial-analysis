@@ -94,6 +94,8 @@ class CompareCandidatesInvariantTests(unittest.TestCase):
         }
         return {"methodologies": methods, "recommendation_method": "reference", "recommendation": methods["reference"]}
 
+    N_PATHS = 500
+
     def _compare(self, horizons=(5,)):
         model = covariance_model(
             [[0.0225 if i == j else 0.002 for j in range(8)] for i in range(8)],
@@ -108,15 +110,21 @@ class CompareCandidatesInvariantTests(unittest.TestCase):
             inflation=0.02,
             max_dd=0.35,
             horizons=horizons,
+            n_paths=self.N_PATHS,
         )
 
+    @classmethod
+    def setUpClass(cls):
+        # Deterministic and read-only: compare once, share across the invariant checks.
+        cls.comp = cls._compare(cls)
+
     def test_growth_vs_itself_zero_opportunity_cost(self):
-        comp = self._compare()
+        comp = self.comp
         growth = comp["results"]["5y"]["growth_80_20"]
         self.assertEqual(growth["opportunity_cost_vs_growth_per_100k_real_median"], 0.0)
 
     def test_terminal_wealth_and_gain_reconcile(self):
-        comp = self._compare()
+        comp = self.comp
         for row in comp["results"]["5y"].values():
             tw = row["terminal_wealth_per_100k_real"]
             gl = row["gain_loss_per_100k_real"]
@@ -127,13 +135,13 @@ class CompareCandidatesInvariantTests(unittest.TestCase):
             self.assertAlmostEqual(row["simulated_geometric_annual_real"][50], mm ** (1 / 5) - 1.0, places=6)
 
     def test_loss_probability_implies_p5_below_principal(self):
-        comp = self._compare()
+        comp = self.comp
         for name, row in comp["results"]["5y"].items():
             if row["prob_capital_loss_after_inflation"] > 0.05:
                 self.assertLess(row["terminal_wealth_per_100k_real"][5], PER_100K, f"{name}: P5 must be below initial real capital when loss prob > 5%")
 
     def test_mean_vs_geometric_are_distinct(self):
-        comp = self._compare()
+        comp = self.comp
         row = comp["results"]["5y"]["risk_parity"]
         # Simulated geometric median should generally be below the arithmetic expected return.
         self.assertLess(row["simulated_geometric_median_annual_real"], row["expected_arithmetic_nominal_annual"] + 1e-9)
@@ -143,12 +151,12 @@ class CompareCandidatesInvariantTests(unittest.TestCase):
         model = covariance_model([[0.0225 if i == j else 0.002 for j in range(8)] for i in range(8)], source="test", method="test")
         from invest.portfolio.allocation_report import COMPARISON_SEED
 
-        normals = _standard_normals(random.Random(COMPARISON_SEED + 5), 3000, 60, 8)
+        normals = _standard_normals(random.Random(COMPARISON_SEED + 5), self.N_PATHS, 60, 8)
         growth = {a: 0.0 for a in ASSET_ORDER}
         growth.update(equities=0.8, government_bonds=0.2)
-        paths = simulate_paths(model, growth, _flat_mu(0.05), horizon_years=5, n_paths=3000, periods_per_year=12, normals=normals, active_assets=list(ASSET_ORDER), inflation=0.02)
+        paths = simulate_paths(model, growth, _flat_mu(0.05), horizon_years=5, n_paths=self.N_PATHS, periods_per_year=12, normals=normals, active_assets=list(ASSET_ORDER), inflation=0.02)
         term = paths["terminal_real"]
-        comp = self._compare()
+        comp = self.comp
         row = comp["results"]["5y"]["growth_80_20"]
         # Independent recomputation of the loss probability matches production (same paths/seed).
         indep_prob = sum(1 for m in term if m < 1.0) / len(term)

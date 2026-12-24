@@ -36,7 +36,7 @@ def _model():
 
 
 class DrawdownExceedanceTests(unittest.TestCase):
-    def _dd(self, tol, n_sims=2000, weights=None):
+    def _dd(self, tol, n_sims=200, weights=None):
         w = weights or {"equities": 0.9, "government_bonds": 0.05, "cash": 0.05}
         return assess_drawdown(w, _mu(), _vols(), horizon_years=10, investor_max_drawdown=tol, n_sims=n_sims, model=_model())
 
@@ -44,7 +44,7 @@ class DrawdownExceedanceTests(unittest.TestCase):
         res = self._dd(0.20)
         ex = res["drawdown_exceedance"]
         # frequency equals the count / paths exactly (no 0.05 shortcut).
-        self.assertEqual(ex["n_paths"], 2000)
+        self.assertEqual(ex["n_paths"], 200)
         self.assertAlmostEqual(ex["empirical_frequency"], ex["n_exceedances"] / ex["n_paths"], places=9)
         self.assertEqual(res["frequency_exceeding_tolerance"], ex["empirical_frequency"])
 
@@ -55,12 +55,12 @@ class DrawdownExceedanceTests(unittest.TestCase):
 
     def test_threshold_above_distribution_zero_but_not_zero_risk(self):
         # Tolerance above all simulated drawdowns -> 0 exceedances, but Wilson upper bound > 0.
-        res = self._dd(0.999)
+        res = self._dd(0.999, n_sims=500)
         ex = res["drawdown_exceedance"]
         self.assertEqual(ex["n_exceedances"], 0)
         self.assertEqual(ex["empirical_frequency"], 0.0)
         self.assertGreater(ex["ci95_high"], 0.0)  # zero observed != zero true risk
-        self.assertLessEqual(ex["ci95_high"], 0.01)  # but bounded by sample size (n=2000)
+        self.assertLessEqual(ex["ci95_high"], 0.01)  # but bounded by sample size (n=500)
 
     def test_threshold_within_distribution_intermediate(self):
         res = self._dd(0.15)

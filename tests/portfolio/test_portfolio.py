@@ -22,7 +22,7 @@ from invest.portfolio.accounting import (
 )
 from invest.portfolio.importers import parse_statement
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 FX_DIR = ROOT / "fixtures" / "synthetic" / "portfolio"
 
 

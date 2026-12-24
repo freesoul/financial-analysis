@@ -93,8 +93,13 @@ def evaluate_candidates(
     covariance_model: dict | None = None,
     covariance_override: dict | None = None,
     weights_scheme: dict | None = None,
+    drawdown_cache: dict | None = None,
 ) -> dict:
     """Evaluate and rank candidate allocations; return the selected one with rationale.
+
+    ``drawdown_cache`` (optional, caller-owned dict) memoises the simulated drawdown per
+    (weights, assumptions) so scoring the SAME candidates under several weight schemes or
+    thresholds simulates each candidate once; results are identical either way.
 
     Hard (mandatory) constraints — the investor drawdown tolerance and the required cash
     floor — disqualify a candidate. Soft preferences (return, downside, robustness) only
@@ -119,7 +124,13 @@ def evaluate_candidates(
         weights = data.get("weights") or {}
         if not weights:
             continue
-        dd = assess_drawdown(weights, mu_central, {a: vol.get(a, 0.1) for a in weights}, horizon_years=horizon, inflation=inflation, investor_max_drawdown=max_dd, n_sims=800, model=covariance_model)
+        cand_vol = {a: vol.get(a, 0.1) for a in weights}
+        if drawdown_cache is None:
+            dd = assess_drawdown(weights, mu_central, cand_vol, horizon_years=horizon, inflation=inflation, investor_max_drawdown=max_dd, n_sims=800, model=covariance_model)
+        else:
+            # First scenario materialises the shared n_sims path set; later schemes/thresholds
+            # reuse those paths and only re-run the cheap exceedance test.
+            dd = assess_drawdown(weights, mu_central, cand_vol, horizon_years=horizon, inflation=inflation, investor_max_drawdown=max_dd, n_sims=800, model=covariance_model, path_cache=drawdown_cache)
         # Objective fit: drawdown within tolerance, real return, cash floor.
         dd_ok = dd.get("median_within_tolerance")
         cash_ok = weights.get("cash", 0.0) + 1e-9 >= min_cash

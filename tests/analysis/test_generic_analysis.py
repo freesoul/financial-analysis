@@ -19,7 +19,7 @@ from invest.analysis.stability import _dispersion
 from invest.cli import build_parser
 from invest.data.policies import get_policy
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
 
 class _FakeSec:

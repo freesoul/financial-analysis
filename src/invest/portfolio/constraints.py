@@ -39,6 +39,7 @@ def assess_drawdown(
     seed: int = 11,
     n_sims: int = 4000,
     model: dict | None = None,
+    path_cache: dict | None = None,
 ) -> dict:
     """Simulation-based drawdown and tolerance analysis for a candidate allocation.
 
@@ -52,7 +53,16 @@ def assess_drawdown(
     """
     if model is None:
         model = covariance_model_from_override(vol, None)
-    mc = monte_carlo_wealth(mu, vol, weights, horizon_years=horizon_years, n_sims=n_sims, periods_per_year=12, withdrawals=withdrawals, inflation=inflation, seed=seed, model=model)
+    mc_kwargs = {"horizon_years": horizon_years, "n_sims": n_sims, "periods_per_year": 12, "withdrawals": withdrawals, "inflation": inflation, "seed": seed, "model": model}
+    if path_cache is None:
+        mc = monte_carlo_wealth(mu, vol, weights, **mc_kwargs)
+    else:
+        # Share the simulated path set (threshold-independent) across callers that only vary the
+        # tolerance; every other input is part of the key so distinct candidates never collide.
+        key = (tuple(sorted(weights.items())), tuple(sorted(mu.items())), tuple(sorted(vol.items())), horizon_years, withdrawals, inflation, seed, n_sims, model.get("fingerprint"))
+        if key not in path_cache:
+            path_cache[key] = monte_carlo_wealth(mu, vol, weights, **mc_kwargs)
+        mc = path_cache[key]
     dd = mc.get("max_drawdown_distribution") or {}
     median_dd = dd.get("p50")
     p90_dd = dd.get("p90")

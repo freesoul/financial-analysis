@@ -9,9 +9,13 @@ import io
 import json
 import re
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 
 PARSER_VERSION = "portfolio-importer-7.0"
+
+_ISO_DATE_RE = re.compile(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\sZ])")
+_COMPACT_DATE_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})(?:[T\s]|$)")
 ASSET_CLASS_MAP = {
     "stk": "equity",
     "stock": "equity",
@@ -51,26 +55,30 @@ def norm_id(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(text or "").strip().lower()).strip("_")
 
 
-def parse_date_value(value) -> str | None:  # pylint: disable=too-many-return-statements
-    """Normalize common statement date representations to ISO YYYY-MM-DD."""
-    if value is None or value == "":
-        return None
-    if isinstance(value, datetime):
-        return value.date().isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    text = str(value).strip()
+@lru_cache(maxsize=65536)
+def _parse_date_text(text: str) -> str | None:
     if not text:
         return None
-    match = re.match(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\sZ])", text)
+    match = _ISO_DATE_RE.match(text)
     if not match:
-        match = re.match(r"^(\d{4})(\d{2})(\d{2})(?:[T\s]|$)", text)
+        match = _COMPACT_DATE_RE.match(text)
     if not match:
         return None
     try:
         return date(int(match.group(1)), int(match.group(2)), int(match.group(3))).isoformat()
     except ValueError:
         return None
+
+
+def parse_date_value(value) -> str | None:
+    """Normalize common statement date representations to ISO YYYY-MM-DD (pure; text memoised)."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return _parse_date_text(str(value).strip())
 
 
 def _latest_date(values) -> str | None:

@@ -29,7 +29,7 @@ from invest.portfolio.risk_market import (
 from invest.portfolio.risk_reporting import build_full_risk_report, render_risk_markdown, visualizations_svg, write_risk_excel
 from invest.portfolio.stress import _immediate_asset_components, _protection_and_time, _select_factor_sensitivity, asset_class_risk_profile, liquidity_analysis, stress_test
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 FIX = ROOT / "fixtures" / "synthetic" / "portfolio"
 
 

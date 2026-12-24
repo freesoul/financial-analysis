@@ -258,6 +258,7 @@ def simulate_paths(
     normals: list[list[list[float]]] | None = None,
     active_assets: list[str] | None = None,
     inflation: float = 0.02,
+    include_drawdown_series: bool = True,
 ) -> dict:
     """Simulate one allocation on the shared covariance model, returning per-path drawdowns and wealth.
 
@@ -270,6 +271,8 @@ def simulate_paths(
     ``drawdown_paths`` are per-path max drawdowns (peak-to-trough fraction of a unit-wealth
     path); ``terminal_real``/``terminal_nominal`` are per-path terminal wealth (deflated
     when ``inflation`` given). Returns raw arrays (callers decide rounding/summary).
+    ``drawdown_series`` (the within-path history) is only built when
+    ``include_drawdown_series`` is true; it never affects any other output.
     """
     active = active_assets if active_assets is not None else [a for a in ASSET_ORDER if abs(float(weights.get(a, 0.0))) > 0.0]
     idx = {a: i for i, a in enumerate(ASSET_ORDER)}
@@ -297,7 +300,7 @@ def simulate_paths(
         wealth = 1.0
         peak = 1.0
         max_dd = 0.0
-        dd_path = []
+        dd_path = [] if include_drawdown_series else None
         shocks_all = normals[p]
         if k:
             for period in range(n_periods):
@@ -309,13 +312,15 @@ def simulate_paths(
                 dd = (peak - wealth) / peak if peak > 0.0 else 0.0
                 if dd > max_dd:
                     max_dd = dd
-                dd_path.append(dd)
-        else:
+                if dd_path is not None:
+                    dd_path.append(dd)
+        elif dd_path is not None:
             dd_path = [0.0] * n_periods
         drawdowns.append(max_dd)
         terminal_nominal.append(wealth)
         terminal_real.append(wealth / deflation)
-        max_dd_paths.append(dd_path)
+        if dd_path is not None:
+            max_dd_paths.append(dd_path)
     return {
         "drawdown_paths": drawdowns,
         "terminal_nominal": terminal_nominal,

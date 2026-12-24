@@ -41,7 +41,7 @@ from invest.dependencies.scenarios import evaluate_shared_scenarios
 from invest.errors import EvidenceError, ValidationError
 from invest.reporting.render import report_to_json
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
 
 class FakeTransport:

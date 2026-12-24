@@ -46,8 +46,13 @@ def _report():
 
 
 class AllocationReportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The report is deterministic and read-only for these assertions: build it once.
+        cls.report = _report()
+
     def test_all_sections_present(self):
-        report = _report()
+        report = self.report
         for key in (
             "1_current_portfolio",
             "2_economic_environment",
@@ -72,13 +77,13 @@ class AllocationReportTests(unittest.TestCase):
             self.assertIn(key, report)
 
     def test_capital_amounts_in_eur(self):
-        report = _report()
+        report = self.report
         eq = next(r for r in report["8_proposed_allocation"] if r["asset_class"] == "equities")
         self.assertAlmostEqual(eq["capital_eur"], 0.5 * 100000.0, places=0)
         self.assertLess(eq["band_low"], eq["band_high"])
 
     def test_markdown_and_workbook(self):
-        report = _report()
+        report = self.report
         md = render_allocation_markdown(report)
         self.assertIn("Not an allocation or trade recommendation", md)
         self.assertIn("Proposed allocation", md)
@@ -86,7 +91,7 @@ class AllocationReportTests(unittest.TestCase):
         self.assertEqual({s["name"] for s in sheets}, {"Allocation", "Alternatives", "Stress"})
 
     def test_no_action_and_guarantee(self):
-        report = _report()
+        report = self.report
         self.assertIn("drawdowns are probabilistic, not guaranteed", report["11_drawdown"]["guarantee"])
         self.assertIn("zero observed exceedances is not zero risk", report["11_drawdown"]["guarantee"])
         self.assertIn("delta_return", report["16_no_action_comparison"])

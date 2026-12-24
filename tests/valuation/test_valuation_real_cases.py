@@ -18,7 +18,7 @@ from invest.reporting.render import report_to_json
 from invest.valuation.external import compare_frozen_to_external
 from invest.valuation.workbook import export_valuation_workbook
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
 
 class RealValuationCaseTests(unittest.TestCase):

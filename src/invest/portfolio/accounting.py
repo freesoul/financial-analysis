@@ -35,19 +35,24 @@ def new_portfolio(base_currency: str = "EUR", portfolio_id: str = "default") -> 
     }
 
 
-def _fx_history_add(portfolio: dict, currency: str, rate: float, as_of, source: str) -> None:
+def _fx_history_add(portfolio: dict, currency: str, rate: float, as_of, source: str, seen: dict | None = None) -> None:
     history = portfolio.setdefault("fx_rate_history", [])
     date_text = parse_date_value(as_of)
     record = {"currency": currency.upper(), "rate": float(rate), "as_of": date_text, "source": source or "supplied_fx_rates"}
-    for existing in history:
-        if existing.get("currency") == record["currency"] and existing.get("as_of") == record["as_of"] and abs(float(existing.get("rate") or 0.0) - record["rate"]) <= 1e-12:
+    key = (record["currency"], record["as_of"])
+    # A shared ``seen`` index (built once per merge) makes dedupe O(1); a standalone call
+    # falls back to a scan of the matching bucket only.
+    candidates = [row for row in history if (row.get("currency"), row.get("as_of")) == key] if seen is None else seen.get(key, [])
+    for existing in candidates:
+        if abs(float(existing.get("rate") or 0.0) - record["rate"]) <= 1e-12:
             existing["source"] = existing.get("source") or record["source"]
             return
+    if seen is not None:
+        seen.setdefault(key, []).append(record)
     history.append(record)
-    history.sort(key=lambda row: (row.get("currency") or "", row.get("as_of") or ""))
 
 
-def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
+def _merge_fx_rates_impl(portfolio: dict, payload: dict | list | None) -> None:
     """Merge direct or dated FX rates while preserving point-in-time history.
 
     Accepts legacy ``{currency: rate_or_entry}`` maps, CLI payloads with ``fx_rates``/``rates`` and
@@ -57,6 +62,9 @@ def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
     """
     if not payload:
         return
+    seen: dict = {}
+    for row in portfolio.setdefault("fx_rate_history", []):
+        seen.setdefault((row.get("currency"), row.get("as_of")), []).append(row)
     default_date = None
     default_source = None
     entries = payload
@@ -72,7 +80,7 @@ def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
             rate = float(row["rate"])
             as_of = row.get("as_of") or row.get("date") or default_date
             source = row.get("source") or default_source or "supplied_fx_rates"
-            _fx_history_add(portfolio, currency, rate, as_of, source)
+            _fx_history_add(portfolio, currency, rate, as_of, source, seen)
             target = portfolio.setdefault("fx_rates", {})
             existing = target.get(currency)
             if isinstance(existing, dict):
@@ -93,7 +101,12 @@ def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
                 if rate_value is None:
                     continue
                 _fx_history_add(
-                    portfolio, currency_up, float(rate_value), item.get("as_of") or item.get("date") or default_date, item.get("source") or value.get("source") or default_source or "supplied_fx_rates"
+                    portfolio,
+                    currency_up,
+                    float(rate_value),
+                    item.get("as_of") or item.get("date") or default_date,
+                    item.get("source") or value.get("source") or default_source or "supplied_fx_rates",
+                    seen,
                 )
             rate = value.get("rate")
             if rate is None and history_rows:
@@ -103,7 +116,7 @@ def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
             if rate is not None:
                 as_of = value.get("as_of") or default_date
                 source = value.get("source") or default_source or "supplied_fx_rates"
-                _fx_history_add(portfolio, currency_up, float(rate), as_of, source)
+                _fx_history_add(portfolio, currency_up, float(rate), as_of, source, seen)
                 existing = target.get(currency_up)
                 if isinstance(existing, dict) and parse_date_value(existing.get("as_of")) and parse_date_value(as_of) and parse_date_value(as_of) < parse_date_value(existing.get("as_of")):
                     continue
@@ -112,12 +125,25 @@ def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
             rate = float(value)
             as_of = default_date
             source = default_source or "supplied_fx_rates"
-            _fx_history_add(portfolio, currency_up, rate, as_of, source)
+            _fx_history_add(portfolio, currency_up, rate, as_of, source, seen)
             existing = target.get(currency_up)
             if isinstance(existing, dict) and parse_date_value(existing.get("as_of")) and parse_date_value(as_of) and parse_date_value(as_of) < parse_date_value(existing.get("as_of")):
                 continue
             target[currency_up] = {"rate": rate, "as_of": parse_date_value(as_of), "source": source}
 
+
+
+def merge_fx_rates(portfolio: dict, payload: dict | list | None) -> None:
+    """Merge direct or dated FX rates while preserving point-in-time history.
+
+    Delegates the merge then sorts the retained history once (the per-row sort the previous
+    implementation did after every insert is O(N^2 log N) for long histories; the final
+    ordering is identical).
+    """
+    _merge_fx_rates_impl(portfolio, payload)
+    history = portfolio.get("fx_rate_history")
+    if history:
+        history.sort(key=lambda row: (row.get("currency") or "", row.get("as_of") or ""))
 
 def _is_pending_order_active(order: dict) -> bool:
     return str(order.get("status") or "pending").lower() not in _TERMINAL_ORDER_STATUSES
@@ -473,19 +499,25 @@ def _fx_rate(portfolio: dict, currency: str, as_of: date | None = None) -> tuple
     cutoff = as_of.isoformat() if as_of else None
     if portfolio.get("fx_rate_history") and currency not in {str(k).upper() for k in (portfolio.get("fx_rates") or {})}:
         return None, {"rejected_reason": f"currency_{currency}_missing_from_active_fx_rates_even_though_history_exists"}
-    history = [row for row in (portfolio.get("fx_rate_history") or []) if str(row.get("currency") or "").upper() == currency and row.get("rate") is not None]
-    eligible = []
-    for row in history:
-        row_date = parse_date_value(row.get("as_of"))
-        if cutoff and row_date and row_date > cutoff:
+    # Single pass tracking the latest eligible date; the last row wins a date tie, exactly as
+    # the previous stable sort-then-take-last did.
+    best_date: str | None = None
+    best_row: dict | None = None
+    for row in portfolio.get("fx_rate_history") or []:
+        if str(row.get("currency") or "").upper() != currency or row.get("rate") is None:
             continue
+        row_date = parse_date_value(row.get("as_of"))
         if cutoff and not row_date:
             # Undated rate cannot be proven available at a historical cutoff.
             continue
-        eligible.append((row_date or "", row))
-    if eligible:
-        eligible.sort(key=lambda item: item[0])
-        chosen = dict(eligible[-1][1])
+        if cutoff and row_date and row_date > cutoff:
+            continue
+        sort_key = row_date or ""
+        if best_row is None or sort_key >= best_date:
+            best_date = sort_key
+            best_row = row
+    if best_row is not None:
+        chosen = dict(best_row)
         chosen["selection_basis"] = "latest_fx_rate_available_at_or_before_as_of"
         return float(chosen["rate"]), chosen
     raw = (portfolio.get("fx_rates") or {}).get(currency)

@@ -30,7 +30,7 @@ from invest.dependencies.transmission import FactorShock, parse_shock, simulate_
 from invest.errors import CycleError, EvidenceError, ValidationError
 from invest.reporting.render import render_dependencies_mermaid, render_dependencies_text, report_to_json
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 AS_OF = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
 

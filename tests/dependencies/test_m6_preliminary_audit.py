@@ -18,7 +18,7 @@ from invest.dependencies.transmission import FactorShock, simulate_shock
 from invest.errors import ValidationError
 from invest.valuation.metrics import classify_metric, tax_basis, validate_metric_propagation
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if (Path(__file__).resolve().parents[1] / "src" / "invest").is_dir() else Path(__file__).resolve().parents[2]
 
 
 class FerrariDimensionalAuditTests(unittest.TestCase):

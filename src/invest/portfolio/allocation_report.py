@@ -58,8 +58,10 @@ def _simulate_report(*, mu_central, vols, model, tactical_weights, current_weigh
     reconciled by construction. Returns (mc_summary, drawdown_proposed, drawdown_current).
     """
     kw = {"horizon_years": horizon_years, "n_sims": n_sims, "periods_per_year": 12, "inflation": inflation, "model": model, "seed": COMPARISON_SEED}
-    mc = monte_carlo_wealth(mu_central, vols, tactical_weights, include_drawdown_paths=False, **kw)
-    paths = monte_carlo_wealth(mu_central, vols, tactical_weights, include_drawdown_paths=True, **kw)["drawdown_paths"]
+    # One simulation supplies both the wealth summary and the per-path drawdowns.
+    proposal = monte_carlo_wealth(mu_central, vols, tactical_weights, include_drawdown_paths=True, **kw)
+    mc = {k: v for k, v in proposal.items() if k != "drawdown_paths"}
+    paths = proposal["drawdown_paths"]
     dd_prop = drawdown_from_paths(paths, horizon_years=horizon_years, investor_max_drawdown=max_dd, weights=tactical_weights, model=model, seed=COMPARISON_SEED)
     dd_cur = None
     if current_weights:
@@ -459,6 +461,7 @@ def compare_candidates(
     max_dd: float,
     horizons: tuple[int, ...] = COMPARISON_HORIZONS,
     seed: int = COMPARISON_SEED,
+    n_paths: int = 3000,
 ) -> dict:
     """Compare candidate portfolios on consistent assumptions across horizons (CRN).
 
@@ -473,13 +476,19 @@ def compare_candidates(
     cands = _candidate_set(strategic, current_weights)
     results = {}
     for h in horizons:
-        n_paths = 3000
         normals = _standard_normals(random.Random(seed + h), n_paths, h * 12, len(ASSET_ORDER))
         # Simulate every candidate (including growth) on the identical normals block.
         terminal_real = {}
         paths_by_name = {}
+        by_weights: dict[tuple, dict] = {}
         for name, weights in cands.items():
-            paths = simulate_paths(model, weights, mu_central, horizon_years=h, n_paths=n_paths, periods_per_year=12, normals=normals, active_assets=list(ASSET_ORDER), inflation=inflation)
+            # Candidates with identical weights (e.g. the recommendation equals a methodology)
+            # share one simulation on the shared normals block, so results are unchanged.
+            wkey = tuple(round(float(weights.get(a, 0.0)), 12) for a in ASSET_ORDER)
+            paths = by_weights.get(wkey)
+            if paths is None:
+                paths = simulate_paths(model, weights, mu_central, horizon_years=h, n_paths=n_paths, periods_per_year=12, normals=normals, active_assets=list(ASSET_ORDER), inflation=inflation, include_drawdown_series=False)
+                by_weights[wkey] = paths
             terminal_real[name] = paths["terminal_real"]  # real terminal wealth MULTIPLIER (1.0 == unchanged)
             paths_by_name[name] = paths
         growth_mult = terminal_real.get("growth_80_20")
@@ -570,6 +579,10 @@ def scoring_sensitivity_analysis(
     if not pool:  # fall back to the illustrative candidate set if methodologies are absent
         pool = {name: {"weights": w} for name, w in _candidate_set(strategic, current_weights).items() if name != "selected"}
 
+    # One shared path cache: every scheme re-ranks the SAME candidates, so each candidate's
+    # Monte-Carlo drawdown (threshold-independent) is simulated once rather than per scheme.
+    drawdown_cache: dict = {}
+
     def _run(p, scheme_weights):
         res = evaluate_candidates(
             pool,
@@ -584,6 +597,7 @@ def scoring_sensitivity_analysis(
             include_current="current" not in pool,
             covariance_model=model,
             weights_scheme=scheme_weights,
+            drawdown_cache=drawdown_cache,
         )
         return {"status": res.get("status"), "winner": res.get("selected"), "ranking": [(r["candidate"], r["score"], r["eligible"]) for r in res["ranking"][:5]]}
 
