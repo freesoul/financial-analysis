@@ -72,6 +72,8 @@ def _thesis_findings(payload: dict) -> tuple[dict | None, list]:
             return None, []
         assessment = assess_thesis(original, evidence)
     row = thesis_finding(payload["issuer_id"], assessment)
+    # thesis_finding returns display extras (material_changes/origin) that are not Finding fields.
+    extras = {k: row.pop(k) for k in ("material_changes", "origin") if k in row}
     complete = {
         "rule_version": "1",
         "segment": None,
@@ -84,6 +86,9 @@ def _thesis_findings(payload: dict) -> tuple[dict | None, list]:
         "last_verified": payload.get("as_of"),
         **row,
     }
+    complete.setdefault("consequences", [])
+    if extras.get("material_changes"):
+        complete["consequences"] = list(extras["material_changes"])
     return assessment, [Finding.from_dict(complete)]
 
 

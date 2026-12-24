@@ -117,3 +117,37 @@ class BuildInputsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuarterlyTests(unittest.TestCase):
+    def test_extract_earnings_guidance_block_and_quarter(self):
+        from invest.redflags.promise_ledger import extract_earnings_guidance
+
+        html = (
+            "<p>Apple is providing the following guidance for its fiscal 2017 third quarter:</p>"
+            "<p>revenue between $43.5 billion and $45.5 billion</p>"
+            "<p>gross margin between 37.5 percent and 38.5 percent</p>"
+        )
+        records = extract_earnings_guidance(html, published="2017-05-02", source_url="https://sec.gov/x")
+        self.assertEqual(len(records), 1)
+        commitments = extract_commitments(records, metrics_series={}, as_of="2024-01-01")
+        by_metric = {c["metric"]: c for c in commitments}
+        self.assertIn("revenue", by_metric)
+        self.assertEqual(by_metric["revenue"]["period"], "Q32017")
+        self.assertAlmostEqual(by_metric["revenue"]["original"]["low"], 43500.0)  # $43.5bn -> millions
+        self.assertAlmostEqual(by_metric["gross_margin"]["original"]["low"], 0.375)
+
+    def test_result_statements_are_not_guidance(self):
+        from invest.redflags.promise_ledger import extract_commitments
+
+        disclosures = [{"text": "Microsoft today announced the following results for the fiscal year ended June 30, 2025. Earnings per share was $9.00.", "published": "2025-07-30"}]
+        self.assertEqual(extract_commitments(disclosures, metrics_series={}, as_of="2026-01-01"), [])
+
+    def test_enrich_series_with_quarters_reconciles(self):
+        from invest.redflags.promise_ledger import enrich_metrics_series_with_quarters
+
+        annual = {"revenue": [("2024-12-28", 1000.0)]}
+        quarterly = {"revenue": [("2024-12-28", 1000.0), ("2025-03-29", 300.0)], "operating_income": [("2025-03-29", 60.0)]}
+        merged = enrich_metrics_series_with_quarters(annual, quarterly)
+        self.assertIn(("2025-03-29", 300.0), merged["revenue"])
+        self.assertAlmostEqual(dict(merged["operating_margin"])["2025-03-29"], 0.2)
