@@ -1,0 +1,168 @@
+"""Milestone 7.2E — finding model for the red-flag service.
+
+Severity, confidence and economic materiality are deliberately independent axes. The
+finding model is large because every finding must be auditable: evidence, exact
+calculations, input facts, trend, peer comparison, consequences, innocent explanations,
+counterevidence, recommended investigation, resolution/invalidation conditions and
+valuation/eligibility effects. Missing evidence is represented as ``UNKNOWN`` and never as
+``CLEAR``.
+
+Everything here is JSON-serialisable via :meth:`Finding.to_dict`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+
+
+class Status(StrEnum):
+    CLEAR = "clear"
+    INFORMATIONAL = "informational"
+    WARNING = "warning"
+    SERIOUS = "serious"
+    CRITICAL = "critical"
+    UNKNOWN = "unknown"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class Lifecycle(StrEnum):
+    NEW = "new"
+    PERSISTENT = "persistent"
+    WORSENING = "worsening"
+    IMPROVING = "improving"
+    DISPUTED = "disputed"
+    RESOLVED = "resolved"
+    SUPERSEDED = "superseded"
+
+
+class Severity(StrEnum):
+    NONE = "none"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class Confidence(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class Materiality(StrEnum):
+    IMMATERIAL = "immaterial"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    UNKNOWN = "unknown"
+
+
+class ClaimCategory(StrEnum):
+    CONFIRMED_FACT = "confirmed_fact"
+    STATISTICAL_ANOMALY = "statistical_anomaly"
+    ALLEGATION = "allegation"
+    HYPOTHESIS = "hypothesis"
+    ESTIMATE = "estimate"
+    MISSING_EVIDENCE = "missing_evidence"
+    UNKNOWN = "unknown"
+
+
+class Detection(StrEnum):
+    DETERMINISTIC_RULE = "deterministic_rule"
+    DIAGNOSTIC_MODEL = "diagnostic_model"
+    PEER_COMPARISON = "peer_comparison"
+    HISTORICAL_TREND = "historical_trend"
+    AI_INVESTIGATION = "ai_investigation"
+
+
+class EligibilityEffect(StrEnum):
+    NONE = "none"
+    REDUCED_CONFIDENCE = "reduced_confidence"
+    ADDITIONAL_EVIDENCE = "additional_evidence"
+    MANUAL_REVIEW = "manual_review"
+    BLOCK_INITIATION = "block_initiation"
+
+
+@dataclass
+class EvidenceRef:
+    """A citable evidence reference (structured fact or document excerpt)."""
+
+    evidence_id: str
+    source_url: str | None = None
+    locator: str | None = None
+    quote: str | None = None
+    kind: str = "structured_fact"
+    published_at: str | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class Finding:
+    """A single, auditable red-flag finding."""
+
+    finding_id: str
+    issuer_id: str
+    rule_id: str
+    rule_version: str
+    category: str
+    subcategory: str
+    segment: str | None
+    detection: str
+    status: Status
+    severity: Severity
+    confidence: Confidence
+    materiality: Materiality
+    claim_category: ClaimCategory
+    lifecycle: Lifecycle
+    statement: str
+    valuation_impact: EligibilityEffect
+    observation_date: str | None = None
+    availability_date: str | None = None
+    first_detected: str | None = None
+    last_verified: str | None = None
+    calculations: dict = field(default_factory=dict)
+    input_facts: dict = field(default_factory=dict)
+    trend: dict = field(default_factory=dict)
+    peer_comparison: dict = field(default_factory=dict)
+    consequences: list = field(default_factory=list)
+    innocent_explanations: list = field(default_factory=list)
+    counterevidence: list = field(default_factory=list)
+    recommended_investigation: list = field(default_factory=list)
+    resolution_conditions: list = field(default_factory=list)
+    invalidation_conditions: list = field(default_factory=list)
+    evidence: list = field(default_factory=list)
+    missing_inputs: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        out = asdict(self)
+        for key in ("status", "severity", "confidence", "materiality", "claim_category", "lifecycle", "valuation_impact"):
+            value = getattr(self, key)
+            out[key] = value.value if isinstance(value, StrEnum) else value
+        return out
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Finding:
+        data = dict(data)
+        for key, enum in (
+            ("status", Status),
+            ("severity", Severity),
+            ("confidence", Confidence),
+            ("materiality", Materiality),
+            ("claim_category", ClaimCategory),
+            ("lifecycle", Lifecycle),
+            ("valuation_impact", EligibilityEffect),
+        ):
+            if isinstance(data.get(key), str):
+                data[key] = enum(data[key])
+        return cls(**data)
+
+
+# Severity ordering used for aggregation and portfolio prioritisation.
+SEVERITY_RANK = {Severity.NONE: 0, Severity.LOW: 1, Severity.MEDIUM: 2, Severity.HIGH: 3, Severity.CRITICAL: 4}
+CONFIDENCE_RANK = {Confidence.LOW: 1, Confidence.MEDIUM: 2, Confidence.HIGH: 3}
+MATERIALITY_RANK = {Materiality.UNKNOWN: 0, Materiality.IMMATERIAL: 1, Materiality.LOW: 2, Materiality.MEDIUM: 3, Materiality.HIGH: 4}
+# Statuses that represent an actual concern (vs benign/absent information).
+ACTIONABLE_STATUSES = frozenset({Status.WARNING, Status.SERIOUS, Status.CRITICAL})
