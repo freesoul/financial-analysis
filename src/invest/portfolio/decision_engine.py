@@ -511,30 +511,34 @@ def build_decision_report(
             allowed_increase_assets=increase_allowed,
         )
 
-    # First pass: compare alternatives from the optimiser's full target (real trade costs).
-    trades = _trades_for(full_targets)
+    # Every alternative builds and costs its OWN implementable transaction plan, then is valued from the
+    # reconstructed post-trade portfolio NET of transaction + tax costs.
+    base_for_compare = dict(base, expected_returns=expected_map_full)
+
+    def _build_plan(targets):
+        plan = _trades_for(targets)
+        return _apply_tax_estimate(plan, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
+
     counterfactual = compare_alternatives(
-        base,
+        base_for_compare,
         current_weights=current_inv,
         target_weights=full_targets,
         cash_weight=(base.get("cash_weight") or 0.0),
         expected_returns=expected_map_full,
-        trades=trades,
+        build_plan=_build_plan,
         constraints=constraints,
         covariance=covariance_model,
+        nav=nav,
     )
     selection = (counterfactual.get("recommendation") or {}).get("selection")
-    # The final proposed transactions must correspond to the SELECTED alternative, not always to the
-    # full optimiser target. do_nothing -> no trades; lower_turnover -> 50% blend; apply/high_confidence/
-    # cash_only/wait -> the matching plan. Decisions are then built against the effective target so the
-    # report tells one coherent story.
+    # The final proposed transactions must correspond to the SELECTED alternative.
     effective_targets, effective_trades = _effective_plan(
         selection=selection,
         base=base,
         full_targets=full_targets,
         current_weights=current_inv,
         cash_weight=(base.get("cash_weight") or 0.0),
-        trades_full=trades,
+        trades_full=_build_plan(full_targets),
         build_trades=_trades_for,
         no_sales=no_sales,
     )

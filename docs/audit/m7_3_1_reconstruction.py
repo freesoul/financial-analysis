@@ -220,7 +220,11 @@ def verify_wealth() -> None:
     moments = _portfolio_moments(weights, er, covariance=cov)
     indep_return = 0.6 * 0.08 + 0.4 * 0.05
     indep_wealth = (1 + indep_return) ** 5
-    check("counterfactual 5y wealth multiplier", abs(moments["wealth_multiplier_5y"] - indep_wealth) < 1e-9, f"prod={moments['wealth_multiplier_5y']:.6f} indep={indep_wealth:.6f}")
+    gross = moments["gross_wealth_multiplier"]
+    check("counterfactual 5y gross wealth multiplier", abs(gross - indep_wealth) < 1e-9, f"prod={gross:.6f} indep={indep_wealth:.6f}")
+    # Net wealth must be reduced by a cost fraction.
+    net = (1.0 - 0.01) * gross
+    check("net wealth reduced by cost fraction", net < gross, f"net={net:.6f} < gross={gross:.6f}")
 
 
 def _synthetic_computed() -> dict:

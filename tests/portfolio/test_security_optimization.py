@@ -1376,8 +1376,15 @@ class CounterfactualTests(unittest.TestCase):
         computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
         base = build_investable_base(computed, [])
         expected = {"issuer:A": {"expected_return": 0.05, "available": True, "confidence": "medium", "uncertainty": 0.3}}
-        current = {"issuer:A": 0.5}
-        comparison = compare_alternatives(base, current_weights=current, target_weights=current, cash_weight=0.5, expected_returns=expected)
+        current = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
+        comparison = compare_alternatives(
+            base,
+            current_weights=current,
+            target_weights=current,
+            cash_weight=base.get("cash_weight") or 0.0,
+            expected_returns=expected,
+            build_plan=lambda w: compute_trades(base, w, computed),
+        )
         self.assertIn("do_nothing", comparison["alternatives"])
         self.assertEqual(comparison["alternatives"]["do_nothing"]["turnover"], 0.0)
         self.assertIn(comparison["recommendation"]["selection"], {"do_nothing", "apply", "lower_turnover"})
@@ -1386,27 +1393,111 @@ class CounterfactualTests(unittest.TestCase):
         computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
         base = build_investable_base(computed, [])
         expected = {"issuer:A": {"expected_return": 0.04, "available": True, "confidence": "medium", "uncertainty": 0.3}}
-        current = {"issuer:A": 0.5}
-        target = {"issuer:A": 0.505}
-        comparison = compare_alternatives(base, current_weights=current, target_weights=target, cash_weight=0.5, expected_returns=expected)
+        current = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
+        target = {aid: current[aid] + 0.002 for aid in current}
+        comparison = compare_alternatives(
+            base,
+            current_weights=current,
+            target_weights=target,
+            cash_weight=base.get("cash_weight") or 0.0,
+            expected_returns=expected,
+            build_plan=lambda w: compute_trades(base, w, computed),
+        )
         self.assertEqual(comparison["recommendation"]["selection"], "do_nothing")
 
     def test_infeasible_rebalance_is_not_recommended(self):
         computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
         base = build_investable_base(computed, [])
         expected = {"issuer:A": {"expected_return": 0.10, "available": True, "confidence": "high", "uncertainty": 0.1}}
-        current = {"issuer:A": 0.45}
-        target = {"issuer:A": 0.90}
+        current = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
+        target = {aid: v * 1.8 for aid, v in current.items()}
         comparison = compare_alternatives(
             base,
             current_weights=current,
             target_weights=target,
-            cash_weight=0.10,
+            cash_weight=base.get("cash_weight") or 0.0,
             expected_returns=expected,
+            build_plan=lambda w: compute_trades(base, w, computed),
             constraints={"max_single_position": 0.5},
         )
-        self.assertFalse(comparison["alternatives"]["apply"]["feasible"])
+        self.assertFalse(comparison["alternatives"]["apply"]["feasibility"])
         self.assertEqual(comparison["recommendation"]["selection"], "do_nothing")
+
+
+class CounterfactualIntegrityTests(unittest.TestCase):
+    """Spec §1/§2/§4/§5: implementable post-trade counterfactuals, net costs, all candidates, no silent zero."""
+
+    def _actionable(self):
+        computed = _computed(
+            [{"symbol": "A", "quantity": 10, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 30, "price": 100.0, "asset_class": "equity"}],
+            cash=0.0,
+        )
+        base = build_investable_base(computed, [{"issuer_id": sym, "ticker": sym} for sym in ("A", "B")])
+        cur = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
+        return base, computed, cur
+
+    def _compare(self, base, computed, cur, target, er, *, cost_profile=None):
+        def bp(weights):
+            return compute_trades(base, weights, computed, cost_profiles={"ibkr": cost_profile} if cost_profile else None)
+
+        return compare_alternatives(base, current_weights=cur, target_weights=target, cash_weight=base.get("cash_weight") or 0.0, expected_returns=er, build_plan=bp, nav=base["nav"])
+
+    def test_current_vs_itself_zero_trades(self):
+        base, computed, cur = self._actionable()
+        er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}}
+        cf = self._compare(base, computed, cur, cur, er)
+        for mode, scenario in cf["alternatives"].items():
+            self.assertEqual(scenario["executed_trades"], 0, msg=mode)
+            self.assertEqual(scenario["expected_cost_fraction_base"], 0.0, msg=mode)
+
+    def test_no_trading_never_recommends_actionable(self):
+        base, computed, cur = self._actionable()
+        er = {"issuer:A": {"expected_return": 0.6, "company_specific": True}, "issuer:B": {"expected_return": -0.1, "company_specific": True}}
+        cf = self._compare(base, computed, cur, cur, er)  # target == current
+        self.assertEqual(cf["recommendation"]["selection"], "do_nothing")
+        self.assertEqual(cf["alternatives"]["apply"]["executed_trades"], 0)
+
+    def test_identical_plans_identical_outcomes(self):
+        base, computed, cur = self._actionable()
+        er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}, "issuer:B": {"expected_return": 0.1, "company_specific": True}}
+        cf = self._compare(base, computed, cur, cur, er)
+        nets = {s["net_wealth_multiplier"] for s in cf["alternatives"].values()}
+        self.assertEqual(len(nets), 1)
+
+    def test_cost_reduces_net_wealth(self):
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.3
+        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.3)
+        er = {"issuer:A": {"expected_return": 0.5, "company_specific": True, "downside": 0.1}, "issuer:B": {"expected_return": 0.0, "company_specific": True, "downside": -0.1}}
+        low = self._compare(base, computed, cur, target, er)["alternatives"]["apply"]["net_wealth_multiplier"]
+        high = self._compare(base, computed, cur, target, er, cost_profile={"commission_bps": 3000, "bid_ask_spread_bps": 3000, "slippage_bps": 1000})["alternatives"]["apply"]["net_wealth_multiplier"]
+        self.assertGreater(low, high, "higher transaction cost must reduce net terminal wealth")
+
+    def test_attractive_low_cost_selected_extreme_cost_flips(self):
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.3
+        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.3)
+        er = {"issuer:A": {"expected_return": 0.6, "company_specific": True, "downside": 0.2}, "issuer:B": {"expected_return": -0.1, "company_specific": True, "downside": -0.2}}
+        self.assertEqual(self._compare(base, computed, cur, target, er)["recommendation"]["selection"], "apply")
+        self.assertEqual(
+            self._compare(base, computed, cur, target, er, cost_profile={"commission_bps": 6000, "bid_ask_spread_bps": 6000, "slippage_bps": 2000})["recommendation"]["selection"], "do_nothing"
+        )
+
+    def test_all_candidates_reported(self):
+        base, computed, cur = self._actionable()
+        er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}}
+        cf = self._compare(base, computed, cur, cur, er)
+        self.assertEqual(set(cf["recommendation"]["candidates"].keys()), {"do_nothing", "apply", "cash_only", "wait", "high_confidence", "lower_turnover"})
+
+    def test_missing_return_not_zero(self):
+        from invest.portfolio.counterfactuals import _portfolio_moments  # pylint: disable=import-outside-toplevel
+
+        # One asset has no expected return: missing weight reported, not counted as 0%.
+        moments = _portfolio_moments({"A": 0.5, "Z": 0.5}, {"A": {"expected_return": 0.10, "company_specific": True}})
+        self.assertAlmostEqual(moments["missing_weight"], 0.5, places=6)
+        self.assertAlmostEqual(moments["classified_weight"], 0.5, places=6)
 
 
 class AdverseAndConcentrationTests(unittest.TestCase):
