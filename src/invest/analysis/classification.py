@@ -399,8 +399,6 @@ _ACTIVITY_PATTERNS = (
     (
         "regulated utility",
         _phrase_pattern(
-            "utility",
-            "utilities",
             "regulated utility",
             "electric utility",
             "gas utility",
@@ -412,6 +410,8 @@ _ACTIVITY_PATTERNS = (
             "natural gas distribution",
             "electric power generation",
             "independent power producer",
+            "public utility",
+            "investor-owned utility",
         ),
     ),
 )
@@ -457,7 +457,9 @@ _NON_ISSUER_CONTEXT_RE = re.compile(
     r"\b(?:central banks?|monetary (?:policy|authorit)|inflation|interest rates?|recession|geopolitical|"
     r"risk factors?|may (?:be )?(?:adversely|materially)|could (?:be )?adversely|uncertaint\w*|macroeconomic|"
     r"self-insurance|self insurance|health insurance|medical insurance|dental insurance|employee benefits?|"
-    r"insurance (?:costs?|coverage|premiums? paid|expense)|restricted cash)\b",
+    r"insurance (?:costs?|coverage|premiums? paid|expense)|restricted cash|"
+    r"blood bank|data bank|food bank|memory bank|gene bank|bank accounts?|security deposits?|deposits? (?:with|at|held)|"
+    r"deposit insurance|bank of the)\b",
     re.IGNORECASE,
 )
 _EXPOSURE_OFFERING_RE = re.compile(
