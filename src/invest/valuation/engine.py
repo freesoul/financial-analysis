@@ -374,8 +374,19 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                         "overlay_revenue_overlap": bool(overlay_revenue_overlaps),
                         "overlay_margin_overlap": bool(overlay_margin_overlaps),
                         "dependency_lines": dep_lines,
+                        "dependency_material": bool(recon_meta.get("dependency_material")),
                         "overlay_channels": [item.get("metric") for item in sc_overrides],
                         "overlay_channels_retained": [k for k in reconciled_overlay],
+                        # 7.2G R1: canonical-factor channel reconciliation. When identity is insufficient to
+                        # prove independence or coincidence, the overlap is disclosed as unresolved (with both
+                        # the independent and de-duplicated deltas) instead of claiming proven elimination.
+                        "double_count_status": recon_meta.get("double_count_status", "resolved"),
+                        "channels_overlay": recon_meta.get("channels_overlay", []),
+                        "channels_dependency": recon_meta.get("channels_dependency", []),
+                        "overlaps_resolved": recon_meta.get("overlaps_resolved", []),
+                        "independent_preserved": recon_meta.get("independent_preserved", []),
+                        "unresolved_overlaps": recon_meta.get("unresolved_overlaps", []),
+                        "double_count_eliminated_proven": bool(recon_meta.get("double_count_status") == "resolved"),
                         "note": (
                             "Dependency schedule is line-level researched transmission; overlay is a labeled macro assumption retained only "
                             "on lines the dependency does not evidence. No aggregate materiality threshold is used to discard mechanisms."
