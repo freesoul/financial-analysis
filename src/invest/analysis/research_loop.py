@@ -29,11 +29,22 @@ The heuristic is intentionally simple and auditable::
     potential_impact = max(|impact_low|, |impact_high|)      # dimensionless fraction, e.g. 0.05 = 5%
     voi              = potential_impact * uncertainty * resolvability
 
-If both impact bounds are ``None`` the impact is **unknown**: ``voi`` stays ``None`` and
-``impact_unknown`` is ``True`` (no impact is fabricated). Decision-blocking gaps then receive a separate
-review priority (``1.0``) so they are always eligible, while non-blocking unknown-impact gaps stay at
-``0.0``. Known-impact decision blockers receive ``voi + 1.0`` so review order is: blocking research first,
-then descending VOI. Ties are broken by ascending ``(stage, gap_id)``. Selection is fully deterministic.
+When both impact bounds are ``None`` the gap has **no quantified impact** (``impact_quantified=False``,
+``impact_unknown=True``). Absence of evidence is not evidence of immateriality: a decision blocker or a
+core objective-stage gap (see ``CORE_MATERIAL_STAGES``) receives a bounded **materiality prior** instead
+of a fabricated point impact. The prior is the fraction of intrinsic value the gap could plausibly move
+*if resolved* and is documented per stage in ``STAGE_MATERIALITY_PRIORS`` (2-5% for the core economic
+stages). A caller may supply a ``sensitivity`` / break-even fraction on the gap or through
+``state["gap_inputs"]``, and may override stage defaults through ``state["materiality_priors"]``. The
+score record keeps ``impact_quantified`` and ``impact_prior`` separate, and ``voi`` is computed from the
+prior (with uncertainty/resolvability) rather than being ``None``. A non-material unquantified gap keeps
+``voi=None`` and no impact is invented.
+
+Decision-blocking gaps receive a separate review priority (``1.0``) so they are always eligible, and
+material-prior gaps are eligible regardless of ``min_material_voi`` because the threshold applies to
+quantified VOI, not to bounded priors. Known-impact decision blockers receive ``voi + 1.0`` so review
+order is: blocking research first, then descending VOI. Ties are broken by ascending ``(stage, gap_id)``.
+Selection is fully deterministic.
 
 Research state schema
 ---------------------
@@ -63,12 +74,15 @@ present means that domain is in scope and a gap registry entry is produced (term
       "gap_inputs": {                            # optional materiality/route overrides, keyed by
         "<stage>": {...}, "<gap_id>": {...}      # stage or gap id (gap-id overrides win)
       },
+      "materiality_priors": {"<stage>": 0.02},   # optional stage prior overrides (fractions)
     }
 
 Gap override keys: ``question``, ``scope``, ``status``, ``evidence_ids``, ``decision_blocker``,
-``impact_low``, ``impact_high``, ``uncertainty``, ``resolvability``, ``action``, ``refusal_reason``.
-Materiality supplied here is how an orchestrator passes valuation-currency economic impact as a
-dimensionless fraction; the loop never invents one.
+``impact_low``, ``impact_high``, ``sensitivity``, ``uncertainty``, ``resolvability``, ``action``,
+``refusal_reason``. Quantified impact supplied here is how an orchestrator passes valuation-currency
+economic impact as a dimensionless fraction; the loop never invents a point impact. ``sensitivity`` is
+the caller's optional break-even fraction used only when ``impact_low``/``impact_high`` are absent.
+``state["materiality_priors"]`` optionally overrides the documented stage defaults.
 
 Adapter contract
 ----------------
@@ -112,7 +126,9 @@ also updated in place via ``state_updates`` so the caller's downstream stages se
 Stopping criteria (recorded in ``artifact["stopping_reasons"]``)
 ----------------------------------------------------------------
 ``voi_below_materiality``
-    No eligible gap reaches ``policy.min_material_voi`` (non-blockers only).
+    No active gap is material: non-blocking gaps without a material prior have VOI ``None`` or a
+    quantified VOI below ``policy.min_material_voi``. Material gaps carrying a bounded prior are eligible
+    and therefore never stop the loop under this reason, even when their VOI is only a prior.
 ``zero_yield``
     A selected gap returned no new usable evidence; that gap is suppressed, not the loop.
 ``budget_exhausted``
@@ -124,7 +140,7 @@ Stopping criteria (recorded in ``artifact["stopping_reasons"]``)
     Every objective-stage gap (or decision blocker when ``"decision_blockers"`` is an objective) is
     terminal (resolved/refused/unavailable).
 ``action_cap``
-    The global or per-gap action cap is reached while eligible gaps remain.
+    The global or per-gap action cap is reached while material gaps remain.
 ``safety_limit``
     Deterministic iteration guard (should not fire for well-behaved adapters).
 ``routes_unavailable``
@@ -132,11 +148,23 @@ Stopping criteria (recorded in ``artifact["stopping_reasons"]``)
 ``all_gaps_resolved``
     Every registered gap is terminal.
 
+Research agenda
+---------------
+The artifact records the full agenda rather than only a stop reason: ``agenda`` (material gaps with
+their prior/quantified materiality, route and progress), ``attempted`` (actions with route and outcome),
+``resolved_questions`` and ``remaining_questions`` (each remaining gap with a reason: ``no_route``,
+``budget``, ``action_cap``, ``immaterial``, ``attempt_failed``, ``refused``, ``unavailable`` or
+``unresolved``). Progress labels cover the loop-observable lifecycle: ``identified`` -> ``searched``
+(prior evidence) -> ``attempted`` -> ``succeeded``/``failed`` -> ``resolved``. Downstream labels such as
+extracted/verified/propagated/forecast-affected are outside the loop's evidence and are not fabricated.
+
 Depth presets
 -------------
 ``quick`` (material blockers + discovered peer/news validation), ``standard`` (adds operating-driver,
 segment/accounting and dependency gaps) and ``deep`` (adds geopolitical and corroboration gaps) are
 policy thresholds, not statistical precision. They bound effort and materiality, never forecast horizon.
+Quick may take fewer actions, but unresolved material gaps are always reported in
+``remaining_questions`` instead of being declared immaterial.
 """
 
 from __future__ import annotations
@@ -149,7 +177,7 @@ from typing import Any
 
 from ..errors import ValidationError
 
-VOI_FORMULA_VERSION = "research_voi_v1"
+VOI_FORMULA_VERSION = "research_voi_v2"
 GAP_STATUSES = ("open", "in_progress", "resolved", "refused", "unavailable")
 ACTIVE_STATUSES = frozenset({"open", "in_progress"})
 TERMINAL_STATUSES = frozenset({"resolved", "refused", "unavailable"})
@@ -157,9 +185,31 @@ DECISION_BLOCKER_OBJECTIVE = "decision_blockers"
 DEFAULT_UNCERTAINTY = 0.5
 DEFAULT_RESOLVABILITY = 0.5
 
+# Bounded materiality priors: the fraction of intrinsic value that resolving an unquantified gap could
+# plausibly move. These are deliberately *not* point forecasts; they answer "if this gap is resolved,
+# could it matter by roughly X%?" and preserve the distinction from a caller-supplied quantified impact.
+# They are configurable per call through ``state["materiality_priors"]`` and per gap through
+# ``sensitivity`` (``gap_inputs`` override or the ``ResearchGap.sensitivity`` field).
+DEFAULT_MATERIALITY_PRIOR = 0.02
+STAGE_MATERIALITY_PRIORS = {
+    "classification": 0.05,  # archetype/method ambiguity can switch the valuation approach
+    "guidance": 0.04,  # forward guidance anchors revenue/margin/capex
+    "dependencies": 0.04,  # unquantified material dependencies transmit to statements and value
+    "operating_drivers": 0.03,  # volume/price/mix/cost drive revenue, margin and cash flow
+    "segments": 0.03,  # segment mix and accounting treatment move SOTP and margins
+    "geopolitical": 0.02,  # tariffs/sanctions/export controls
+    "news": 0.02,  # material developments and event risk
+    "corroboration": 0.01,
+    "peers": 0.01,
+}
+# Core objective stages whose unresolved gaps are material even without a quantified coefficient.
+CORE_MATERIAL_STAGES = frozenset({"classification", "guidance", "dependencies", "operating_drivers", "segments", "geopolitical", "news"})
+
 Adapter = Callable[[Any, dict, dict], dict]
 
-_GAP_OVERRIDE_KEYS = frozenset({"question", "scope", "status", "evidence_ids", "decision_blocker", "impact_low", "impact_high", "uncertainty", "resolvability", "action", "refusal_reason"})
+_GAP_OVERRIDE_KEYS = frozenset(
+    {"question", "scope", "status", "evidence_ids", "decision_blocker", "impact_low", "impact_high", "sensitivity", "uncertainty", "resolvability", "action", "refusal_reason"}
+)
 
 
 @dataclass(frozen=True)
@@ -175,6 +225,7 @@ class ResearchGap:
     decision_blocker: bool = False
     impact_low: float | None = None
     impact_high: float | None = None
+    sensitivity: float | None = None
     uncertainty: float = DEFAULT_UNCERTAINTY
     resolvability: float = DEFAULT_RESOLVABILITY
     action: str = "evidence_search"
@@ -192,6 +243,7 @@ class ResearchGap:
             "decision_blocker": self.decision_blocker,
             "impact_low": self.impact_low,
             "impact_high": self.impact_high,
+            "sensitivity": self.sensitivity,
             "uncertainty": self.uncertainty,
             "resolvability": self.resolvability,
             "action": self.action,
@@ -286,36 +338,69 @@ def _clamp01(value: float) -> float:
     return min(1.0, max(0.0, float(value)))
 
 
+def _materiality_prior(gap: ResearchGap, overrides: dict, state: dict) -> tuple[float, str]:
+    """Return the bounded materiality prior fraction and its provenance for an unquantified gap."""
+    sensitivity = overrides.get("sensitivity", gap.sensitivity)
+    if sensitivity is not None:
+        return max(0.0, abs(float(sensitivity))), "caller_sensitivity"
+    configured = state.get("materiality_priors") if isinstance(state, dict) else None
+    if isinstance(configured, dict) and configured.get(gap.stage) is not None:
+        return max(0.0, abs(float(configured[gap.stage]))), "configured_prior"
+    return max(0.0, float(STAGE_MATERIALITY_PRIORS.get(gap.stage, DEFAULT_MATERIALITY_PRIOR))), "stage_prior"
+
+
 def score_research_gap(gap: ResearchGap, *, state: dict | None = None) -> dict:
     """Score one gap with the transparent VOI heuristic (see module docstring).
 
-    Returns ``{"voi", "impact_unknown", "priority", "inputs", "formula_version"}``. ``voi`` is ``None``
-    when neither impact bound is known; no impact or VOI is fabricated. ``state["gap_inputs"]`` materiality
-    overrides are applied so rescoring after a state update reflects tightened/updated inputs.
+    Returns ``{"voi", "impact_quantified", "impact_unknown", "impact_prior", "priority", "inputs",
+    "formula_version"}``. Quantified impact bounds stay authoritative. When they are absent, a decision
+    blocker or core objective-stage gap receives a bounded materiality prior instead of ``None``:
+    ``impact_unknown`` stays ``True`` while ``voi`` becomes the prior times uncertainty and
+    resolvability. Non-material unquantified gaps keep ``voi=None`` and no impact is fabricated.
+    ``state["gap_inputs"]`` materiality overrides are applied so rescoring after a state update reflects
+    tightened/updated inputs.
     """
-    overrides = _gap_overrides(state or {}, gap.gap_id, gap.stage)
+    state = state or {}
+    overrides = _gap_overrides(state, gap.gap_id, gap.stage)
     low = overrides.get("impact_low", gap.impact_low)
     high = overrides.get("impact_high", gap.impact_high)
-    impact = None if low is None and high is None else max(abs(float(low)) if low is not None else 0.0, abs(float(high)) if high is not None else 0.0)
+    quantified = low is not None or high is not None
+    impact = None if not quantified else max(abs(float(low)) if low is not None else 0.0, abs(float(high)) if high is not None else 0.0)
     uncertainty = _clamp01(_num(overrides.get("uncertainty"), gap.uncertainty))
     resolvability = _clamp01(_num(overrides.get("resolvability"), gap.resolvability))
-    if impact is None:
-        voi = None
-        priority = 1.0 if gap.decision_blocker else 0.0
-    else:
+    impact_prior: float | None = None
+    materiality_basis: str | None = "quantified" if quantified else None
+    material = bool(gap.decision_blocker or gap.stage in CORE_MATERIAL_STAGES)
+    if quantified:
         voi = impact * uncertainty * resolvability
         priority = voi + (1.0 if gap.decision_blocker else 0.0)
+    elif material:
+        impact_prior, materiality_basis = _materiality_prior(gap, overrides, state)
+        impact = impact_prior
+        voi = impact_prior * uncertainty * resolvability
+        priority = voi + (1.0 if gap.decision_blocker else 0.0)
+    else:
+        voi = None
+        priority = 0.0
+        materiality_basis = "no_material_prior"
     return {
         "voi": voi,
-        "impact_unknown": impact is None,
+        "impact_quantified": quantified,
+        "impact_unknown": not quantified,
+        "impact_prior": impact_prior,
+        "materiality_basis": materiality_basis,
         "priority": priority,
         "inputs": {
             "impact_low": low,
             "impact_high": high,
             "potential_impact": impact,
+            "impact_quantified": quantified,
+            "impact_unknown": not quantified,
+            "impact_prior": impact_prior,
+            "materiality_basis": materiality_basis,
+            "decision_blocker": gap.decision_blocker,
             "uncertainty": uncertainty,
             "resolvability": resolvability,
-            "decision_blocker": gap.decision_blocker,
         },
         "formula_version": VOI_FORMULA_VERSION,
     }
@@ -370,6 +455,7 @@ def _make_gap(
     decision_blocker: bool = False,
     impact_low: float | None = None,
     impact_high: float | None = None,
+    sensitivity: float | None = None,
     uncertainty: float = DEFAULT_UNCERTAINTY,
     resolvability: float = DEFAULT_RESOLVABILITY,
     action: str,
@@ -379,6 +465,7 @@ def _make_gap(
     override_evidence = overrides.get("evidence_ids") or evidence_ids
     if isinstance(override_evidence, str):
         override_evidence = (override_evidence,)
+    override_sensitivity = overrides.get("sensitivity", sensitivity)
     return ResearchGap(
         gap_id=gap_id,
         stage=stage,
@@ -389,6 +476,7 @@ def _make_gap(
         decision_blocker=bool(overrides.get("decision_blocker", decision_blocker)),
         impact_low=overrides.get("impact_low", impact_low),
         impact_high=overrides.get("impact_high", impact_high),
+        sensitivity=None if override_sensitivity is None else float(override_sensitivity),
         uncertainty=_num(overrides.get("uncertainty"), uncertainty),
         resolvability=_num(overrides.get("resolvability"), resolvability),
         action=str(overrides.get("action") or action),
@@ -814,9 +902,23 @@ def _state_resolves_gap(state: dict, gap_id: str, *, as_of: datetime) -> bool:
     return any(gap.gap_id == gap_id and gap.status == "resolved" for gap in collect_research_gaps(state, as_of=as_of))
 
 
+def _gap_is_material(gap: ResearchGap, score: dict, policy: ResearchPolicy) -> bool:
+    """Whether a gap is material enough to warrant an acquisition action.
+
+    Decision blockers and unquantified core objective-stage gaps with a bounded materiality prior are
+    eligible regardless of ``min_material_voi``: the threshold applies to quantified VOI, never to the
+    absence of a quantification. Quantified gaps must clear ``min_material_voi``.
+    """
+    if gap.decision_blocker:
+        return True
+    if not score["impact_quantified"]:
+        return bool(score["impact_prior"])
+    return score["voi"] is not None and score["voi"] >= policy.min_material_voi
+
+
 def _select_gap(gaps: list[ResearchGap], state: dict, policy: ResearchPolicy, actions_per_gap: dict[str, int]) -> tuple[ResearchGap, dict] | None:
     scored = [(gap, score_research_gap(gap, state=state)) for gap in gaps if gap.status in ACTIVE_STATUSES and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap]
-    eligible = [(gap, score) for gap, score in scored if gap.decision_blocker or (score["voi"] is not None and score["voi"] >= policy.min_material_voi)]
+    eligible = [(gap, score) for gap, score in scored if _gap_is_material(gap, score, policy)]
     if not eligible:
         return None
     eligible.sort(key=lambda item: (-item[1]["priority"], item[0].stage, item[0].gap_id))
@@ -927,7 +1029,134 @@ def _with_error(error: str | None, note: str) -> str:
     return f"{error}; {note}" if error else note
 
 
-def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
+def _attempt_outcome(action: dict) -> str:
+    """Loop-observable outcome of one acquisition attempt."""
+    status = action.get("status")
+    if status == "resolved":
+        return "resolved"
+    if status == "in_progress":
+        return "evidence_acquired"
+    if str(action.get("refusal") or "").startswith("no_adapter_for_route"):
+        return "no_route"
+    return "failed"
+
+
+def _progress_label(gap: ResearchGap, attempts: list[dict]) -> str:
+    """Lifecycle label the loop can defend from evidence and attempt records."""
+    if gap.status == "resolved":
+        return "resolved"
+    if any(row["status"] in {"in_progress", "resolved"} for row in attempts):
+        return "succeeded"
+    if attempts:
+        return "failed"
+    return "searched" if gap.evidence_ids else "identified"
+
+
+def _remaining_reason(gap: ResearchGap, score: dict, policy: ResearchPolicy, used: dict, actions_per_gap: dict[str, int]) -> str:
+    """Why a non-resolved gap is still on the agenda."""
+    reason = "unresolved"
+    if gap.status == "refused":
+        reason = "refused"
+    elif gap.status == "unavailable":
+        refusal = str(gap.refusal_reason or "")
+        if refusal.startswith("no_adapter_for_route"):
+            reason = "no_route"
+        elif refusal == "zero_usable_evidence_yield":
+            reason = "attempt_failed"
+        else:
+            reason = "unavailable"
+    elif actions_per_gap.get(gap.gap_id, 0) >= policy.max_actions_per_gap or int(used["actions"]) >= int(policy.max_actions):
+        reason = "action_cap"
+    elif _budget_exhausted(policy, used):
+        reason = "budget"
+    elif not _gap_is_material(gap, score, policy):
+        reason = "immaterial"
+    return reason
+
+
+def _question_row(gap: ResearchGap, score: dict, *, progress: str) -> dict:
+    return {
+        "gap_id": gap.gap_id,
+        "stage": gap.stage,
+        "question": gap.question,
+        "scope": gap.scope,
+        "route": gap.action,
+        "status": gap.status,
+        "progress": progress,
+        "decision_blocker": gap.decision_blocker,
+        "impact_quantified": score["impact_quantified"],
+        "impact_unknown": score["impact_unknown"],
+        "impact_prior": score["impact_prior"],
+        "potential_impact": score["inputs"]["potential_impact"],
+        "voi": score["voi"],
+        "priority": score["priority"],
+        "materiality_basis": score["materiality_basis"],
+        "uncertainty": score["inputs"]["uncertainty"],
+        "resolvability": score["inputs"]["resolvability"],
+        "evidence_ids": list(gap.evidence_ids),
+        "refusal_reason": gap.refusal_reason,
+    }
+
+
+def _attempted_row(action: dict) -> dict:
+    return {
+        "gap_id": action["gap_id"],
+        "stage": action["stage"],
+        "question": action["question"],
+        "route": action["route"],
+        "outcome": _attempt_outcome(action),
+        "status": action["status"],
+        "resolved": action["resolved"],
+        "new_usable_evidence_count": action["new_usable_evidence_count"],
+        "evidence_ids": list(action["evidence_ids"]),
+        "error": action["error"],
+        "refusal": action["refusal"],
+    }
+
+
+def _recover_attempted_gaps(initial_gaps: list[ResearchGap], final_gaps: list[ResearchGap], status_overrides: dict[str, dict]) -> list[ResearchGap]:
+    """Keep explicitly attempted gaps that a state update removed from the recomputed registry."""
+    present = {gap.gap_id for gap in final_gaps}
+    recovered = list(final_gaps)
+    for gap in initial_gaps:
+        override = status_overrides.get(gap.gap_id)
+        if gap.gap_id in present or not override:
+            continue
+        evidence_ids = tuple(dict.fromkeys([*gap.evidence_ids, *override.get("evidence_ids", ())]))
+        recovered.append(replace(gap, status=override["status"], refusal_reason=override.get("refusal_reason"), evidence_ids=evidence_ids))
+    if len(recovered) == len(final_gaps):
+        return final_gaps
+    return sorted(recovered, key=lambda gap: (gap.stage, gap.gap_id))
+
+
+def _build_agenda(final_gaps: list[ResearchGap], actions: list[dict], state: dict, policy: ResearchPolicy, used: dict, actions_per_gap: dict[str, int]) -> dict:
+    """Build the agenda/attempted/resolved/remaining artifact sections."""
+    attempts_by_gap: dict[str, list[dict]] = {}
+    for action in actions:
+        attempts_by_gap.setdefault(action["gap_id"], []).append(action)
+    agenda: list[dict] = []
+    resolved_questions: list[dict] = []
+    remaining_questions: list[dict] = []
+    for gap in final_gaps:
+        score = score_research_gap(gap, state=state)
+        attempts = attempts_by_gap.get(gap.gap_id, [])
+        material = _gap_is_material(gap, score, policy)
+        row = {**_question_row(gap, score, progress=_progress_label(gap, attempts)), "material": material}
+        if material:
+            agenda.append({**row, "attempted_actions": len(attempts)})
+        if gap.status == "resolved":
+            resolved_questions.append(row)
+        else:
+            remaining_questions.append({**row, "reason": _remaining_reason(gap, score, policy, used, actions_per_gap)})
+    return {
+        "agenda": agenda,
+        "attempted": [_attempted_row(action) for action in actions],
+        "resolved_questions": resolved_questions,
+        "remaining_questions": remaining_questions,
+    }
+
+
+def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
     *, state: dict, acquisition, policy: ResearchPolicy, adapters: dict, as_of: datetime
 ) -> dict:
     """Run the bounded research loop and return a JSON-serialisable artifact.
@@ -969,10 +1198,13 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
         if objectives_met:
             _add_reason(stopping_reasons, "depth_objectives_met")
             break
-        selectable = [gap for gap in active_gaps if actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap]
         selected = _select_gap(active_gaps, state, policy, actions_per_gap)
         if selected is None:
-            _add_reason(stopping_reasons, "action_cap" if not selectable else "voi_below_materiality")
+            # ``voi_below_materiality`` is only honest when no material gap remains active. A material gap
+            # that is still active must be excluded by a cap (or it would have been selected), so the
+            # stopping reason is action_cap, never a claim of immateriality.
+            material_active = any(_gap_is_material(gap, score_research_gap(gap, state=state), policy) for gap in active_gaps)
+            _add_reason(stopping_reasons, "action_cap" if material_active else "voi_below_materiality")
             break
         gap, score = selected
         if int(used["actions"]) >= int(policy.max_actions):
@@ -1097,13 +1329,22 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
             row["reason"] = "zero_yield"
 
     final_gaps = _terminalize(collect_research_gaps(state, as_of=as_of), status_overrides)
-    active_eligible = any(gap.status in ACTIVE_STATUSES and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap for gap in final_gaps)
-    if route_failures and not active_eligible:
+    final_gaps = _recover_attempted_gaps(initial_gaps, final_gaps, status_overrides)
+    material_active_eligible = any(
+        gap.status in ACTIVE_STATUSES and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap and _gap_is_material(gap, score_research_gap(gap, state=state), policy) for gap in final_gaps
+    )
+    if route_failures and not material_active_eligible:
         _add_reason(stopping_reasons, "routes_unavailable")
     total_yield = sum(int(row["new_usable_evidence_count"]) for row in gap_yield.values())
-    if zero_yield_gaps and total_yield == 0 and not active_eligible:
+    if zero_yield_gaps and total_yield == 0 and not material_active_eligible:
         _add_reason(stopping_reasons, "zero_yield")
+    unresolved_material = any(gap.status in TERMINAL_STATUSES and gap.status != "resolved" and _gap_is_material(gap, score_research_gap(gap, state=state), policy) for gap in final_gaps)
+    if unresolved_material and any(reason in stopping_reasons for reason in ("routes_unavailable", "zero_yield")):
+        # The loop is not stopping because the remaining question is immaterial; material acquisition
+        # routes are blocked or yielded nothing. Naming immateriality here would misstate the stop.
+        stopping_reasons = [reason for reason in stopping_reasons if reason != "voi_below_materiality"]
     as_of_text = as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of)
+    agenda = _build_agenda(final_gaps, actions, state, policy, used, actions_per_gap)
     unresolved_blockers = sorted(
         (gap.to_dict() for gap in final_gaps if gap.decision_blocker and gap.status != "resolved"),
         key=lambda row: (row["stage"], row["gap_id"]),
@@ -1112,6 +1353,7 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
         "initial_gaps": [gap.to_dict() for gap in initial_gaps],
         "final_gaps": [gap.to_dict() for gap in final_gaps],
         "policy": policy.to_dict(),
+        **agenda,
         "actions": actions,
         "stopping_reasons": stopping_reasons,
         "unresolved_material_blockers": unresolved_blockers,
@@ -1134,7 +1376,10 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
 
 __all__ = [
     "ACTIVE_STATUSES",
+    "CORE_MATERIAL_STAGES",
+    "DEFAULT_MATERIALITY_PRIOR",
     "GAP_STATUSES",
+    "STAGE_MATERIALITY_PRIORS",
     "TERMINAL_STATUSES",
     "VOI_FORMULA_VERSION",
     "ResearchGap",
