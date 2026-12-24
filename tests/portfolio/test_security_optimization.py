@@ -1,4 +1,4 @@
-# pylint: disable=line-too-long,missing-class-docstring,missing-function-docstring
+# pylint: disable=line-too-long,missing-class-docstring,missing-function-docstring,too-many-lines,unused-argument,using-constant-test,cell-var-from-loop
 """Milestone 7.3 — deterministic tests for security optimization and rebalancing.
 
 Independently reconstructed reference cases for expected returns, the optimiser, constraints,
