@@ -119,7 +119,11 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         "valuation_available": valuation_available,
         "conditional_valuation": conditional_valuation,
         "eligible_for_portfolio_risk_analysis": eligible_risk,
-        "eligible": bool(eligible_risk and not restrictions and not conditions),
+        # ``eligible`` is investment-initiation eligibility: a serious finding (manual review)
+        # or incomplete red-flag coverage must never read as eligible even when the risk-inventory
+        # eligibility holds. Portfolio-risk eligibility stays separate via
+        # ``eligible_for_portfolio_risk_analysis``.
+        "eligible": bool(eligible_risk and not restrictions and not conditions and not manual_review),
         "restrictions": restrictions,
         "conditions": conditions,
         "eligible_for_valuation_driven_allocation": eligible_allocation and not manual_review,

@@ -32,7 +32,10 @@ CATEGORY_SECTIONS = {
 }
 
 # Ranking used to keep the *most restrictive* eligibility when an external gate is applied.
-_ELIGIBILITY_ORDER = {"unassessed": 0, "insufficient_evidence": 1, "partial_coverage": 2, "allowed": 3, "limitation": 3, "manual_review": 4, "blocked": 5}
+# Ordering is by RESTRICTIVENESS, not by generosity: a verdict of "allowed" must never
+# override a missing-evidence or partial-coverage state. Only "limitation" (adequate
+# investigation with unsupported optional diagnostics) is equally permissive as "allowed".
+_ELIGIBILITY_ORDER = {"allowed": 0, "limitation": 0, "partial_coverage": 1, "insufficient_evidence": 2, "unassessed": 2, "manual_review": 3, "blocked": 4}
 
 
 def build_context(payload: dict) -> CompanyContext:

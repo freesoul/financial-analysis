@@ -146,8 +146,13 @@ def _parse_range(text: str, metric: str | None = None) -> tuple[float | None, fl
     abs_range = _ABS_RANGE_RE.search(text)
     if abs_range and not pct_metric and (currency_metric or dollar_context):
         low_raw, unit_a, high_raw, unit_b = abs_range.groups()
-        scale = 1.0 if (unit_a or unit_b or "b").lower() in ("billion", "bn", "b") else 0.001
-        low, high = float(low_raw) * scale, float(high_raw) * scale
+        # Scale each endpoint by its OWN unit; inherit the other endpoint's unit only when one
+        # is omitted ("between $900 million and $1 billion" -> 0.9 and 1.0, not 0.001 and 0.9).
+        low_unit = (unit_a or unit_b or "b").lower()
+        high_unit = (unit_b or unit_a or "b").lower()
+        low_scale = 1.0 if low_unit in ("billion", "bn", "b") else 0.001
+        high_scale = 1.0 if high_unit in ("billion", "bn", "b") else 0.001
+        low, high = float(low_raw) * low_scale, float(high_raw) * high_scale
         return min(low, high), max(low, high), "bn"
     pct_range = _RANGE_RE.search(text)
     if pct_range:
@@ -353,19 +358,35 @@ def _reconcile_actual(commitment: dict, metrics_series: dict, *, cutoff: str) ->
         commitment["actual"] = float(actual)
 
 
+# An annual/quarterly result is not observable until the report is filed; without a per-point
+# filing date we apply a conservative reporting lag so an actual is never used on the period-end
+# date itself (which would be hindsight).
+_REPORTING_LAG_DAYS = 45
+
+
 def _period_after_cutoff(period: str, cutoff: str) -> bool:
-    """True when the forecast period's end (as observable date) is after the cutoff."""
+    """True when the outcome of ``period`` was not yet observable by ``cutoff`` (+ reporting lag)."""
     if not cutoff:
         return False
+    import datetime as _dt  # pylint: disable=import-outside-toplevel
+
+    try:
+        cutoff_date = _dt.date.fromisoformat(str(cutoff)[:10])
+    except ValueError:
+        return False
+    period_end = None
     if period.startswith("FY"):
-        year = period[2:]
-        return f"{year}-12-31" > cutoff
-    match = re.match(r"Q([1-4])(\d{4})", period)
-    if match:
-        month = str(int(match.group(1)) * 3).zfill(2)
-        last_day = {3: "31", 6: "30", 9: "30", 12: "31"}[int(month)]
-        return f"{match.group(2)}-{month}-{last_day}" > cutoff
-    return False
+        period_end = _dt.date(int(period[2:]), 12, 31)
+    else:
+        match = re.match(r"Q([1-4])(\d{4})", period)
+        if match:
+            month = int(match.group(1)) * 3
+            last_day = {3: 31, 6: 30, 9: 30, 12: 31}[month]
+            period_end = _dt.date(int(match.group(2)), month, last_day)
+    if period_end is None:
+        return False
+    observable = period_end + _dt.timedelta(days=_REPORTING_LAG_DAYS)
+    return observable > cutoff_date
 
 
 def _derive_quarter_actual(metric, period, metrics_series):
@@ -392,15 +413,31 @@ def _derive_quarter_actual(metric, period, metrics_series):
 
 
 def _series_value_for_period(series: list, period: str):
+    """Return the actual only for a like-for-like period (annual vs quarter), never mixed."""
+    want_quarter = bool(re.match(r"Q[1-4]\d{4}", period))
+    year = period[2:] if period.startswith("FY") else (period[1:5] if want_quarter else None)
+    candidates = []
     for row in series:
         if not isinstance(row, (list, tuple)) or len(row) < 2:
             continue
-        period_end, value = row[0], row[1]
+        period_end = str(row[0])
+        value = row[1]
+        basis = row[2] if len(row) >= 3 else "annual"
         if value is None:
             continue
-        if _period_matches(period_end, period):
-            return float(value)
-    return None
+        if want_quarter:
+            if basis != "quarter":
+                continue
+            if not _period_matches(period_end, period):
+                continue
+            candidates.append(float(value))
+        else:
+            # annual: only an annual observation whose year matches; never a quarter point.
+            if basis != "annual":
+                continue
+            if period.startswith("FY") and period_end[:4] == year:
+                candidates.append(float(value))
+    return candidates[-1] if candidates else None
 
 
 _ORDINAL = {"first": 1, "second": 2, "third": 3, "fourth": 4}
@@ -768,14 +805,21 @@ def enrich_metrics_series_with_quarters(metrics_series: dict, quarterly: dict) -
     Existing annual points are preserved; quarter points are merged and de-duplicated by
     period_end. Gross-margin quarters are derived from gross_profit/cogs when revenue exists.
     """
-    merged = {metric: list(points) for metric, points in (metrics_series or {}).items()}
+
+    def _norm(point):
+        # normalise to (period_end, value, basis); annual points from history are "annual".
+        if len(point) >= 3:
+            return (str(point[0]), point[1], point[2])
+        return (str(point[0]), point[1], "annual")
+
+    merged = {metric: [_norm(p) for p in points] for metric, points in (metrics_series or {}).items()}
     rev_q = dict(quarterly.get("revenue") or [])
     for metric, points in quarterly.items():
         merged.setdefault(metric, [])
         existing = {p[0] for p in merged[metric]}
         for period_end, value in points:
             if period_end not in existing:
-                merged[metric].append((period_end, value))
+                merged[metric].append((period_end, value, "quarter"))
     # quarterly operating margin for margin commitments
     op_q = dict(quarterly.get("operating_income") or [])
     if op_q and rev_q:
@@ -784,7 +828,7 @@ def enrich_metrics_series_with_quarters(metrics_series: dict, quarterly: dict) -
         for period_end, op_income in op_q.items():
             revenue = rev_q.get(period_end)
             if revenue and period_end not in existing:
-                merged["operating_margin"].append((period_end, op_income / revenue))
+                merged["operating_margin"].append((period_end, op_income / revenue, "quarter"))
     for metric in merged:
         merged[metric].sort(key=lambda p: str(p[0]))
     return merged

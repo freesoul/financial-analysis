@@ -52,7 +52,11 @@ class ExtractionTests(unittest.TestCase):
 
     def test_operating_margin_level(self):
         disclosures = [_disc("2023-02-01", "We expect full-year FY2024 operating margin of about 25%.")]
-        commitments = extract_commitments(disclosures, metrics_series=SERIES, as_of="2025-01-01")
+        # FY2024 results are not observable on 2025-01-01 (reporting lag): no hindsight.
+        early = extract_commitments(disclosures, metrics_series=SERIES, as_of="2025-01-01")
+        self.assertIsNone(early[0]["actual"])
+        # Once comfortably past the reporting lag the actual reconciles.
+        commitments = extract_commitments(disclosures, metrics_series=SERIES, as_of="2025-06-01")
         c = commitments[0]
         self.assertEqual(c["metric"], "operating_margin")
         self.assertAlmostEqual(c["original"]["low"], 0.25)
@@ -149,5 +153,44 @@ class QuarterlyTests(unittest.TestCase):
         annual = {"revenue": [("2024-12-28", 1000.0)]}
         quarterly = {"revenue": [("2024-12-28", 1000.0), ("2025-03-29", 300.0)], "operating_income": [("2025-03-29", 60.0)]}
         merged = enrich_metrics_series_with_quarters(annual, quarterly)
-        self.assertIn(("2025-03-29", 300.0), merged["revenue"])
-        self.assertAlmostEqual(dict(merged["operating_margin"])["2025-03-29"], 0.2)
+        revenue = {(p[0], p[1], p[2]) for p in merged["revenue"]}
+        self.assertIn(("2025-03-29", 300.0, "quarter"), revenue)
+        self.assertIn(("2024-12-28", 1000.0, "annual"), revenue)
+        margins = {p[0]: p[1] for p in merged["operating_margin"]}
+        self.assertAlmostEqual(margins["2025-03-29"], 0.2)
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_fy_never_reads_a_quarterly_point(self):
+        # FY2024 must not be satisfied by a Q1-2024 revenue point; only an annual point counts.
+        series = {"revenue": [("2024-03-31", 300.0, "quarter"), ("2024-12-31", 1400.0, "annual")]}
+        from invest.redflags.promise_ledger import extract_commitments
+
+        disclosures = [_disc("2023-06-01", "We expect full-year FY2024 revenue of $1.4 billion to $1.5 billion.")]
+        c = extract_commitments(disclosures, metrics_series=series, as_of="2025-06-01")[0]
+        self.assertAlmostEqual(c["actual"], 1400.0)  # annual, not the 300 Q1 point
+
+    def test_quarter_never_reads_an_annual_point(self):
+        series = {"revenue": [("2024-12-31", 1400.0, "annual"), ("2024-03-31", 300.0, "quarter")]}
+        from invest.redflags.promise_ledger import extract_commitments
+
+        disclosures = [_disc("2023-06-01", "We provide guidance for its fiscal 2024 first quarter: revenue between $280 million and $320 million.")]
+        c = extract_commitments(disclosures, metrics_series=series, as_of="2025-06-01")[0]
+        self.assertAlmostEqual(c["actual"], 300.0)  # quarter, not the annual point
+
+    def test_mixed_unit_range_is_scaled_per_endpoint(self):
+        from invest.redflags.promise_ledger import _parse_range
+
+        low, high, unit = _parse_range("revenue between $900 million and $1 billion", "revenue")
+        self.assertAlmostEqual(low, 0.9)
+        self.assertAlmostEqual(high, 1.0)
+        self.assertEqual(unit, "bn")
+
+    def test_actual_not_used_on_period_end_date(self):
+        # FY2024 end 2024-12-31 is not observable on 2025-01-01 (reporting lag).
+        series = {"revenue": [("2024-12-31", 1400.0, "annual")]}
+        from invest.redflags.promise_ledger import extract_commitments
+
+        disclosures = [_disc("2023-06-01", "We expect full-year FY2024 revenue of $1.3 billion to $1.5 billion.")]
+        self.assertIsNone(extract_commitments(disclosures, metrics_series=series, as_of="2025-01-01")[0]["actual"])
+        self.assertIsNotNone(extract_commitments(disclosures, metrics_series=series, as_of="2025-06-01")[0]["actual"])

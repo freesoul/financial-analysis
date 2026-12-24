@@ -262,3 +262,18 @@ class PortfolioEligibilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExternalGateTests(unittest.TestCase):
+    def test_upstream_allowed_does_not_override_missing_evidence(self):
+        # An upstream "allowed" must never turn an unassessed issuer into allowed.
+        r = run_red_flags({"issuer_id": "EMPTY", "facts": {}}, external_gate={"purchase_eligibility": "allowed"})
+        self.assertNotEqual(r["assessment"]["purchase_eligibility"], "allowed")
+
+    def test_upstream_allowed_does_not_override_partial_coverage(self):
+        r = run_red_flags({"issuer_id": "P", "facts": {}, "governance": {}}, external_gate={"purchase_eligibility": "allowed"})
+        self.assertIn(r["assessment"]["purchase_eligibility"], ("partial_coverage", "insufficient_evidence", "unassessed", "manual_review", "blocked"))
+
+    def test_upstream_blocked_wins_over_allowed(self):
+        r = run_red_flags(_rich_payload(), external_gate={"purchase_eligibility": "blocked"})
+        self.assertEqual(r["assessment"]["purchase_eligibility"], "blocked")

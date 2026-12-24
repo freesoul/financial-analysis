@@ -117,3 +117,44 @@ class PriceVsFundamentalsTests(unittest.TestCase):
         original = {"origin": "ai", "as_of": "2022-12-31", "rationale": "x"}
         evidence = {"price_change": 0.60, "fundamentals_change": 1, "implied_value_change": 0.10}
         self.assertEqual(assess_thesis(original, evidence)["price_vs_fundamentals"], "price_up_overheated")
+
+
+class MonitoringBaselineTests(unittest.TestCase):
+    def test_repeat_calls_compare_against_previous_snapshot(self):
+        with TemporaryDirectory() as d:
+            store = Path(d) / "thesis.json"
+            auto_create_and_assess(store, _payload(revenue=1000, prior_revenue=900, margin=0.22, prior_margin=0.22), [], as_of="2023-12-31")
+            # second run at a later cutoff with deteriorating fundamentals; previous snapshot is
+            # read from the store, so the change-since-prior is computed rather than None.
+            later = _payload(revenue=1010, prior_revenue=1000, margin=0.10, prior_margin=0.20)
+            out = auto_create_and_assess(store, later, [], as_of="2024-12-31")
+            breed = out["evidence"]["fundamental_snapshot"]
+            self.assertIsNotNone(breed.get("margin_change_since_prior_cutoff"))
+            self.assertLess(breed["margin_change_since_prior_cutoff"], 0)
+
+    def test_supplied_findings_invalidate_thesis(self):
+        from invest.redflags.models import ClaimCategory, Confidence, EligibilityEffect, Finding, Lifecycle, Materiality, Severity, Status
+
+        finding = Finding(
+            finding_id="RF-1",
+            issuer_id="ACME",
+            rule_id="ACC_RESTATEMENT",
+            rule_version="1",
+            category="accounting_and_financial_quality",
+            subcategory="s",
+            segment=None,
+            detection="deterministic_rule",
+            status=Status.SERIOUS,
+            severity=Severity.HIGH,
+            confidence=Confidence.MEDIUM,
+            materiality=Materiality.HIGH,
+            claim_category=ClaimCategory.CONFIRMED_FACT,
+            lifecycle=Lifecycle.NEW,
+            statement="restatement",
+            valuation_impact=EligibilityEffect.NONE,
+        )
+        with TemporaryDirectory() as d:
+            store = Path(d) / "thesis.json"
+            auto_create_and_assess(store, _payload(), [], as_of="2023-12-31")
+            out = auto_create_and_assess(store, _payload(), [finding], as_of="2024-12-31")
+            self.assertIn(out["assessment"]["evolution"], ("partially_invalidated", "invalidated"))

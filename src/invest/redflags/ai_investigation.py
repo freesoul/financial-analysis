@@ -267,14 +267,38 @@ def verify_quantitative_claims(claims: list[dict], evidence_list: list[dict]) ->
     for claim in claims or []:
         numbers = _re.findall(r"-?\d+(?:\.\d+)?", str(claim.get("statement") or ""))
         cited_text = " ".join(text_by_id.get(eid, "") for eid in claim.get("evidence_ids") or [])
-        normalised = _re.sub(r"[, ]", "", cited_text)
-        unverified = [n for n in numbers if n not in normalised and n.replace(".", "") not in normalised]
+        # Whole-token comparison: extract the evidence's numeric tokens so "5" does not match
+        # "50" and "1.2" does not match "12". Comma-grouped thousands are normalised first.
+        cleaned = _re.sub(r"(?<=\d),(?=\d{3})", "", cited_text)
+        evidence_numbers = {_norm_num(tok) for tok in _re.findall(r"-?\d+(?:\.\d+)?", cleaned)}
+        unverified = [n for n in numbers if _norm_num(n) not in evidence_numbers]
         row = dict(claim)
         row["quantitative_verified"] = not unverified and bool(numbers)
         if unverified:
             row["unverified_numbers"] = unverified
         verified.append(row)
     return verified
+
+
+def _norm_num(token: str) -> str:
+    try:
+        return f"{float(token):.6f}"
+    except (TypeError, ValueError):
+        return str(token)
+
+
+def quarantine_unverified(claims: list[dict]) -> list[dict]:
+    """Drop claims that made an unsupported numeric claim (``quantitative_verified is False``).
+
+    Claims without any numbers are kept (they are qualitative); claims whose numbers could not be
+    found in the cited evidence are removed so research never presents an unchecked figure.
+    """
+    kept = []
+    for claim in claims or []:
+        if claim.get("quantitative_verified") is False:
+            continue
+        kept.append(claim)
+    return kept
 
 
 def run_controlled_investigation(
@@ -307,7 +331,11 @@ def run_controlled_investigation(
         # Role suite on the issuer evidence (bounded).
         selected_roles = roles or ["forensic_accounting", "management_governance"]
         for role in selected_roles:
-            results.append(run_investigation(role, evidence_list[:20], client=effective_client).to_dict())
+            result = run_investigation(role, evidence_list[:20], client=effective_client).to_dict()
+            # Every claim, including the general role suite, is quantitatively checked and
+            # unverified numeric claims are quarantined (never presented alongside research).
+            result["claims"] = quarantine_unverified(verify_quantitative_claims(result.get("claims") or [], evidence_list))
+            results.append(result)
         for followup in followups:
             evidence_for_role = _evidence_for_followup(followup, evidence_list)
             if not evidence_for_role:
@@ -315,7 +343,7 @@ def run_controlled_investigation(
                 continue
             result = run_investigation(followup["role"], evidence_for_role, client=effective_client).to_dict()
             result["followup"] = followup
-            result["claims"] = verify_quantitative_claims(result.get("claims") or [], evidence_for_role)
+            result["claims"] = quarantine_unverified(verify_quantitative_claims(result.get("claims") or [], evidence_for_role))
             results.append(result)
     usage_after = effective_client.usage_summary() if effective_client is not None else {}
     usage_delta = _usage_delta(usage_before, usage_after)

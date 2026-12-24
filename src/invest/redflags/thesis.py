@@ -87,7 +87,32 @@ def latest_thesis(path: Path, issuer_id: str, *, origin: str | None = None) -> d
 
 def thesis_history(path: Path, issuer_id: str) -> list[dict]:
     data = _load(path)
-    return (data["issuers"].get(issuer_id) or {}).get("revisions") or []
+    revs = (data["issuers"].get(issuer_id) or {}).get("revisions") or []
+    return [rev for rev in revs if rev.get("origin") in ("user", "ai")]
+
+
+def append_evidence_snapshot(path: Path, issuer_id: str, snapshot: dict, *, as_of: str) -> dict:
+    """Append a dated evidence snapshot (append-only; never rewrites thesis history).
+
+    Snapshots share the append-only revision chain but are tagged ``origin="evidence"`` so they
+    are not mistaken for thesis revisions by :func:`thesis_history`. Repeated monitoring calls can
+    therefore compare the current evidence to the previous dated snapshot without hindsight.
+    """
+    data = _load(path)
+    issuer = data["issuers"].setdefault(issuer_id, {"revisions": []})
+    revision = {"as_of": as_of, "origin": "evidence", "evidence_basis": snapshot}
+    issuer["revisions"].append(revision)
+    _save(path, data)
+    return revision
+
+
+def latest_evidence_snapshot(path: Path, issuer_id: str, *, before: str | None = None) -> dict | None:
+    data = _load(path)
+    revs = (data["issuers"].get(issuer_id) or {}).get("revisions") or []
+    snaps = [rev for rev in revs if rev.get("origin") == "evidence"]
+    if before:
+        snaps = [rev for rev in snaps if str(rev.get("as_of")) < str(before)]
+    return snaps[-1].get("evidence_basis") if snaps else None
 
 
 def assess_thesis(original: dict, evidence: dict) -> dict:

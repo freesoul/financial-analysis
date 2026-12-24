@@ -102,3 +102,19 @@ class LegacyIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EligibilityManualReviewTests(unittest.TestCase):
+    def test_serious_finding_blocks_generic_eligible(self):
+        consequences = {
+            "critical_causes": [],
+            "manual_review_causes": ["management_and_governance"],
+            "issuer_purchase_eligibility": "manual_review",
+            "coverage": {"overall": "fully_assessed"},
+        }
+        result = eligibility(consequences)
+        # a serious finding requires manual review and must NOT read as eligible for initiation
+        self.assertTrue(result["manual_review_required"])
+        self.assertFalse(result["eligible"])
+        # portfolio-risk eligibility remains distinct and allowed
+        self.assertTrue(result["eligible_for_portfolio_risk_analysis"])

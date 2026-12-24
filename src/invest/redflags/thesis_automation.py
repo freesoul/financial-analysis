@@ -25,6 +25,7 @@ is produced by calling :func:`auto_create_and_assess` twice with different ``as_
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 from .models import SEVERITY_RANK, Severity
@@ -47,7 +48,7 @@ def _material_findings(findings: list) -> list:
     return rows
 
 
-def thesis_evidence_from_payload(payload: dict, previous: dict | None = None) -> dict:
+def thesis_evidence_from_payload(payload: dict, previous: dict | None = None, findings: list | None = None) -> dict:
     """Map a red-flag payload/context into the evidence keys ``assess_thesis`` consumes.
 
     ``previous`` is an optional earlier evidence snapshot (e.g. from an earlier cutoff) used to
@@ -120,7 +121,8 @@ def thesis_evidence_from_payload(payload: dict, previous: dict | None = None) ->
         if signal.get("structural"):
             evidence["falsified_assumptions"].append(f"structural_decline:{signal.get('name', 'signal')}")
     # A serious governance/accounting finding invalidates a management-integrity thesis.
-    for f in _material_findings(payload.get("findings") or []):
+    supplied = findings if findings is not None else (payload.get("findings") or [])
+    for f in _material_findings(supplied):
         if _severity(f) in (Severity.HIGH, Severity.CRITICAL):
             category = getattr(f, "category", "")
             if category in ("management_and_governance", "accounting_and_financial_quality") and payload.get("thesis_origin") != "user":
@@ -251,6 +253,11 @@ def auto_create_and_assess(store_path: Path | str, payload: dict, findings: list
     store_path = Path(store_path)
     issuer = payload.get("issuer_id")
     facts = payload.get("facts") or {}
+    # Use the most recent dated evidence snapshot preceding this run as the comparison baseline.
+    from .thesis import append_evidence_snapshot, latest_evidence_snapshot
+
+    if previous_evidence is None:
+        previous_evidence = latest_evidence_snapshot(store_path, issuer, before=as_of)
     sufficient = sum(1 for k in ("revenue", "net_income", "operating_cash_flow") if facts.get(k) is not None) >= 2
     ai_revisions = [r for r in thesis_history(store_path, issuer) if r.get("origin") == "ai"]
     created = False
@@ -262,10 +269,13 @@ def auto_create_and_assess(store_path: Path | str, payload: dict, findings: list
 
     history = thesis_history(store_path, issuer)
     original = next((r for r in history if r.get("origin") == "ai"), None)
-    evidence = thesis_evidence_from_payload(payload, previous=previous_evidence)
+    evidence = thesis_evidence_from_payload(payload, previous=previous_evidence, findings=findings)
     assessment = assess_thesis(original, evidence) if original else None
     user_revisions = [r for r in history if r.get("origin") == "user"]
-    user_assessment = assess_thesis(user_revisions[0], thesis_evidence_from_payload(payload)) if user_revisions else None
+    user_assessment = assess_thesis(user_revisions[0], thesis_evidence_from_payload(payload, findings=findings)) if user_revisions else None
+    # Persist this run's evidence snapshot (append-only) for the next comparison.
+    with contextlib.suppress(Exception):  # never fail monitoring on a snapshot write
+        append_evidence_snapshot(store_path, issuer, evidence, as_of=as_of)
     return {
         "created": created,
         "origin": "ai",
