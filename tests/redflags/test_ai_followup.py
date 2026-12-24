@@ -85,3 +85,35 @@ class ControlledInvestigationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuarantineTests(unittest.TestCase):
+    def test_qualitative_claims_without_numbers_are_kept(self):
+        from invest.redflags.ai_investigation import quarantine_unverified, verify_quantitative_claims
+
+        evidence = [{"evidence_id": "E1", "text": "Receivables grew 30% on revenue growth of 5%."}]
+        claims = [
+            {"statement": "Board turnover is unknown from the supplied evidence.", "evidence_ids": ["E1"]},
+            {"statement": "Receivables grew 30% while revenue grew 5%.", "evidence_ids": ["E1"]},
+            {"statement": "Receivables grew 45% while revenue fell 3%.", "evidence_ids": ["E1"]},
+        ]
+        verified = verify_quantitative_claims(claims, evidence)
+        kept = quarantine_unverified(verified)
+        statements = [c["statement"] for c in kept]
+        self.assertIn("Board turnover is unknown from the supplied evidence.", statements)  # no numbers -> kept
+        self.assertIn("Receivables grew 30% while revenue grew 5%.", statements)  # grounded numbers -> kept
+        self.assertNotIn("Receivables grew 45% while revenue fell 3%.", statements)  # bad numbers -> dropped
+
+    def test_non_strict_grounding_keeps_supported_claims(self):
+        from invest.company.ai import validate_claim_grounding
+
+        evidence = {"E1": {"text": "The company uses indirect distribution channels including carriers and resellers."}}
+        payload = {
+            "claims": [
+                {"statement": "The company uses indirect distribution channels including carriers.", "category": "fact", "evidence_ids": ["E1"]},
+                {"statement": "A totally unrelated claim about martian weather patterns.", "category": "fact", "evidence_ids": ["E1"]},
+            ]
+        }
+        stats = validate_claim_grounding(payload, evidence, strict=False)
+        self.assertEqual(len(stats["unsupported"]), 1)
+        self.assertGreaterEqual(stats["supported"], 1)

@@ -201,9 +201,15 @@ def evidence_supports_claim(statement: str, evidence_texts: list[str]) -> tuple[
     return _claim_supported(statement, evidence_texts)
 
 
-def validate_claim_grounding(payload, evidence_by_id: dict[str, dict]) -> dict:
-    """Verify AI claims are supported by the text of their cited evidence, not only valid IDs."""
-    stats = {"claims_checked": 0, "supported": 0, "skipped_unknown": 0}
+def validate_claim_grounding(payload, evidence_by_id: dict[str, dict], *, strict: bool = True) -> dict:
+    """Verify AI claims are supported by the text of their cited evidence, not only valid IDs.
+
+    With ``strict=True`` (default) any unsupported material claim raises ``GroundingError`` —
+    appropriate when the whole result must be trustworthy. With ``strict=False`` an unsupported
+    claim is recorded in ``stats["unsupported"]`` (with its statement) and the caller can drop it,
+    keeping the supported claims; citation errors still raise (a cited id must exist).
+    """
+    stats = {"claims_checked": 0, "supported": 0, "skipped_unknown": 0, "unsupported": []}
 
     def walk(node) -> None:
         if isinstance(node, dict):
@@ -221,8 +227,11 @@ def validate_claim_grounding(payload, evidence_by_id: dict[str, dict]) -> dict:
                     raise CitationError("cited evidence id absent from supplied evidence")
                 ok, reason = _claim_supported(statement, texts)
                 if not ok:
-                    raise GroundingError(f"unsupported claim {statement[:90]!r}: {reason}")
-                stats["supported"] += 1
+                    if strict:
+                        raise GroundingError(f"unsupported claim {statement[:90]!r}: {reason}")
+                    stats["unsupported"].append(statement)
+                else:
+                    stats["supported"] += 1
             if category == "unknown" and isinstance(statement, str):
                 stats["skipped_unknown"] += 1
             for key, value in node.items():

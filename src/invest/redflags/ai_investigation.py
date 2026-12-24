@@ -79,13 +79,13 @@ def build_prompt(role: str, evidence: list[dict]) -> tuple[str, str]:
     return system, user
 
 
-def run_investigation(role: str, evidence: list[dict], *, client=None, max_output_tokens: int = 700) -> InvestigationResult:
+def run_investigation(role: str, evidence: list[dict], *, client=None, max_output_tokens: int = 1500) -> InvestigationResult:
     """Run one source-grounded investigation, validating citations/grounding.
 
     ``evidence`` items need ``evidence_id`` and ``text``. If ``client`` is None an offline
     proposal (the questions a human should investigate) is returned instead of a call.
     """
-    from invest.company.ai import BudgetExceededError, CitationError, GroundingError, validate_citations, validate_claim_grounding
+    from invest.company.ai import BudgetExceededError, CitationError, validate_citations, validate_claim_grounding
 
     if client is None:
         return InvestigationResult(
@@ -113,13 +113,18 @@ def run_investigation(role: str, evidence: list[dict], *, client=None, max_outpu
     allowed = {ev.get("evidence_id") for ev in evidence}
     try:
         validate_citations(payload, allowed)
-        validate_claim_grounding(payload, {ev["evidence_id"]: ev for ev in evidence if ev.get("evidence_id")})
-    except (CitationError, GroundingError) as exc:
-        return InvestigationResult(role=role, status="ungrounded", claims=claims, questions=raw.get("questions", []), counterevidence=raw.get("counterevidence", []), error=str(exc))
+        stats = validate_claim_grounding(payload, {ev["evidence_id"]: ev for ev in evidence if ev.get("evidence_id")}, strict=False)
+    except CitationError as exc:
+        return InvestigationResult(role=role, status="ungrounded", claims=[], questions=raw.get("questions", []), counterevidence=raw.get("counterevidence", []), error=str(exc))
+    # Keep only claims whose text is lexically grounded in the cited evidence; drop (do not fail on)
+    # the rest so a single weak claim does not discard the whole investigation.
+    unsupported = set(stats.get("unsupported") or [])
+    claims = [c for c in claims if c["statement"] not in unsupported]
+    status = "ok" if claims or not unsupported else "ungrounded"
 
     questions = [str(q) for q in raw.get("questions", [])][:12]
     counter = [str(c) for c in raw.get("counterevidence", [])][:8]
-    return InvestigationResult(role=role, status="ok", claims=claims, questions=questions, counterevidence=counter, usage=getattr(client, "usage_summary", lambda: {})())
+    return InvestigationResult(role=role, status=status, claims=claims, questions=questions, counterevidence=counter, usage=getattr(client, "usage_summary", lambda: {})())
 
 
 def _offline_questions(role: str, evidence: list[dict]) -> list[str]:
@@ -295,7 +300,10 @@ def quarantine_unverified(claims: list[dict]) -> list[dict]:
     """
     kept = []
     for claim in claims or []:
-        if claim.get("quantitative_verified") is False:
+        statement = str(claim.get("statement") or "")
+        has_numbers = any(ch.isdigit() for ch in statement)
+        if has_numbers and claim.get("quantitative_verified") is False:
+            # a numeric claim whose numbers are not in the cited evidence is quarantined
             continue
         kept.append(claim)
     return kept
