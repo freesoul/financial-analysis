@@ -108,7 +108,7 @@ class EsefDiscoveryClient:
                 continue
             if period_date > cutoff:
                 continue
-            if annual_only and not period_end.endswith("-12-31"):
+            if annual_only and not str(period_end).endswith("-12-31"):
                 continue
             json_url = attrs.get("json_url")
             rows.append(
