@@ -297,31 +297,133 @@ def margin_deterioration(ctx, th):
 # ---- accounting integrity ------------------------------------------------------------
 
 
+# --- finding lifecycle helpers (age / remediation / recurrence) --------------------------
+# Thresholds: a restatement or ICFR weakness is only an *active* critical restriction while it is
+# recent OR not shown to be corrected. Once a corrective filing / remediation is on record and the
+# event is older than the historical window (and there is no recurring event inside the window), it
+# is a resolved historical issue: reported (never suppressed) but no longer blocks initiation.
+_ACTIVE_WINDOW_DAYS = 3 * 365
+_HISTORICAL_WINDOW_DAYS = 3 * 365
+
+
+def _as_of_date(ctx):
+    import datetime as _dt
+
+    raw = str(getattr(ctx, "as_of", None) or "")[:10]
+    try:
+        return _dt.date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _entry_age_days(entry, today):
+    import datetime as _dt
+
+    if today is None:
+        return None
+    for key in ("filed", "filing_date", "date", "published"):
+        raw = str(entry.get(key) or "")[:10]
+        if not raw:
+            continue
+        try:
+            return (today - _dt.date.fromisoformat(raw)).days
+        except ValueError:
+            continue
+    return None
+
+
+def _is_remediated(entry) -> bool:
+    return any(entry.get(key) for key in ("remediated", "corrective_filing", "corrective_filing_url", "amended", "reissued"))
+
+
+def _sorted_by_date(events):
+    def _key(entry):
+        for k in ("filed", "filing_date", "date", "published"):
+            if entry.get(k):
+                return str(entry[k])
+        return ""
+
+    return sorted(events, key=_key)
+
+
 def restatement(ctx, th):
-    events = ctx.extra.get("restatements") or ctx.governance.get("restatements") or []
+    events = _sorted_by_date(ctx.extra.get("restatements") or ctx.governance.get("restatements") or [])
     if not events:
         return RuleResult(
             status=Status.CLEAR if ctx.extra.get("filings_complete") else Status.UNKNOWN,
             statement="No restatement recorded in covered filings." if ctx.extra.get("filings_complete") else "Restatement coverage unavailable.",
             claim_category=ClaimCategory.CONFIRMED_FACT if ctx.extra.get("filings_complete") else ClaimCategory.MISSING_EVIDENCE,
         )
-    worst = max(events, key=lambda e: 1 if e.get("material") else 0)
-    material = bool(worst.get("material"))
+    today = _as_of_date(ctx)
+    dated = [(entry, _entry_age_days(entry, today)) for entry in events]
+    recent = [(e, a) for e, a in dated if a is not None and a <= _ACTIVE_WINDOW_DAYS]
+    recent_remediated = [e for e, _ in recent if _is_remediated(e)]
+    # A restatement with no filing date and no remediation on record is treated as active (do not
+    # suppress a potentially current concern just because it is undated).
+    undated_open = [e for e, a in dated if a is None and not _is_remediated(e)]
+    recent_open = [e for e, _ in recent if not _is_remediated(e)] + undated_open
+    old_events = [(e, a) for e, a in dated if a is not None and a > _HISTORICAL_WINDOW_DAYS]
+    undated = [e for e, a in dated if a is None]
+    corrective_recorded = any(_is_remediated(e) for e in events)
+    matters = Materiality.HIGH if any(e.get("material") for e in events) else Materiality.MEDIUM
+    evidence = [ctx.evidence[i] for entry in events for i in entry.get("evidence_ids", []) if i in ctx.evidence]
+    latest = events[-1]
+
+    # 1. Recurrence: an open event inside the active window after an older event is a recurrence risk.
+    if recent_open:
+        material = bool(latest.get("material")) or len(recent_open) >= 2
+        return RuleResult(
+            status=Status.CRITICAL if material else Status.SERIOUS,
+            severity=Severity.CRITICAL if material else Severity.HIGH,
+            confidence=Confidence.HIGH,
+            materiality=matters,
+            claim_category=ClaimCategory.CONFIRMED_FACT,
+            statement=f"{len(recent_open)} recent, un-remediated restatement(s); latest: {latest.get('summary', 'restatement')}.",
+            calculations={"recent_open": len(recent_open), "recent_remediated": len(recent_remediated), "old": len(old_events), "window_days": _ACTIVE_WINDOW_DAYS, "lifecycle_state": "active"},
+            consequences=["Restatements undermine confidence in reported numbers and controls."],
+            innocent_explanations=["Immaterial reclassification", "Proactive correction of a technical error"],
+            recommended_investigation=["Review management's explanation and remediation"],
+            resolution_conditions=["Controls remediated and no further restatement"],
+            invalidation_conditions=["Restatement determined immaterial and fully remediated"],
+            evidence=evidence,
+        )
+    # 2. Recent but corrected, or old & corrected, or undated -> not an active critical restriction.
+    if old_events and all((a is not None and a > _HISTORICAL_WINDOW_DAYS) or _is_remediated(e) for e, a in dated):
+        gold = old_events[-1][0] if old_events else events[-1]
+        return RuleResult(
+            status=Status.WARNING,
+            severity=Severity.MEDIUM,
+            confidence=Confidence.HIGH,
+            materiality=Materiality.LOW,
+            claim_category=ClaimCategory.CONFIRMED_FACT,
+            statement=(
+                f"Historical restatement on record, subsequently corrected/reissued "
+                f"(latest: {gold.get('summary', 'restatement')[:120]}); no active recurrence in the last "
+                f"{_ACTIVE_WINDOW_DAYS // 365} years."
+            ),
+            calculations={"old": len(old_events), "recent_remediated": len(recent_remediated), "corrective_recorded": corrective_recorded, "lifecycle_state": "resolved_historical"},
+            consequences=["A resolved historical restatement still lowers confidence in controls modestly but is not a current restriction."],
+            innocent_explanations=["Fully corrected and reissued in periodic filings", "One-off historical error"],
+            recommended_investigation=["Confirm no recurring restatement since the corrective filing"],
+            resolution_conditions=["Resolved historical issue; remains noted"],
+            invalidation_conditions=["Superseded by a newer active restatement"],
+            evidence=evidence,
+        )
+    # 3. Recent but corrected (within window) -> serious watch, not a hard block.
     return RuleResult(
-        status=Status.CRITICAL if material else Status.SERIOUS,
-        severity=Severity.CRITICAL if material else Severity.HIGH,
+        status=Status.SERIOUS,
+        severity=Severity.HIGH,
         confidence=Confidence.HIGH,
-        materiality=Materiality.HIGH if material else Materiality.MEDIUM,
+        materiality=matters,
         claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"{len(events)} restatement(s) recorded; latest: {worst.get('summary', 'restatement')}.",
-        calculations={"restatement_count": len(events)},
-        input_facts={},
-        consequences=["Restatements undermine confidence in reported numbers and controls."],
-        innocent_explanations=["Immaterial reclassification", "Proactive correction of a technical error"],
-        recommended_investigation=["Review management's explanation and remediation"],
-        resolution_conditions=["Controls remediated and no further restatement"],
-        invalidation_conditions=["Restatement determined immaterial and fully remediated"],
-        evidence=[ctx.evidence[i] for i in worst.get("evidence_ids", []) if i in ctx.evidence],
+        statement=f"Restatement recorded and remediated within the active window (latest: {latest.get('summary', 'restatement')[:120]}); monitor for recurrence.",
+        calculations={"recent_remediated": len(recent_remediated), "undated": len(undated), "lifecycle_state": "active"},
+        consequences=["A recent restatement, even if corrected, warrants manual review of control quality."],
+        innocent_explanations=["Proactive correction", "Immaterial reclassification"],
+        recommended_investigation=["Confirm controls remediated and no recurrence"],
+        resolution_conditions=["No recurrence for the active window"],
+        invalidation_conditions=["Controls confirmed effective"],
+        evidence=evidence,
     )
 
 
@@ -351,24 +453,43 @@ def auditor_change(ctx, th):
 
 
 def material_weakness(ctx, th):
-    events = ctx.governance.get("internal_control_weaknesses") or []
+    events = _sorted_by_date(ctx.governance.get("internal_control_weaknesses") or [])
     if not events and not ctx.extra.get("filings_complete"):
         return RuleResult(status=Status.UNKNOWN, statement="Internal-control coverage unavailable.", claim_category=ClaimCategory.MISSING_EVIDENCE)
     if not events:
         return RuleResult(status=Status.CLEAR, statement="No material weakness reported.", claim_category=ClaimCategory.CONFIRMED_FACT)
+    today = _as_of_date(ctx)
+    dated = [(e, _entry_age_days(e, today)) for e in events]
+    recent_open = [e for e, a in dated if (a is None or a <= _ACTIVE_WINDOW_DAYS) and not _is_remediated(e)]
+    if recent_open:
+        return RuleResult(
+            status=Status.SERIOUS,
+            severity=Severity.HIGH,
+            confidence=Confidence.HIGH,
+            materiality=Materiality.MEDIUM,
+            claim_category=ClaimCategory.CONFIRMED_FACT,
+            statement=f"{len(recent_open)} current material/internal-control weakness(es) reported.",
+            calculations={"recent_open": len(recent_open), "lifecycle_state": "active"},
+            consequences=["Weaknesses raise the risk that reported numbers are unreliable."],
+            innocent_explanations=["Recently adopted new system"],
+            recommended_investigation=["Review remediation plan and status"],
+            resolution_conditions=["Weakness remediated per management"],
+            invalidation_conditions=["Independent remediation confirmed"],
+        )
+    # all weaknesses are old and/or evidenced as remediated -> historical, not an active restriction
     return RuleResult(
-        status=Status.SERIOUS,
-        severity=Severity.HIGH,
+        status=Status.WARNING,
+        severity=Severity.MEDIUM,
         confidence=Confidence.HIGH,
-        materiality=Materiality.MEDIUM,
+        materiality=Materiality.LOW,
         claim_category=ClaimCategory.CONFIRMED_FACT,
-        statement=f"{len(events)} material/internal-control weakness(es) reported.",
-        calculations={"count": len(events)},
-        consequences=["Weaknesses raise the risk that reported numbers are unreliable."],
-        innocent_explanations=["Recently adopted new system"],
-        recommended_investigation=["Review remediation plan and status"],
-        resolution_conditions=["Weakness remediated per management"],
-        invalidation_conditions=["Independent remediation confirmed"],
+        statement=f"Historical internal-control weakness(es) on record, remediated and/or outside the active window (n={len(events)}).",
+        calculations={"historical": len(events), "lifecycle_state": "resolved_historical"},
+        consequences=["A remediated historical weakness is a modest control-quality note, not a current restriction."],
+        innocent_explanations=["Remediated in a later period"],
+        recommended_investigation=["Confirm remediation disclosure"],
+        resolution_conditions=["Resolved historical issue; remains noted"],
+        invalidation_conditions=["Superseded by a newer weakness"],
     )
 
 

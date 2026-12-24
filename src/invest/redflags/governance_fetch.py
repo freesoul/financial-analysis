@@ -476,7 +476,7 @@ def _parse_material_weaknesses(text: str, filing: SecFiling, evidence: dict) -> 
             continue
         seen.add(sentence)
         ref = _add_evidence(evidence, filing, kind="material_weakness", section="Item 9A", quote=sentence)
-        entries.append({"summary": sentence, "form": filing.form, "accession": filing.accession, "evidence": [ref], "evidence_ids": [ref["evidence_id"]]})
+        entries.append({"summary": sentence, "form": filing.form, "accession": filing.accession, "filed": _filing_date(filing), "evidence": [ref], "evidence_ids": [ref["evidence_id"]]})
         if len(entries) >= 6:
             break
     return entries
@@ -484,6 +484,25 @@ def _parse_material_weaknesses(text: str, filing: SecFiling, evidence: dict) -> 
 
 def _explicit_no_material_weakness(text: str) -> bool:
     return bool(_NO_MATERIAL_WEAKNESS_RE.search(text))
+
+
+def _enrich_remediation_lifecycle(governance: dict, snapshot, cutoff, limitations: list[str]) -> None:
+    """Attach remediation signals to restatement/weakness entries so the rule can age-classify them."""
+    try:
+        available = snapshot.filings_as_of(cutoff)
+    except Exception:  # pylint: disable=broad-except
+        return
+    amendment_dates = sorted(f.filing_date.isoformat() for f in available if f.form in ("10-K/A", "10-Q/A", "20-F/A", "NT 10-K", "NT 10-Q"))
+    for collection in ("restatements", "internal_control_weaknesses"):
+        for entry in governance.get(collection) or []:
+            filed = str(entry.get("filed") or "")[:10]
+            corrective = [d for d in amendment_dates if filed and str(d)[:10] > filed]
+            if corrective:
+                entry["remediated"] = True
+                entry["corrective_filing"] = f"amendment filed {str(corrective[0])[:10]}"
+            if re.search(r"\b(remediat\w*|no longer (?:exists|present)|was remediated)\b", str(entry.get("summary") or ""), re.IGNORECASE):
+                entry["remediated"] = True
+    _ = limitations
 
 
 def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[dict]:
@@ -532,14 +551,26 @@ def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[di
             continue
         seen.add(sentence)
         material = bool(re.search(r"\bmaterial\b|non-reliance|should no longer be relied upon|item\s+4\.02", window, re.IGNORECASE))
+        # Prefer a summary that names the financial statements / ICFR conclusion rather than an
+        # arbitrary bullet fragment of a long list.
+        summary = sentence
+        # Choose, among the bullet/sentence fragments in the window, the clearest description that
+        # ties 'should no longer be relied upon' to the financial statements or ICFR conclusion.
+        for fragment in re.split(r"(?<=[.])\s+|\n|•", sentence):
+            frag = re.sub(r"^[\s\u2022•]+|[\s]+$", "", fragment)
+            if not re.search(r"should no longer be relied upon", frag, re.IGNORECASE):
+                continue
+            if re.search(r"financial statements?|internal control over financial reporting|restate", frag, re.IGNORECASE) and len(frag) > len(summary or "") * 0.5:
+                summary = frag[:280]
+                break
         ref = _add_evidence(evidence, filing, kind="restatement", section="Item 4.02" if filing.form == "8-K" else "Financial statements", quote=sentence)
         entries.append(
             {
-                "summary": sentence,
+                "summary": summary,
                 "material": material,
                 "form": filing.form,
                 "accession": filing.accession,
-                "filed": _filing_date(filing),
+                "filed": filing.filing_date.isoformat(),
                 "evidence": [ref],
                 "evidence_ids": [ref["evidence_id"]],
             }
@@ -868,6 +899,10 @@ def acquire_governance(issuer: dict, *, http: CachedHttpClient | None, as_of: da
                 continue
             seen_events.add(event)
             governance["restatements"].append(entry)
+    # Lifecycle enrichment: mark each restatement/weakness as remediated when a later amendment
+    # (10-K/A, 10-Q/A) or explicit remediation exists after it. This lets the rule downgrade a
+    # genuinely resolved historical event instead of keeping an indefinite critical restriction.
+    _enrich_remediation_lifecycle(governance, snapshot, cutoff, limitations)
     restatement_item_filings = [filing for filing in event_filings if "4.02" in (filing.items or "")]
     unresolved_restatements = [filing for filing in restatement_item_filings if not documents.get(filing.accession)]
     if unresolved_restatements:
