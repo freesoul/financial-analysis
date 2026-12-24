@@ -778,6 +778,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     op_income = float(financial_package["company_inputs"]["actuals"].get("operating_income") or 0.0)
     classification = classify_company(ai_client, evidence, market, available_templates=_available_template_ids())
     archetype = classification.archetype
+    # Classification consistency (review R8): the open-vocabulary classify_company sector is authoritative
+    # for sector-dependent analysis (conditions selection, red-flag industry scopes, peers) so a SIC-derived
+    # label and the classified sector cannot diverge. The original SIC-derived label is preserved.
+    _classified_sector = str(getattr(classification, "sector", "") or "").strip()
+    if _classified_sector and _classified_sector.lower() not in {"", "unknown"}:
+        market["sic_sector"] = market.get("sector")
+        market["sector"] = _classified_sector
+        market["sector_source"] = "classify_company"
     specialized_archetype = _is_specialized_archetype(archetype)
     if not specialized_archetype and (incomes <= 0 or op_income <= 0):
         raise ValidationError(

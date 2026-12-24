@@ -232,12 +232,27 @@ def _conditions_context(conditions: dict, market: dict) -> dict:
     sector = str(market.get("sector") or "").lower()
     sector_rows = conditions.get("sector_conditions") or {}
     relevant = {}
-    if isinstance(sector_rows, dict):
+    sector_resolution = "no_sector_conditions"
+    if isinstance(sector_rows, dict) and isinstance(sector_rows.get("sectors"), list):
+        # Production shape: a list of sector rows keyed by sector_id/name. Match on canonical sector id or
+        # name; never silently substitute the first few sectors when there is no match.
+        from .research import _canonical_sector_id
+
+        canonical = _canonical_sector_id(market.get("sector") or "")
+        for row in sector_rows["sectors"]:
+            row_id = str(row.get("sector_id") or "").lower()
+            row_name = str(row.get("name") or "").lower()
+            if canonical and (canonical == row_id or canonical in row_id or canonical in row_name):
+                relevant[row.get("sector_id") or row_name] = row
+                sector_resolution = "matched_canonical_sector"
+                break
+        if not relevant:
+            sector_resolution = "unresolved_no_sector_match"
+    elif isinstance(sector_rows, dict):
         for name, row in sector_rows.items():
             if sector and (sector in str(name).lower() or str(name).lower() in sector):
                 relevant[name] = row
-        if not relevant:
-            relevant = dict(list(sector_rows.items())[:3])
+        sector_resolution = "matched_by_label" if relevant else "unresolved_no_sector_match"
     return {
         "as_of": conditions.get("as_of"),
         "macro_conditions": conditions.get("macro_conditions"),
@@ -245,7 +260,10 @@ def _conditions_context(conditions: dict, market: dict) -> dict:
         "risk_panels": conditions.get("risk_panels"),
         "event_duration": conditions.get("event_duration"),
         "sector_conditions": relevant,
+        "sector_resolution": sector_resolution,
         "structured_inputs": conditions.get("structured_inputs"),
+        "conditions_source": conditions.get("conditions_source"),
+        "conditions_status": conditions.get("status"),
     }
 
 
