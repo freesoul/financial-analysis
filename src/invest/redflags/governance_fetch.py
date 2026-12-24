@@ -80,7 +80,28 @@ _NO_MATERIAL_WEAKNESS_RE = re.compile(
     re.IGNORECASE,
 )
 _RESTATEMENT_RE = re.compile(
-    r"\b(restatement|non-reliance|restated (?:financial|consolidated|annual|quarterly|previously issued) statements?|should no longer be relied upon|item\s+4\.02)\b",
+    r"\b(non-reliance|restated (?:financial|consolidated|annual|quarterly|previously (?:issued|reported|filed)) statements?|"
+    r"should no longer be relied upon|item\s+4\.02|"
+    r"(?:accounting|financial\s+statement|prior[- ]period|previously\s+reported|revenue|earnings|results)\s+restatement|"
+    r"restatement of (?:the )?(?:prior|previously|its|our|the company'?s)?\s*(?:financial|reported|consolidated|historical|prior-period))\b",
+    re.IGNORECASE,
+)
+
+# A "restatement" that is not a financial-statement restatement: amendments of plans, charters,
+# bylaws, agreements, policies, tax returns, etc. These are common legal boilerplate and must not
+# be recorded as accounting restatements.
+_RESTATEMENT_NON_FINANCIAL_RE = re.compile(
+    r"\b(?:amend(?:ment)?(?:\s+and|\s*&|,\s*)restate(?:d|ment)?(?:\s+of)?\s+(?:the\s+)?(?:\d{4}\s+)?"
+    r"(?:framework|credit|loan|lease|purchase|supply|shareholder|stockholder|investor|registration|employment|"
+    r"services|option|equity|incentive|benefit|retirement|compensation|governance|bylaws?|charter|articles|trust|plan|agreement|"
+    r"polic(?:y|ies))\b)"
+    r"|\bamended and restated\b",
+    re.IGNORECASE,
+)
+# Internal-control / auditor boilerplate that mentions restatement risk without one occurring.
+_RESTATEMENT_CONTROL_BOILERPLATE_RE = re.compile(
+    r"\b(?:effectiveness of (?:our|the company'?s|internal) control|management'?s (?:conclusion|report)|"
+    r"risk that a material weakness|material weakness(?:es)? (?:exists|may|could)|internal control over financial reporting)\b",
     re.IGNORECASE,
 )
 _RESTATEMENT_NEGATION_RE = re.compile(r"\b(?:no|not|none|without)\b\s+(?:(?:any|material|prior|recorded|identified|reported)\s+){0,3}(?:restatement|restated)\b", re.IGNORECASE)
@@ -439,6 +460,13 @@ def _parse_material_weaknesses(text: str, filing: SecFiling, evidence: dict) -> 
         sentence = _sentence_at(text, match.start())
         if not sentence or sentence in seen:
             continue
+        # Require a concrete *management* ICFR finding, not an auditor-narrative description.
+        if not re.search(r"\b(management|we|the company|our)\b", sentence, re.IGNORECASE):
+            continue
+        if re.search(r"\b(audit\w*|our independent registered public accounting|assessing the risk|subsequent to|remediat(?:ed|ion) (?:in|during))\b", sentence, re.IGNORECASE) and not re.search(
+            r"\b(we identified|management (?:identified|concluded|determined)|the company (?:identified|concluded|determined))\b", sentence, re.IGNORECASE
+        ):
+            continue
         # Ignore definitions and hypothetical risk-factor language; require a concrete finding.
         if not re.search(r"\b(identif\w*|conclud\w*|determin\w*|report\w*|disclos\w*|exist\w*|remediat\w*|found)\b", sentence, re.IGNORECASE):
             continue
@@ -474,6 +502,33 @@ def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[di
         # to prepare an accounting restatement") and other conditional/policy boilerplate: those
         # describe a contingency, not an actual restatement an issuer has recorded.
         if _RESTATEMENT_POLICY_RE.search(sentence) or _RESTATEMENT_CONDITIONAL_RE.search(window):
+            continue
+        # Exclude non-financial restatements (plans/charters/agreements) unless the sentence also
+        # names financial statements explicitly.
+        if _RESTATEMENT_NON_FINANCIAL_RE.search(sentence) and not re.search(
+            r"\b(?:financial statements?|financial results|reported (?:revenue|earnings|results)|prior[- ]period)\b", sentence, re.IGNORECASE
+        ):
+            continue
+        if _RESTATEMENT_CONTROL_BOILERPLATE_RE.search(sentence) and not re.search(
+            r"\b(?:restate (?:our|the)|restated (?:financial|previously issued)|non-reliance|no longer be relied upon|item\s+4\.02)\b", sentence, re.IGNORECASE
+        ):
+            continue
+        local = text[max(0, match.start() - 90) : match.end() + 110]
+        if _RESTATEMENT_NON_FINANCIAL_RE.search(local):
+            continue
+        if _RESTATEMENT_CONTROL_BOILERPLATE_RE.search(local) and not re.search(
+            r"\b(restate (?:our|the|its)|restated (?:financial|previously issued|consolidated)|non-reliance|no longer be relied upon|item\s+4\.02)\b",
+            local,
+            re.IGNORECASE,
+        ):
+            continue
+        # Require a genuine financial-restatement signal in the local window, not just the word.
+        if not re.search(
+            r"\b(restated? (?:financial|consolidated|annual|quarterly|previously|prior)|prior[- ]period|non-reliance|"
+            r"no longer be relied upon|item\s+4\.02|accounting restatement|financial statement restatement|revenue restat|earnings restat)\b",
+            local,
+            re.IGNORECASE,
+        ):
             continue
         seen.add(sentence)
         material = bool(re.search(r"\bmaterial\b|non-reliance|should no longer be relied upon|item\s+4\.02", window, re.IGNORECASE))
@@ -790,6 +845,7 @@ def acquire_governance(issuer: dict, *, http: CachedHttpClient | None, as_of: da
         restatement_documents.append((quarterly, quarterly_text))
     restatement_documents.extend(event_texts)
     seen_restatements: set[str] = set()
+    seen_events: set[tuple[str, str]] = set()
     for filing, text in restatement_documents:
         if not text:
             continue
@@ -797,7 +853,20 @@ def acquire_governance(issuer: dict, *, http: CachedHttpClient | None, as_of: da
             key = entry["summary"]
             if key in seen_restatements:
                 continue
+            # Collapse multiple descriptions of the SAME restatement event in one filing (e.g.
+            # several 'should no longer be relied upon' bullets) into a single event.
+            summary_low = key.lower()
+            if "reliance" in summary_low or "no longer be relied" in summary_low:
+                event_kind = "non_reliance"
+            elif "restate" in summary_low:
+                event_kind = "restated_statements"
+            else:
+                event_kind = "other"
+            event = (filing.filing_date.isoformat() if hasattr(filing, "filing_date") else str(entry.get("filed")), event_kind)
             seen_restatements.add(key)
+            if event in seen_events:
+                continue
+            seen_events.add(event)
             governance["restatements"].append(entry)
     restatement_item_filings = [filing for filing in event_filings if "4.02" in (filing.items or "")]
     unresolved_restatements = [filing for filing in restatement_item_filings if not documents.get(filing.accession)]

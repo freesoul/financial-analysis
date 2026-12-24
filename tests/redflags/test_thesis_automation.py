@@ -158,3 +158,13 @@ class MonitoringBaselineTests(unittest.TestCase):
             auto_create_and_assess(store, _payload(), [], as_of="2023-12-31")
             out = auto_create_and_assess(store, _payload(), [finding], as_of="2024-12-31")
             self.assertIn(out["assessment"]["evolution"], ("partially_invalidated", "invalidated"))
+
+
+class FirstBaselineTests(unittest.TestCase):
+    def test_first_thesis_without_prior_is_insufficient_not_invalidated(self):
+        with TemporaryDirectory() as d:
+            store = Path(d) / "thesis.json"
+            out = auto_create_and_assess(store, _payload(), [], as_of="2023-12-31")
+            self.assertTrue(out["created"])
+            self.assertTrue(out["assessment"]) if out["assessment"] else self.fail("assessment missing")
+            self.assertEqual(out["assessment"]["evolution"], "insufficient_evidence")

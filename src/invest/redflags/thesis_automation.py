@@ -269,8 +269,24 @@ def auto_create_and_assess(store_path: Path | str, payload: dict, findings: list
 
     history = thesis_history(store_path, issuer)
     original = next((r for r in history if r.get("origin") == "ai"), None)
+    had_prior_snapshot = previous_evidence is not None
     evidence = thesis_evidence_from_payload(payload, previous=previous_evidence, findings=findings)
-    assessment = assess_thesis(original, evidence) if original else None
+    if original and (had_prior_snapshot or not created):
+        assessment = assess_thesis(original, evidence)
+    elif original:
+        # First-ever thesis for this issuer: there is no dated baseline to compare against, so a
+        # *change* verdict would be fabricated. Report an honest insufficient-evidence state
+        # instead of an en-masse "partially invalidated".
+        assessment = {
+            "evolution": "insufficient_evidence",
+            "price_vs_fundamentals": None,
+            "material_changes": ["no prior dated thesis to compare; baseline established"],
+            "origin": "ai",
+            "confidence": "low",
+            "claim_category": "estimate",
+        }
+    else:
+        assessment = None
     user_revisions = [r for r in history if r.get("origin") == "user"]
     user_assessment = assess_thesis(user_revisions[0], thesis_evidence_from_payload(payload, findings=findings)) if user_revisions else None
     # Persist this run's evidence snapshot (append-only) for the next comparison.

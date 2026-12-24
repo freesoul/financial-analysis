@@ -378,6 +378,39 @@ class RestatementFalsePositiveTests(unittest.TestCase):
         result = acquire_governance(_issuer(), http=_http(responses), as_of=AS_OF)
         self.assertEqual(result["governance"]["restatements"], [])
 
+    def test_amended_and_restated_plan_is_not_a_restatement(self):
+        # Regression (NVIDIA): "Amended and Restated 2007 Equity Incentive Plan" is a plan
+        # amendment, not a financial restatement.
+        ten_k = _row("10-K", "0000000001-24-000061", filing_date="2024-03-01", accepted="2024-03-01T16:00:00.000Z", document="k10.htm", items="")
+        doc = (
+            "<html><body><p>Amended and Restated 2007 Equity Incentive Plan. In 2007, shareholders approved the "
+            "2007 Equity Incentive Plan, as most recently amended and restated.</p>"
+            "<p>The 2012 Employee Stock Purchase Plan, as most recently amended and restated, authorizes purchases.</p>"
+            "</body></html>"
+        )
+        responses = {
+            submissions_url(CIK): (200, "application/json", _submissions([ten_k])),
+            _doc_url(ten_k["accessionNumber"], ten_k["primaryDocument"]): (200, "text/html", doc),
+        }
+        result = acquire_governance(_issuer(), http=_http(responses), as_of=AS_OF)
+        self.assertEqual(result["governance"]["restatements"], [])
+
+    def test_icfr_auditor_boilerplate_is_not_a_material_weakness(self):
+        # Regression (NVIDIA/auditor narrative): describing the audit procedure "assessing the risk
+        # that a material weakness exists" is not a disclosed material weakness.
+        ten_k = _row("10-K", "0000000001-24-000062", filing_date="2024-03-01", accepted="2024-03-01T16:00:00.000Z", document="k10.htm", items="")
+        doc = (
+            "<html><body><p>Our audit included obtaining an understanding of internal control over financial "
+            "reporting, assessing the risk that a material weakness exists, and testing the design and operating "
+            "effectiveness of internal control based on the assessed risk.</p></body></html>"
+        )
+        responses = {
+            submissions_url(CIK): (200, "application/json", _submissions([ten_k])),
+            _doc_url(ten_k["accessionNumber"], ten_k["primaryDocument"]): (200, "text/html", doc),
+        }
+        result = acquire_governance(_issuer(), http=_http(responses), as_of=AS_OF)
+        self.assertEqual(result["governance"].get("internal_control_weaknesses") or [], [])
+
 
 if __name__ == "__main__":
     unittest.main()
