@@ -140,6 +140,12 @@ def propose_forecast_assumptions(
         excerpts = sorted([record for record in company_evidence if record.get("kind") not in {"sec_company_fact", "sec_company_fact_history"}], key=lambda record: priority.get(record.get("kind"), 9))
         facts = [record for record in company_evidence if record.get("kind") == "sec_company_fact"]
         selected = (excerpts[:10] + facts[:14])[:22]
+        # Guarantee material guidance/outlook evidence reaches the forecast planner even if the excerpt
+        # budget is consumed by higher-priority kinds (e.g. Adobe FY2027 operating-cash-flow target).
+        selected_ids = {r.get("evidence_id") for r in selected}
+        guidance_terms = ("guidance", "outlook", "expects", "expect", "target", "full year", "full-year", "reaffirm", "operating cash flow")
+        guidance_extra = [r for r in company_evidence if r.get("evidence_id") not in selected_ids and any(t in str(r.get("text") or "").lower() for t in guidance_terms)][:6]
+        selected = selected + guidance_extra
         sanitized_profile = {key: value for key, value in (profile or {}).items() if key not in {"price", "market_cap", "market_price", "market_cap_provider", "market_source"}}
         context = {
             "company_id": company_id,

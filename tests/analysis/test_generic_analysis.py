@@ -684,3 +684,24 @@ class ReportPresentationTests(unittest.TestCase):
         self.assertNotIn("edge contributions", md)
         # Real analysis content present.
         self.assertIn("media and content business", md)
+
+
+class GuidanceRoutingTests(unittest.TestCase):
+    """Material guidance evidence must reach the roles even in a large corpus (7.2G #4/#5)."""
+
+    def test_guidance_survives_first_n_cutoff(self):
+        from invest.analysis.research import _select_role_evidence
+
+        # 40 high-priority long filing excerpts crowd out everything under a naive first-N cutoff.
+        filler = [{"evidence_id": f"F{i}", "kind": "filing_excerpt", "text": "risk factor disclosure " * 200} for i in range(40)]
+        guidance = {"evidence_id": "GUIDE1", "kind": "filing_excerpt", "text": "For FY2027 we target approximately $11 billion in operating cash flow and expect record revenue."}
+        selected = _select_role_evidence([*filler, guidance])
+        self.assertIn("GUIDE1", {r["evidence_id"] for r in selected})
+
+    def test_already_selected_guidance_not_duplicated(self):
+        from invest.analysis.research import _select_role_evidence
+
+        g = {"evidence_id": "G1", "kind": "filing_excerpt", "text": "Guidance: full year revenue outlook raised."}
+        selected = _select_role_evidence([g])
+        ids = [r["evidence_id"] for r in selected]
+        self.assertEqual(ids.count("G1"), 1)

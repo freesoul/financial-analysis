@@ -171,10 +171,14 @@ def _facts_for_m4(profile: dict, history: list[dict], _company_inputs: dict) -> 
 
 
 def _select_role_evidence(evidence: list[dict]) -> list[dict]:
+    """Select role evidence by kind priority, but guarantee material guidance/management evidence
+    reaches the roles even when the corpus is large (evidence routing, not a first-N cutoff)."""
     ranked = sorted(evidence, key=lambda record: (EVIDENCE_KIND_PRIORITY.get(record.get("kind"), 9), -len(str(record.get("text") or ""))))
     selected = ranked[:26]
-    # Ensure all excerpt kinds are represented; cap facts count.
-    return selected
+    selected_ids = {record.get("evidence_id") for record in selected}
+    guidance_terms = ("guidance", "outlook", "expects", "expect", "target", "full year", "full-year", "we reaffirm", "raised", "guidance range", "operating cash flow")
+    material = [record for record in ranked if record.get("evidence_id") not in selected_ids and any(term in str(record.get("text") or "").lower() for term in guidance_terms)]
+    return selected + material[:6]
 
 
 def build_company_research(
