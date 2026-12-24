@@ -15,6 +15,12 @@
 > scoring-sensitivity analysis; CMA reliability ladder with explicit
 > `equity_valuation_observed` disclosure. See `docs/16` and
 > `tests/test_allocation_quant_corrections.py`.
+>
+> **Comparison-report correction (post-0967f9d):** terminal wealth no longer double-counts
+> initial principal (real terminal-wealth multiplier mapped once), opportunity cost is an
+> equal-units wealth difference vs growth, CAGR is the simulated geometric distribution
+> (separate from the arithmetic expectation), and scoring sensitivity preserves the real
+> profile/hard constraints. Invariants in `tests/test_allocation_report_invariants.py`.
 
 Aggregate-only, sanitized record. Private NAV/position values stay in gitignored
 storage. Not an allocation or trade recommendation.

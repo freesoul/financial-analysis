@@ -4,74 +4,94 @@ Sanitized, aggregate-only record. Private NAV/position amounts stay in gitignore
 storage; this report discloses materiality (share/weights), not balances. Not an
 allocation or trade recommendation. Read-only; no trading.
 
-## Final quantitative correction (post-audit)
+## Final quantitative correction
 
-An independent source inspection of `4dd23cb` found three defects and a potential
-systematic defensive bias. They are corrected and covered by regression tests
-(`tests/test_allocation_quant_corrections.py`).
+Two successive independent reviews found defects. They are corrected and covered by
+regression tests (`tests/test_allocation_quant_corrections.py`, `tests/test_allocation_report_invariants.py`).
 
-### 1. Drawdown exceedance — empirical, single path set
-`constraints.assess_drawdown` previously *interpolated* the tolerance-exceedance
-frequency (returning 0.05 when tolerance ≥ p95). It now counts the actual simulated
-paths whose max drawdown exceeds the threshold from the **same** Monte Carlo paths that
-produce the percentiles:
-- reports `n_paths`, `n_exceedances`, `empirical_frequency`, 95% Wilson CI, horizon/periodicity, seed, covariance fingerprint;
-- the consolidated report now runs **one** 3,000-path Monte Carlo; drawdown percentiles, exceedance frequency and terminal-wealth percentiles are reconciled (`11_drawdown.simulation_reconciliation`), removing the old 3,000(MC)+1,500(drawdown) split;
-- zero observed exceedances no longer implies zero risk — the Wilson upper bound quantifies residual risk.
-Real portfolio (selected, 5y): 0/3,000 paths exceeded the 35% tolerance → empirical
-frequency 0.0 with 95% CI [0.0, 0.13%]; median drawdown 6.5%. Regression tests cover
-thresholds below, within and above the observed drawdown distribution.
+> **Erroneous historical artifact.** The comparison table published by commit `0967f9d`
+> (terminal wealth = `100,000 × (1 + cumulative_return)`, i.e. principal counted twice;
+> `growth_median − 1` opportunity cost in inconsistent units; a fake "expected CAGR" that
+> merely reproduced the arithmetic expected return; and a sensitivity that discarded the
+> investor profile) is **retained verbatim below under "Superseded results (0967f9d)" as an
+> identified erroneous artifact**. Do not use those figures.
 
-### 2. Covariance consistency
-The report previously reconstructed a **static** covariance while the optimizer used
-**empirical**. Every consumer (candidate construction, scoring, current/proposed risk,
-risk contributions, tactical tracking error, Monte Carlo, drawdown, robustness, report)
-now uses one shared `covariance_model` with `source`, `fingerprint`, `asset_order`,
-observation window and fallback assumptions. Verified on real data: drawdown, Monte
-Carlo and the evidence trail all carry the same fingerprint (empirical `3eff…`, static
-`4c57…`). Classes without an empirical proxy are flagged as `artificial_diversification_classes`
-(zero cross-correlation), not silently defaulted. A simulation-reproduces-target-covariance
-test pins the engine; alternative regimes are labelled sensitivity inputs.
+### Correction A (post-4dd23cb)
 
-### 3. Infeasible mandates are refused
-When every candidate violates a mandatory constraint (drawdown tolerance, cash floor),
-`selection` returns `selected=None`, `status='infeasible'`, explains each binding
-constraint, and returns least-bad candidates as `diagnostic_alternatives` only.
-`strategic_allocation` sets `recommendation=None`/`recommendation_method=None`; the CLI
-withholds tactical/stress/report. Hard restrictions are separated from soft preferences.
-Tests prove an impossible mandate cannot produce an actionable recommendation.
+- **Drawdown exceedance** is an empirical per-path count (95% Wilson CI) from the same
+  reconciled 3,000-path Monte Carlo that yields the percentiles, replacing an interpolated
+  `0.05`; zero observed exceedances ≠ zero risk (CI upper bound reported).
+- **One shared covariance model** (source/fingerprint/asset_order/window/fallback) drives
+  scoring, current/proposed risk, risk contributions, tactical ex-ante tracking error,
+  Monte Carlo, drawdown, robustness and reporting; the report no longer rebuilds a static
+  covariance. Missing-class zero cross-correlation is flagged.
+- **Infeasible mandates** return `recommendation=None` / `status=infeasible` with binding
+  constraints and diagnostic-only alternatives; never a least-bad recommendation.
+- **`estimation_robustness`** no longer double-counts intrinsic volatility.
+- **CMA reliability ladder** distinguishes observed-fresh/stale/estimated/forecast/
+  assumption/fallback and discloses `equity_valuation_observed`.
 
-### 4. Defensive-bias investigation (not force-aligned to expectations)
-The earlier `estimation_robustness` criterion used `Σ weight·vol`, double-counting
-intrinsic volatility already penalised by drawdown/downside. It now scores sensitivity to
-*return-assumption error* (wide-band equity/RE/EM vs narrow cash/govt), isolating
-estimation uncertainty from intrinsic risk. A 7-candidate comparison harness (current,
-selected, reference, 60/40, 80/20 growth, risk parity, mean-variance) reports, per
-€100,000 and with common random numbers, over 5/10/15/20y: nominal/real annual return,
-expected CAGR, median and P5/P25/P75/P95 real terminal wealth, probability of real capital
-loss, simulated drawdown exceedance, recovery duration, worst stress, turnover/cost, and
-opportunity cost vs growth. Scoring sensitivity re-ranks under return-tilted, downside-
-tilted, return-only and Sharpe-like weightings.
+### Correction B (post-0967f9d) — terminal wealth, CAGR and opportunity cost
 
-Real-portfolio 5y (real, per €100k): current median 214.6k / drawdown 9.7%; selected
-(robust) 209.7k / 6.5%; 80/20 growth 218.0k / 12.2%; 60/40 214.7k / 9.4%; risk parity
-201.7k / 0.8%. At 20y: selected 245k vs current 274k vs growth 295k. **Conclusion:** the
-defensive allocation is *economically* prior-guided (high policy rate, 35% drawdown
-tolerance, degraded equity-valuation input) and **costs real wealth at every horizon** in
-exchange for materially lower drawdown — this is a genuine trade-off, disclosed, not a
-return chase and not an artefact of a single weight set. The base scoring would pick
-mean-variance under relaxed constraints; the robust selection is specifically the product
-of the hard drawdown gate plus the balanced weights.
+- **No double-counted principal.** Simulations return a real terminal-wealth
+  **multiplier** (`1.0` = unchanged principal). The report maps it once via
+  `terminal_multiplier_to_wealth` / `terminal_multiplier_to_gain`. Every figure now carries
+  an unambiguous field: `terminal_wealth_multiplier_real`, `cumulative_return_real`,
+  `geometric_annual_return_real`, `terminal_wealth_per_100k_real`,
+  `gain_loss_per_100k_real`. Invariants under production functions: multiplier `1.0` →
+  €100,000; `1.097` → €109,700; `0.905` → €90,500; `0.0` → €0; annual 5% over 5y →
+  €127,628.16.
+- **Opportunity cost** is the difference of two absolute per-€100k real terminal
+  **wealth** figures against 80/20 growth; growth compared with itself is exactly zero.
+- **CAGR** is the simulated geometric branch of the realised terminal-wealth distribution
+  (`multiplier^(1/h) − 1`, per-path, median and percentiles), kept separate from the
+  CMA-implied expected **arithmetic** return.
+- **Scoring sensitivity** preserves the actual investor profile and hard constraints
+  (`policy_compliant`), separated from a labelled `unconstrained_diagnostic`. Under the
+  real profile the `base` scheme reproduces the primary `robust` selection.
 
-### 5. CMA input reliability
-`data_quality` no longer conflates “no fallback” with “observed & fresh”. Per-input ladder:
-observed-fresh / observed-stale / estimated / forecast / structural-assumption / fallback.
-Live FRED run: `all_observed=False` (3 observed-fresh, 1 observed-stale
-[`govt_bond_yield`], 1 estimated, 9 structural assumption, 0 fallback);
-`material_inputs_observed=4/5`; **`equity_valuation_observed=False`** is disclosed explicitly —
-a free, current index earnings-yield series is not reliably available (FRED’s free series
-end 1938; Yahoo PE is auth/rate-limited), so the earnings-yield anchor is a labelled
-structural assumption, not a current observation. Any equity-vs-bond claim discloses this.
+## Regenerated real-portfolio comparison (5/10/15/20y, real, per €100,000)
+
+Selected = `robust`; current equities 62.3%, proposed 19.3%. Wealth is inflation-deflated;
+`geom` is the simulated geometric median; `DD` are simulated max-drawdown percentiles;
+`opp` = opportunity cost vs 80/20 growth (negative = ends behind growth).
+
+| Horizon | Candidate | arith real | geom med | median W | P5 | P95 | P(loss real) | DD med / p90 / p95 | worst stress | opp vs growth |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|
+| 5y | current | 2.9% | 2.9% | 115,373 | 87,393 | 151,282 | 19.6% | 9.7% / 16.3% / 19.0% | equity crash −22.7% | −3,299 |
+| 5y | selected | 1.9% | 1.9% | 109,809 | 90,526 | 133,275 | 20.0% | 6.5% / 10.9% / 12.6% | equity crash −9.6% | −8,863 |
+| 5y | 80/20 growth | 3.6% | 3.5% | 118,672 | 84,437 | 165,975 | 19.5% | 12.1% / 20.0% / 23.1% | equity crash −26.4% | 0 |
+| 5y | 60/40 | 2.9% | 2.9% | 115,240 | 87,970 | 149,368 | 18.7% | 9.3% / 15.3% / 17.7% | equity crash −18.8% | −3,432 |
+| 5y | risk parity | 0.3% | 0.4% | 101,787 | 97,596 | 106,305 | 24.1% | 0.8% / 1.4% / 1.6% | dual loss −1.6% | −16,885 |
+| 10y | current | 2.9% | 2.6% | 129,719 | 88,056 | 192,144 | 13.8% | 12.9% / 20.2% / 23.4% | equity crash −22.7% | −8,021 |
+| 10y | selected | 1.9% | 1.8% | 119,365 | 90,672 | 156,561 | 14.3% | 8.5% / 13.5% / 15.4% | equity crash −9.6% | −18,375 |
+| 10y | 80/20 growth | 3.6% | 3.3% | 137,740 | 86,048 | 221,021 | 14.2% | 16.0% / 24.9% / 28.7% | equity crash −26.4% | 0 |
+| 15y | current | 2.9% | 2.7% | 148,243 | 93,500 | 240,812 | 8.1% | 14.5% / 22.3% / 25.4% | equity crash −22.7% | −12,742 |
+| 15y | selected | 1.9% | 1.8% | 129,845 | 93,638 | 182,077 | 9.9% | 9.5% / 14.9% / 16.9% | equity crash −9.6% | −31,141 |
+| 15y | 80/20 growth | 3.6% | 3.2% | 160,985 | 92,029 | 286,433 | 8.3% | 17.9% / 27.3% / 30.8% | equity crash −26.4% | 0 |
+| 20y | current | 2.9% | 2.8% | 173,652 | 97,948 | 295,714 | 5.7% | 15.9% / 23.8% / 27.2% | equity crash −22.7% | −20,251 |
+| 20y | selected | 1.9% | 1.8% | 143,630 | 97,118 | 208,288 | 6.3% | 10.5% / 16.0% / 18.0% | equity crash −9.6% | −50,273 |
+| 20y | 80/20 growth | 3.6% | 3.4% | 193,904 | 97,654 | 370,779 | 5.5% | 19.4% / 29.2% / 33.0% | equity crash −26.4% | 0 |
+
+Scoring sensitivity (real profile, hard constraints preserved): base→**robust**,
+downside-tilted→min-variance, return-tilted→current, return-only→reference,
+Sharpe-like→current. The `base` scheme reproduces the primary selection.
+
+### Is the defensive allocation preferred under the actual mandate?
+
+Under the actual investor mandate (35% drawdown tolerance, elevation of the policy rate,
+degraded equity-valuation input) the `robust` mix is selected. It is **not** a return
+maximiser: it trails 80/20 growth by ~€8.9k at 5y rising to ~€50k at 20y (real, per €100k),
+and trails `current` by ~€3.3k→€20k. What it buys is materially lower tail risk: 95th-
+percentile max drawdown ~12.6%–18.0% versus ~23%–33% for growth and ~19%–27% for current,
+and worst-scenario stress −9.6% versus −26.4%. The long-term opportunity cost is the
+deliberate price of staying within the investor's stated drawdown tolerance and a
+cash-heavy posture given elevated real rates and an honestly-disclosed (assumed) equity
+earnings yield. This is a genuine, disclosed trade-off; no particular equity weight is
+forced, and a mandate change (larger tolerance, shorter horizon, higher equity preference)
+moves the winner (see sensitivity). If the investor's true tolerance is materially above
+35%, the comparison shows 60/40 or current recover most of the lost wealth at higher tail
+risk — that is the investor's call, not the engine's.
 
 ## Original audit items (unchanged from the earlier pass)
 
@@ -161,3 +181,30 @@ transparently, and reports comprehensively with labelled limitations. Red-flag/m
 signals (7.2E) can hook into company research and valuation confidence; the allocation
 layer already consumes per-holding classification and can surface a "critical unresolved
 finding blocks purchase" gate. No readiness threshold was weakened.
+
+## Superseded results (0967f9d) — identified erroneous historical artifact
+
+Retained verbatim for auditability. These figures are **WRONG** and must not be used: they
+computed terminal wealth as `100,000 × (1 + cumulative_return)` where `cumulative_return`
+was already `multiplier − 1`, so the principal was counted twice (figures ~2× too high);
+opportunity cost mixed a `−1`-adjusted growth median with principal-inclusive candidates;
+"expected CAGR" merely reproduced the arithmetic expected return; and the scoring
+sensitivity discarded the investor profile (100% drawdown, 0% cash).
+
+Erroneous 5y table (real, per €100k, as previously published):
+
+| Candidate | arith real | "CAGR" | median W | P5 | P(loss) | DD med | DD ex. | opp |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| current | 2.9% | 2.9% | 214,554 | 187,594 | 20.3% | 9.7% | 0.07% | −96,577 |
+| selected | 1.9% | 1.9% | 209,678 | 190,500 | 20.5% | 6.5% | 0% | −91,970 |
+| 80/20 growth | 3.6% | 3.6% | 218,024 | 184,816 | 20.6% | 12.2% | 0.3% | 0 |
+| 60/40 | 2.9% | 2.9% | 214,737 | 188,628 | 19.3% | 9.4% | 0.07% | −96,703 |
+| risk parity | 0.3% | 0.3% | 201,732 | 197,519 | 25.1% | 0.8% | 0% | −83,808 |
+
+Erroneous 20y headline: selected 245k / current 274k / growth 295k (all ~2× overstated).
+
+The corrected figures are in "Regenerated real-portfolio comparison" above (e.g. 5y
+current median €115,373, selected €109,809, growth €118,672; 20y selected €143,630 /
+current €173,652 / growth €193,904). Note the defensive ranking is unchanged in direction
+— selected still trails growth and current — but the magnitudes are roughly halved and the
+opportunity costs are now internally consistent (growth vs itself = 0).
