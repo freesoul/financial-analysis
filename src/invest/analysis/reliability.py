@@ -117,6 +117,7 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     claims_bounds: dict,
     stability: dict | None,
     market: dict,
+    redflag_consequences: dict | None = None,
 ) -> dict:
     fq = financial_package.get("financial_data_quality") or {}
     data_score = 100.0
@@ -193,13 +194,20 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     business_score = 100.0
     business_issues = []
     capex_ratio = ((research.get("financial_position") or {}).get("metrics") or {}).get("capex_intensity")
-    if capex_ratio is not None and capex_ratio > 0.20:
+    if redflag_consequences is None and capex_ratio is not None and capex_ratio > 0.20:
         business_score -= 15.0
         business_issues.append(f"capital intensity {capex_ratio:.0%} of revenue")
-    severity_count = sum(1 for flag in research.get("red_flags", []) if flag.get("status") == "flagged")
-    if severity_count:
-        business_score -= min(25.0, 4.0 * severity_count)
-        business_issues.append(f"{severity_count} flagged risk/red-flag indicators")
+    if redflag_consequences is None:
+        business_issues.append("advanced red-flag assessment unavailable; legacy flags are not scored")
+    else:
+        causes = set(redflag_consequences.get("reduced_confidence_causes") or [])
+        critical = set(redflag_consequences.get("critical_causes") or [])
+        # Five points per noncritical cause, ten per critical cause; cap at 40.
+        # Critical causes are included even if absent from the reduced-confidence list.
+        penalty = min(40.0, 5.0 * len(causes - critical) + 10.0 * len(critical))
+        business_score -= penalty
+        if penalty:
+            business_issues.append(f"advanced red-flag causes: {', '.join(sorted(causes | critical))} (penalty {penalty:g}, capped at 40)")
     sector = str(market.get("sector") or "").lower()
     if any(term in sector for term in ("energy", "materials", "semiconductor", "auto")):
         business_score -= 8.0

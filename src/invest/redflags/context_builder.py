@@ -319,8 +319,7 @@ def _normalise_financials(inputs: dict, annual: dict) -> dict:
         }
 
     annual_period = _period_key(annual.get("report_date"))
-    fact_period_set = set(fact_periods)
-    if annual_period and (not fact_period_set or annual_period in fact_period_set):
+    if annual_period:
         current = annual_period
     elif fact_periods:
         current = max(fact_periods)
@@ -328,7 +327,17 @@ def _normalise_financials(inputs: dict, annual: dict) -> dict:
         current = _latest_statement_period(period_values)
 
     if current is None:
-        return {"facts": {}, "prior_facts": {}, "history": {}, "period_values": period_values, "fact_meta": {}, "actuals": actuals, "current": None, "prior": None}
+        return {
+            "facts": {},
+            "prior_facts": {},
+            "history": {},
+            "period_values": period_values,
+            "fact_meta": {},
+            "history_meta": {},
+            "actuals": actuals,
+            "current": None,
+            "prior": None,
+        }
 
     period_values.setdefault(current, {})
     for source_metric, raw in actuals.items():
@@ -532,7 +541,9 @@ def _derive_capital(facts: dict, prior_facts: dict, history: dict, explicit_acqu
     if dividends is not None:
         capital["dividends_paid"] = dividends
 
-    share_series = history.get("shares_outstanding") or history.get("diluted_shares") or []
+    share_series = history.get("shares_outstanding") or []
+    if len(share_series) < 2:
+        share_series = history.get("diluted_shares") or share_series
     if len(share_series) >= 2 and share_series[0][1]:
         first_period, first_value = share_series[0]
         last_period, last_value = share_series[-1]
@@ -946,7 +957,7 @@ def build_payload_from_analysis(
         if evidence_id not in all_evidence and evidence_id in analysis_evidence:
             all_evidence[evidence_id] = _compact_evidence(analysis_evidence[evidence_id])
 
-    resolved_industry, classification = _resolve_industry(industry, analysis, market, identity, research)
+    resolved_industry, classification = _resolve_industry(industry, analysis, market, identity)
     business = {}
     peers = _peer_stats(analysis, metrics, facts, market_value_equity_m)
     quarterly = _quarterly_info(analysis, package)
@@ -1062,7 +1073,7 @@ def _altman_variant(industry: str | None) -> str:
     return "public_manufacturing"
 
 
-def _resolve_industry(explicit: str | None, analysis: dict, market: dict, identity: dict, research: dict) -> tuple[str | None, dict | None]:
+def _resolve_industry(explicit: str | None, analysis: dict, market: dict, identity: dict) -> tuple[str | None, dict | None]:
     if explicit:
         tag = explicit.strip().lower()
         return (tag or None), {"industry": tag, "source": "explicit_parameter"}
@@ -1074,11 +1085,13 @@ def _resolve_industry(explicit: str | None, analysis: dict, market: dict, identi
         "ticker": analysis.get("ticker") or identity.get("ticker"),
         "name": identity.get("name") or market.get("company_name"),
         "sic": identity.get("sic") or market.get("sic"),
+        "sicDescription": market.get("sicDescription") or market.get("sic_description"),
         "industry": market.get("industry"),
         "sector": market.get("sector"),
-        "description": market.get("description"),
-        "country": market.get("country"),
-        "tags": ((research.get("business_model") or {}).get("tags") or []),
+        "archetype": (analysis.get("profile") or {}).get("archetype"),
+        # Exposure tags and long marketing descriptions produce false keyword hits (e.g. an
+        # "banking" exposure tag classifying a hardware company as a bank), so they are not
+        # passed as classification signals.
     }
     try:
         result = classify_industry(source)
@@ -1190,12 +1203,17 @@ def _build_limitations(
     if not quarterly.get("available"):
         reason = quarterly.get("reason") or "no interim/quarterly statements exposed by the analysis"
         limitations.append(f"quarterly/interim numeric statements unavailable ({reason}); annual and TTM anchors are used without fabricating a quarterly series.")
+    if not facts:
+        limitations.append("no financial-statement facts were available in the analysis package; accounting and capital diagnostics are unassessed.")
     missing_beneish = [key for key in ("cogs", "current_assets", "current_liabilities", "ppe", "depreciation", "sga") if facts.get(key) is None or (prior_facts and prior_facts.get(key) is None)]
     if missing_beneish:
         limitations.append("Beneish M-Score inputs are incomplete (" + ", ".join(missing_beneish) + "); the model is refused instead of approximated.")
     missing_altman = [key for key in ("working_capital", "retained_earnings", "total_liabilities", "ebit") if facts.get(key) is None]
     if missing_altman:
         limitations.append("Altman Z-Score inputs are incomplete (" + ", ".join(missing_altman) + "); the model is refused instead of approximated.")
+    missing_cash_cycle = [key for key in ("cogs", "inventory", "payables") if facts.get(key) is None or (prior_facts and prior_facts.get(key) is None)]
+    if missing_cash_cycle:
+        limitations.append("cash-conversion-cycle inputs are incomplete (" + ", ".join(missing_cash_cycle) + "); DSO/DIO/DPO and the prior CCC are partial or unavailable.")
     if not governance:
         limitations.append("no governance block was supplied or retrieved; governance red flags are unknown, not clear.")
     if not (guidance or {}).get("commitments"):
@@ -1294,7 +1312,9 @@ def _cached_analysis(cache_dir: Path, ticker: str) -> tuple[dict | None, Path | 
     return None, None
 
 
-def _write_analysis_snapshot(cache_dir: Path, analysis: dict) -> None:
+def _write_analysis_snapshot(cache_dir: Path, analysis: dict | None) -> None:
+    if not analysis:
+        return
     with contextlib.suppress(OSError):
         (cache_dir / "analysis.json").write_text(json.dumps(analysis, default=str), encoding="utf-8")
 
@@ -1340,11 +1360,13 @@ def _fetch_governance(governance_fetcher, analysis: dict, cache_dir: Path, as_of
     identity = analysis.get("identity") or {}
     market = analysis.get("market") or {}
     annual = inputs.get("annual_filing") or {}
+    country = str(market.get("country") or "").strip().lower()
+    annual_form = str(annual.get("form") or "").upper()
     issuer = {
         "ticker": analysis.get("ticker") or identity.get("ticker"),
         "cik": identity.get("cik") or inputs.get("cik"),
         "name": identity.get("name") or market.get("company_name"),
-        "is_foreign": annual.get("form") == "20-F" or str(market.get("country") or "").lower() in {"china", "hong kong", "japan", "united kingdom", "netherlands", "germany", "france"},
+        "is_foreign": annual_form in {"20-F", "40-F"} or country not in {"", "united states", "usa", "us"},
     }
     try:
         http = CachedHttpClient(cache_dir=cache_dir, user_agent=sec_user_agent(), min_interval_seconds=0.12)
@@ -1433,6 +1455,11 @@ def load_or_analyze(
             as_of_value = _iso(analysis.get("as_of")) or as_of_value
 
     if analysis is None:
+        analysis, cache_used = _cached_analysis(target, ticker)
+        if analysis is not None:
+            as_of_value = _iso(analysis.get("as_of")) or as_of_value
+
+    if analysis is None:
         return _empty_payload(
             ticker,
             as_of=as_of,
@@ -1499,9 +1526,12 @@ def payload_for_cli(
     analysis, path = _cached_analysis(target, ticker)
     if analysis is None:
         return _empty_payload(ticker, as_of=as_of, limitation="offline mode and no cached company analysis is available; the issuer is unassessed, not healthy.")
-    payload = build_payload_from_analysis(analysis, as_of=as_of or analysis.get("as_of"))
+    cached_as_of = _iso(analysis.get("as_of")) or _iso(as_of)
+    payload = build_payload_from_analysis(analysis, as_of=cached_as_of)
     limitations = payload["extra"].get("limitations") or []
-    limitations.append(f"offline mode: reused cached analysis from {path}.")
+    limitations.append(f"offline mode: reused cached analysis from {path} (as of {cached_as_of}); no live refresh was performed.")
+    if as_of is not None and cached_as_of and _iso(as_of) != cached_as_of:
+        limitations.append(f"requested as_of {_iso(as_of)} differs from the cached analysis date {cached_as_of}; the payload is point-in-time at the cached date.")
     payload["extra"]["limitations"] = _dedupe(limitations)
     payload["extra"]["analysis_cache_dir"] = str(target)
     return payload

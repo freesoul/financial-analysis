@@ -260,6 +260,13 @@ class CachedAnalysisTests(unittest.TestCase):
         self.assertGreater(result["summary"]["total"], 20)
         self.assertNotEqual(result["assessment"]["purchase_eligibility"], "allowed")
 
+    def test_payload_for_cli_replays_raw_analysis_file(self):
+        with TemporaryDirectory() as directory:
+            payload = payload_for_cli("AAPL", context_path=AAPL_CACHE, cache_dir=Path(directory) / "cache", as_of=None, allow_live=False)
+        self.assertEqual(payload["issuer_id"], "AAPL")
+        self.assertAlmostEqual(payload["facts"]["revenue"], self.expected_revenue)
+        self.assertTrue(payload["extra"]["analysis_available"])
+
 
 if __name__ == "__main__":
     unittest.main()

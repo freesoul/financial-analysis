@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-def assess_eligibility(
+def assess_eligibility(  # pylint: disable=too-many-locals
     *,
     evidence_count: int,
     research: dict,
@@ -16,6 +16,7 @@ def assess_eligibility(
     confidence: dict,
     stability: dict | None,
     provenance: dict,
+    redflag_consequences: dict | None = None,
 ) -> dict:
     """Compute transparent eligibility flags without requiring optional external consensus."""
     actuals = provenance.get("actuals") or {}
@@ -50,6 +51,23 @@ def assess_eligibility(
     missing_core = not (research_available and financially_reconciled)
     eligible_risk = bool(valuation_available and financially_reconciled and not point_refused and not cost_cap_refused and not missing_core)
     flags_for_review = []
+    redflags = redflag_consequences or {}
+    critical_causes = redflags.get("critical_causes") or []
+    review_causes = redflags.get("manual_review_causes") or []
+    coverage = redflags.get("coverage") or {}
+    purchase = redflags.get("issuer_purchase_eligibility")
+    coverage_incomplete = bool(
+        redflag_consequences is not None
+        and (coverage.get("overall") in {"unassessed", "insufficient_evidence", "not_applicable"} or purchase in {"unassessed", "insufficient_evidence", "partial_coverage"})
+    )
+    restrictions = ["investment_initiation_blocked"] if critical_causes else []
+    conditions = ["redflag_coverage_insufficient"] if coverage_incomplete else []
+    if critical_causes:
+        flags_for_review.append("investment_initiation_blocked")
+    if review_causes or purchase == "manual_review":
+        flags_for_review.append("redflag_manual_review_required")
+    if coverage_incomplete:
+        flags_for_review.append("redflag_coverage_insufficient")
     if point_refused:
         flags_for_review.append("point_estimate_refused_unbounded_claims")
     if cost_cap_refused:
@@ -101,6 +119,9 @@ def assess_eligibility(
         "valuation_available": valuation_available,
         "conditional_valuation": conditional_valuation,
         "eligible_for_portfolio_risk_analysis": eligible_risk,
+        "eligible": bool(eligible_risk and not restrictions and not conditions),
+        "restrictions": restrictions,
+        "conditions": conditions,
         "eligible_for_valuation_driven_allocation": eligible_allocation and not manual_review,
         "manual_review_required": bool(manual_review),
         "flags": flags_for_review,

@@ -1,7 +1,7 @@
 """Unified generic research and valuation orchestrator: ``invest analyze TICKER``."""
 
 # ruff: noqa: E501
-# pylint: disable=line-too-long
+# pylint: disable=line-too-long,too-many-lines
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from ..data.http import CachedHttpClient
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ValidationError
+from ..redflags.context_builder import attach_redflags_to_analysis
 from ..valuation.decision import freeze_valuation
 from ..valuation.engine import value_company
 from ..valuation.external import compare_frozen_to_external, fetch_external_analyst_checks
@@ -38,6 +39,57 @@ from .research import build_company_research
 from .stability import _metrics_from_run, run_forecast_stability
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
+
+
+def redflags_integration_summary(analysis: dict) -> dict:
+    """Return the issuer-wide red-flag gate for screening and portfolio consumers."""
+    consequences = analysis.get("redflag_consequences") or {}
+    assessment = (analysis.get("red_flags") or {}).get("assessment") or {}
+    return {
+        "purchase_eligibility": assessment.get("purchase_eligibility", "unassessed"),
+        "severity_by_cause": {cause: row["max_severity"] for cause, row in (consequences.get("by_cause") or {}).items() if row.get("actionable_count")},
+        "coverage_overall": (analysis.get("redflag_coverage") or {}).get("overall", "unassessed"),
+        "manual_review": bool((analysis.get("eligibility") or {}).get("manual_review_required") or (consequences.get("purchase_eligibility") or {}).get("requires_manual_review")),
+        "blocking_causes": list(consequences.get("critical_causes") or []),
+    }
+
+
+def _integrate_redflags(result: dict) -> None:
+    """Attach the service result and trace only explicitly linked forecast revisions."""
+    advanced = attach_redflags_to_analysis(result)
+    # Service objects are useful internally, but an analysis is a JSON report artifact.
+    for key in ("findings", "all_findings"):
+        advanced[key] = [finding.to_dict() for finding in advanced[key]]
+    revisions = ((result.get("forecast") or {}).get("economic_validation") or {}).get("revisions") or []
+    references = []
+    for finding in advanced["findings_dict"]:
+        if finding.get("status") not in {"warning", "serious", "critical"}:
+            continue
+        rule = finding["rule_id"]
+        linked = [row for row in revisions if row.get("revised_values") is not None and (row.get("redflag_rule_id") == rule or rule in (row.get("redflag_rule_ids") or []))]
+        finding["already_reflected_in_forecasts"] = bool(linked)
+        finding["forecast_revision_metrics"] = [row.get("metric") for row in linked]
+        references.append(
+            {
+                "rule_id": rule,
+                "already_reflected_in_forecasts": bool(linked),
+                "forecast_revision_metrics": finding["forecast_revision_metrics"],
+                "treatment": "forecast_revision" if linked else "downside_scenario_review",
+            }
+        )
+    advanced["findings"] = copy.deepcopy(advanced["findings_dict"])
+    advanced["all_findings"] = copy.deepcopy(advanced["findings_dict"])
+    consequences = copy.deepcopy(advanced["consequence"])
+    consequences["coverage"] = advanced["coverage"]
+    consequences["issuer_purchase_eligibility"] = advanced["assessment"]["purchase_eligibility"]
+    consequences["valuation_haircut"] = None
+    consequences["forecast_and_scenario_references"] = references
+    result["red_flags"] = advanced
+    result["redflag_coverage"] = advanced["coverage"]
+    result["redflag_consequences"] = consequences
+    for flag in (result.get("research") or {}).get("red_flags") or []:
+        flag["superseded_by_advanced_model"] = True
+    (result.get("valuation_model") or {}).setdefault("redflag_scenario_references", references)
 
 
 def _load_cap_data(fixtures: Path) -> dict:
@@ -750,38 +802,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         )
         stability = stability["companies"].get(company_id)
     # 16. Confidence, uncertainty and attractiveness separation.
-    confidence = _confidence_and_uncertainty(
-        profile=profile,
-        financial_package=financial_package,
-        research=research,
-        peers=peers,
-        dependencies=dependencies,
-        valuation=valuation,
-        economic_validation=economic_validation,
-        adversarial=adversarial,
-        claims_bounds=claims_bounds,
-        stability=stability,
-        market=market,
-    )
-    eligibility = assess_eligibility(
-        evidence_count=len(evidence),
-        research=research,
-        financial_data_quality=financial_package["financial_data_quality"],
-        valuation=valuation,
-        claims_bounds=claims_bounds,
-        economic_validation=economic_validation,
-        adversarial=adversarial,
-        peers=peers,
-        confidence=confidence,
-        stability=stability,
-        provenance={
-            "actuals": profile["actuals"],
-            "claims": profile["claims"],
-            "short_window_beta": (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited",
-            "fx_ads_low_confidence": ads.get("confidence") == "low" or financial_package["fx_translation"].get("status") != "verified",
-            "newer_interim_filed": bool(financial_package["financial_data_quality"].get("newer_interim_filed")),
-        },
-    )
+    confidence = None
+    eligibility = None
     # Scenario-specific forecasts and valuation range.
     scenarios = {}
     for sid, row in (valuation.get("scenarios") or {}).items():
@@ -989,4 +1011,42 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "research_depth": depth,
         },
     }
+    _integrate_redflags(result)
+    confidence = _confidence_and_uncertainty(
+        profile=profile,
+        financial_package=financial_package,
+        research=research,
+        peers=peers,
+        dependencies=dependencies,
+        valuation=valuation,
+        economic_validation=economic_validation,
+        adversarial=adversarial,
+        claims_bounds=claims_bounds,
+        stability=stability,
+        market=market,
+        redflag_consequences=result["redflag_consequences"],
+    )
+    eligibility = assess_eligibility(
+        evidence_count=len(evidence),
+        research=research,
+        financial_data_quality=financial_package["financial_data_quality"],
+        valuation=valuation,
+        claims_bounds=claims_bounds,
+        economic_validation=economic_validation,
+        adversarial=adversarial,
+        peers=peers,
+        confidence=confidence,
+        stability=stability,
+        provenance={
+            "actuals": profile["actuals"],
+            "claims": profile["claims"],
+            "short_window_beta": (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited",
+            "fx_ads_low_confidence": ads.get("confidence") == "low" or financial_package["fx_translation"].get("status") != "verified",
+            "newer_interim_filed": bool(financial_package["financial_data_quality"].get("newer_interim_filed")),
+        },
+        redflag_consequences=result["redflag_consequences"],
+    )
+    result["confidence"] = confidence
+    result["eligibility"] = eligibility
+    result["valuation_model"]["uncertainty_confidence"] = confidence
     return result
