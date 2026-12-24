@@ -16,6 +16,7 @@ from ..cases.stock_valuation import GENERIC_SCENARIOS, _classify_archetype, _cou
 from ..company.ai import OpenAIClient
 from ..config import env, fixtures_dir, load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
+from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ValidationError
@@ -107,6 +108,11 @@ def _load_cap_data(fixtures: Path) -> dict:
     if not path.exists():
         raise ValidationError(f"missing shared cost-of-capital fixture: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _market_reference(http: CachedHttpClient) -> MarketReference:
+    """Verified-provider FX/risk-free resolver for currencies not in the snapshot."""
+    return MarketReference(http, env("FRED_API_KEY"))
 
 
 def _peer_beta_data(peers: dict) -> dict:
@@ -405,6 +411,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     cache_root.mkdir(parents=True, exist_ok=True)
     pre_existing = [str(path.relative_to(cache_root)) for path in cache_root.rglob("*") if path.is_file()]
     http = CachedHttpClient(cache_dir=cache_root, user_agent=sec_user_agent(), min_interval_seconds=0.12)
+    reference = _market_reference(http)
     local_ai = ai_client is None
     if local_ai:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
@@ -440,6 +447,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         reporting_currency_override=reporting_currency,
         refresh=refresh,
         allow_fmp=bool(market.get("fmp_available", True)),
+        reference=reference,
     )
     fq = financial_package["financial_data_quality"]
     if fq["fx_translation"]["status"] != "verified":
@@ -594,7 +602,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # Build initial profile with dummy fallback to support claims/currency conversion.
     preliminary_fallback = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     preliminary_fallback["archetype"] = archetype
-    profile = build_profile(company_for_profile, preliminary_fallback, _load_cap_data(fixtures), company_id=company_id, ticker=ticker)
+    cap_data = _load_cap_data(fixtures)
+    profile = build_profile(company_for_profile, preliminary_fallback, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of)
     # 7. Company research using M4 roles and deterministic helpers.
     research = build_company_research(
         profile=profile,
@@ -608,7 +617,6 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         ai_client=ai_client,
     )
     # 8. Cost of capital with peer beta inputs and domicile country exposure.
-    cap_data = _load_cap_data(fixtures)
     exposures, exposure_basis, exposure_warning = _country_exposure(market, cap_data)
     if exposure_warning:
         interventions.append(f"country_exposure_fallback:{exposure_warning}")
@@ -645,6 +653,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         exposures=exposures,
         exposure_basis=exposure_basis + "; peer beta set from discovered peer profiles",
         beta_data=beta_data,
+        reference=reference,
+        as_of=as_of,
     )
     # 9. Fallback forecast assumptions and AI forecast proposal.
     fallback_fixture = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)

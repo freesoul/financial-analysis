@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 
 from ..errors import ValidationError
+from ..data.market_reference import assert_no_country_double_count
 from .common import finite_float as _finite
 from .cost_of_capital import WaccInputs, bottom_up_beta, calculate_wacc, cost_of_equity
 
@@ -72,7 +73,7 @@ def _require_verified(actuals: dict, key: str, label: str) -> float:
     return _finite(actuals[key], label)
 
 
-def _convert_price(price: float, price_currency: str, valuation_currency: str, cap_data: dict, pair: str | None) -> tuple[float, float | None]:
+def _convert_price(price: float, price_currency: str, valuation_currency: str, cap_data: dict, pair: str | None, reference=None, as_of=None) -> tuple[float, float | None]:
     if price_currency == valuation_currency:
         return price, None
     fx = cap_data.get("fx_rates", {}) or {}
@@ -88,6 +89,11 @@ def _convert_price(price: float, price_currency: str, valuation_currency: str, c
     if reverse in fx:
         rate = float(fx[reverse]["rate"])
         return price * rate, rate
+    # Fall back to the verified market-reference service for uncached pairs.
+    if reference is not None and price_currency and valuation_currency:
+        moment = as_of if as_of is not None else _utc_now()
+        resolved = reference.fx_rate(price_currency, valuation_currency, moment)
+        return price * float(resolved["rate"]), float(resolved["rate"])
     raise ValidationError(f"no FX rate for price currency {price_currency} to valuation currency {valuation_currency}")
 
 
@@ -180,7 +186,7 @@ def _claim_value(actuals: dict, key: str) -> float:
     return _finite(actuals[key], key)
 
 
-def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_id: str | None = None, ticker: str | None = None) -> dict:
+def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_id: str | None = None, ticker: str | None = None, reference=None, as_of=None) -> dict:
     """Prepare a valuation profile from company inputs without company-specific branches."""
     cid = company_id or company.get("company_id") or ticker or company.get("ticker")
     ticker_value = ticker or company.get("ticker") or cid
@@ -203,7 +209,12 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
             if pair in fx:
                 rate = float(fx[pair]["rate"])
             else:
-                raise ValidationError(f"no FX translation available from {currency} to {valuation_currency} for {cid}")
+                if reference is not None:
+                    moment = as_of if as_of is not None else _utc_now()
+                    resolved = reference.fx_rate(currency, valuation_currency, moment)
+                    rate = float(resolved["reporting_per_valuation"]) if "reporting_per_valuation" in resolved else float(resolved["rate"])
+                else:
+                    raise ValidationError(f"no FX translation available from {currency} to {valuation_currency} for {cid}")
         rate = float(rate)
         if rate <= 0:
             raise ValidationError("FX translation rate must be positive")
@@ -212,7 +223,7 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
             if key in MONETARY_KEYS and isinstance(actuals[key], (int, float)):
                 actuals[key] = actuals[key] / rate
         notes.append(f"Financial statements translated from {currency} to {valuation_currency} at {rate:.4f} {currency} per {valuation_currency}.")
-    price, price_rate = _convert_price(price, price_currency, valuation_currency, cap_data, company.get("price_fx_pair"))
+    price, price_rate = _convert_price(price, price_currency, valuation_currency, cap_data, company.get("price_fx_pair"), reference=reference, as_of=as_of)
     if price_rate is not None:
         notes.append(f"Listing price converted from {price_currency} to {valuation_currency} at FX {price_rate:.4f}; converted reference price {price:.2f} {valuation_currency}.")
         price_currency = valuation_currency
@@ -296,13 +307,37 @@ def _is_reit(archetype: str) -> bool:
     return "reit" in str(archetype or "").lower()
 
 
+def _resolve_risk_free(cap_data: dict, currency: str, reference, as_of) -> dict:
+    """Resolve the sovereign risk-free rate for ``currency``.
+
+    When a :class:`~invest.data.market_reference.MarketReference` is supplied and
+    the currency is not already cached in ``cap_data``, the rate is fetched from
+    a verified provider (with provenance). Otherwise the fixture value is used,
+    preserving the deterministic USD/EUR path. A currency present in neither is
+    a hard refusal — no silent default.
+    """
+    cached = (cap_data.get("risk_free_rates") or {}).get(currency)
+    if cached is not None:
+        return cached
+    if reference is not None:
+        resolved = as_of if as_of is not None else _utc_now()
+        return reference.risk_free_rate(currency, resolved)
+    raise ValidationError(f"no risk-free rate available for {currency!r}: not in snapshot and no market-reference service provided")
+
+
+def _utc_now():
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
+
+
 def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-statements
-    profile: dict, cap_data: dict, *, company_id: str | None = None, exposures: dict[str, float] | None = None, exposure_basis: str | None = None, beta_data: dict | None = None
+    profile: dict, cap_data: dict, *, company_id: str | None = None, exposures: dict[str, float] | None = None, exposure_basis: str | None = None, beta_data: dict | None = None, reference=None, as_of=None
 ) -> dict:
     """Transparent cost of capital with financial-institution and noisy-peer beta safeguards."""
     cid = company_id or profile.get("company_id")
     currency = profile["valuation_currency"]
-    rf_info = cap_data["risk_free_rates"][currency]
+    rf_info = _resolve_risk_free(cap_data, currency, reference, as_of)
     rf = float(rf_info["value_pct"]) / 100.0
     erp = float(cap_data["damodaran"]["ctryprem"]["mature_market_erp"])
     country_table = cap_data["damodaran"]["ctryprem"]["country_table"]
@@ -311,6 +346,11 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
     if not exposures:
         raise ValidationError(f"country exposures required for {cid}")
     crp_by_country = {country: float(country_table[country]["country_risk_premium"]) for country in exposures}
+    # Explicit, single-sourced country-risk placement: CRP enters the discount
+    # rate only. If a caller already embedded country risk in projected cash
+    # flows, refuse rather than double-count (see market_reference contract).
+    country_risk_in_cash_flows = bool((cap_data.get("country_risk") or {}).get("reflected_in_cash_flows", False))
+    assert_no_country_double_count(crp_by_country=crp_by_country, country_risk_in_cash_flows=country_risk_in_cash_flows)
     beta_data = beta_data or {}
     own_beta = float(beta_data["company_beta"]["beta"]) if beta_data.get("company_beta") and beta_data["company_beta"].get("beta") is not None else None
     peers = beta_data.get("peers", []) or []
