@@ -1,0 +1,462 @@
+{
+  "as_of": "2026-12-24",
+  "experiments": [
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "1_current_vs_itself",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": null,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "2_no_trading",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "apply",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 77555.45,
+      "estimated_cost_pct_of_nav": 0.0,
+      "expected_return_pct": 3.269,
+      "expected_wealth_per_100k": 117449.44,
+      "experiment": "3_purchases_blocked",
+      "hhi": 0.0333,
+      "optimizer_method": "current",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.261
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": null,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "4_sales_blocked",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "apply",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": null,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "5_contributions_only",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "apply",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": null,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "6_high_confidence_only",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "apply",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 77555.45,
+      "estimated_cost_pct_of_nav": 0.0,
+      "expected_return_pct": 3.269,
+      "expected_wealth_per_100k": 117449.44,
+      "experiment": "7_lower_turnover",
+      "hhi": 0.0333,
+      "optimizer_method": "current",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.261
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "8_standard_policy",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 77555.45,
+      "estimated_cost_pct_of_nav": 0.0,
+      "expected_return_pct": 3.269,
+      "expected_wealth_per_100k": 117449.44,
+      "experiment": "9_impossible_mandate",
+      "hhi": 0.0333,
+      "optimizer_method": "current",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.261
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.5224,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "10_high_costs",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "11_reduced_confidence",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "diagonal_security_vol_fallback",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "12_alt_covariance",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 1.388
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "13_higher_correlation_stress",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75213.97,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.23,
+      "expected_wealth_per_100k": 117226.54,
+      "experiment": "14_alt_convergence",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": null,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "15_exclude_unreliable_valuation",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "apply",
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76337.97,
+      "estimated_cost_pct_of_nav": 0.0507,
+      "expected_return_pct": 3.384,
+      "expected_wealth_per_100k": 118106.87,
+      "experiment": "16_strategic_integration",
+      "hhi": 0.0122,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 26.597,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.786
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "17_missing_or_stale_research",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    },
+    {
+      "cash_conservation_ok": true,
+      "covariance_basis": "shared_covariance_matrix",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75750.16,
+      "estimated_cost_pct_of_nav": 0.0501,
+      "expected_return_pct": 3.479,
+      "expected_wealth_per_100k": 118646.08,
+      "experiment": "18_pending_and_withdrawal",
+      "hhi": 0.0129,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 53,
+        "investigate": 4,
+        "maintain": 1,
+        "reduce": 8
+      },
+      "rebalance_status": "ok",
+      "recommendation": "apply",
+      "tax_statuses": [
+        "conditional"
+      ],
+      "trades": 14,
+      "turnover_pct": 27.035,
+      "unfunded_buys": 0,
+      "volatility_pct": 2.864
+    }
+  ],
+  "milestone": "7.3.1",
+  "mode": "offline_cached_research",
+  "privacy": "sanitized: percentages, wealth per 100,000 NAV and counts only; no balances/quantities/accounts/tax lots"
+}

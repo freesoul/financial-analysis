@@ -237,6 +237,7 @@ def build_security_assessment(
     portfolio_id: str | None = None,
     inflation: float | None = None,
     base_currency: str = "EUR",
+    primary_case: str = "partial",
 ) -> dict:
     """Assemble the unified security assessment for one issuer across its listings."""
     analysis = analysis or {}
@@ -245,7 +246,10 @@ def build_security_assessment(
     eligibility = analysis.get("eligibility") or {}
     confidence = analysis.get("confidence") or {}
     listing_positions = positions or []
-    scenarios = investment_return_scenarios(analysis, inflation=inflation) if analysis else {"status": "insufficient_evidence", "refusal_reason": "no_analysis", "confidence": "low"}
+    if analysis:
+        scenarios = investment_return_scenarios(analysis, inflation=inflation, primary_case=primary_case)
+    else:
+        scenarios = {"status": "insufficient_evidence", "refusal_reason": "no_analysis", "confidence": "low"}
     expected = bounded_expected_return(scenarios)
 
     # ``eligibility`` is authoritative for the current analysis; fall back to the valuation block

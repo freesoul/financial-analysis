@@ -188,6 +188,16 @@ def _nav_targets(base: dict, weights: dict[str, float], *, budget: float) -> dic
     return {asset_id: value / total * budget for asset_id, value in weights.items()}
 
 
+def _merge_cost_overrides(profiles: dict, overrides: dict | None) -> dict:
+    if not overrides:
+        return profiles
+    merged = {broker: dict(profile) for broker, profile in profiles.items()}
+    for broker, patch in overrides.items():
+        bucket = merged.setdefault(broker, dict(profiles.get("default") or {}))
+        bucket.update(patch)
+    return merged
+
+
 def _legacy_costs(computed: dict) -> dict:
     profiles = {}
     for account in (computed.get("accounts") or {}).values():
@@ -272,6 +282,9 @@ def build_decision_report(
     covariance: dict | None = None,
     strategic_allocation: dict | None = None,
     mode: str | None = None,
+    cost_profile_overrides: dict | None = None,
+    convergence_primary_case: str = "partial",
+    covariance_override: dict | None = None,
 ) -> dict:
     """Build the private 7.3 portfolio decision report."""
     as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
@@ -382,7 +395,16 @@ def build_decision_report(
         if analysis is None and not item.get("analysis_available"):
             assessments.append(market_baseline_assessment(issuer, listings, baseline_return=baseline_return, base_currency=base_currency, reason="no current company analysis"))
             continue
-        assessment = build_security_assessment(issuer, analysis, item, listings, portfolio_id=computed.get("portfolio_id"), inflation=inflation, base_currency=base_currency)
+        assessment = build_security_assessment(
+            issuer,
+            analysis,
+            item,
+            listings,
+            portfolio_id=computed.get("portfolio_id"),
+            inflation=inflation,
+            base_currency=base_currency,
+            primary_case=convergence_primary_case,
+        )
         assessments.append(assessment)
     # 2b. Eligibility/calibration and permissions.
     decisions_store = load_decisions(review_decisions_path)
@@ -402,7 +424,7 @@ def build_decision_report(
         # Reduce the deployable equity budget to the strategic upper band if it is below the current.
         equity_cap = float(sleeve.get("equity_upper") or 1.0)
         base["strategic_equity_cap"] = min(equity_cap, float(base.get("current_investable_share_of_nav") or 0.0))
-    cov = covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text)
+    cov = covariance_override or (covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text))
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
     # Translate security permissions into admissible weight bounds applied INSIDE the solve so the
@@ -482,7 +504,7 @@ def build_decision_report(
             computed,
             contributions=contributions,
             withdrawals=withdrawals,
-            cost_profiles=_legacy_costs(computed),
+            cost_profiles=_merge_cost_overrides(_legacy_costs(computed), cost_profile_overrides),
             no_sales=no_sales,
             high_confidence_only=high_confidence_only,
             high_confidence_set=high_confidence_assets & increase_allowed,
