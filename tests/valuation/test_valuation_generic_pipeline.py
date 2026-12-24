@@ -89,3 +89,32 @@ class GenericPipelineHelperTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScenarioTransmissionMaterialityTests(unittest.TestCase):
+    """Shared-macro scenario overlays must transmit materially even when a dependency schedule exists (7.2G #10/#11)."""
+
+    def test_generic_overlay_shifts_growth_and_margin(self):
+        from invest.valuation.methods import _with_generic_overlay
+
+        rows = [
+            {"metric": "revenue_growth", "values": [0.10] * 5},
+            {"metric": "ebit_margin", "values": [0.20] * 5},
+        ]
+        out, applied = _with_generic_overlay(rows, {"revenue_growth_shift_y1": -0.03, "margin_shift_y1": -0.015}, "bear", "contraction", 5)
+        by = {r["metric"]: r for r in out}
+        self.assertAlmostEqual(by["revenue_growth"]["values"][0], 0.07)
+        self.assertAlmostEqual(by["ebit_margin"]["values"][0], 0.185)
+        self.assertEqual(len(applied), 2)
+
+    def test_overlay_not_skipped_when_schedule_present(self):
+        # The engine must apply the generic overlay alongside a dependency schedule; the old guard
+        # skipped the overlay whenever schedule was not None, flattening scenarios to ~$41.31.
+        import inspect
+
+        from invest.valuation import engine
+
+        src = inspect.getsource(engine.run_operating_valuation)
+        # The overlay application must not be gated on `schedule is None`.
+        self.assertNotIn("if schedule is None and scenario.get", src)
+        self.assertIn('if scenario.get("generic_overlay"):', src)

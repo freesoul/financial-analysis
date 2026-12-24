@@ -304,7 +304,12 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
             else:
                 schedule, schedule_audit = None, {"source": "no_dependency_schedule_provider"}
             sc_overrides = []
-            if schedule is None and scenario.get("generic_overlay"):
+            # Apply the shared-macro generic overlay for every non-base scenario in addition to any
+            # dependency schedule. Previously the overlay was skipped whenever a dependency schedule
+            # existed, so a scenario with a negligible dependency sensitivity produced an essentially
+            # unchanged value (observed: NFLX contraction/base/growth all ~$41.31). The two channels are
+            # additive: the overlay shifts the operating assumptions, the schedule shifts FCFF lines.
+            if scenario.get("generic_overlay"):
                 sc_rows, sc_overrides = _with_generic_overlay(sc_rows, scenario["generic_overlay"], scenario_id, scenario.get("description", ""), horizon)
                 generic_applied = True
             sc_forecast = build_fcff_forecast(profile["actuals"], sc_rows, horizon=horizon, scenario=scenario_id, dependency_schedule=schedule, evidence_by_id=evidence_by_id)
@@ -316,7 +321,16 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
             sc_val = consolidated_fcff_dcf(
                 sc_forecast, wacc=cost_cap["wacc"], terminal_growth=terminal_growth, claims=claims, currency=profile["valuation_currency"], terminal_fcff_override=sc_override
             )
-            scenario_type = "base" if scenario_id == "base" else ("named_factor_shock" if not generic_applied else "generic_macro_overlay")
+            if scenario_id == "base":
+                scenario_type = "base"
+            elif generic_applied and schedule is not None:
+                scenario_type = "generic_macro_overlay+dependency_schedule"
+            elif generic_applied:
+                scenario_type = "generic_macro_overlay"
+            else:
+                scenario_type = "named_factor_shock"
+            overlay_channels = [item.get("metric") for item in sc_overrides]
+            schedule_channels = list((schedule or {}).get("applied_lines", []))
             scenario_results[scenario_id] = {
                 "value_per_share": sc_val["outputs"]["value_per_share"],
                 "equity_value": sc_val["outputs"]["equity_value"],
@@ -327,7 +341,7 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                 "factor_direction": scenario.get("factor_direction"),
                 "scenario_semantics": scenario.get("scenario_semantics") or ("base" if scenario_id == "base" else "factor_or_generic_scenario_not_company_level_bear_bull"),
                 "comprehensive_adverse_base_favorable_case": scenario_id == "base",
-                "channels_modeled": [] if scenario_id == "base" else ((schedule or {}).get("applied_lines", []) if not generic_applied else [item.get("metric") for item in sc_overrides]),
+                "channels_modeled": [] if scenario_id == "base" else [*overlay_channels, *schedule_channels],
                 "channels_omitted": []
                 if scenario_id == "base"
                 else ["demand/volume response beyond explicitly mapped factor", "competitive response", "management mitigation", "balance-sheet/financing feedback"],
@@ -737,9 +751,7 @@ def run_reit_valuation(
         recurring_capex = float(reit["recurring_capex"]) if reit.get("recurring_capex") is not None else 0.0
     else:
         if reit.get("recurring_capex") is None:
-            raise ValidationError(
-                f"{cid}: REIT AFFO derived from FFO requires sourced recurring/maintenance capex; supply the issuer's AFFO reconciliation or recurring capex (or run NAV-only)"
-            )
+            raise ValidationError(f"{cid}: REIT AFFO derived from FFO requires sourced recurring/maintenance capex; supply the issuer's AFFO reconciliation or recurring capex (or run NAV-only)")
         recurring_capex = float(reit["recurring_capex"])
         reported_affo = computed_ffo - recurring_capex
         affo_basis = "computed_from_sourced_ffo_less_capex"
