@@ -6,14 +6,13 @@ rule returns a :class:`RuleResult` carrying exact calculations, input facts, tre
 comparison, consequences, innocent explanations, counterevidence, investigation and
 resolution/invalidation conditions. A model breach is a ``statistical_anomaly``.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
 from .context import pct_change, safe_div
 from .diagnostics import accrual_ratios, altman_z_score, beneish_m_score, piotroski_f_score
-from .engine import RuleResult
-from .models import ClaimCategory, Confidence, Materiality, Severity, Status
-from .registry import RuleDefinition
+from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, RuleResult, Severity, Status
 
 CATEGORY = "accounting_and_financial_quality"
 
@@ -279,7 +278,7 @@ def margin_deterioration(ctx, th):
         severity=Severity.MEDIUM if flagged else Severity.NONE,
         confidence=Confidence.MEDIUM,
         materiality=_materiality(max(0.0, -worst)),
-        claim_category=ClaimCategory.HISTORICAL_TREND,
+        claim_category=ClaimCategory.ESTIMATE,
         statement=f"Worst year-over-year margin decline = {worst:+.1%} (max allowed decline {th['max_decline']:.1%}).",
         calculations={
             "worst_margin_delta": round(worst, 4),

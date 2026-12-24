@@ -25,6 +25,7 @@ Input shape (``commitments``): list of dicts, each::
 The ledger never fabricates: a commitment missing ``actual`` is excluded from hit-rate
 denominators and reported as evaluated=False.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 

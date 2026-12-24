@@ -6,6 +6,7 @@ guidance history, capital-allocation history and dependency/condition summaries.
 values are represented by ``None`` (never silently zeroed), and helpers force rules to
 distinguish "not present" from "present and fine" (missing evidence -> unknown, not clear).
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 

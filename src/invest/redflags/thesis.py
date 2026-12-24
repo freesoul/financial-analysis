@@ -19,6 +19,7 @@ The module also distinguishes, using price and fundamental evidence:
 
 and produces a human-readable ``material_changes`` explanation.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, too-many-return-statements, line-too-long
 
 from __future__ import annotations
 

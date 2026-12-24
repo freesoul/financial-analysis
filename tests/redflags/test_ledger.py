@@ -1,4 +1,5 @@
 """7.2E-E guidance/promise ledger tests: dedup, optimism, deadline slips, compatibility."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import unittest
 

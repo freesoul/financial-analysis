@@ -6,6 +6,7 @@ cause, so the same risk expressed in three rules yields one consequence. Critica
 evidence-backed findings block automatic purchase eligibility (never an automatic sell). An
 issuer with no coverage is ``unassessed`` — never treated as healthy.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 

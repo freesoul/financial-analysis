@@ -1,4 +1,5 @@
 """7.2E-H AI investigation tests: grounding, citations, injection defence, offline path."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import unittest
 

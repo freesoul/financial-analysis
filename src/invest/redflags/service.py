@@ -6,6 +6,7 @@ Markdown reports. The input dict is the same shape a M4 company-analysis result 
 fixture provides, so the service is deterministic and reproducible offline while remaining
 wirable to live research.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 

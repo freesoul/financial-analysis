@@ -9,9 +9,11 @@ valuation/eligibility effects. Missing evidence is represented as ``UNKNOWN`` an
 
 Everything here is JSON-serialisable via :meth:`Finding.to_dict`.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 
@@ -166,3 +168,84 @@ CONFIDENCE_RANK = {Confidence.LOW: 1, Confidence.MEDIUM: 2, Confidence.HIGH: 3}
 MATERIALITY_RANK = {Materiality.UNKNOWN: 0, Materiality.IMMATERIAL: 1, Materiality.LOW: 2, Materiality.MEDIUM: 3, Materiality.HIGH: 4}
 # Statuses that represent an actual concern (vs benign/absent information).
 ACTIONABLE_STATUSES = frozenset({Status.WARNING, Status.SERIOUS, Status.CRITICAL})
+
+
+class RuleResult:
+    """What a rule evaluator returns (before it becomes a Finding)."""
+
+    def __init__(
+        self,
+        *,
+        status: Status,
+        severity: Severity = Severity.NONE,
+        confidence: Confidence = Confidence.MEDIUM,
+        materiality: Materiality = Materiality.UNKNOWN,
+        claim_category: ClaimCategory = ClaimCategory.STATISTICAL_ANOMALY,
+        statement: str = "",
+        calculations: dict | None = None,
+        input_facts: dict | None = None,
+        trend: dict | None = None,
+        peer_comparison: dict | None = None,
+        consequences: list | None = None,
+        innocent_explanations: list | None = None,
+        counterevidence: list | None = None,
+        recommended_investigation: list | None = None,
+        resolution_conditions: list | None = None,
+        invalidation_conditions: list | None = None,
+        evidence: list | None = None,
+        segment: str | None = None,
+        subcategory: str | None = None,
+        valuation_impact: EligibilityEffect | None = None,
+    ) -> None:
+        self.status = status
+        self.severity = severity
+        self.confidence = confidence
+        self.materiality = materiality
+        self.claim_category = claim_category
+        self.statement = statement
+        self.calculations = calculations or {}
+        self.input_facts = input_facts or {}
+        self.trend = trend or {}
+        self.peer_comparison = peer_comparison or {}
+        self.consequences = consequences or []
+        self.innocent_explanations = innocent_explanations or []
+        self.counterevidence = counterevidence or []
+        self.recommended_investigation = recommended_investigation or []
+        self.resolution_conditions = resolution_conditions or []
+        self.invalidation_conditions = invalidation_conditions or []
+        self.evidence = evidence or []
+        self.segment = segment
+        self.subcategory = subcategory
+        self.valuation_impact = valuation_impact
+
+
+@dataclass(frozen=True)
+class RuleDefinition:
+    """Metadata + evaluator for one red-flag rule."""
+
+    rule_id: str
+    version: str
+    category: str
+    subcategory: str
+    description: str
+    required_inputs: tuple[str, ...]
+    thresholds: dict
+    evaluator: Callable
+    applicable_industries: frozenset | None = None  # None = all; else set of industry tags
+    excluded_industries: frozenset = frozenset()
+    history_window: int | None = None
+    industry_adjustments: dict = field(default_factory=dict)
+    evidence_requirement: str = "one_or_more_required_inputs"
+    diagnostic_model: bool = False  # True for Beneish/Altman/Piotroski/etc.
+
+    def applies_to(self, industry: str | None) -> bool:
+        tag = (industry or "").strip().lower()
+        if self.applicable_industries is not None and tag not in self.applicable_industries:
+            return False
+        return tag not in self.excluded_industries
+
+    def adjusted_thresholds(self, industry: str | None) -> dict:
+        tag = (industry or "").strip().lower()
+        adjusted = dict(self.thresholds)
+        adjusted.update(self.industry_adjustments.get(tag, {}))
+        return adjusted

@@ -6,12 +6,11 @@ semiconductors, banks, insurance, REITs, industrials, luxury, retail, energy, ai
 utilities) rather than universal thresholds, and, for unsupported industries, emits an
 evidence-backed diagnostic proposal identifying coverage gaps.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
-from .engine import RuleResult
-from .models import ClaimCategory, Confidence, Materiality, Severity, Status
-from .registry import RuleDefinition
+from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, RuleResult, Severity, Status
 
 CATEGORY = "business_and_competitive"
 

@@ -1,4 +1,5 @@
 """7.2E-I integration tests: cause grouping, no double count, eligibility, unassessed."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import unittest
 

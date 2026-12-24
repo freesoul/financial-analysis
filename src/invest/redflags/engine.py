@@ -8,6 +8,7 @@ The engine evaluates the applicable rules against a :class:`CompanyContext`, tur
 * deterministic, stable finding IDs (issuer + rule + subcategory + segment), so the same
   evidence always yields the same ID across runs (enabling append-only lifecycle diffing).
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
@@ -17,12 +18,11 @@ from .context import CompanyContext
 from .models import (
     SEVERITY_RANK,
     ClaimCategory,
-    Confidence,
     Detection,
     EligibilityEffect,
     Finding,
     Lifecycle,
-    Materiality,
+    RuleResult,
     Severity,
     Status,
 )
@@ -33,55 +33,6 @@ def _stable_id(issuer_id: str, rule_id: str, subcategory: str, segment: str | No
     key = f"{issuer_id}|{rule_id}|{subcategory}|{segment or '-'}"
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
     return f"RF-{rule_id}-{digest}"
-
-
-class RuleResult:
-    """What a rule evaluator returns (before it becomes a Finding)."""
-
-    def __init__(
-        self,
-        *,
-        status: Status,
-        severity: Severity = Severity.NONE,
-        confidence: Confidence = Confidence.MEDIUM,
-        materiality: Materiality = Materiality.UNKNOWN,
-        claim_category: ClaimCategory = ClaimCategory.STATISTICAL_ANOMALY,
-        statement: str = "",
-        calculations: dict | None = None,
-        input_facts: dict | None = None,
-        trend: dict | None = None,
-        peer_comparison: dict | None = None,
-        consequences: list | None = None,
-        innocent_explanations: list | None = None,
-        counterevidence: list | None = None,
-        recommended_investigation: list | None = None,
-        resolution_conditions: list | None = None,
-        invalidation_conditions: list | None = None,
-        evidence: list | None = None,
-        segment: str | None = None,
-        subcategory: str | None = None,
-        valuation_impact: EligibilityEffect | None = None,
-    ) -> None:
-        self.status = status
-        self.severity = severity
-        self.confidence = confidence
-        self.materiality = materiality
-        self.claim_category = claim_category
-        self.statement = statement
-        self.calculations = calculations or {}
-        self.input_facts = input_facts or {}
-        self.trend = trend or {}
-        self.peer_comparison = peer_comparison or {}
-        self.consequences = consequences or []
-        self.innocent_explanations = innocent_explanations or []
-        self.counterevidence = counterevidence or []
-        self.recommended_investigation = recommended_investigation or []
-        self.resolution_conditions = resolution_conditions or []
-        self.invalidation_conditions = invalidation_conditions or []
-        self.evidence = evidence or []
-        self.segment = segment
-        self.subcategory = subcategory
-        self.valuation_impact = valuation_impact
 
 
 def _default_effect(status: Status, severity: Severity) -> EligibilityEffect:

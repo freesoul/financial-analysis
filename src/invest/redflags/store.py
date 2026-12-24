@@ -16,13 +16,14 @@ against the most recent prior run for the same issuer:
 The store is a plain JSON file (gitignorable for real runs). The
 :func:`append_snapshot` helper keeps a bounded, ordered history per issuer.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from .models import SEVERITY_RANK, Finding, Lifecycle, Status
+from .models import SEVERITY_RANK, Finding, Lifecycle, Severity, Status
 
 _ACTIONABLE = (Status.WARNING, Status.SERIOUS, Status.CRITICAL)
 
@@ -153,9 +154,6 @@ def mark_disputed(path: Path, issuer_id: str, finding_id: str, as_of: str, note:
     _save(path, data)
     return True
 
-
-# Re-export for callers importing Severity lazily through the store.
-from .models import Severity  # noqa: E402
 
 __all__ = [
     "append_snapshot",

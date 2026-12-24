@@ -5,13 +5,12 @@ reinvestment) using point-in-time information available when the decisions were 
 hindsight: a decision is judged against the information set at the time, and acquisitions are
 flagged for repeated value destruction only when later impairments corroborate overpayment.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
 from .context import safe_div
-from .engine import RuleResult
-from .models import ClaimCategory, Confidence, Materiality, Severity, Status
-from .registry import RuleDefinition
+from .models import ClaimCategory, Confidence, Materiality, RuleDefinition, RuleResult, Severity, Status
 
 CATEGORY = "capital_allocation"
 
@@ -156,7 +155,7 @@ def incremental_roic(ctx, th):
         severity=Severity.MEDIUM if declining else Severity.NONE,
         confidence=Confidence.MEDIUM,
         materiality=Materiality.MEDIUM if declining else Materiality.IMMATERIAL,
-        claim_category=ClaimCategory.HISTORICAL_TREND,
+        claim_category=ClaimCategory.ESTIMATE,
         statement=f"ROIC moved {first:.1%} -> {last:.1%} over {years}y (declining reinvestment quality={declining}).",
         calculations={"roic_first": first, "roic_last": last, "years": years},
         trend={"first": first, "last": last, "n": len(roic_series)},

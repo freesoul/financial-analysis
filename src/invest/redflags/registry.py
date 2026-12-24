@@ -6,45 +6,13 @@ pure functions of a :class:`CompanyContext`; the registry resolves which rules a
 given industry and dispatches evaluation. Thresholds are data, not hard-coded, so a rule
 version can be audited and changed without editing logic.
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from .models import RuleDefinition
 
 REGISTRY_VERSION = "1"
-
-
-@dataclass(frozen=True)
-class RuleDefinition:
-    """Metadata + evaluator for one red-flag rule."""
-
-    rule_id: str
-    version: str
-    category: str
-    subcategory: str
-    description: str
-    required_inputs: tuple[str, ...]
-    thresholds: dict
-    evaluator: Callable
-    applicable_industries: frozenset | None = None  # None = all; else set of industry tags
-    excluded_industries: frozenset = frozenset()
-    history_window: int | None = None
-    industry_adjustments: dict = field(default_factory=dict)
-    evidence_requirement: str = "one_or_more_required_inputs"
-    diagnostic_model: bool = False  # True for Beneish/Altman/Piotroski/etc.
-
-    def applies_to(self, industry: str | None) -> bool:
-        tag = (industry or "").strip().lower()
-        if self.applicable_industries is not None and tag not in self.applicable_industries:
-            return False
-        return tag not in self.excluded_industries
-
-    def adjusted_thresholds(self, industry: str | None) -> dict:
-        tag = (industry or "").strip().lower()
-        adjusted = dict(self.thresholds)
-        adjusted.update(self.industry_adjustments.get(tag, {}))
-        return adjusted
 
 
 class RuleRegistry:

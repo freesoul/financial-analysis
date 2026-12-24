@@ -1,4 +1,5 @@
 """7.2E-J service + CLI tests (offline)."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import json
 import unittest

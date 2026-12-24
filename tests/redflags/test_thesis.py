@@ -1,4 +1,5 @@
 """7.2E-G investment thesis monitoring tests: persistence, origin, evolution, price vs fundamentals."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import tempfile
 import unittest

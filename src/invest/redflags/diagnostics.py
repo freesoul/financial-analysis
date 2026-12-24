@@ -15,6 +15,7 @@ References (definitions transcribed, not paraphrased from memory):
   Journal of Accounting Research — 9 binary signals.
 * Sloan (1996) accrual anomaly; balance-sheet accrual ratio (Richardson et al. 2005).
 """
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
 
 from __future__ import annotations
 

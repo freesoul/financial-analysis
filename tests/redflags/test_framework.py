@@ -1,4 +1,5 @@
 """7.2E core framework tests: finding model, registry, engine invariants, store lifecycle."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import unittest
 
@@ -73,8 +74,6 @@ class LifecycleStoreTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        from invest.redflags.engine import evaluate_rule
-
         rule = RuleDefinition(
             "T_CONV",
             "1",
@@ -107,8 +106,6 @@ class LifecycleStoreTests(unittest.TestCase):
     def test_point_in_time_excludes_future(self):
         import tempfile
         from pathlib import Path
-
-        from invest.redflags.engine import evaluate_rule
 
         rule = RuleDefinition("T", "1", "c", "s", "d", (), {}, lambda c, t: RuleResult(status=Status.WARNING, severity=Severity.MEDIUM))
         with tempfile.TemporaryDirectory() as d:

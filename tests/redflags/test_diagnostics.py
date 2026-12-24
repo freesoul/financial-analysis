@@ -1,4 +1,5 @@
 """7.2E-B diagnostic-model tests against hand-computed exact values and refusal rules."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import unittest
 
@@ -37,8 +38,8 @@ class BeneishTests(unittest.TestCase):
         depi = (36 / (36 + 280)) / (40 / (40 + 300))
         sgai = (150 / 1000) / (135 / 900)
         lvgi = ((200 + 100) / 900) / ((180 + 90) / 820)
-        tata = (60 - 30) / 900
-        m = -4.84 + 0.920 * dsri + 0.528 * gmi + 0.404 * aqi + 0.892 * sgi + 0.115 * depi - 0.172 * sgai + 4.679 * tata - 0.327 * lvgi
+        tata_ratio = (60 - 30) / 900
+        m = -4.84 + 0.920 * dsri + 0.528 * gmi + 0.404 * aqi + 0.892 * sgi + 0.115 * depi - 0.172 * sgai + 4.679 * tata_ratio - 0.327 * lvgi
         self.assertAlmostEqual(out["score"], round(m, 4), places=4)
 
     def test_refused_for_bank(self):

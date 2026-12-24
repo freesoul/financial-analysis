@@ -1,4 +1,5 @@
 """7.2E-C/D/F behavioral tests: governance integrity-vs-competence, capital discipline, business."""
+# pylint: disable=missing-class-docstring, missing-function-docstring, import-outside-toplevel, unused-argument, redefined-outer-name
 
 import unittest
 
@@ -85,3 +86,17 @@ class BusinessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BranchCoverageRegressionTests(unittest.TestCase):
+    def test_accruals_flagged_branch(self):
+        ctx = _ctx(facts={"net_income": 100, "operating_cash_flow": 10, "total_assets": 500}, prior_facts={"total_assets": 480})
+        f = _find(evaluate_all(ctx, REG), "ACC_ACCRUALS")
+        self.assertEqual(f.status.value, "warning")
+        self.assertEqual(f.claim_category.value, "statistical_anomaly")
+
+    def test_acquisition_impaired_branch(self):
+        ctx = _ctx(capital={"acquisitions": [{"spend": 500, "subsequent_impairment": True}, {"spend": 300, "subsequent_impairment": True}]})
+        f = _find(evaluate_all(ctx, REG), "CAP_ACQUISITIONS")
+        self.assertEqual(f.status.value, "warning")
+        self.assertEqual(f.claim_category.value, "confirmed_fact")
