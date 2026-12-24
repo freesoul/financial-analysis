@@ -904,12 +904,16 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
         if excerpt and excerpt not in row["evidence"]:
             row["evidence"].append(excerpt[:240])
 
-    # Recurring media / software mechanisms.
+    # Recurring media / software mechanisms. A bare "media" tag (e.g. a software vendor's "Digital Media"
+    # segment) must NOT imply streaming media: media_streaming requires an actual streaming/membership/
+    # subscriber mechanism, or a media label with no software signal present (e.g. a software company whose
+    # creative "Digital Media" segment is software subscriptions must remain software_saas).
+    software_present = bool(_SOFTWARE_RE.search(narrative)) or bool({"software", "cloud"} & tag_set) or bool(_SOFTWARE_INDUSTRY_RE.search(label_text))
     if _STREAMING_MEDIA_RE.search(narrative):
         add("media_streaming", _pattern_excerpt(_STREAMING_MEDIA_RE, narrative), strong=True)
-    elif "media" in tag_set and ("subscription" in tag_set or _MEDIA_INDUSTRY_RE.search(label_text)):
+    elif "media" in tag_set and ("subscription" in tag_set or _MEDIA_INDUSTRY_RE.search(label_text)) and not software_present:
         add("media_streaming", "media + subscription/membership tags", strong="subscription" in tag_set)
-    elif "media" in tag_set or _MEDIA_INDUSTRY_RE.search(industry_text):
+    elif ("media" in tag_set or _MEDIA_INDUSTRY_RE.search(industry_text)) and not software_present:
         add("media_streaming", _pattern_excerpt(_MEDIA_INDUSTRY_RE, label_text) if label_text else "media tag", strong=False)
 
     if _SOFTWARE_RE.search(narrative) or ({"software", "cloud"} & tag_set and "subscription" in tag_set):
