@@ -281,6 +281,57 @@ class StrategicAllocationTests(unittest.TestCase):
         self.assertIn("no_leverage", sleeve["hard_constraints"])
 
 
+class MultiBrokerCashTests(unittest.TestCase):
+    """Spec §10: account-level conservation, withdrawal underfunding, settlement, cross-broker."""
+
+    def _base(self, computed):
+        assessments = []
+        for p in computed["positions"]:
+            if p["asset_class"] == "equity":
+                analysis = _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"])
+                assessments.append(build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, analysis, None))
+        return build_investable_base(computed, assessments)
+
+    def test_withdrawal_exceeding_cash_is_unwithdrawable_not_clipped(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 100.0})
+        base = self._base(computed)
+        trades = compute_trades(base, {"issuer:A": base["current_investable_weights"].get("issuer:A", 0.0)}, computed, withdrawals=500.0)
+        self.assertGreater(trades["cash"]["withdrawal_plan"]["unwithdrawable"], 0.0)
+        self.assertFalse(trades["cash"]["conservation_ok"])
+
+    def test_withdrawal_reserved_per_broker_largest_first(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 800.0, "B": 400.0})
+        base = self._base(computed)
+        trades = compute_trades(base, {}, computed, withdrawals=600.0)
+        plan = trades["cash"]["withdrawal_plan"]
+        self.assertAlmostEqual(sum(plan["reserved_by_broker"].values()), 600.0, places=6)
+        self.assertAlmostEqual(plan["unwithdrawable"], 0.0, places=6)
+
+    def test_per_broker_reconciliation_reported(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 5000.0, "B": 5000.0})
+        base = self._base(computed)
+        trades = compute_trades(base, {"issuer:A": 0.2}, computed)
+        rec = trades["cash"]["per_broker_reconciliation"]
+        self.assertTrue(rec)
+        for broker, row in rec.items():
+            if broker.startswith("_"):
+                continue
+            self.assertTrue(row["reconciles"], msg=f"{broker} does not reconcile")
+
+    def test_cross_broker_funding_prevented(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 0.0, "B": 100000.0})
+        base = self._base(computed)
+        trades = compute_trades(base, {"issuer:A": 0.05}, computed)
+        # A purchase at broker A cannot be funded by broker B cash: it must be unfunded.
+        self.assertFalse([t for t in trades["funded_buys"] if t.get("broker") == "ibkr" and trades["cash"]["per_broker_reconciliation"].get("ibkr", {}).get("opening", 0.0) < 1])
+
+    def test_tax_lot_unknown_acquisition_date_not_assumed(self):
+        # Missing acquisition_date must yield an unknown holding period, never a zero/default tax.
+        tax = disposal_tax(jurisdiction="LU", realized_gain=1000.0, holding_months=holding_period_months(None, "2026-01-01"), rules=tax_rules("LU"))
+        self.assertEqual(tax["status"], "unknown")
+        self.assertIsNone(tax["tax"])
+
+
 class CoverageAndAcquisitionTests(unittest.TestCase):
     """Finding A: a single failed acquisition must not discard successes; §5 per-capability coverage."""
 
@@ -1050,11 +1101,11 @@ class CostAndTaxTests(unittest.TestCase):
 
 class MultiAccountTests(unittest.TestCase):
     def _base(self, computed):
-        assessments = [
-            build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"]), None)
-            for p in computed["positions"]
-            if p["asset_class"] == "equity"
-        ]
+        assessments = []
+        for p in computed["positions"]:
+            if p["asset_class"] == "equity":
+                analysis = _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"])
+                assessments.append(build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, analysis, None))
         return build_investable_base(computed, assessments)
 
     def test_no_cross_broker_funding(self):
@@ -1106,11 +1157,11 @@ class MultiAccountTests(unittest.TestCase):
 
 class DecisionTests(unittest.TestCase):
     def _base(self, computed):
-        assessments = [
-            build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"]), None)
-            for p in computed["positions"]
-            if p["asset_class"] == "equity"
-        ]
+        assessments = []
+        for p in computed["positions"]:
+            if p["asset_class"] == "equity":
+                analysis = _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"])
+                assessments.append(build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, analysis, None))
         return build_investable_base(computed, assessments), assessments
 
     def test_missing_valuation_is_insufficient_not_sell(self):

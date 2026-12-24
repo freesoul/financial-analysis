@@ -215,6 +215,7 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
                 "quantity": quantity,
                 "cost_basis_per_unit": per_unit,
                 "acquisition_date": position.get("acquisition_date"),
+                "acquisition_source": position.get("acquisition_source") or "broker_lot",
                 "currency": position.get("currency"),
                 "market_price": currency_price,
             }
@@ -228,7 +229,7 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
             continue
         price = lots[0].get("market_price") or sell.get("price")
         gain = lot_gains(lots, sell.get("quantity") or 0.0, price)
-        months = [holding_period_months(lot.get("acquisition_date"), as_of) for lot in lots]
+        months = [holding_period_months(lot.get("acquisition_date"), as_of, lot.get("acquisition_source")) for lot in lots]
         months = [m for m in months if m is not None]
         holding = min(months) if months else None
         tax = disposal_tax(jurisdiction=jurisdiction, realized_gain=gain["fifo"]["realized_gain"], holding_months=holding, rules=rules)

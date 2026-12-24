@@ -160,19 +160,26 @@ def compute_trades(
                 buys.append({**leg, "asset_id": asset_id, "symbol": holding.get("symbol"), "side": "buy"})
             else:
                 sells.append({**leg, "asset_id": asset_id, "symbol": holding.get("symbol"), "side": "sell"})
-    # Fund buys from same-broker sell proceeds, then cash, then contributions; never cross-broker.
+    # Fund buys from same-broker sell proceeds then cash/contributions; never cross-broker. Withdrawals
+    # are reserved per account (largest available first) and can never be silently clipped: a withdrawal
+    # larger than total available cash is reported as un-withdrawable, not quietly underfunded.
+    if contributions_only or no_sales:
+        pass
     broker_cash: dict[str, float] = {}
+    broker_settled: dict[str, float] = {}
     for account_id, bucket in cash_by_account.items():
         broker = broker_of(account_id, computed)
         broker_cash[broker] = broker_cash.get(broker, 0.0) + bucket["available_base"]
+        broker_settled[broker] = broker_settled.get(broker, 0.0) + bucket.get("settled_base", bucket["available_base"])
     cash_available_at_start = dict(broker_cash)
     if contributions > 0:
         default_broker = _default_broker(computed)
         broker_cash[default_broker] = broker_cash.get(default_broker, 0.0) + float(contributions)
-    # Reserve the withdrawal up front from the largest-cash broker so it can never be spent on buys.
-    if withdrawals > 0 and broker_cash:
-        reserve_broker = max(broker_cash, key=lambda key: broker_cash[key])
-        broker_cash[reserve_broker] = max(0.0, broker_cash[reserve_broker] - float(withdrawals))
+    withdrawal_plan = _reserve_withdrawals(broker_cash, float(withdrawals))
+    for broker, amount in withdrawal_plan["reserved_by_broker"].items():
+        broker_cash[broker] = max(0.0, broker_cash.get(broker, 0.0) - amount)
+    if withdrawal_plan["unwithdrawable"] > 1e-9:
+        warnings.append(f"required withdrawal exceeds available cash by {withdrawal_plan['unwithdrawable']:.2f} base; the shortfall cannot be funded without selling restricted/other assets.")
     for sell in sells:
         broker = sell["broker"]
         profile = cost_profiles.get(broker) or {}
@@ -198,19 +205,37 @@ def compute_trades(
         else:
             funded = broker_cash.get(broker, 0.0)
             unfunded.append({**buy, "available_cash_base": funded, "required_base": required, "shortfall_base": required - funded})
-    withdrawn_total = float(withdrawals)
-    if withdrawn_total > 0:
-        warnings.append(f"withdrawal of {withdrawn_total:.2f} base reduces deployable capital; it is treated as a reduction of available cash, not a funding source.")
-    # Cash conservation.
-    total_sell_proceeds = sum(t["net_proceeds_base"] for t in sells)
-    total_buy_cost = sum(t["value_base"] + t["cost"]["total"] for t in trades if "funding" in t)
-    cash_delta = available_total + float(contributions) - float(withdrawals) + total_sell_proceeds - total_buy_cost
-    conservation_ok = cash_delta >= -1e-6 if enforce_cash_conservation else True
-    if not conservation_ok:
-        warnings.append("cash conservation failed: proposed buys exceed available cash plus proceeds; trades are not executable as stated.")
+    # Account/broker-level reconciliation: opening cash + contributions + net sell proceeds - buys -
+    # withdrawals == closing cash, per broker. Non-negative per-broker closing balances are required.
+    closing_expected = {
+        broker: cash_available_at_start.get(broker, 0.0)
+        + (float(contributions) if broker == _default_broker(computed) else 0.0)
+        + sum(sell["net_proceeds_base"] for sell in sells if sell["broker"] == broker)
+        - sum(buy["value_base"] + buy["cost"]["total"] for buy in trades if buy.get("funding") and buy["broker"] == broker)
+        - withdrawal_plan["reserved_by_broker"].get(broker, 0.0)
+        for broker in set(broker_cash) | set(cash_available_at_start)
+    }
+    reconciliation = {}
+    for broker, expected in closing_expected.items():
+        actual = broker_cash.get(broker, 0.0)
+        reconciliation[broker] = {
+            "opening": round(cash_available_at_start.get(broker, 0.0), 6),
+            "closing_actual": round(actual, 6),
+            "closing_expected": round(expected, 6),
+            "reconciles": abs(actual - expected) < 1e-4,
+            "settled_opening": round(broker_settled.get(broker, 0.0), 6),
+        }
+    per_broker_ok = all(row["reconciles"] and row["closing_actual"] >= -1e-6 for row in reconciliation.values())
+    aggregate_negative = any(broker_cash.get(broker, 0.0) < -1e-6 for broker in broker_cash)
+    conservation_ok = per_broker_ok and not aggregate_negative and withdrawal_plan["unwithdrawable"] <= 1e-9
+    if enforce_cash_conservation and not conservation_ok:
+        warnings.append("account-level cash conservation failed (per-broker opening + flows = closing, non-negative); the plan is not executable as stated.")
+    failure_at_broker = [broker for broker, row in reconciliation.items() if not row["reconciles"] or row["closing_actual"] < -1e-6]
+    if failure_at_broker:
+        reconciliation["_failure_at_brokers"] = failure_at_broker
     # Status reflects the plan. Unfunded buys are an actionable (partly unfunded) plan, not "no action".
     intended = bool(trades) or bool(unfunded)
-    if not intended:
+    if not intended and withdrawal_plan["unwithdrawable"] <= 1e-9:
         status = "no_action"
     elif not conservation_ok:
         status = "infeasible"
@@ -235,11 +260,30 @@ def compute_trades(
             "per_broker_after": broker_cash,
             "total_after": sum(broker_cash.values()),
             "conservation_ok": conservation_ok,
-            "cash_delta": cash_delta,
+            "per_broker_reconciliation": reconciliation,
+            "withdrawal_plan": withdrawal_plan,
         },
         "pending_orders": pending_orders if pending_orders is not None else _pending_exposure(computed),
         "note": "Every purchase has an identified same-broker funding source; proceeds are never reused across brokers; restricted assets are never funding sources.",
     }
+
+
+def _reserve_withdrawals(broker_cash: dict[str, float], withdrawals: float) -> dict:
+    """Reserve a withdrawal across brokers, largest available first, never clipping silently.
+
+    Returns the per-broker reserved amounts and any residual that cannot be funded from available
+    cash (``unwithdrawable``), which the caller must report rather than masking with a clip to zero.
+    """
+    remaining = max(0.0, float(withdrawals))
+    reserved: dict[str, float] = {}
+    for broker in sorted(broker_cash, key=lambda key: broker_cash[key], reverse=True):
+        if remaining <= 1e-12:
+            break
+        take = min(remaining, max(0.0, broker_cash[broker]))
+        if take > 0:
+            reserved[broker] = take
+            remaining -= take
+    return {"requested": float(withdrawals), "reserved_by_broker": reserved, "unwithdrawable": max(0.0, remaining)}
 
 
 def _default_broker(computed: dict) -> str:
