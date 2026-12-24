@@ -161,6 +161,7 @@ def _add_security_options(sub: argparse.ArgumentParser) -> None:
         help="Strategic allocation mode (default: within existing equity sleeve)",
     )
     sub.add_argument("--strategic-allocation", default=None, help="Path to a 7.2 strategic-allocation JSON (consumed read-only for the equity sleeve target/band)")
+    sub.add_argument("--stress-correlation", type=float, default=None, help="Raise all positive correlations to at least this floor (crisis stress)")
     sub.add_argument("--out-dir", default=".cache/rebuild/portfolio", help="Private report directory (default .cache/rebuild/portfolio)")
     sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown"), default="text")
     sub.add_argument("--output", default=None, help="Optional output file for the chosen format")
@@ -1681,6 +1682,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         review_decisions_path=Path(args.review_decisions) if getattr(args, "review_decisions", None) else None,
         strategic_allocation=json.loads(Path(args.strategic_allocation).read_text(encoding="utf-8")) if getattr(args, "strategic_allocation", None) else None,
         mode=getattr(args, "mode", None),
+        stress_correlation=getattr(args, "stress_correlation", None),
     )
     report["command"] = view
     report["view"] = view

@@ -32,7 +32,7 @@ from invest.portfolio.optimizer_constraints import evaluate_constraints
 from invest.portfolio.research_decisions import decisions_for_issuer, record_decision
 from invest.portfolio.research_plan import research_plan
 from invest.portfolio.security_assessment import build_security_assessment
-from invest.portfolio.security_covariance import build_security_covariance, covariance_for_assets
+from invest.portfolio.security_covariance import build_security_covariance, correlation_fingerprint, covariance_for_assets, stress_covariance
 from invest.portfolio.strategic import equity_sleeve_constraints, resolve_mode
 from invest.valuation.dcf import ValuationInputs, value_fcff
 
@@ -956,6 +956,38 @@ class EligibilityTests(unittest.TestCase):
         self.assertFalse(result["thresholds_lowered"])
         self.assertIn("R1", result["by_rule"])
         self.assertEqual(result["by_rule"]["R1"]["unknown"], 2)
+
+
+class CovarianceStressTests(unittest.TestCase):
+    """Spec §6: increased correlation must increase volatility; fingerprints tracked."""
+
+    def _cov(self, rho):
+        order = ["A", "B", "C"]
+        matrix = [[0.04 * (1 if i == j else rho) for j in range(3)] for i in range(3)]
+        return {"asset_order": order, "covariance": matrix}
+
+    def test_increasing_correlation_increases_volatility(self):
+        from invest.portfolio.counterfactuals import _portfolio_volatility  # pylint: disable=import-outside-toplevel
+
+        weights = {"A": 0.4, "B": 0.3, "C": 0.3}
+        er = {a: {"expected_return": 0.05, "downside": -0.1} for a in "ABC"}
+        base = _portfolio_volatility(weights, er, self._cov(0.1))
+        stressed = stress_covariance(self._cov(0.1), floor_correlation=0.8)
+        self.assertTrue(stressed["stressed"])
+        self.assertTrue(stressed["psd"])
+        self.assertGreater(_portfolio_volatility(weights, er, stressed), base)
+
+    def test_fingerprint_changes_under_stress(self):
+        base = self._cov(0.1)
+        stressed = stress_covariance(base, floor_correlation=0.8)
+        self.assertNotEqual(correlation_fingerprint(base), stressed["fingerprint"])
+        self.assertEqual(correlation_fingerprint(base), stressed["original_fingerprint"])
+
+    def test_stress_preserves_individual_volatilities(self):
+        base = self._cov(0.1)
+        stressed = stress_covariance(base, floor_correlation=0.9)
+        for i in range(3):
+            self.assertAlmostEqual(math.sqrt(stressed["covariance"][i][i]), math.sqrt(base["covariance"][i][i]), places=6)
 
 
 class CurrentPortfolioInvariantTests(unittest.TestCase):

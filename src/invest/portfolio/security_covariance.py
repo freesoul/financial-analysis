@@ -337,9 +337,108 @@ def _average_abs_correlation(cov: list[list[float]], order: list[str]) -> float:
     return (total / count) if count else 0.5
 
 
+# --------------------------------------------------------------------------------------
+# Correlation stress (higher-correlation stress test)
+# --------------------------------------------------------------------------------------
+def correlation_fingerprint(covariance_model: dict) -> str:
+    """Stable fingerprint of an asset order + covariance matrix (for reproducibility/traceability)."""
+    order = covariance_model.get("asset_order") or []
+    matrix = covariance_model.get("covariance") or []
+    payload = order + [[round(float(v), 10) for v in row] for row in matrix]
+    import hashlib  # pylint: disable=import-outside-toplevel
+
+    return hashlib.sha256(repr(payload).encode("utf-8")).hexdigest()[:16]
+
+
+def stress_covariance(covariance_model: dict, *, floor_correlation: float = 0.75) -> dict:
+    """Stress the correlation structure by raising every off-diagonal correlation to at least
+    ``floor_correlation`` while preserving individual volatilities. This models 'correlations go to
+    one in a crisis'. The stressed matrix is re-PSD-validated (nearest PSD via eigenvalue clipping)
+    and fingerprinted so the exact matrix that reached the risk calculation is traceable.
+
+    Increased positive correlation at unchanged weights and unchanged individual volatilities must
+    increase portfolio volatility; a controlled test asserts this.
+    """
+    order = list(covariance_model.get("asset_order") or [])
+    matrix = covariance_model.get("covariance") or []
+    n = len(order)
+    if n < 2 or len(matrix) != n:
+        return {**covariance_model, "stressed": False, "reason": "too_few_assets", "fingerprint": correlation_fingerprint(covariance_model)}
+    vols = [math.sqrt(max(matrix[i][i], 0.0)) for i in range(n)]
+    stressed = [[0.0] * n for _ in range(n)]
+    changed = 0
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                stressed[i][j] = max(matrix[i][i], 1e-12)
+            else:
+                rho = matrix[i][j] / (vols[i] * vols[j]) if vols[i] > 0 and vols[j] > 0 else 0.0
+                new_rho = max(rho, floor_correlation) if rho >= 0 else rho  # only raise positive correlation
+                if new_rho > rho + 1e-9:
+                    changed += 1
+                stressed[i][j] = new_rho * vols[i] * vols[j]
+    stressed = _nearest_psd(stressed)
+    original_fp = correlation_fingerprint(covariance_model)
+    stressed_fp = correlation_fingerprint({"asset_order": order, "covariance": stressed})
+    return {
+        **covariance_model,
+        "covariance": stressed,
+        "original_fingerprint": original_fp,
+        "fingerprint": stressed_fp,
+        "stressed": True,
+        "floor_correlation": floor_correlation,
+        "changed_pairs": changed // 2,
+        "psd": _psd_check(stressed)[0],
+        "note": "correlation stressed to a floor while preserving individual volatilities; PSD-enforced",
+    }
+
+
+def _nearest_psd(matrix: list[list[float]], *, iterations: int = 60) -> list[list[float]]:
+    """Approximate nearest PSD by symmetric-eigenvalue clipping (Jacobi rotations)."""
+    n = len(matrix)
+    a = [row[:] for row in matrix]
+    # Jacobi eigenvalues/eigenvectors.
+    v = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    for _sweep in range(iterations):
+        off = sum(a[i][j] ** 2 for i in range(n) for j in range(n) if i != j)
+        if off < 1e-18:
+            break
+        for p in range(n):
+            for q in range(p + 1, n):
+                if abs(a[p][q]) < 1e-15:
+                    continue
+                theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q])
+                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
+                c = 1.0 / math.sqrt(t * t + 1.0)
+                s = t * c
+                for k in range(n):
+                    akp = a[k][p]
+                    akq = a[k][q]
+                    a[k][p] = c * akp - s * akq
+                    a[k][q] = s * akp + c * akq
+                for k in range(n):
+                    apk = a[p][k]
+                    aqk = a[q][k]
+                    a[p][k] = c * apk - s * aqk
+                    a[q][k] = s * apk + c * aqk
+                for k in range(n):
+                    vkp = v[k][p]
+                    vkq = v[k][q]
+                    v[k][p] = c * vkp - s * vkq
+                    v[k][q] = s * vkp + c * vkq
+    eig = [a[i][i] for i in range(n)]
+    clips = [max(e, 0.0) for e in eig]
+    out = [[sum(v[i][k] * clips[k] * v[j][k] for k in range(n)) for j in range(n)] for i in range(n)]
+    for i in range(n):
+        out[i][i] = max(out[i][i], 1e-12)
+    return out
+
+
 __all__ = [
     "DEFAULT_MAX_STALE_DAYS",
     "DEFAULT_MIN_RETURNS",
     "build_security_covariance",
+    "correlation_fingerprint",
     "covariance_for_assets",
+    "stress_covariance",
 ]

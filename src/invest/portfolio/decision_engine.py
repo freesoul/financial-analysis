@@ -42,7 +42,7 @@ from .optimizer import asset_class_targets, build_investable_base, optimize_port
 from .research_decisions import decisions_for_issuer, load_decisions
 from .research_plan import research_plan
 from .security_assessment import build_security_assessment, market_baseline_assessment
-from .security_covariance import build_security_covariance, covariance_for_assets
+from .security_covariance import build_security_covariance, correlation_fingerprint, covariance_for_assets, stress_covariance
 from .strategic import equity_sleeve_constraints, implementation_gaps
 
 DEFAULT_OUT_DIR = Path(".cache/rebuild/portfolio")
@@ -285,6 +285,7 @@ def build_decision_report(
     cost_profile_overrides: dict | None = None,
     convergence_primary_case: str = "partial",
     covariance_override: dict | None = None,
+    stress_correlation: float | None = None,
 ) -> dict:
     """Build the private 7.3 portfolio decision report."""
     as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
@@ -427,6 +428,8 @@ def build_decision_report(
     cov = covariance_override or (covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text))
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
+    if stress_correlation is not None and cov.get("covariance"):
+        cov = stress_covariance(cov, floor_correlation=float(stress_correlation))
     # Translate security permissions into admissible weight bounds applied INSIDE the solve so the
     # optimizer never proposes a target it cannot implement (blocked purchase, locked, restricted).
     weight_bounds = _permission_weight_bounds(base, permissions_by_issuer)
@@ -592,7 +595,13 @@ def build_decision_report(
                 "metadata": base.get("metadata"),
                 "excluded_holdings": base.get("excluded_holdings"),
             },
-            "covariance": {k: cov.get(k) for k in ("status", "n_observations", "shrinkage", "asset_order", "missing_assets", "substituted_assets", "psd", "basis")},
+            "covariance": {
+                **{k: cov.get(k) for k in ("status", "n_observations", "shrinkage", "asset_order", "missing_assets", "substituted_assets", "psd", "basis")},
+                "fingerprint": correlation_fingerprint(cov) if cov.get("covariance") else None,
+                "stressed": cov.get("stressed", False),
+                "original_fingerprint": cov.get("original_fingerprint"),
+                "changed_pairs": cov.get("changed_pairs"),
+            },
             "optimizer": {
                 "actionable": optimizer_result.get("actionable", False),
                 "recommended_method": optimizer_result.get("recommended_method"),
