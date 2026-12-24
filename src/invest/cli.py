@@ -9,7 +9,7 @@ import os
 import sys
 import tempfile
 import urllib.request
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from .analysis.orchestrator import analyze_ticker
@@ -464,6 +464,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_identify.add_argument("--as-of", default=None, help="Point-in-time cutoff (YYYY-MM-DD)")
     p_identify.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only cached identifiers")
     p_identify.add_argument("--validate", action="store_true", default=False, help="Confirm SEC reachability per issuer via SEC submissions (adds SEC calls)")
+    p_identify.add_argument("--esef", action="store_true", default=False, help="Attempt ESEF/IFRS acquisition for non-SEC EU/UK issuers (GLEIF + filings.xbrl.org)")
     p_identify.add_argument("--cache-dir", default=None, help="Root cache directory for the identifier/response cache (default .cache/invest/analyze)")
     p_identify.add_argument("--format", choices=("text", "json"), default="text", dest="portfolio_format")
     p_identify.add_argument("--output", default=None, help="Optional output file")
@@ -1442,6 +1443,7 @@ def _portfolio_symbol_resolver(offline: bool):
 def _handle_portfolio_identify(args) -> None:  # pylint: disable=too-many-locals
     """Resolve portfolio issuers to typed identifiers and validate potential SEC coverage (7.2F)."""
     from .redflags.international_coverage import (  # pylint: disable=import-outside-toplevel
+        acquire_non_sec_statements,
         build_coverage_funnel,
         identify_portfolio_issuers,
         render_identification_text,
@@ -1457,6 +1459,15 @@ def _handle_portfolio_identify(args) -> None:  # pylint: disable=too-many-locals
     validation = None
     if getattr(args, "validate", False) and not getattr(args, "portfolio_offline", False):
         validation = validate_sec_reachability(identified, http=identification_http(cache_root), as_of=getattr(args, "as_of", None))
+    if getattr(args, "esef", False) and not getattr(args, "portfolio_offline", False):
+        as_of_dt = None
+        if getattr(args, "as_of", None):
+            from datetime import datetime as _dt
+
+            as_of_dt = _dt.fromisoformat(args.as_of).replace(tzinfo=UTC)
+        identified["esef"] = acquire_non_sec_statements(identified, http=identification_http(cache_root), as_of=as_of_dt)
+        if validation is not None:
+            validation["esef"] = identified["esef"]
     funnel = build_coverage_funnel(identified, validation)
     payload = {"as_of": identified.get("as_of"), "funnel": funnel, "identified": identified, "validation": validation}
     if getattr(args, "portfolio_format", "text") == "json":

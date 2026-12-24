@@ -192,6 +192,58 @@ def validate_sec_reachability(identified: dict, *, http, as_of=None, max_workers
     }
 
 
+def acquire_non_sec_statements(identified: dict, *, http, as_of=None, max_workers: int = 2) -> dict:
+    """Attempt ESEF/IFRS acquisition for non-SEC EU/UK issuers (jurisdiction-reusable, free).
+
+    Returns per-issuer ESEF coverage and NAV-weighted totals. Where no structured filing exists
+    (e.g. Rheinmetall not ingested into filings.xbrl.org), the issuer is reported unavailable with a
+    reason — never fabricated — so the remaining gap is explicit.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ..statements.esef_acquisition import acquire_esef_statements
+
+    rows = identified.get("non_sec_equity") or []
+
+    def _probe(row: dict) -> dict:
+        result = dict(row)
+        legal_name = row.get("source_text") or row.get("name") or row.get("symbol")
+        country = _country_hint(row)
+        try:
+            acq = acquire_esef_statements(legal_name=legal_name, country=country, as_of=as_of, http=http)
+        except Exception as exc:  # pylint: disable=broad-except
+            result.update({"esef_source": None, "esef_error": f"{type(exc).__name__}"})
+            return result
+        result["esef_source"] = acq.get("source")
+        result["esef_lei"] = (acq.get("lei") or {}).get("lei")
+        result["esef_period_end"] = acq.get("period_end")
+        result["esef_coverage"] = acq.get("coverage") or []
+        result["esef_gaps"] = acq.get("gaps") or []
+        result["esef_available"] = acq.get("source") == "esef_ifrs"
+        result["esef_error"] = acq.get("error")
+        return result
+
+    with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+        probed = list(pool.map(_probe, rows))
+    available = [r for r in probed if r.get("esef_available")]
+    return {
+        "rows": probed,
+        "esef_available": len(available),
+        "esef_available_nav": round(sum(float(r.get("nav") or 0) for r in available), 2),
+        "esef_attempted": len(probed),
+    }
+
+
+def _country_hint(row: dict) -> str | None:
+    exchange = str(row.get("exchange_resolved") or row.get("exchange") or "").upper()
+    mapping = {
+        "EURONEXT PARIS": "FR", "EURONEXT AMSTERDAM": "NL", "XETRA": "DE", "FRANKFURT": "DE",
+        "BORSA ITALIANA": "IT", "LONDON STOCK EXCHANGE": "GB", "SIX SWISS": "CH", "EURONEXT BRUSSELS": "BE",
+        "BME MADRID": "ES", "OSLO": "NO", "NASDAQ STOCKHOLM": "SE", "NASDAQ HELSINKI": "FI", "NASDAQ COPENHAGEN": "DK",
+    }
+    return mapping.get(exchange)
+
+
 def build_coverage_funnel(identified: dict, validation: dict | None = None) -> dict:
     """Assemble the coverage funnel (identified → …) with NAV weights, honestly."""
     eligible_nav = float(identified.get("eligible_nav") or 0)
@@ -213,6 +265,10 @@ def build_coverage_funnel(identified: dict, validation: dict | None = None) -> d
         funnel["statements_available"] = validation.get("statements_available")
         funnel["statements_available_nav"] = validation.get("statements_available_nav")
         funnel["statements_available_nav_pct"] = validation.get("statements_available_nav_pct")
+    esef = identified.get("esef")
+    if esef is not None:
+        funnel["non_sec_esef_available"] = esef.get("esef_available")
+        funnel["non_sec_esef_available_nav"] = esef.get("esef_available_nav")
     return funnel
 
 
