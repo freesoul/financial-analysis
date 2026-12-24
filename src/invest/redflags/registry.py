@@ -51,10 +51,12 @@ def build_default_registry() -> RuleRegistry:
     from .rules_business import register_business_rules
     from .rules_capital import register_capital_rules
     from .rules_governance import register_governance_rules
+    from .rules_industry import register_industry_rules
 
     registry = RuleRegistry()
     register_accounting_rules(registry)
     register_governance_rules(registry)
     register_capital_rules(registry)
     register_business_rules(registry)
+    register_industry_rules(registry)
     return registry
