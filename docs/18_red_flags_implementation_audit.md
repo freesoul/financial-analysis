@@ -239,3 +239,75 @@ ticker) and the symbol-resolution provider was rate-limited during the run; this
 fabricated. Live AI spend stayed at €0 of the authorised €4 and no portfolio data was shared. Milestone
 7.3 is not started.
 
+
+---
+
+# 7.2E coverage-and-acceptance pass (international portfolio)
+
+Objective: make the accepted red-flag service work reliably and autonomously across the real
+international portfolio. No re-design of the service.
+
+## NAV reconciliation (€167k vs €152.5k)
+
+Root cause found: the earlier acceptance report was generated from an **enriched stored overview
+document** (`consolidated-overview.json`, re-passed via `--portfolio`). That document mixed manual
+/**demonstration external assets** (gold, crypto, cash) and stale/enriched prices into the holdings,
+and the red-flag report then chose the larger of the stated and reconstructed NAV. The authoritative
+portfolio accounting total is **~€152.5k** (broker-accounted; independent revaluation within 0.2%).
+
+Fix: `portfolio_service` now treats the authoritative accounting total as final and **never replaces
+it with a larger reconstructed sum**; a `nav_reconciliation` block reports the signed difference and
+preserves residual/unallocated exposure. Regression tests cover both directions. The red-flag run now
+reads the latest synchronized portfolio (`--latest`) rather than a stale enriched file, and FX
+acquisition is disk-cached so an intermittent network failure cannot silently understate NAV.
+
+## Issuer-count and research-eligibility funnel
+
+The prior "30 eligible / 4 assessed" came from defaulting research eligibility to
+`asset_class == "equity"`, which silently excluded genuine operating companies the broker tagged
+`asset_class="other", instrument_type="real_asset"` (e.g. Alphabet, NVIDIA, Amazon, Coca-Cola,
+Netflix, REITs such as VICI/Agree/Realty Income). A market-aware classifier (`research_eligibility.py`)
+now reuses the authoritative economic classification (sector, instrument type, classification asset
+class, canonical issuer identity): REITs, banks, insurers, ADRs, foreign shares and these real-asset
+companies are eligible; funds/ETF/ETC/cash/crypto/restricted are not (and are reported with an explicit
+reason and NAV). An instrument-level funnel now explains every excluded instrument and distinguishes
+"research-ineligible" from "eligible but unresolved/acquisition-failed"; missing provider coverage never
+shrinks the denominator.
+
+Real effect: **research-eligible issuers 30 → 55**; successfully assessed **4 → 21**; core financial-
+diagnostics coverage **~11% → 40.1% of research-eligible NAV**.
+
+## Reuse and partial acquisition
+
+`context_builder` builds diagnostics from cached analyses and from **statements-only** acquisitions:
+a company with valid financial statements receives all applicable deterministic diagnostics even when
+valuation, peers or governance are incomplete. `international_acquisition.py` resolves each issuer to a
+verified SEC filer (US 10-K and foreign-private-issuer 20-F — ASML, Ferrari) via a deterministic name
+match to an unambiguous CIK (never a fuzzy ticker), reuses cached analyses first, retries transient
+failures once, and persists results (deterministic across runs). A rate-limited FMP/EODHD does not block
+the independent keyless SEC path; identifiers already resolved are reused from a persistent symbol map
+before any external call.
+
+## Real-finding validation and AI
+
+Independent review of the assessed issuers found and fixed systematic false positives: non-financial
+"amended and restated" plans/charters and ICFR/auditor boilerplate were being recorded as restatements
+(NVIDIA/Alphabet/ASML); multiple descriptions of one restatement event are now de-duplicated (NVIDIA's
+single genuine non-reliance event counts once and is correctly critical); mixed-unit share-count series
+no longer produce spurious 851% "dilution" flags (Netflix); and a first-ever thesis with no prior dated
+baseline reports insufficient evidence rather than mass "partially invalidated". The controlled live AI
+investigation path is validated end-to-end on real issuer evidence (grounded claims, whole-token numeric
+verification, budget-capped, privacy-safe; ~€0.01 per issuer, well within the €4 ceiling).
+
+## Remaining limitations (quantified)
+
+- FMP and EODHD returned 429/402 during this pass; **34** research-eligible XETRA/Euro broker codes
+  (~€56.6k of €94.6k eligible NAV) cannot be resolved to an issuer without FMP. They are reported as
+  unassessed, not healthy; the persistent cache means resolution resumes automatically once quota resets.
+- Governance/insider/guidance coverage depends on filings being acquired (26.6% of eligible NAV where
+  SEC governance was retrieved); statements-only issuers get financial diagnostics without governance.
+- Quarterly promise-ledger actuals use calendar quarters as a fiscal-quarter proxy (documented).
+
+Privacy: no portfolio quantities, balances, account identifiers or tax lots sent to any third party;
+only public issuer evidence is researched. Read-only broker integration preserved. No new subscriptions.
+Tests, Ruff and unfiltered Pylint pass; Milestone 7.3 not started.
