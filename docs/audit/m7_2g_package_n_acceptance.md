@@ -130,7 +130,37 @@ machinery/payments/software-serving-banks, healthcare-supplier, and energy-servi
 - **NFLX depth benefit** is limited under a warm cache; deeper research adds dependencies but not value for
   this stable, well-covered issuer.
 
-## 8. Cross-references
+## 8. Independent review repair
+
+An independent code review of the full 7.2G diff (`332ea21..HEAD`) was performed and its **material findings
+were repaired** (commit `fix(7.2G/review)`), each with regression tests:
+
+- **Classification (Major)** — a real bank/insurer/REIT/utility with generic provider metadata is now KEPT
+  specialized (with disclosed `material_conflict`) instead of being wrongly downgraded to operating company;
+  only weak incidental mentions are downgraded; a provider conflict no longer overwrites the ambiguity to
+  `insufficient_evidence`.
+- **Peers (Major)** — a PASS now requires independent description evidence (industry/SIC/size alone =>
+  insufficient, per the requirement); eligibility is split so peer-multiple medians use pass-only peers
+  (no fabricated multiples) while beta uses pass+insufficient and `fail` is excluded everywhere.
+- **Financials R4 (Major)** — the release bridge requires statement-local unambiguous units and row-bound
+  periodicity (no default-to-millions, no document-wide Q1/annual confusion); material discrepancy is
+  disclose-only (actuals unchanged). Prevents 1000× unit and annual-as-quarter errors.
+- **Research loop (Major)** — the artifact reports the TRUE adapter usage vs the charged budget with
+  `budget_overrun` flagged (not masked); a gap resolves only on an explicit resolution signal, never merely
+  because evidence IDs arrived; empty-text evidence adds no usable yield.
+- **Guidance (Major)** — monetary comparisons are `incomparable` unless both currencies are known/equal;
+  fiscal periods align by year without inventing Dec-31/quarter-end boundaries (`fiscal_calendar_assumed`
+  flagged); conservative `incomparable` is preferred over a wrong `agree`.
+- **Orchestrator (Minor)** — only genuine specialized-input refusals become refused valuations (other
+  ValidationErrors re-raised, not mislabelled); the driver forecast receives forward guidance but never
+  fabricates a path.
+
+**Remaining honest limitation surfaced by the peer fix:** under the SEC-only acquisition path peers often
+lack independent descriptions, so peer-multiple valuations are frequently unavailable (pass-only gate),
+while beta retains SIC/size peers. This is the intended no-fabrication trade-off; valuation then relies on
+the DCF/scenario methods rather than unsupported peer multiples.
+
+## 9. Cross-references
 
 - Spec/plan: `docs/02_development_plan/milestone_7.2g.md`.
 - Runner + offline tests: `scripts/run_package_n.py`, `tests/analysis/test_package_n_runner.py`.
