@@ -72,14 +72,22 @@ def resolve_benchmark(*, listing_venue, trading_currency, return_currency, econo
         return {"benchmark_symbol": "SPY", "rationale": "Insufficient evidence for a regional benchmark.", "fallback": True, "warnings": ["benchmark_fallback:insufficient_evidence_using_SPY"]}
     for name, evidence in (("liquidity", liquidity), ("data_quality", data_quality), ("history_overlap", history_overlap)):
         value = evidence.get(symbol) if isinstance(evidence, dict) else evidence
-        if value is not None and (value is False or isinstance(value, (int, float)) and value < 0.5):
+        if value is not None and (value is False or (isinstance(value, (int, float)) and value < 0.5)):
             return {"benchmark_symbol": "SPY", "rationale": f"{symbol} rejected for insufficient {name}.", "fallback": True, "warnings": [f"benchmark_fallback:insufficient_{name}:using_SPY"]}
     if return_currency:
         rationale += f" Returns are measured in {str(return_currency).upper()} when FX is available."
     return {"benchmark_symbol": symbol, "rationale": rationale, "fallback": False, "warnings": []}
 
 
-def translate_beta_prices(stock: dict, benchmark: dict, *, stock_currency: str | None, benchmark_currency: str | None, return_currency: str | None, fx_series: dict | None = None) -> tuple[dict, dict, list[str]]:
+def translate_beta_prices(
+    stock: dict,
+    benchmark: dict,
+    *,
+    stock_currency: str | None,
+    benchmark_currency: str | None,
+    return_currency: str | None,
+    fx_series: dict | None = None,
+) -> tuple[dict, dict, list[str]]:
     """Translate both price series to return currency using return-currency per unit rates.
 
     FX may be a date->rate map for a single foreign leg, or a currency->date->rate

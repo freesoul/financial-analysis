@@ -98,11 +98,10 @@ def reconcile_segments_to_consolidated(plan: SegmentPlan, consolidated: dict, *,
     seg_revenue = sum(_num(s.revenue) or 0.0 for s in plan.segments)
     seg_ebitda = sum(_num(s.ebitda) or 0.0 for s in plan.segments)
     issues = []
-    if consolidated_revenue is not None and consolidated_revenue > 0:
-        if seg_revenue > consolidated_revenue * (1.0 + tolerance):
-            issues.append(
-                f"segment_revenue_exceeds_consolidated:{seg_revenue:.1f}>{consolidated_revenue:.1f} (double counting or overlapping revenue)"
-            )
+    if consolidated_revenue is not None and consolidated_revenue > 0 and seg_revenue > consolidated_revenue * (1.0 + tolerance):
+        issues.append(
+            f"segment_revenue_exceeds_consolidated:{seg_revenue:.1f}>{consolidated_revenue:.1f} (double counting or overlapping revenue)"
+        )
     if consolidated_ebitda is not None and consolidated_ebitda > 0 and seg_ebitda > consolidated_ebitda * (1.0 + tolerance):
         issues.append(f"segment_ebitda_exceeds_consolidated:{seg_ebitda:.1f}>{consolidated_ebitda:.1f}")
     # Shared assets counted in more than one segment.

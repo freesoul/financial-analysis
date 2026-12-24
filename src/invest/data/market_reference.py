@@ -20,7 +20,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
+from typing import ClassVar
 
 from ..errors import ProviderError, ValidationError
 from .fred import FredClient
@@ -156,7 +157,7 @@ class MarketReference:
     """
 
     # Currency whose daily FX series FRED publishes directly against USD.
-    _USD_LEG: dict[str, tuple[str, int]] = {
+    _USD_LEG: ClassVar[dict[str, tuple[str, int]]] = {
         # code: (FRED DEX series, orientation) where orientation=+1 means
         # "USD per 1 unit of code" and -1 means "units of code per 1 USD".
         "EUR": ("DEXUSEU", +1),
@@ -425,11 +426,11 @@ def finite_rate(value: float, *, name: str) -> float:
 
 
 __all__ = [
+    "KNOWN_FACT_CURRENCIES",
+    "PENCE_QUOTED",
     "CurrencyDimensions",
     "MarketReference",
     "SeriesSpec",
-    "KNOWN_FACT_CURRENCIES",
-    "PENCE_QUOTED",
     "assert_no_country_double_count",
     "finite_rate",
     "validate_yield_series",

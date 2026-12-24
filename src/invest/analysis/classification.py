@@ -27,7 +27,7 @@ import json
 from dataclasses import dataclass, field
 
 from ..company.ai import CitationError, validate_citations
-from ..errors import AuthenticationError, ProviderError, ValidationError
+from ..errors import AuthenticationError, ProviderError
 
 # Canonical economic concepts the framework already understands. A classification
 # may map to one of these, or introduce a new free-text concept (flagged), but it
@@ -289,8 +289,8 @@ def business_scopes_from_facts(archetype: str, facts: dict) -> dict:
 
 __all__ = [
     "CANONICAL_CONCEPTS",
-    "ClassificationResult",
     "KNOWN_ARCHETYPES",
+    "ClassificationResult",
     "baseline_classification",
     "business_scopes_from_facts",
     "classify_company",
