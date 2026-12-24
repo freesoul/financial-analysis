@@ -130,3 +130,89 @@ coverage. Private report: `.cache/redflags/real_portfolio_red_flags.json` (gitig
 - AI adult-use is opt-in and was not exercised live (€0 spent).
 
 ## Milestone 7.3 not started.
+
+---
+
+# 7.2E continuation (post-review of a4fd399)
+
+An independent review of the 7.2E foundation found incomplete integration and correctness risks.
+This continuation makes the red-flag service work autonomously against real companies and the
+real portfolio. None of the findings below are described as general detection accuracy.
+
+## Delivered (commit references in git log)
+
+- **Evidence-based coverage** (`redflags/coverage.py`, `service.py`, `integration.py`): coverage is
+  fully/partially assessed, insufficient evidence, unassessed or not applicable, per diagnostic
+  category and per applicable rule. `run_red_flags` no longer passes `covered=True`; a non-empty
+  list of unknown findings is **not** coverage. Unknown-only issuers are `unassessed`; critical
+  findings block automatic purchase eligibility; serious findings require manual review with
+  consistent machine-readable permissions; a category-filtered view never changes or conceals the
+  issuer-wide eligibility (an explicit `view` block plus issuer-wide `assessment`). Regression tests
+  in `tests/redflags/test_coverage.py`.
+- **Production adapter** (`redflags/context_builder.py`): reuses M2 financials, M3 conditions, M4
+  intelligence, M5 dependencies, M6 valuation, M7.1.3 identity to populate facts/history (annual
+  target 5–10y, quarterly 8–12q with explicit limitations), metrics, provenance (currencies, units,
+  accounting standard, restatements, filing dates), governance/capital/guidance. Ordinary analysis
+  no longer needs a hand-prepared `--context`; `--context` replay is kept for tests/replay. CLI
+  `red-flags`/`management`/`guidance-history`/`capital-allocation` auto-analyse.
+- **Governance acquisition** (`redflags/governance_fetch.py`): real extraction from 8-K 5.02/4.01/
+  ICFR/4.02, DEF 14A (board, compensation, related-party, pledging), litigation, and 20-F/6-K for
+  foreign issuers; unavailable evidence is marked `*_covered=False`, foreign issuers are not treated
+  as lower-risk. Live-validated on Apple.
+- **Industry diagnostics** (`redflags/industry.py`, `rules_industry.py`): 23 rules across software,
+  semiconductors, banks, REITs, luxury, energy and pharmaceuticals with availability checks and
+  explicit unsupported/unknown states; the taxonomy plus coverage scopes prevent generic industrial
+  ratios from being applied to banks/REITs.
+- **AI investigation** (`redflags/ai_investigation.py`): bounded follow-up research on material
+  deterministic anomalies (e.g. receivables vs revenue), reusing the existing `OpenAIClient`
+  budget/cache/replay, with quantitative-claim verification and a privacy guard; offline proposals
+  when no client is supplied.
+- **One authoritative consequence model** (`analysis/reliability.py`, `analysis/eligibility.py`,
+  `analysis/orchestrator.py`): the count-based red-flag penalty is removed; confidence is reduced once
+  per advanced economic cause (no duplicate penalty), critical causes block initiation, coverage gaps
+  become conditions, and no arbitrary valuation haircut is applied when the risk already affects
+  forecasts. `redflags_integration_summary` exposes the gate to screening/optimisation.
+- **Automatic promise ledger** (`redflags/promise_ledger.py`): extracts real quantitative guidance
+  from earnings releases and reconciles it against SEC XBRL quarterly actuals, point-in-time, with
+  revisions counted once, abandoned objectives and external shocks. Demonstrated on real issuers
+  (AAPL: 24 commitments, 12 evaluated; ASML: 9; MSFT honestly has no quantitative guidance).
+- **Thesis automation** (`redflags/thesis_automation.py`): generates an evidence-grounded initial
+  thesis with falsifiable thresholds, preserves user-authored theses separately, and assesses a
+  chronological update at two cutoffs (ASML under_pressure, NVDA intact).
+- **Portfolio commands** (`redflags/portfolio_service.py`, CLI `portfolio red-flags|thesis-changes|
+  management|guidance-history`): read the latest sync, deduplicate issuers across brokers/listings,
+  reuse cached analyses, and separate research-eligible NAV from total NAV; private Markdown/JSON/
+  Excel under gitignored `.cache/`. `issuer_resolution.py` maps broker-local symbols to the SEC-
+  registered listing of the same company using public identifiers only (never portfolio data).
+- **Real-data validation** (`redflags/real_validation.py`): an 8-case historical set across
+  manipulation/restatement, governance failure, leverage, aggressive acquisitions, guidance
+  credibility, healthy, cyclical and complex-but-legitimate accounting, reported with sample sizes,
+  Wilson 95% CIs, misses and false positives, and documented retrospective contamination. It
+  complements — does not replace — the two synthetic fixtures, which are not evidence of general
+  accuracy.
+
+## Real-portfolio acceptance (actual, not synthetic)
+
+- 68 issuers; total NAV €167.2k; research-eligible NAV €59.8k (funds/ETP/cash/crypto/commodity
+  excluded and reported separately); unassessed research-eligible NAV €52.6k reported as unknown,
+  not healthy.
+- 4 issuers analysed end-to-end (ASML, DG, RACE, UNH), all `manual_review` (serious findings under
+  partial coverage) — the advanced service changes eligibility, it does not grant "allowed".
+- Two data-boundary limitations are disclosed, not hidden: most research-eligible holdings are
+  European secondary listings without a US ADR, and the M2 acquisition pipeline requires an
+  SEC-registered ticker; FMP symbol search was rate-limited during the run. These issuers remain
+  unassessed rather than guessed.
+- A review-flagged false positive (Ferrari "restatement") was a clawback-policy phrase; fixed so a
+  conditional clawback policy is never recorded as an actual restatement.
+
+## Privacy / cost
+
+No portfolio quantities, balances, account identifiers or tax lots were sent to OpenAI (only public
+issuer evidence, and only for the issuer's own public filings). Live AI spend this pass: €0 of the
+authorised €4. No new subscriptions.
+
+## Quality
+
+Full offline suite (~880 tests) passes; Ruff check and format clean; unfiltered Pylint 9.93/10
+(baseline maintained, no new message categories; the previously reported analysis↔redflags cyclic
+edge was removed).

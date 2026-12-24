@@ -71,6 +71,19 @@ PYTHONPATH=src python3 -m invest portfolio tactical-allocation --latest --format
 PYTHONPATH=src python3 -m invest portfolio allocation-compare --latest --format text
 PYTHONPATH=src python3 -m invest portfolio allocation-report --latest --report /tmp/allocation.md --xlsx /tmp/allocation.xlsx --format json
 
+# Advanced red flags, thesis and promise monitoring (Milestone 7.2E)
+PYTHONPATH=src python3 -m invest red-flags AAPL --format text            # auto-analyses cached company research; no --context needed
+PYTHONPATH=src python3 -m invest red-flags AAPL --context ctx.json --format json   # replay a normalized context/fixture
+PYTHONPATH=src python3 -m invest management AAPL --no-governance --format text
+PYTHONPATH=src python3 -m invest guidance-history ASML --format markdown
+PYTHONPATH=src python3 -m invest thesis AAPL --thesis-file .cache/redflags/thesis.json --format text
+
+# Portfolio red-flag, thesis, management and guidance reports (private MD/JSON/XLSX) from the latest sync
+PYTHONPATH=src python3 -m invest portfolio red-flags --latest --out-dir .cache/redflags/portfolio --format json
+PYTHONPATH=src python3 -m invest portfolio thesis-changes --latest --format markdown
+PYTHONPATH=src python3 -m invest portfolio management --latest --offline --format text
+PYTHONPATH=src python3 -m invest portfolio guidance-history --latest --format text
+
 # Tests and static checks
 PYTHONPATH=src python3 -m unittest discover -s tests -q
 ruff check .
