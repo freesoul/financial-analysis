@@ -11,7 +11,7 @@ from ..company.analysis import (
     _run_ai_roles,
 )
 from ..conditions.sectors import SECTOR_PROXIES
-from .classification import classify_business
+from .classification import classify_business, is_boilerplate_or_cover
 from .evidence import EVIDENCE_KIND_PRIORITY
 
 BUSINESS_KEYWORDS = (
@@ -312,7 +312,10 @@ def build_company_research(
             "kind": record.get("kind"),
         }
         for record in evidence
-        if record.get("kind") in {"news_headline", "earnings_release_excerpt"} or (record.get("kind") == "filing_excerpt" and any(form in str(record.get("locator") or "") for form in ("8-K", "6-K")))
+        if (
+            record.get("kind") in {"news_headline", "earnings_release_excerpt"} or (record.get("kind") == "filing_excerpt" and any(form in str(record.get("locator") or "") for form in ("8-K", "6-K")))
+        )
+        and not is_boilerplate_or_cover(str(record.get("text") or ""))
     ]
     # Deterministic summary blocks usable even if AI roles fail.
     business_claims = (ai_outputs.get("business_model") or {}).get("claims", [])

@@ -154,3 +154,28 @@ class SectorResolutionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoilerplateFilterTests(unittest.TestCase):
+    """Cover pages, addresses and tables must not be classified as news (7.2G #17)."""
+
+    def test_addresses_and_cover_pages_are_boilerplate(self):
+        from invest.analysis.classification import is_boilerplate_or_cover
+
+        for text in (
+            "100 Winchester Circle, Los Gatos, CA 95032",
+            "(408) 540-3700",
+            "UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549",
+            "Indicate by check mark whether the registrant files annual reports",
+            "This Quarterly Report on Form 10-Q for the quarterly period ended August 28, 2026",
+        ):
+            self.assertTrue(is_boilerplate_or_cover(text), text)
+
+    def test_real_developments_are_not_boilerplate(self):
+        from invest.analysis.classification import is_boilerplate_or_cover
+
+        for text in (
+            "We reported record Q4 revenue of $5.9 billion and raised full-year guidance.",
+            "Our updated 2026 margin guidance includes ~30 basis points negative impact due to headcount reductions.",
+        ):
+            self.assertFalse(is_boilerplate_or_cover(text), text)

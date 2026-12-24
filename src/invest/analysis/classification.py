@@ -128,6 +128,30 @@ def revenue_model_text(evidence: list[dict]) -> str:
     return " ".join(parts)
 
 
+# Cover-page / boilerplate fragments that are not material developments.
+_COVER_BOILERPLATE = re.compile(
+    r"(^\s*(united states|securities and exchange commission|washington,? d\.?c)|"
+    r"commission file number|employer identification|telephone|\bphone\b|\(?\d{3}\)?[- .]\d{3}[- .]\d{4}|"
+    r"\b\d{1,6}\s+[A-Z][A-Za-z0-9.'\- ]{1,40}\b(street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|way|parkway|pkwy|circle|place)\.?\b|"
+    r"zip code|postal code|incorporated (under|in) the laws|indicate by check mark|"
+    r"this (annual|quarterly) report|pursuant to section 13|table of contents|"
+    r"\b[A-Z][A-Za-z. ]+,\s*[A-Z]{2}\s+\d{5}(-\d{4})?\b)",
+    re.IGNORECASE,
+)
+
+
+def is_boilerplate_or_cover(text: str) -> bool:
+    """Return True when a text excerpt is a filing cover page / postal address / legal boilerplate."""
+    sample = str(text or "").strip()
+    if not sample:
+        return True
+    if _COVER_BOILERPLATE.search(sample):
+        return True
+    # Mostly digits/punctuation with no verb-like content is a table fragment, not a development.
+    letters = sum(c.isalpha() for c in sample)
+    return len(sample) >= 40 and letters / len(sample) < 0.45
+
+
 def classify_business(
     evidence: list[dict],
     *,
