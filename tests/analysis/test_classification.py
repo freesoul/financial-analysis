@@ -13,8 +13,6 @@ from __future__ import annotations
 import unittest
 
 from invest.analysis.classification import (
-    CANONICAL_CONCEPTS,
-    baseline_classification,
     business_descriptive_evidence,
     business_scopes_from_facts,
     classify_business,

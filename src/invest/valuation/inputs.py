@@ -359,9 +359,7 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
     proxy_warnings = []
     if rf_info.get("status") == "verified_sovereign_proxy" or rf_info.get("sovereign_spread_warning"):
         if any(abs(v) > 1e-12 for v in crp_by_country.values()):
-            proxy_warnings.append(
-                "country_risk_zeroed:risk_free_is_sovereign_proxy_with_embedded_spread to avoid double counting"
-            )
+            proxy_warnings.append("country_risk_zeroed:risk_free_is_sovereign_proxy_with_embedded_spread to avoid double counting")
             crp_by_country = {country: 0.0 for country in exposures}
         country_risk_in_cash_flows = False
     assert_no_country_double_count(crp_by_country=crp_by_country, country_risk_in_cash_flows=country_risk_in_cash_flows)

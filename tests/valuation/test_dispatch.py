@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from invest.valuation.engine import _run_specialized_if_applicable, run_reit_valuation, value_company
+from invest.valuation.engine import _run_specialized_if_applicable, run_reit_valuation
 from invest.valuation.library import build_template_registry
-from invest.valuation.templates import TemplateRegistry
 
 
 class AssessContractTests(unittest.TestCase):
@@ -175,6 +174,17 @@ class ReviewFixTests(unittest.TestCase):
     def test_commodity_not_routed_to_operating_dcf(self):
         from invest.valuation.library import build_template_registry
 
-        res = build_template_registry().assess({"archetype": "commodity producer"}, available_inputs={"normalized_volume", "normalized_price", "normalized_unit_cost", "royalty_rate", "sustaining_capex", "tax_rate", "discount_rate"})
+        res = build_template_registry().assess(
+            {"archetype": "commodity producer"},
+            available_inputs={
+                "normalized_volume",
+                "normalized_price",
+                "normalized_unit_cost",
+                "royalty_rate",
+                "sustaining_capex",
+                "tax_rate",
+                "discount_rate",
+            },
+        )
         self.assertEqual(res["selected"], "commodity_normalized_cycle")
         self.assertIn("consolidated_fcff_dcf", {e["template_id"] for e in res["incompatible"]})

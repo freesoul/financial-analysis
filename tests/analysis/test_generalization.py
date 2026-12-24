@@ -24,14 +24,24 @@ from pathlib import Path
 
 from invest.analysis.classification import baseline_classification, classify_company
 from invest.valuation.engine import _run_specialized_if_applicable
-from invest.valuation.library import build_template_registry
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "invest"
 
 # The validation matrix from the plan. None of these identifiers may appear in
 # production classification/dispatch logic (only data/fixtures/tests).
 MATRIX_TICKERS = [
-    "NFLX", "RACE", "AMZN", "MELI", "JPM", "VICI", "ALL", "XOM", "NEE", "ASML", "NVO", "TSM",
+    "NFLX",
+    "RACE",
+    "AMZN",
+    "MELI",
+    "JPM",
+    "VICI",
+    "ALL",
+    "XOM",
+    "NEE",
+    "ASML",
+    "NVO",
+    "TSM",
 ]
 
 
@@ -91,7 +101,16 @@ class UnitScaleMetamorphicTests(unittest.TestCase):
 
 class SpecializedRefusalMetamorphicTests(unittest.TestCase):
     def _profile(self, tags):
-        return {"company_id": "x", "archetype": tags[0], "archetype_tags": tags, "shares": 100.0, "valuation_currency": "USD", "claims": {"total_debt": 0.0, "excess_cash": 0.0}, "specialized_inputs": {}, "require_specialized": True}
+        return {
+            "company_id": "x",
+            "archetype": tags[0],
+            "archetype_tags": tags,
+            "shares": 100.0,
+            "valuation_currency": "USD",
+            "claims": {"total_debt": 0.0, "excess_cash": 0.0},
+            "specialized_inputs": {},
+            "require_specialized": True,
+        }
 
     def test_unsupported_specialized_models_refuse_safely(self):
         for tags in (["insurer"], ["commodity producer"], ["regulated utility"]):

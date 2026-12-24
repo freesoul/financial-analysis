@@ -15,14 +15,14 @@ classification below is used and tagged ``offline_heuristic``.
 
 from __future__ import annotations
 
+import copy
+import json
 import re
 from dataclasses import dataclass, field
 
-from ..company.analysis import _classify_business_model, _tag_text
 from ..company.ai import CitationError, validate_citations
+from ..company.analysis import _classify_business_model, _tag_text
 from ..errors import AuthenticationError, ProviderError
-import copy
-import json
 
 # Sections/headers that describe what the company *does* (as opposed to what could hurt it).
 _BUSINESS_HEADER = re.compile(
@@ -228,12 +228,6 @@ def classify_business(
 
 
 # ==== Company / archetype classification (open-vocabulary, §3) ====
-
-import copy
-import json
-
-from ..company.ai import CitationError, validate_citations
-from ..errors import AuthenticationError, ProviderError
 
 # Canonical economic concepts the framework already understands. A classification
 # may map to one of these, or introduce a new free-text concept (flagged), but it
@@ -501,16 +495,17 @@ def business_scopes_from_facts(archetype: str, facts: dict) -> dict:
             scopes["software"] = {"nrr": nrr}
     return scopes
 
+
 __all__ = [
-    "ClassificationResult",
-    "CompanyClassification",
-    "business_descriptive_evidence",
-    "classify_business",
-    "classify_company",
-    "baseline_classification",
-    "business_scopes_from_facts",
-    "revenue_model_text",
-    "is_boilerplate_or_cover",
     "CANONICAL_CONCEPTS",
     "KNOWN_ARCHETYPES",
+    "ClassificationResult",
+    "CompanyClassification",
+    "baseline_classification",
+    "business_descriptive_evidence",
+    "business_scopes_from_facts",
+    "classify_business",
+    "classify_company",
+    "is_boilerplate_or_cover",
+    "revenue_model_text",
 ]

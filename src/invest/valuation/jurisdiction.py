@@ -13,8 +13,16 @@ def _number(value, name):
 
 
 def resolve_tax_rate(
-    *, guidance=None, historical_effective=None, statutory=None, geographic_weights=None, statutory_by_country=None, scenario_range=None,
-    carryforward_benefit=0.0, deferred_tax_effect=0.0, tax_incentive=0.0,
+    *,
+    guidance=None,
+    historical_effective=None,
+    statutory=None,
+    geographic_weights=None,
+    statutory_by_country=None,
+    scenario_range=None,
+    carryforward_benefit=0.0,
+    deferred_tax_effect=0.0,
+    tax_incentive=0.0,
 ) -> dict:
     """Resolve tax evidence in order.
 
@@ -24,8 +32,7 @@ def resolve_tax_rate(
     deferred-tax effect is added. Adjustments apply to the selected rate/range.
     A scenario midpoint is conditional, not a verified point estimate.
     """
-    adjustment = (_number(deferred_tax_effect, "deferred_tax_effect") - _number(carryforward_benefit, "carryforward_benefit")
-                  - _number(tax_incentive, "tax_incentive"))
+    adjustment = _number(deferred_tax_effect, "deferred_tax_effect") - _number(carryforward_benefit, "carryforward_benefit") - _number(tax_incentive, "tax_incentive")
     if guidance is not None:
         rate, tier, basis = _number(guidance, "guidance"), "tier_1", "management guidance"
     else:
@@ -53,19 +60,39 @@ def resolve_tax_rate(
             low, high = (_number(value, "scenario range") for value in scenario_range)
             if low > high:
                 raise ValueError("scenario range low exceeds high")
-            return {"rate": (low + high) / 2 + adjustment, "tier": "tier_5", "basis": "conditional midpoint of evidence-grounded scenario range; explicit adjustments applied",
-                    "range": (low + adjustment, high + adjustment), "refused": False, "reason": "conditional on supplied scenario range"}
+            return {
+                "rate": (low + high) / 2 + adjustment,
+                "tier": "tier_5",
+                "basis": "conditional midpoint of evidence-grounded scenario range; explicit adjustments applied",
+                "range": (low + adjustment, high + adjustment),
+                "refused": False,
+                "reason": "conditional on supplied scenario range",
+            }
         else:
-            return {"rate": None, "tier": "tier_6", "basis": "no sufficient tax evidence", "range": None, "refused": True,
-                    "reason": "no guidance, usable history, verified statutory rate, complete geographic rates, or scenario range"}
+            return {
+                "rate": None,
+                "tier": "tier_6",
+                "basis": "no sufficient tax evidence",
+                "range": None,
+                "refused": True,
+                "reason": "no guidance, usable history, verified statutory rate, complete geographic rates, or scenario range",
+            }
     if adjustment:
         basis += "; adjusted for supplied carryforward benefit, deferred-tax effect and tax incentive"
     return {"rate": rate + adjustment, "tier": tier, "basis": basis, "range": None, "refused": False, "reason": None}
 
 
 def resolve_cost_of_debt(
-    *, risk_free_rate, reported_yield=None, refinancing=None, company_spread=None, rating_spread=None,
-    normalized_borrowing_cost=None, comparable_benchmark=None, coverage=None, coverage_table=None,
+    *,
+    risk_free_rate,
+    reported_yield=None,
+    refinancing=None,
+    company_spread=None,
+    rating_spread=None,
+    normalized_borrowing_cost=None,
+    comparable_benchmark=None,
+    coverage=None,
+    coverage_table=None,
 ) -> dict:
     """Resolve decimal borrowing cost; spreads are added to the risk-free rate.
 
@@ -74,12 +101,14 @@ def resolve_cost_of_debt(
     No geography-based spread is inferred.
     """
     rf = _number(risk_free_rate, "risk_free_rate")
-    choices = ((reported_yield, "tier_1", "observable reported interest yield", False),
-               (refinancing, "tier_2", "current refinancing conditions", False),
-               (company_spread, "tier_3", "company-specific credit spread", True),
-               (rating_spread, "tier_4", "verified rating market spread supplied by caller", True),
-               (normalized_borrowing_cost, "tier_5", "normalized effective borrowing cost", False),
-               (comparable_benchmark, "tier_6", "comparable credit benchmark", False))
+    choices = (
+        (reported_yield, "tier_1", "observable reported interest yield", False),
+        (refinancing, "tier_2", "current refinancing conditions", False),
+        (company_spread, "tier_3", "company-specific credit spread", True),
+        (rating_spread, "tier_4", "verified rating market spread supplied by caller", True),
+        (normalized_borrowing_cost, "tier_5", "normalized effective borrowing cost", False),
+        (comparable_benchmark, "tier_6", "comparable credit benchmark", False),
+    )
     for value, tier, basis, is_spread in choices:
         if value is not None:
             value = _number(value, basis)

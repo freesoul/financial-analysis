@@ -9,7 +9,7 @@ from ..artifacts import iso_utc
 from ..data.http import CachedHttpClient
 from ..data.sec import SecEdgarClient
 from ..errors import ProviderError, ValidationError
-from .benchmarks import BENCHMARKS, VENUES, resolve_benchmark, translate_beta_prices, venue_symbol
+from .benchmarks import BENCHMARKS, resolve_benchmark, translate_beta_prices, venue_symbol
 from .market_data import beta_from_daily_closes, fetch_daily_history, fetch_listing_price, fetch_month_end_series
 
 
@@ -120,9 +120,12 @@ def _short_window_beta(ticker: str, http: CachedHttpClient, as_of: datetime, *, 
         beta_result["error"] = stock.get("error") or market.get("error") or "daily history unavailable"
         return beta_result
     stock_map, market_map, _fx_warn = translate_beta_prices(
-        stock["closes"], market["closes"],
-        stock_currency=stock.get("currency") or trading_currency, benchmark_currency=market.get("currency") or benchmark_currency,
-        return_currency=return_currency or trading_currency, fx_series=fx_series,
+        stock["closes"],
+        market["closes"],
+        stock_currency=stock.get("currency") or trading_currency,
+        benchmark_currency=market.get("currency") or benchmark_currency,
+        return_currency=return_currency or trading_currency,
+        fx_series=fx_series,
     )
     if not stock_map or not market_map:
         beta_result["error"] = "mixed-currency short-window beta suppressed (FX unavailable)"
@@ -229,7 +232,17 @@ def _yahoo_monthly_series(ticker: str, http: CachedHttpClient, as_of: datetime, 
     }
 
 
-def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_observations: int = 24, months: int | None = None, stock_currency=None, benchmark_currency=None, return_currency=None, fx_series=None) -> dict:
+def _monthly_beta_from_series(
+    stock_prices: dict,
+    market_prices: dict,
+    *,
+    min_observations: int = 24,
+    months: int | None = None,
+    stock_currency=None,
+    benchmark_currency=None,
+    return_currency=None,
+    fx_series=None,
+) -> dict:
     """Compute OLS beta/correlation/R2 from aligned monthly log returns.
 
     When stock and benchmark currencies differ, both series are translated to a
@@ -277,7 +290,17 @@ def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_ob
     }
 
 
-def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: datetime, *, selection: dict | None = None, listing_venue=None, trading_currency=None, return_currency=None, fx_series=None) -> dict:
+def _eodhd_daily_beta_windows(
+    ticker: str,
+    http: CachedHttpClient,
+    as_of: datetime,
+    *,
+    selection: dict | None = None,
+    listing_venue=None,
+    trading_currency=None,
+    return_currency=None,
+    fx_series=None,
+) -> dict:
     """Compute multiple short daily windows from any available daily history (Yahoo, then EODHD).
 
     Benchmark is resolved by exposure/venue/currency (not hardcoded SPY); where stock
@@ -297,9 +320,12 @@ def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: dateti
         stock_map = stock_series["closes"]
         market_map = market_series["closes"]
         stock_map, market_map, _fx_warn = translate_beta_prices(
-            stock_map, market_map,
-            stock_currency=stock_series.get("currency") or trading_currency, benchmark_currency=market_series.get("currency") or benchmark_currency,
-            return_currency=return_currency or trading_currency, fx_series=fx_series,
+            stock_map,
+            market_map,
+            stock_currency=stock_series.get("currency") or trading_currency,
+            benchmark_currency=market_series.get("currency") or benchmark_currency,
+            return_currency=return_currency or trading_currency,
+            fx_series=fx_series,
         )
         if not stock_map or not market_map:
             return {"status": "error", "error": "mixed-currency daily beta suppressed (FX unavailable)", "windows": {}}
@@ -382,9 +408,14 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
     if own_series.get("status") == "ok" and spy.get("status") == "ok":
         for years, suffix, min_obs in ((5, "monthly_5y", 36), (3, "monthly_3y", 24)):
             stats = _monthly_beta_from_series(
-                own_series["prices"], spy["prices"], min_observations=min_obs, months=years * 12,
-                stock_currency=own_series.get("currency") or trading_currency, benchmark_currency=spy.get("currency") or benchmark_currency,
-                return_currency=return_currency, fx_series=fx_series,
+                own_series["prices"],
+                spy["prices"],
+                min_observations=min_obs,
+                months=years * 12,
+                stock_currency=own_series.get("currency") or trading_currency,
+                benchmark_currency=spy.get("currency") or benchmark_currency,
+                return_currency=return_currency,
+                fx_series=fx_series,
             )
             if stats.get("status") == "ok":
                 cand = {
@@ -434,7 +465,16 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
             break
         seen_peers.add(peer_ticker)
         peer_series = _yahoo_monthly_series(peer_ticker, http, as_of, 5)
-        peer_stats = _monthly_beta_from_series(peer_series.get("prices") or {}, spy.get("prices") or {}, min_observations=36, months=60, stock_currency=peer_series.get("currency"), benchmark_currency=spy.get("currency") or benchmark_currency, return_currency=return_currency, fx_series=fx_series)
+        peer_stats = _monthly_beta_from_series(
+            peer_series.get("prices") or {},
+            spy.get("prices") or {},
+            min_observations=36,
+            months=60,
+            stock_currency=peer_series.get("currency"),
+            benchmark_currency=spy.get("currency") or benchmark_currency,
+            return_currency=return_currency,
+            fx_series=fx_series,
+        )
         peer_row = {
             "peer": peer_ticker,
             "beta": peer_stats.get("beta") if peer_stats.get("status") == "ok" else None,

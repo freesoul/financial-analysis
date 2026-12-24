@@ -181,13 +181,13 @@ class CostOfCapitalReferenceIntegrationTests(unittest.TestCase):
 
         ref = _reference({"IRLTLT01DKM156N": 2.65}, {"IRLTLT01DKM156N": {"title": "Long-Term Government Bond Yields: 10-year: Denmark", "units": "Percent"}})
         # Extend the yield catalog for the test currency.
-        ref._yield_catalog = lambda: {"DKK": {"series_id": "IRLTLT01DKM156N", "sovereign": "Denmark 10Y", "maturity_years": 10.0}}  # noqa: SLF001
+        ref._yield_catalog = lambda: {"DKK": {"series_id": "IRLTLT01DKM156N", "sovereign": "Denmark 10Y", "maturity_years": 10.0}}
         result = build_cost_of_capital(self._profile("DKK"), self._cap_data(), exposures={"Denmark": 1.0}, beta_data={"company_beta": {"beta": 1.0}, "peers": []}, reference=ref, as_of=AS_OF)
         self.assertIsNotNone(result)
 
     def test_uncached_currency_without_reference_refuses(self):
-        from invest.valuation.inputs import build_cost_of_capital
         from invest.errors import ValidationError as _VE
+        from invest.valuation.inputs import build_cost_of_capital
 
         with self.assertRaises(_VE):
             build_cost_of_capital(self._profile("SEK"), self._cap_data(), exposures={"Sweden": 1.0}, beta_data={"company_beta": {"beta": 1.0}, "peers": []})
@@ -198,6 +198,7 @@ class ReviewRegressionTests(unittest.TestCase):
         # Without an FX fixture/reference, we test the direction at the service level:
         # EUR->USD service rate is USD per EUR; reporting_per_valuation must be its reciprocal.
         from invest.analysis.financials import _resolve_fx
+
         ref = _reference({"DEXUSEU": 1.25})  # 1.25 USD per EUR
         out = _resolve_fx("EUR", "USD", FakeFred({"DEXUSEU": 1.25}), AS_OF, reference=ref)
         self.assertAlmostEqual(out["rate"], 1.25, places=9)  # USD per EUR
@@ -211,7 +212,6 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertAlmostEqual(second["rate"], 165.0, places=9)
 
 
-
 class ReviewValidationTests(unittest.TestCase):
     def test_yield_series_rejects_wrong_currency(self):
         from invest.data.market_reference import validate_yield_series
@@ -222,14 +222,20 @@ class ReviewValidationTests(unittest.TestCase):
 
     def test_non_finite_fx_rejected(self):
         ref = _reference({"DEXJPUS": float("nan")})
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             ref.fx_rate("JPY", "USD", AS_OF)
 
     def test_eur_sovereign_proxy_zeroes_country_risk(self):
         from invest.valuation.inputs import build_cost_of_capital
 
-        profile = {"company_id": "E", "valuation_currency": "EUR", "actuals": {"cash_tax_rate": 0.25}, "market_cap": 1000.0,
-                   "claims": {"total_debt": 100.0, "leases": 0.0}, "archetype": "operating company"}
+        profile = {
+            "company_id": "E",
+            "valuation_currency": "EUR",
+            "actuals": {"cash_tax_rate": 0.25},
+            "market_cap": 1000.0,
+            "claims": {"total_debt": 100.0, "leases": 0.0},
+            "archetype": "operating company",
+        }
         ref = _reference({"IRLTLT01EZM156N": 2.6}, {"IRLTLT01EZM156N": {"title": "Long-Term Government Bond Yields: Euro area", "units": "Percent"}})
         cap = {"damodaran": {"ctryprem": {"source": "t", "mature_market_erp": 0.05, "country_table": {"Italy": {"country_risk_premium": 0.03}}}}}
         result = build_cost_of_capital(profile, cap, exposures={"Italy": 1.0}, beta_data={"company_beta": {"beta": 1.0}, "peers": []}, reference=ref, as_of=AS_OF)

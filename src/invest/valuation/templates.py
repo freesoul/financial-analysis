@@ -203,6 +203,7 @@ class TemplateRegistry:
             # phrase (e.g. "commodity producer with normalized terminal cash flow"
             # belongs to the operating DCF, not the commodity template).
             if family in {"bank", "reit", "insurer", "commodity", "utility"}:
+
                 def _names_family(item: str, family: str = family) -> bool:
                     item_tokens = [tok for tok in re.split(r"[\s\-/,]+", item) if tok]
                     if not item_tokens:
@@ -213,6 +214,7 @@ class TemplateRegistry:
                     if len(item_tokens) > 2:
                         return False
                     return family in item_tokens or family in item
+
                 if not any(_names_family(item) for item in declared):
                     reasons.append(f"business_incompatible:{label}")
                     break
