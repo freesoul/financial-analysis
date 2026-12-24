@@ -71,6 +71,27 @@ def _sector_cycle_summary(sec_cycle: dict) -> str:
     for key in ("sector", "subsector", "cyclical_position", "cycle_position", "summary"):
         if sec_cycle.get(key):
             parts.append(f"{key.replace('_', ' ')}: {sec_cycle[key]}")
+    macro = sec_cycle.get("macro_summary")
+    if isinstance(macro, dict) and macro:
+        bits = []
+        for key, label in (
+            ("headline_cpi_yoy", "CPI YoY"),
+            ("core_cpi_yoy", "core CPI YoY"),
+            ("unemployment_rate", "unemployment"),
+            ("curve_10y_2y", "10y-2y"),
+            ("hy_credit_spread", "HY spread"),
+        ):
+            item = macro.get(key)
+            if isinstance(item, dict) and item.get("value") is not None:
+                value = item.get("yoy") if key.endswith("_yoy") and item.get("yoy") is not None else item.get("value")
+                unit = "%" if key.endswith("_yoy") or key == "unemployment_rate" else ""
+                bits.append(f"{label} {value:.2f}{unit} ({str(item.get('date'))[:10]})" if isinstance(value, (int, float)) else f"{label} {value}")
+        if bits:
+            parts.append("macro: " + ", ".join(bits))
+    source = sec_cycle.get("conditions_source")
+    status = sec_cycle.get("conditions_status")
+    if source:
+        parts.append(f"conditions source: {source}" + (f" ({status})" if status else ""))
     shared = sec_cycle.get("shared_conditions")
     if isinstance(shared, dict) and shared:
         parts.append("shared conditions: " + _list_text([f"{k}={v}" for k, v in shared.items()]))

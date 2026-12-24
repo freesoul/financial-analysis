@@ -91,12 +91,31 @@ def _canonical_sector_id(label: str) -> str | None:
 def _conditions_summary(conditions_report: dict, market: dict) -> dict:
     region = str(market.get("country") or "United States").lower()
     regional_map = conditions_report.get("regional_conditions") or {}
-    regional = regional_map.get(region) if isinstance(regional_map, dict) else None
+    region_alias = {
+        "united states": "us",
+        "usa": "us",
+        "us": "us",
+        "germany": "europe",
+        "france": "europe",
+        "italy": "europe",
+        "spain": "europe",
+        "netherlands": "europe",
+        "united kingdom": "europe",
+        "china": "asia",
+        "japan": "asia",
+        "india": "asia",
+        "taiwan": "asia",
+        "south korea": "asia",
+    }
+    regional_key = region_alias.get(region, region)
+    regional = regional_map.get(regional_key) if isinstance(regional_map, dict) else None
     if not regional and isinstance(regional_map, dict):
         for key, value in regional_map.items():
-            if region[:3] in str(key).lower() or str(key).lower() in region:
+            if region[:3] in str(key).lower() or str(key).lower() in region or str(key).lower() == regional_key:
                 regional = value
                 break
+    if not regional and isinstance(regional_map, dict):
+        regional = regional_map.get("global") or regional_map.get("us")
     sector_conditions = conditions_report.get("sector_conditions") or {}
     sectors = sector_conditions.get("sectors") if isinstance(sector_conditions, dict) else None
     sector = None
@@ -118,7 +137,29 @@ def _conditions_summary(conditions_report: dict, market: dict) -> dict:
     return {
         "as_of": conditions_report.get("as_of"),
         "region": region,
-        "macro_summary": {k: v for k, v in (regional or {}).get("macro", {}).items() if k in ("region", "currency", "policy_rate", "hicp", "inflation", "employment")}
+        "macro_summary": {
+            k: v
+            for k, v in (regional or {}).get("macro", {}).items()
+            if k
+            in (
+                "region",
+                "currency",
+                "policy_rate",
+                "hicp",
+                "inflation",
+                "employment",
+                "headline_cpi_yoy",
+                "core_cpi_yoy",
+                "unemployment_rate",
+                "industrial_production_yoy",
+                "consumer_sentiment",
+                "curve_10y_2y",
+                "real_yield_10y",
+                "hy_credit_spread",
+                "financial_conditions",
+                "brent_oil",
+            )
+        }
         if isinstance(regional, dict)
         else None,
         "market_risk": (regional or {}).get("market_risk") if isinstance(regional, dict) else None,
@@ -400,6 +441,11 @@ def build_company_research(
             "sector": market.get("sector"),
             "industry": market.get("industry"),
             "shared_conditions": conditions_ctx.get("sector"),
+            "conditions_source": conditions_ctx.get("conditions_source"),
+            "conditions_status": conditions_ctx.get("conditions_status"),
+            "conditions_stale_series": conditions_ctx.get("conditions_stale_series"),
+            "macro_summary": conditions_ctx.get("macro_summary"),
+            "market_risk": conditions_ctx.get("market_risk"),
             "peer_medians": {name: basket.get("median") for name, basket in (peers.get("baskets") or {}).items()},
             "claims": news_claims,
         },
