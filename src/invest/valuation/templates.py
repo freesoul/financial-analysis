@@ -178,16 +178,39 @@ class TemplateRegistry:
         token-wise match), NOT naive substring containment, so a label like
         "not a bank" or "bankruptcy-adjacent" does not spuriously match "bank".
         """
+        from .archetypes import canonical_family
+
         reasons = []
         declared = {item.lower() for item in spec.economic_applicability}
         labels = [x for x in (archetype, (template_label or "")) if x]
         if not labels:
             return reasons
+        # Generic tokens that must never on their own establish compatibility.
+        stop = {"company", "business", "the", "and", "for", "with", "based", "operating"}
+        declared_tokens = {tok for item in declared for tok in re.split(r"[\s\-/,]+", item) if len(tok) > 2 and tok not in stop}
         for label in labels:
-            tokens = {t for t in re.split(r"[\s\-/,]+", label.lower()) if len(t) > 2}
-            if not tokens:
+            low = label.lower()
+            # Negation ("not a bank") must never match.
+            if "not " in low or "non-" in low:
+                reasons.append(f"business_incompatible:{label}")
+                break
+            family = canonical_family(label)
+            # A canonical family (bank/reit/insurer/commodity/utility) is compatible
+            # only when the template's declared applicability names it.
+            if family in {"bank", "reit", "insurer", "commodity", "utility"}:
+                if not any(family.split()[0] in item for item in declared):
+                    reasons.append(f"business_incompatible:{label}")
+                    break
                 continue
-            if not any(tokens & {t for t in re.split(r"[\s\-/,]+", declared_item) if len(t) > 2} for declared_item in declared):
+            tokens = {tok for tok in re.split(r"[\s\-/,]+", low) if len(tok) > 2 and tok not in stop}
+            if not tokens:
+                # Nothing but generic words: compatible ONLY if the label appears
+                # verbatim in a declared applicability phrase.
+                if not any(low and low in item for item in declared):
+                    reasons.append(f"business_incompatible:{label}")
+                    break
+                continue
+            if not (tokens & declared_tokens):
                 reasons.append(f"business_incompatible:{label}")
                 break
         return reasons

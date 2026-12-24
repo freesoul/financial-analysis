@@ -253,9 +253,16 @@ def _resolve_fx(reporting_currency: str, valuation_currency: str, http: CachedHt
     try:
         ref = reference if reference is not None else MarketReference(http, env("FRED_API_KEY"))
         resolved = ref.fx_rate(reporting_currency, valuation_currency, as_of)
+        # ``resolved["rate"]`` is valuation units per 1 reporting unit (service contract).
+        # ``reporting_per_valuation`` is the reciprocal: reporting units per 1 valuation
+        # unit, which is what build_profile divides statement amounts by. Keep both
+        # explicit to avoid direction errors.
+        val_per_reporting = float(resolved["rate"])
+        if val_per_reporting <= 0:
+            raise ValidationError(f"non-positive FX rate {reporting_currency}->{valuation_currency}")
         return {
-            "rate": float(resolved["rate"]),
-            "reporting_per_valuation": float(resolved["rate"]),
+            "rate": val_per_reporting,
+            "reporting_per_valuation": 1.0 / val_per_reporting,
             "operation": "quote_per_base",
             "label": f"{valuation_currency} per {reporting_currency}",
             "series_id": resolved.get("series_id"),

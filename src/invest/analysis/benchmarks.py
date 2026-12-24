@@ -98,19 +98,23 @@ def translate_beta_prices(
     benchmark_currency = str(benchmark_currency or "").upper()
     target = str(return_currency or stock_currency).upper()
     if not stock_currency or not benchmark_currency or not target:
-        return stock, benchmark, ["beta_fx_unknown_currency:raw_benchmark_currency"]
+        # Unknown currencies: never silently mix; return empty so beta is not computed.
+        return {}, {}, ["beta_fx_unknown_currency:unusable_candidate"]
     legs = {c for c in (stock_currency, benchmark_currency) if c != target}
     if not legs:
         return stock, benchmark, []
     fx = fx_series or {}
     maps = {c: (fx.get(c) if isinstance(fx.get(c), dict) else fx if len(legs) == 1 else {}) for c in legs}
     if any(not maps[c] for c in legs):
-        return stock, benchmark, [f"beta_fx_unavailable:raw_benchmark_currency:{stock_currency}/{benchmark_currency}->{target}"]
+        # Currencies differ and FX is unavailable: a raw-series beta would mix
+        # currencies. Return empty series so the candidate is marked unusable
+        # (insufficient aligned observations) rather than contaminating WACC.
+        return {}, {}, [f"beta_fx_unavailable:mixed_currency_beta_suppressed:{stock_currency}/{benchmark_currency}->{target}"]
     dates = set(stock) & set(benchmark)
     for c in legs:
         dates &= {date for date, rate in maps[c].items() if isinstance(rate, (int, float)) and rate > 0}
     if len(dates) < 2:
-        return stock, benchmark, [f"beta_fx_unavailable:no_aligned_rates:{stock_currency}/{benchmark_currency}->{target}"]
+        return {}, {}, [f"beta_fx_unavailable:no_aligned_rates:{stock_currency}/{benchmark_currency}->{target}"]
     return (
         {d: stock[d] * (maps[stock_currency][d] if stock_currency != target else 1) for d in dates},
         {d: benchmark[d] * (maps[benchmark_currency][d] if benchmark_currency != target else 1) for d in dates},

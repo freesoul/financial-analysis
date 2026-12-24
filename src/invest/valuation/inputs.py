@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import copy
 
-from ..errors import ValidationError
 from ..data.market_reference import assert_no_country_double_count
+from ..errors import ValidationError
 from .common import finite_float as _finite
 from .cost_of_capital import WaccInputs, bottom_up_beta, calculate_wacc, cost_of_equity
 from .jurisdiction import resolve_cost_of_debt, resolve_tax_rate
@@ -213,7 +213,12 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
                 if reference is not None:
                     moment = as_of if as_of is not None else _utc_now()
                     resolved = reference.fx_rate(currency, valuation_currency, moment)
-                    rate = float(resolved["reporting_per_valuation"]) if "reporting_per_valuation" in resolved else float(resolved["rate"])
+                    # fx_rate returns valuation units per 1 reporting unit; build_profile
+                    # divides by reporting-per-valuation, so take the reciprocal.
+                    val_per_reporting = float(resolved["rate"])
+                    if val_per_reporting <= 0:
+                        raise ValidationError(f"non-positive FX rate {currency}->{valuation_currency} for {cid}")
+                    rate = 1.0 / val_per_reporting
                 else:
                     raise ValidationError(f"no FX translation available from {currency} to {valuation_currency} for {cid}")
         rate = float(rate)
@@ -322,7 +327,15 @@ def _utc_now():
 
 
 def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-statements
-    profile: dict, cap_data: dict, *, company_id: str | None = None, exposures: dict[str, float] | None = None, exposure_basis: str | None = None, beta_data: dict | None = None, reference=None, as_of=None
+    profile: dict,
+    cap_data: dict,
+    *,
+    company_id: str | None = None,
+    exposures: dict[str, float] | None = None,
+    exposure_basis: str | None = None,
+    beta_data: dict | None = None,
+    reference=None,
+    as_of=None,
 ) -> dict:
     """Transparent cost of capital with financial-institution and noisy-peer beta safeguards."""
     cid = company_id or profile.get("company_id")

@@ -33,7 +33,7 @@ class _NoFxHttp:
 
 class UnseenIssuerCaseTests(unittest.TestCase):
     def test_unseen_archetype_is_named_not_forced(self):
-        payload = {"archetype": "quantum computing platform", "sector": "Technology", "claims": [{"statement": "quantum", "evidence_ids": ["E1"], "category": "fact"}]}
+        payload = {"archetype": "quantum computing platform", "archetype_evidence_ids": ["E1"], "sector": "Technology", "claims": [{"statement": "quantum", "evidence_ids": ["E1"], "category": "fact"}]}
         result = classify_company(_FakeClient(payload), [{"evidence_id": "E1", "text": "quantum computing hardware"}], {"sector": "Technology"})
         self.assertEqual(result.archetype, "quantum computing platform")
         self.assertEqual(result.source, "ai")

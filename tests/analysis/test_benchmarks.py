@@ -42,9 +42,11 @@ class BenchmarkTests(unittest.TestCase):
         adjusted = _monthly_beta_from_series(stock, local, stock_currency="USD", benchmark_currency="EUR", return_currency="USD", fx_series=fx)
         self.assertAlmostEqual(adjusted["beta"], same["beta"], places=10)
         self.assertGreater(abs(raw["beta"] - adjusted["beta"]), 0.01)
+        # Missing FX for a cross-currency pair must NOT produce a mixed-currency
+        # beta; the candidate is marked unusable with a warning.
         missing = _monthly_beta_from_series(stock, local, stock_currency="USD", benchmark_currency="EUR", return_currency="USD")
         self.assertTrue(missing["warnings"])
-        self.assertAlmostEqual(missing["beta"], raw["beta"])
+        self.assertNotIn("beta", missing)
 
     def test_venue_suffixes(self):
         for venue, suffix in (("TOKYO", ".T"), ("HKEX", ".HK"), ("ASX", ".AX"), ("TSX", ".TO")):

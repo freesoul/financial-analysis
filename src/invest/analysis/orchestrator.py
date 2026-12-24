@@ -133,8 +133,10 @@ _SPECIALIZED_ARCHETYPE_TAGS = {
 
 
 def _is_specialized_archetype(archetype: str) -> bool:
-    arch = str(archetype or "").lower()
-    return any(arch in tags or any(tag in arch for tag in tags) for tags in _SPECIALIZED_ARCHETYPE_TAGS.values())
+    """Use the SAME canonical resolver as the valuation engine (no substring drift)."""
+    from ..valuation.archetypes import is_specialized
+
+    return is_specialized(archetype)
 
 
 def _segment_decision(classification, profile: dict) -> dict:
@@ -846,6 +848,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     valuation["cost_of_capital"] = cost_cap
     valuation["profile"] = profile
+    if valuation.get("refused"):
+        interventions.append("valuation_refused:" + str(valuation.get("refusal_reason")))
     valuation_reliability = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
     valuation["valuation_reliability"] = valuation_reliability
     if valuation_reliability.get("central_estimate_refused"):

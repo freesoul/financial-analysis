@@ -191,3 +191,22 @@ class CostOfCapitalReferenceIntegrationTests(unittest.TestCase):
 
         with self.assertRaises(_VE):
             build_cost_of_capital(self._profile("SEK"), self._cap_data(), exposures={"Sweden": 1.0}, beta_data={"company_beta": {"beta": 1.0}, "peers": []})
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_reporting_per_valuation_is_inverse_of_service_rate(self):
+        # Without an FX fixture/reference, we test the direction at the service level:
+        # EUR->USD service rate is USD per EUR; reporting_per_valuation must be its reciprocal.
+        from invest.analysis.financials import _resolve_fx
+        ref = _reference({"DEXUSEU": 1.25})  # 1.25 USD per EUR
+        out = _resolve_fx("EUR", "USD", FakeFred({"DEXUSEU": 1.25}), AS_OF, reference=ref)
+        self.assertAlmostEqual(out["rate"], 1.25, places=9)  # USD per EUR
+        self.assertAlmostEqual(out["reporting_per_valuation"], 1.0 / 1.25, places=9)  # EUR per USD
+
+    def test_triangulation_is_stable_on_repeat(self):
+        ref = _reference({"DEXUSEU": 1.10, "DEXJPUS": 150.0})
+        first = ref.fx_rate("EUR", "JPY", AS_OF)
+        second = ref.fx_rate("EUR", "JPY", AS_OF)
+        self.assertAlmostEqual(first["rate"], second["rate"], places=12)
+        self.assertAlmostEqual(second["rate"], 165.0, places=9)
+

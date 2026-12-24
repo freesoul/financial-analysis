@@ -259,12 +259,14 @@ class MarketReference:
                 rec = self._usd_per_currency(base, as_of)
                 rate = rec["usd_per_currency"]
                 return {**rec, "value": rate, "base": base, "quote": quote, "rate": rate, "status": "verified", "path": "usd_leg"}
-            # 2) Triangulate through USD for a cross pair.
+            # 2) Triangulate through USD for a cross pair. Do NOT cache a synthetic
+            # series id in the direct-series mapping cache: a later call would try to
+            # fetch that fake id from FRED. The two USD legs remain individually
+            # cached, so repeated cross requests are cheap and always recomputed from
+            # their dated observations.
             rec_base = self._usd_per_currency(base, as_of)
             rec_quote = self._usd_per_currency(quote, as_of)
             rate = rec_base["usd_per_currency"] / rec_quote["usd_per_currency"]
-            spec = SeriesSpec(series_id=f"triangulated:{base}/{quote} via DEXUSD", kind="fx", units="quote_per_base", base=base, quote=quote)
-            self._mapping_cache[key] = spec
             return {
                 "base": base,
                 "quote": quote,
@@ -272,7 +274,7 @@ class MarketReference:
                 "value": rate,
                 "status": "verified",
                 "path": "triangulated_usd",
-                "series_id": spec.series_id,
+                "series_id": f"triangulated:{base}/{quote} via USD legs",
                 "components": {"base": rec_base, "quote": rec_quote},
                 "observation_date": rec_quote.get("observation_date"),
                 "retrieved_at": rec_quote.get("retrieved_at"),
@@ -300,8 +302,10 @@ class MarketReference:
         meta, _ = self._client().series_metadata(series_id)
         title = str(meta.get("title") or "").lower()
         units = str(meta.get("units") or "").lower()
-        if base.lower() not in title and quote.lower() not in title:
-            raise ValidationError(f"proposed FX series {series_id} does not reference {base}/{quote}")
+        # Require BOTH currency codes to be referenced so an unrelated same-currency
+        # exchange rate cannot satisfy a cross pair.
+        if base.lower() not in title or quote.lower() not in title:
+            raise ValidationError(f"proposed FX series {series_id} must reference both {base} and {quote}")
         if "rate" not in title and "exchange" not in title and "currency" not in units:
             raise ValidationError(f"proposed FX series {series_id} does not read as an exchange rate")
         obs = self._latest(series_id, as_of)
@@ -320,7 +324,10 @@ class MarketReference:
                 rate = 1.0 / obs["value"]
             else:
                 raise ValidationError("base_per_usd proposal only valid when one leg is USD")
-        self._mapping_cache[(base, quote)] = SeriesSpec(series_id=series_id, kind="fx", units="quote_per_base", base=base, quote=quote)
+        # Do NOT cache the AI-proposed series in the direct mapping cache: the raw
+        # provider value is orientation-specific, so caching it as ``quote_per_base``
+        # would return the reciprocal on a later request. Proposals are re-validated
+        # each time.
         return {**obs, "value": rate, "base": base, "quote": quote, "rate": rate, "status": "verified", "path": "ai_proposed_series"}
 
     # -- Risk-free yields ----------------------------------------------------
@@ -347,7 +354,7 @@ class MarketReference:
             if fatal:
                 raise ValidationError(f"risk-free series {series_id} failed semantic validation: {'; '.join(fatal)}")
         obs = self._latest(series_id, as_of)
-        return {
+        result = {
             **obs,
             "currency": currency,
             "maturity_years": entry["maturity_years"],
@@ -355,7 +362,14 @@ class MarketReference:
             "rate": obs["value"] / 100.0,
             "status": "verified",
             "binding_sovereign": entry["sovereign"],
+            "risk_free_basis": entry.get("basis", "benchmark_sovereign"),
         }
+        if entry.get("sovereign_spread_warning"):
+            # A multi-sovereign aggregate yield embeds sovereign credit spreads; calling
+            # it risk-free while also adding issuer country risk would double-count.
+            result["sovereign_spread_warning"] = entry["sovereign_spread_warning"]
+            result["status"] = "verified_sovereign_proxy"
+        return result
 
     def risk_free_rate_with_proposal(self, currency: str, as_of: datetime, *, proposal: dict, maturity_years: float = 10.0, ai_client=None) -> dict:
         """Resolve a sovereign yield, allowing a validated AI-proposed series."""
@@ -383,8 +397,18 @@ class MarketReference:
         job of ``country_risk_premium``.
         """
         return {
-            "USD": {"series_id": "DGS10", "sovereign": "United States Treasury 10Y", "maturity_years": 10.0},
-            "EUR": {"series_id": "IRLTLT01EZM156N", "sovereign": "Euro area long-term government bond yield (proxy)", "maturity_years": 10.0},
+            "USD": {"series_id": "DGS10", "sovereign": "United States Treasury 10Y", "maturity_years": 10.0, "basis": "benchmark_sovereign"},
+            "EUR": {
+                "series_id": "IRLTLT01EZM156N",
+                "sovereign": "Euro area long-term government bond yield (aggregate proxy)",
+                "maturity_years": 10.0,
+                "basis": "sovereign_yield_proxy",
+                "sovereign_spread_warning": (
+                    "EUR uses a euro-area aggregate government yield, which embeds member sovereign credit spreads; "
+                    "treat as a sovereign-yield proxy and avoid additionally adding euro-area country risk "
+                    "in the discount rate (double counting)."
+                ),
+            },
         }
 
     # -- Consistency checks --------------------------------------------------

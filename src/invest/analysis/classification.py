@@ -182,6 +182,7 @@ def classify_company(
         templates = available_templates or list(KNOWN_ARCHETYPES)
         schema = {
             "archetype": "one of the archetype vocabulary or a new free-text archetype",
+            "archetype_evidence_ids": ["ID backing the archetype choice (required when archetype differs from baseline)"],
             "sector": "free text",
             "industry": "free text",
             "descriptive": {
@@ -220,12 +221,20 @@ def classify_company(
                 source="ai_ungrounded",
                 warnings=[f"classification rejected grounding: {exc}"],
             )
-    result = _coerce_classification(payload, baseline, available_templates or list(KNOWN_ARCHETYPES), source)
+    result = _coerce_classification(payload, baseline, available_templates or list(KNOWN_ARCHETYPES), source, allowed)
     return result
 
 
-def _coerce_classification(payload: dict, baseline: ClassificationResult, available_templates: list[str], source: str) -> ClassificationResult:
+def _coerce_classification(payload: dict, baseline: ClassificationResult, available_templates: list[str], source: str, allowed: set | None = None) -> ClassificationResult:
     archetype = str(payload.get("archetype") or baseline.archetype).strip() or baseline.archetype
+    warnings_early = []
+    # A routing archetype that differs from the deterministic baseline MUST be
+    # backed by cited evidence; otherwise it could silently re-route valuation.
+    if allowed is not None and archetype != baseline.archetype:
+        arche_ev = [e for e in (payload.get("archetype_evidence_ids") or []) if e in allowed]
+        if not arche_ev:
+            warnings_early.append(f"archetype_uncited_reverted_to_baseline:{archetype}->{baseline.archetype}")
+            archetype = baseline.archetype
     sector = str(payload.get("sector") or baseline.sector).strip() or baseline.sector
     industry = str(payload.get("industry") or baseline.industry).strip() or baseline.industry
     descriptive = payload.get("descriptive") or {}
@@ -233,7 +242,7 @@ def _coerce_classification(payload: dict, baseline: ClassificationResult, availa
     concepts = [c for c in concepts_raw if c in CANONICAL_CONCEPTS]
     new_concepts = [c for c in concepts_raw if c not in CANONICAL_CONCEPTS]
     candidates = []
-    warnings = []
+    warnings = list(warnings_early)
     for item in payload.get("template_candidates") or []:
         tid = str((item or {}).get("template_id") or "").strip()
         if not tid:

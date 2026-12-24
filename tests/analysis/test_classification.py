@@ -42,6 +42,7 @@ class ClassificationTests(unittest.TestCase):
     def test_open_vocabulary_unfamiliar_business_is_not_forced(self):
         payload = {
             "archetype": "payments network",
+            "archetype_evidence_ids": ["E1"],
             "sector": "Financial services infrastructure",
             "industry": "Card networks",
             "descriptive": {"business_model": "two-sided network", "revenue_mechanism": "interchange + fees"},
@@ -78,6 +79,7 @@ class ClassificationTests(unittest.TestCase):
     def test_new_concept_is_preserved_not_aliased(self):
         payload = {
             "archetype": "logistics platform",
+            "archetype_evidence_ids": ["E1"],
             "sector": "Industrials",
             "canonical_concepts": ["supply_chain", "custom_last_mile_network"],
             "claims": [{"statement": "logistics", "evidence_ids": ["E1"], "category": "fact"}],
@@ -86,6 +88,13 @@ class ClassificationTests(unittest.TestCase):
         self.assertIn("supply_chain", result.canonical_concepts)
         self.assertIn("custom_last_mile_network", result.new_concepts)
         self.assertNotIn("custom_last_mile_network", result.canonical_concepts)
+
+    def test_uncited_archetype_reverts_to_baseline(self):
+        # AI claims a bank but provides no archetype evidence -> revert to baseline.
+        payload = {"archetype": "bank", "sector": "Technology", "claims": [{"statement": "s", "evidence_ids": ["E1"], "category": "fact"}]}
+        result = classify_company(_FakeClient(payload), EVIDENCE, {"industry": "Software", "sector": "Technology"})
+        self.assertEqual(result.archetype, "operating company")
+        self.assertTrue(any("archetype_uncited_reverted" in w for w in result.warnings))
 
     def test_business_scopes_only_from_sourced_facts(self):
         # No facts -> no scopes (rules stay UNKNOWN), narrative text never used.
