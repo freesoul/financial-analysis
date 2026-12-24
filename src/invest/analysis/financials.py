@@ -387,6 +387,55 @@ def _subsequent_filings(submissions: dict, annual_report_date: str | None, as_of
     return rows[:20]
 
 
+def _financial_freshness(anchor_basis: str, annual_report_date: str | None, interim: dict, subsequent: list[dict], as_of: datetime) -> dict:
+    """Assess whether newer material financial information post-dates the numeric anchor.
+
+    Detects a later earnings release (8-K/6-K Item 2.02) than the structured statement anchor and marks
+    the anchor as potentially stale, so the report discloses the gap instead of presenting the older
+    period as current. No figures are fabricated from unparsed releases.
+    """
+    anchor_period = None
+    if str(anchor_basis).startswith("ttm") and (interim or {}).get("ttm"):
+        anchor_period = (interim.get("ttm") or {}).get("period_end")
+    anchor_period = anchor_period or annual_report_date
+    earnings_releases = []
+    for item in subsequent or []:
+        items = str(item.get("items") or "")
+        if "2.02" in items:
+            earnings_releases.append(item)
+    status = "current_within_anchor"
+    latest_release = None
+    anchor_may_understate = False
+    if earnings_releases:
+        latest_release = max(earnings_releases, key=lambda r: str(r.get("filing_date") or ""))
+        release_date = str(latest_release.get("filing_date") or "")
+        # Structured anchor updates via 10-Q/6-K are reflected in the TTM bridge; a bare 8-K earnings
+        # release after the last structured interim means the numeric anchor likely predates it.
+        structured_after = any(str(i.get("form")) in {"10-Q", "6-K"} and str(i.get("filing_date") or "") > release_date for i in (subsequent or []))
+        if anchor_period and release_date > str(anchor_period) and not structured_after:
+            anchor_may_understate = True
+            status = "newer_earnings_release_not_fully_incorporated"
+    return {
+        "anchor_period_end": anchor_period,
+        "latest_earnings_release": {
+            "filing_date": (latest_release or {}).get("filing_date"),
+            "form": (latest_release or {}).get("form"),
+            "accession": (latest_release or {}).get("accession"),
+            "document": (latest_release or {}).get("document"),
+        }
+        if latest_release
+        else None,
+        "anchor_may_understate_most_recent_period": anchor_may_understate,
+        "status": status,
+        "note": (
+            "A newer earnings release post-dates the numeric statement anchor; its structured figures are not yet parsed, "
+            "so recent-quarter results may be under-represented. Latest released period should be reviewed before relying on the anchor."
+            if anchor_may_understate
+            else "Numeric anchor reflects the latest structured statements or is not superseded by a newer release."
+        ),
+    }
+
+
 def _sec_period_record(facts: dict, metric: str, *, min_days: int, max_days: int, as_of: datetime, end_near: date | None = None, end_before: date | None = None) -> dict | None:
 
     best = None
@@ -984,9 +1033,11 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 filer_fallback["resolved_ticker_cik"] = cik
         except (ProviderError, ValidationError, ValueError, KeyError, OSError):
             pass
+    freshness = _financial_freshness(anchor_basis, annual_report_date, interim, subsequent, as_of)
     data_quality = {
         "annual_filing": inputs["annual_filing"],
         "annual_report_date": annual_report_date,
+        "financial_freshness": freshness,
         "reporting_currency": reporting_currency,
         "inferred_reporting_currency": inferred_currency,
         "filer_fallback": filer_fallback,
@@ -1028,6 +1079,8 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         periods = interim.get("metric_periods", {})
         unbridged_cashflow = sorted(metric for metric in ("operating_cash_flow", "capex", "depreciation_amortization", "sbc") if periods.get(metric) == "annual")
         warnings.append("valuation_anchor_uses_ttm_income; cash-flow metrics carry explicit periods in metric_periods" + (f"; annual-not-bridged:{unbridged_cashflow}" if unbridged_cashflow else ""))
+    if freshness.get("anchor_may_understate_most_recent_period"):
+        warnings.append(f"newer_earnings_release_postdates_numeric_anchor:{freshness['latest_earnings_release']['filing_date'] if freshness.get('latest_earnings_release') else 'unknown'}")
     data_quality["warnings"] = warnings
     return {
         "company_inputs": {

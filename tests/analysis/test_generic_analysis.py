@@ -610,3 +610,30 @@ class ClaimBoundsMissingNotZeroTests(unittest.TestCase):
         bounds = {row["item"]: row for row in result["claim_bounds"]}
         self.assertEqual(bounds["minority_interest"]["bound"], 0.0)
         self.assertEqual(bounds["minority_interest"]["method"], "peer_explicit_zero_bound")
+
+
+class FinancialFreshnessTests(unittest.TestCase):
+    """A newer earnings release than the numeric anchor must be detected and disclosed (7.2G #6)."""
+
+    def test_newer_earnings_release_flags_stale_anchor(self):
+        from invest.analysis.financials import _financial_freshness
+
+        subs = [
+            {"form": "8-K", "filing_date": "2026-12-09", "items": "2.02,9.01", "accession": "a", "document": "d"},
+            {"form": "10-Q", "filing_date": "2026-09-22", "items": "", "accession": "b", "document": "e"},
+        ]
+        result = _financial_freshness("ttm_income_from_sec_10q_bridge", "2025-11-28", {"ttm": {"period_end": "2026-08-28"}}, subs, None)
+        self.assertEqual(result["status"], "newer_earnings_release_not_fully_incorporated")
+        self.assertTrue(result["anchor_may_understate_most_recent_period"])
+        self.assertEqual(result["latest_earnings_release"]["filing_date"], "2026-12-09")
+
+    def test_structured_interim_after_release_is_current(self):
+        from invest.analysis.financials import _financial_freshness
+
+        subs = [
+            {"form": "8-K", "filing_date": "2026-09-10", "items": "2.02", "accession": "a", "document": "d"},
+            {"form": "10-Q", "filing_date": "2026-09-22", "items": "", "accession": "b", "document": "e"},
+        ]
+        result = _financial_freshness("ttm_income_from_sec_10q_bridge", "2025-11-28", {"ttm": {"period_end": "2026-08-28"}}, subs, None)
+        self.assertEqual(result["status"], "current_within_anchor")
+        self.assertFalse(result["anchor_may_understate_most_recent_period"])
