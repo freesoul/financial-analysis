@@ -6,12 +6,12 @@
 from __future__ import annotations
 
 from ..company.analysis import (
-    _classify_business_model,
     _financial_metrics,
     _red_flags,
     _run_ai_roles,
-    _tag_text,
 )
+from ..conditions.sectors import SECTOR_PROXIES
+from .classification import classify_business
 from .evidence import EVIDENCE_KIND_PRIORITY
 
 BUSINESS_KEYWORDS = (
@@ -56,6 +56,38 @@ RISK_KEYWORDS = (
 )
 
 
+def _canonical_sector_id(label: str) -> str | None:
+    """Map a free-text sector label (SIC-derived or provider) to a canonical sector_id.
+
+    Returns ``None`` when the label cannot be resolved so callers can keep the sector explicitly
+    unresolved instead of silently selecting an unrelated default sector.
+    """
+    text = str(label or "").strip().lower()
+    if not text:
+        return None
+    # Direct sector_id or name match against the monitored proxies, plus common synonyms.
+    for _symbol, _ticker, name, sector_id in SECTOR_PROXIES:
+        if sector_id in text or name.lower() in text:
+            return sector_id
+    synonyms = {
+        "information_technology": ("technology", "tech", "software", "semiconductor", "internet", "information technology"),
+        "communication_services": ("communication", "media", "telecom", "streaming", "entertainment", "publishing"),
+        "consumer_discretionary": ("consumer discretionary", "retail", "automotive", "apparel", "restaurant"),
+        "consumer_staples": ("consumer staples", "packaged", "beverages", "food"),
+        "financials": ("financial", "bank", "insurance", "credit"),
+        "industrials": ("industrial", "machinery", "aerospace", "defense", "transportation"),
+        "health_care": ("health", "pharma", "biotech", "medical"),
+        "energy": ("energy", "oil", "gas", "petroleum"),
+        "utilities": ("utilit", "electric", "power"),
+        "real_estate": ("real estate", "reit"),
+        "materials": ("materials", "chemical", "steel", "metals", "mining"),
+    }
+    for sector_id, keys in synonyms.items():
+        if any(key in text for key in keys):
+            return sector_id
+    return None
+
+
 def _conditions_summary(conditions_report: dict, market: dict) -> dict:
     region = str(market.get("country") or "United States").lower()
     regional_map = conditions_report.get("regional_conditions") or {}
@@ -68,16 +100,20 @@ def _conditions_summary(conditions_report: dict, market: dict) -> dict:
     sector_conditions = conditions_report.get("sector_conditions") or {}
     sectors = sector_conditions.get("sectors") if isinstance(sector_conditions, dict) else None
     sector = None
+    sector_resolution = "provided_without_index"
     if isinstance(sectors, list):
-        sector_name = str(market.get("sector") or "").lower()
-        for row in sectors:
-            if sector_name and (sector_name in str(row.get("sector_id", "")).lower() or str(row.get("name", "")).lower() in sector_name):
-                sector = row
-                break
-        if sector is None and sectors:
-            sector = sectors[0]
+        # Check whether the panel itself carries a sector-id caveat (e.g. Materials shown by default).
+        canonical = _canonical_sector_id(market.get("sector") or "")
+        sector_resolution = "unresolved_sector_label" if canonical is None else "matched_canonical_sector"
+        if canonical is not None:
+            for row in sectors:
+                if str(row.get("sector_id", "")).lower() == canonical or canonical in str(row.get("sector_id", "")).lower():
+                    sector = row
+                    break
+        # Never silently select an unrelated default sector (previously sectors[0] => Materials/XLB).
     elif isinstance(sector_conditions, dict):
         sector = sector_conditions
+        sector_resolution = "provided_without_index"
     event = conditions_report.get("event_duration") or {}
     return {
         "as_of": conditions_report.get("as_of"),
@@ -88,6 +124,8 @@ def _conditions_summary(conditions_report: dict, market: dict) -> dict:
         "market_risk": (regional or {}).get("market_risk") if isinstance(regional, dict) else None,
         "risk_bands": (conditions_report.get("structured_inputs") or {}).get("risk_bands"),
         "sector": sector,
+        "sector_resolution": sector_resolution if sector is not None else "unresolved_no_sector_match",
+        "sector_requested": market.get("sector"),
         "event_duration": {
             "event_id": event.get("event_id"),
             "jurisdiction": event.get("jurisdiction"),
@@ -178,9 +216,8 @@ def build_company_research(
         ],
     }
     ai_outputs, ai_status = _run_ai_roles(ai_client, company, role_evidence, facts, metrics, conditions_ctx, {})
-    text_all = " ".join(str(record.get("text") or "") for record in role_evidence).lower()
-    tags = _tag_text(text_all)
-    business_model = _classify_business_model(tags)
+    classification = classify_business(role_evidence, profile=profile, ai_business_payload=ai_outputs.get("business_model"))
+    business_model = classification.classification
     deterministic_flags = _red_flags(company, facts, metrics, [record["evidence_id"] for record in role_evidence])
     # Add evidence-grounded risk keyword flags not covered by M4 deterministic checks.
     for keyword in RISK_KEYWORDS:
@@ -293,7 +330,14 @@ def build_company_research(
         "source": "Reused Milestone 4 AI roles + deterministic business classification, financial metrics and red-flag rules applied to dynamically acquired evidence.",
         "business_model": {
             "classification": business_model,
-            "tags": sorted(tags),
+            "tags": classification.tags,
+            "classification_source": classification.source,
+            "classification_evidence_ids": classification.evidence_ids[:20],
+            "classification_scoping": {
+                "scoping_enabled": classification.scoping_enabled,
+                "business_excerpt_count": classification.business_excerpt_count,
+                "note": classification.note,
+            },
             "claims": business_claims,
             "segments_and_moat_claims": segment_claims,
             "summary": " ".join(str(c.get("statement")) for c in business_claims[:3]) or f"{profile.get('name')} classified as {business_model}; segment detail requires filing excerpts/AI claims.",
