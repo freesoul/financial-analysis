@@ -1,3 +1,9 @@
+> **SUPERSEDED for acceptance purposes by `docs/audit/m7_2g1_acceptance.md` (Milestone 7.2G.1).**
+> An independent review found the attribution and generalization in this file inconsistent with the JSON
+> artifacts (e.g. ADBE accounting-bridge attribution though not applied). Those methodological defects were
+> repaired in 7.2G.1 (multidimensional acceptance, applied-cause attribution, MD/JSON agreement assertion)
+> and the numbers were regenerated. Retained as historical evidence.
+
 # Milestone 7.2G — Package N acceptance record
 
 Status: **acceptance run complete; material limitations disclosed (no fabricated success)**.

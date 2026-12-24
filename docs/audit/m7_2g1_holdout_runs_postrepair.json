@@ -1,0 +1,1300 @@
+{
+  "mode": "package_n_acceptance_runner",
+  "milestone": "7.2G",
+  "run_status": "complete",
+  "generated_at": "2026-12-24T21:33:20.899662Z",
+  "as_of": "2026-12-20T00:00:00Z",
+  "cache_dir": ".cache/invest/analyze",
+  "implementation_fingerprint": {
+    "algorithm": "sha256",
+    "sha256": "43a104afa610058b73f6346c633849bd233be87f2659c770d8b4d80dfcd14b58",
+    "git_head": "1b1b55a1464e0e1837e466c5001ed19151ef50c5",
+    "files": {
+      "src/invest/analysis/classification.py": "0464e13bff05d78b62ec10d839cf8a276f45939291a0e4a54dab4d719d804dc1",
+      "src/invest/analysis/accounting.py": "194ecafcd4f7bf6e7ea10b2533151a87cc31ecf08c34905506a1bc64e851ce36",
+      "src/invest/analysis/guidance.py": "5938fc1b149aa7fcfe47aafa6955de605c0487c248ce66c213b8d5b25716d651",
+      "src/invest/analysis/operating_drivers.py": "9f3d55fe53127eef446a3b52807e8eecd97b7c54dbdb8fa47382414bb3b58124",
+      "src/invest/analysis/research_loop.py": "3340aeb4582337337b63e6a146db9f6439506d11b4c4d7f1e2628a86d8b6ab69",
+      "src/invest/analysis/news.py": "188f14461f76377d44be01a7fb1532fd8011d55a040b239808cbf6fce6842ec9",
+      "src/invest/analysis/geopolitical.py": "da0a6d33e1a2062172e4a6044c44ad774c60b6c4e895beded012549b736d3cea",
+      "src/invest/analysis/orchestrator.py": "2ce3066b6d4d06419cf8534a8b10d8f95262402755b9bc4478d610eb8b1b4b31",
+      "src/invest/analysis/financials.py": "47b66257d48a41bb8b006598a4cc93ec330829ba9d959ce3c65b3b99f6e6f9b6",
+      "src/invest/valuation/methods.py": "165269bd3a5a6f113f51f35ea0b200cb85e52cd14fee1d0d0ed8246e8130c47e"
+    }
+  },
+  "tickers": [
+    "HON",
+    "MET",
+    "SAP",
+    "MA",
+    "EOG"
+  ],
+  "depths": [
+    "standard"
+  ],
+  "runs": [
+    {
+      "ticker": "HON",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.012978,
+      "order": 0,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "HON",
+        "name": "HONEYWELL INTERNATIONAL INC",
+        "cik": "773840"
+      },
+      "base_value_per_share": 272.47368762660807,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "commodity_producer",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "r of products, software, and services for aircrafts that it sells to original equipment manufacturers (OEM) and other customers in a variety of end"
+      },
+      "financials": {
+        "statement_metric_count": 35,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": true,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 1
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 2,
+        "discovered_kinds": [
+          "backlog",
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 4
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 4,
+        "conflicting": 0,
+        "irrelevant": 12,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 107,
+        "unique_source_urls": 32
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "commodity_producer",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 1,
+        "resolved_gap_count": 5,
+        "remaining_gap_count": 2,
+        "remaining_reasons": [
+          "unavailable",
+          "no_route"
+        ],
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 255.25433114070105,
+          "base": 272.47368762660807,
+          "high": 640.2007387614826
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 61.9,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T21:05:43.213700Z"
+      }
+    },
+    {
+      "ticker": "MET",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 1,
+      "analysis_status": "partial",
+      "identity": {
+        "ticker": "MET",
+        "name": "METLIFE INC",
+        "cik": "1099219"
+      },
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": true,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "insurer",
+        "canonical_archetype": "insurer",
+        "sector": "Financial Services",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "y, persistency, interest crediting rates, dividends paid to policyholders, expenses to administer the business, significant or sustai"
+      },
+      "financials": {
+        "statement_metric_count": 31,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 2,
+        "discovered_kinds": [
+          "operating_margin",
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 2
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 13,
+        "conflicting": 0,
+        "irrelevant": 4,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 107,
+        "unique_source_urls": 35
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "insurer",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2812
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 68.1,
+      "confidence_label": "medium",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T21:10:02.617017Z"
+      }
+    },
+    {
+      "ticker": "SAP",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 2,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "SAP",
+        "name": "SAP SE",
+        "cik": "1000184"
+      },
+      "base_value_per_share": 105.68290200370875,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Technology",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": ". The CRO reports to SAP’s Group CFO and is responsible for designing and implementing SAP’s risk management system, with oversight by the Executive Board. Total Revenue by Re"
+      },
+      "financials": {
+        "statement_metric_count": 27,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 1,
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 7,
+        "conflicting": 0,
+        "irrelevant": 4,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 98,
+        "unique_source_urls": 30
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2051
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 104.47027937702578,
+          "base": 105.68290200370875,
+          "high": 135.50568722476518
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 52.3,
+      "confidence_label": "medium",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T21:12:42.895344Z"
+      }
+    },
+    {
+      "ticker": "MA",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 3,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "MA",
+        "name": "Mastercard Inc",
+        "cik": "1141391"
+      },
+      "base_value_per_share": 522.4445683443657,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Financial Services",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "al net revenue increases were attributable to growth in our payment network and value-added services and solutions. BUSINESS • supporti"
+      },
+      "financials": {
+        "statement_metric_count": 32,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 2,
+        "discovered_kinds": [
+          "operating_margin",
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 2
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 10,
+        "conflicting": 0,
+        "irrelevant": 7,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 110,
+        "unique_source_urls": 32
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2857
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 347.7635526405369,
+          "base": 522.4445683443657,
+          "high": 537.0217105526501
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 60.5,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T21:18:26.030383Z"
+      }
+    },
+    {
+      "ticker": "EOG",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 4,
+      "analysis_status": "partial",
+      "identity": {
+        "ticker": "EOG",
+        "name": "EOG RESOURCES INC",
+        "cik": "821189"
+      },
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": false,
+      "valuation_refusal": {
+        "refused": true,
+        "reasons": [
+          "unbounded_claim:short_term_investments"
+        ]
+      },
+      "classification": {
+        "archetype": "commodity producer",
+        "canonical_archetype": "commodity_producer",
+        "sector": "Energy",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "Revenues are recognized for the sale of crude oil and condensate, NGLs and natural gas at the point control o"
+      },
+      "financials": {
+        "statement_metric_count": 29,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 1,
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 9,
+        "conflicting": 0,
+        "irrelevant": 6,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 109,
+        "unique_source_urls": 33
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "commodity_producer",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.1842
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 48.2,
+      "confidence_label": "refused",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T21:24:14.160330Z"
+      }
+    }
+  ],
+  "unattempted_runs": [],
+  "depth_comparison": [
+    {
+      "ticker": "HON",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 272.47368762660807
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 61.9
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "MET",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": null
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 68.1
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "SAP",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 105.68290200370875
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 52.3
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "MA",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 522.4445683443657
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 60.5
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "EOG",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": null
+      },
+      "confidence": {
+        "standard": {
+          "label": "refused",
+          "overall": 48.2
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    }
+  ],
+  "attribution": [
+    {
+      "ticker": "HON",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 272.47368762660807,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "MET",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "SAP",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 105.68290200370875,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "MA",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 522.4445683443657,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "EOG",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    }
+  ],
+  "acceptance": [
+    {
+      "ticker": "HON",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "partial",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "HONEYWELL INTERNATIONAL INC (CIK 773840)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "operating company (canonical commodity_producer)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'newer_earnings_release_not_fully_incorporated'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "general archetype: no specialized bridge required"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "2 driver(s): backlog, revenue"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "5/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 272.47368762660807 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "107 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    },
+    {
+      "ticker": "MET",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "partial",
+        "generalization": "refused"
+      },
+      "generalization": {
+        "overall": "refused",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "METLIFE INC (CIK 1099219)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "insurer (canonical insurer)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'current_within_anchor'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "general archetype: no specialized bridge required"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "2 driver(s): operating_margin, revenue"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "refused",
+            "note": "silent valuation failure: no value and no refusal reason"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "107 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "refused",
+            "note": "silent refusal(s): valuation produced neither a value nor a reason"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core sub-check refused: valuation_template_applicable, honest_refusal"
+      }
+    },
+    {
+      "ticker": "SAP",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "pass",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "SAP SE (CIK 1000184)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "operating company (canonical software_saas)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'current_within_anchor'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "software bridge coherently not applied"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "1 driver(s): revenue"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 105.68290200370875 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "98 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    },
+    {
+      "ticker": "MA",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "Mastercard Inc (CIK 1141391)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "operating company (canonical software_saas)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'newer_earnings_release_not_fully_incorporated'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "software bridge coherently not applied"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "2 driver(s): operating_margin, revenue"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 522.4445683443657 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "110 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    },
+    {
+      "ticker": "EOG",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "EOG RESOURCES INC (CIK 821189)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "commodity producer (canonical commodity_producer)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'newer_earnings_release_not_fully_incorporated'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "general archetype: no specialized bridge required"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "1 driver(s): revenue"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "explicit valuation refusal with reason: unbounded_claim:short_term_investments"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "109 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    }
+  ],
+  "acceptance_check_rules": {
+    "financial_freshness": "pass: current_within_anchor or newer_earnings_release_incorporated_preliminary; partial: another recorded status or anchor_may_understate; refused: no freshness status.",
+    "guidance_utilization": "pass: guidance available and >=1 comparable (agree/differ) comparison; partial: available but no comparable comparison; refused: guidance unavailable.",
+    "management_quality": "pass: high; partial: medium; refused: low or unknown (insufficient evidence).",
+    "economic_dependencies": "pass: >=1 quantitative dependency edge; partial: only qualitative edges; refused: none recorded.",
+    "quantitative_transmission": "pass: >=1 dependency confirmed affecting valuation; partial: quantified edges but none confirmed in valuation; refused: no quantified edge.",
+    "source_relevance": "pass: >=1 verified news event and no conflicting evidence; partial: single-source/conflicting/discovery-only evidence; refused: no relevant evidence.",
+    "industry_specific_accounting": "n/a: general archetype (no bridge needed); pass: bridge applies to forecast and counterfactual verification passed; refused: verification_failed; partial: specialized bridge not applied or not verified.",
+    "valuation_uncertainty": "refused: no base value; pass: justified point estimate and confidence score >= 50; partial: conditional/unjustified estimate or justified estimate with score < 50.",
+    "red_flag_coverage": "n/a: not_applicable; pass: fully_assessed or assessed fraction >= 0.75; partial: partially_assessed or >= 0.50; refused: unassessed/insufficient evidence.",
+    "generalization": "pass: core sub-checks (issuer identity, classification, valuation template applicable-or-honest-refusal, evidence grounding, honest refusal) pass, no supporting sub-check is partial/refused, and the run produced a value or an explicit reasoned refusal; partial: core holds but a supporting sub-check is partial/refused; refused: run failed/malformed or a core sub-check refused. A numeric value alone is never a pass."
+  },
+  "generalization_subcheck_rules": {
+    "issuer_identity_correct": "pass: ticker/CIK/name present and consistent; partial: identity present but incomplete; refused: identity ticker contradicts the record; na: identity fields absent from the compact record.",
+    "classification_appropriate": "pass: archetype present, not the evidence-free default fallback, canonical archetype recorded; partial: default operating-company fallback without evidence or canonical archetype missing; refused: no archetype.",
+    "financial_statements_consistent": "pass: some statement data present and freshness status recorded without contradiction; partial: statements present but freshness status missing; refused: no statement data or a preliminary/anchor contradiction.",
+    "accounting_treatment_appropriate": "pass: general archetype or coherent applies/verification state; partial: canonical mismatch or a non-coherent applies/verification state; refused: no bridge assessment or verification_failed.",
+    "operating_driver_discovery": "pass: driver_count > 0; partial: drivers available but driver_count == 0; refused: no drivers extracted.",
+    "research_completeness": "pass: some gaps resolved and resolved/(resolved+remaining) >= 0.5 (or nothing remains); partial: some resolved below 0.5, or only no_route remain; refused: research-loop artifact missing or remaining gaps with open routes; na: no gaps registered.",
+    "valuation_template_applicable": "pass: a base value was produced OR an explicit refusal carries a reason; refused: silent failure (no value and no reason).",
+    "evidence_grounding": "pass: evidence records and news counts present; partial: only one of the two; refused: neither.",
+    "honest_refusal": "pass: every refusal site (valuation, research, drivers, bridge verification) carries a reason; refused: any silent refusal.",
+    "no_ticker_specific_logic": "verified_by_guard: static, delegated to tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic and tests/analysis/test_generalization.py."
+  },
+  "classification_scope": [
+    {
+      "ticker": "HON",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "MET",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "SAP",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "MA",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "EOG",
+      "scope": "unseen"
+    }
+  ],
+  "cost_summary": {
+    "run_count": 5,
+    "ok_runs": 5,
+    "error_runs": 0,
+    "budget_exhausted_runs": 0,
+    "run_costs_eur": 0.012978,
+    "prior_spend_eur": 1.26,
+    "cumulative_spend_eur": 1.272978,
+    "budget_exhausted": false,
+    "total_budget_eur": 2.0,
+    "remaining_budget_eur": 1.987022,
+    "within_budget": true
+  },
+  "budget": {
+    "total_budget_eur": 2.0,
+    "budget_per_run_eur": 0.5,
+    "spent_eur": 0.012978,
+    "remaining_eur": 1.987022
+  },
+  "consistency_check": "passed"
+}

@@ -1,0 +1,17 @@
+{
+  "algorithm": "sha256",
+  "sha256": "43a104afa610058b73f6346c633849bd233be87f2659c770d8b4d80dfcd14b58",
+  "git_head": "1b1b55a1464e0e1837e466c5001ed19151ef50c5",
+  "files": {
+    "src/invest/analysis/classification.py": "0464e13bff05d78b62ec10d839cf8a276f45939291a0e4a54dab4d719d804dc1",
+    "src/invest/analysis/accounting.py": "194ecafcd4f7bf6e7ea10b2533151a87cc31ecf08c34905506a1bc64e851ce36",
+    "src/invest/analysis/guidance.py": "5938fc1b149aa7fcfe47aafa6955de605c0487c248ce66c213b8d5b25716d651",
+    "src/invest/analysis/operating_drivers.py": "9f3d55fe53127eef446a3b52807e8eecd97b7c54dbdb8fa47382414bb3b58124",
+    "src/invest/analysis/research_loop.py": "3340aeb4582337337b63e6a146db9f6439506d11b4c4d7f1e2628a86d8b6ab69",
+    "src/invest/analysis/news.py": "188f14461f76377d44be01a7fb1532fd8011d55a040b239808cbf6fce6842ec9",
+    "src/invest/analysis/geopolitical.py": "da0a6d33e1a2062172e4a6044c44ad774c60b6c4e895beded012549b736d3cea",
+    "src/invest/analysis/orchestrator.py": "2ce3066b6d4d06419cf8534a8b10d8f95262402755b9bc4478d610eb8b1b4b31",
+    "src/invest/analysis/financials.py": "47b66257d48a41bb8b006598a4cc93ec330829ba9d959ce3c65b3b99f6e6f9b6",
+    "src/invest/valuation/methods.py": "165269bd3a5a6f113f51f35ea0b200cb85e52cd14fee1d0d0ed8246e8130c47e"
+  }
+}
