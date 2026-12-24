@@ -146,6 +146,9 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
         "per_share_fcf": per_share_fcf,
         "dcf_model": model,
         "_value_growth_factors": value_growth_factors,
+        "dividend_yield": _num(analysis.get("dividend_yield")) if isinstance(analysis, dict) else None,
+        "cost_of_equity": _num((analysis.get("cost_of_equity") if isinstance(analysis, dict) else None) or ((valuation.get("cost_of_capital") or {}).get("cost_of_equity"))),
+        "allow_implied_payout": bool(analysis.get("allow_implied_payout")) if isinstance(analysis, dict) else False,
         "share_buyback": share_buyback,
         "shares_growth_annual": shares_growth,
         "revenue_growth_cagr": revenue_growth,
@@ -504,31 +507,36 @@ def _convergence_cap(years: int, inputs: dict) -> float:
 
 
 def _distribution_yield(inputs: dict, price: float, horizon: int) -> dict:
-    """Annual cash-distribution yield to the shareholder over ``horizon``.
+    """Annual cash DIVIDEND yield to the shareholder (per remaining share).
 
-    Gordon consistency: for a fairly-priced firm, total return = cost of capital = growth + yield, so
-    ``distribution_yield = max(0, WACC - intrinsic_growth)`` when explicit dividend/buyback cash is
-    not reported by the research pipeline. When explicit ``dividend_yield`` (and optional
-    ``net_buyback_yield``) are supplied on the inputs, those are used instead. A company that pays out
-    its FCF is NOT a zero-return company: the price return (retained growth) understates total return
-    by the distributed yield. Absence of distribution info is reported as an ESTIMATE (``basis``).
+    Evidence-first: use reported ``dividend_yield`` when available. Per-share buybacks are NOT added
+    here (buybacks change the share count and are captured by the share-count factor on price; adding
+    a buyback yield on top would double count). A Gordon-style ``cost_of_equity - growth`` implied
+    payout is NEVER manufactured by default: it is only produced when the caller explicitly opts in
+    (``allow_implied_payout``) AND a cost of equity is available, and it is labelled a conditional
+    assumption. WACC is an enterprise discount rate and is NOT used as a proxy for the equity-holder
+    payout. When no reported dividend exists, the distribution yield is ``unavailable`` and total
+    return cannot be claimed (price-return only is exposed).
     """
-    explicit_dy = _num(inputs.get("dividend_yield"))
-    explicit_bb = _num(inputs.get("net_buyback_yield")) or 0.0
-    if explicit_dy is not None:
-        return {"annual_yield": max(0.0, explicit_dy + explicit_bb), "basis": "reported_distributions", "explicit": True}
-    model = inputs.get("dcf_model") or {}
-    wacc = _num(model.get("wacc"))
-    if wacc is None:
-        wacc = _num(inputs.get("wacc"))
-    # intrinsic growth over the horizon (blended), from the value path.
+    explicit = _num(inputs.get("dividend_yield"))
+    if explicit is not None:
+        return {"annual_yield": max(0.0, explicit), "basis": "reported_distribution", "explicit": True, "available": True}
+    if not inputs.get("allow_implied_payout"):
+        return {"annual_yield": None, "basis": "unavailable_no_reported_distribution", "explicit": False, "available": False}
+    coe = _num(inputs.get("cost_of_equity"))
     factors = inputs.get("_value_growth_factors") or []
-    growth = None
-    if factors and 0 < horizon < len(factors) and factors[0]:
-        growth = factors[horizon] ** (1.0 / horizon) - 1.0
-    if wacc is None or growth is None:
-        return {"annual_yield": None, "basis": "unavailable", "explicit": False}
-    return {"annual_yield": max(0.0, wacc - growth), "basis": "gordon_estimate_wacc_minus_growth", "explicit": False, "caveat": "estimate; explicit dividend/buyback data not provided"}
+    growth = factors[horizon] ** (1.0 / horizon) - 1.0 if (factors and 0 < horizon < len(factors) and factors[0]) else None
+    if coe is None or growth is None:
+        return {"annual_yield": None, "basis": "unavailable_implied_payout_requires_cost_of_equity_and_growth", "explicit": False, "available": False}
+    # CONDITIONAL implied payout (Gordon, on cost of equity, not WACC). Applies only to a stable
+    # constant-growth firm priced near intrinsic; flagged as an assumption requiring verification.
+    return {
+        "annual_yield": max(0.0, coe - growth),
+        "basis": "conditional_implied_payout_gordon_cost_of_equity",
+        "explicit": False,
+        "available": True,
+        "caveat": "conditional assumption (cost of equity - growth); requires stable growth and near-intrinsic pricing; verify against reported dividends",
+    }
 
 
 def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> dict:
@@ -579,10 +587,16 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         ratio_future = ratio_now + convergence * (1.0 - ratio_now) if cap <= 0.0 else ratio_now + convergence * cap * (1.0 - ratio_now)
         end_price = future_intrinsic * ratio_future
         price_total = end_price / price - 1.0
-        # Total shareholder return adds the (annualised) cash-distribution yield accumulated over the
-        # horizon. Price return alone understates total return for a distributing company.
-        dist_return = (1.0 + dist_yield) ** years - 1.0 if dist_yield is not None else 0.0
-        total = (1.0 + price_total) * (1.0 + dist_return) - 1.0
+        # Total shareholder return = price change + cumulative cash dividends, BOTH relative to the
+        # initial price (simple, cash-flow based). A one-year 100->105 with a 3 dividend returns
+        # (105 + 3)/100 - 1 = 8%. Distributions accumulate (not compounded) to match the cash-flow
+        # definition; per-share buybacks are already reflected in price via the share-count factor, so
+        # they are NOT added again here (no double counting).
+        dist_return = dist_yield * years if dist_yield is not None else 0.0
+        price_and_dist_total = price_total + dist_return
+        # Total return is only CLAIMED when distributions are available; otherwise expose price-return
+        # and mark total as unavailable (do not manufacture distributions to force WACC).
+        total = price_and_dist_total if dist_info.get("available") else price_total
         detail = {
             "future_intrinsic": future_intrinsic,
             "ratio_now": ratio_now,
@@ -591,6 +605,7 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
             "buyback_factor": buyback_factor,
             "price_total": price_total,
             "distribution_total": dist_return,
+            "total_is_conditional": not dist_info.get("available"),
         }
         return total, detail
 
@@ -629,6 +644,8 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         "undiscounted_gap_pct": round((base_value / price - 1.0), 6),
         "distribution_yield_annual": round(dist_yield, 6) if dist_yield is not None else None,
         "distribution_basis": dist_info["basis"],
+        "distribution_available": bool(dist_info.get("available")),
+        "total_return_conditional": bool(central_detail.get("total_is_conditional")) if central_detail else True,
         "price_return_total_central": round(central_detail.get("price_total", float("nan")), 6) if central_detail else None,
         "distribution_return_central": round(central_detail.get("distribution_total", 0.0), 6) if central_detail else None,
     }
@@ -665,18 +682,19 @@ def investment_return_scenarios(
         "inflation": inflation,
         "primary_case": primary_case,
         "convergence_cases": cases,
-        "distributions_available": False,
+        "distributions_available": inputs.get("dividend_yield") is not None,
+        "dividend_yield_used": _num(inputs.get("dividend_yield")),
         "buybacks_available": inputs.get("shares_growth_annual") is not None,
         "buyback_applied": bool(inputs.get("shares_growth_annual")),
         "dcf_model": inputs.get("dcf_model"),
-        "return_basis": "dcf_roll_forward_retained_cash_plus_convergence",
+        "return_basis": "price_return_plus_reported_dividends" if inputs.get("dividend_yield") is not None else "price_return_only_distributions_unavailable",
         "distributions_gap_note": (
-            "The DCF intrinsic value rolls forward the retained operating cash flow (reinvestment, capex, "
-            "working capital and taxes already embedded), so retained cash is counted exactly once via share "
-            "value growth. Explicit cash dividends are not exposed by the research pipeline and are excluded; "
-            "buyback/dilution is applied from the forecast share-count trajectory when available. The return is "
-            "therefore a retained-value + convergence estimate, not a full total-return claim; a dividend payer "
-            "would have a higher total return."
+            "Price return is the DCF roll-forward of retained operating cash flow (reinvestment, capex, working capital and "
+            "taxes embedded) plus valuation convergence; retained cash is counted exactly once via value growth. Reported cash "
+            "dividends are added when available (simple additivity: (P_h + dividends)/P_0 - 1). Per-share buybacks affect "
+            "price via the share-count factor and are not added again. When no dividend is reported, total return is NOT "
+            "claimed (price-return only, flagged conditional); distributions are never manufactured. A conditional implied "
+            "payout (cost of equity - growth) is produced only if explicitly opted in."
         ),
         "results": {},
         "horizons": {},
