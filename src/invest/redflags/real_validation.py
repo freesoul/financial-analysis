@@ -470,9 +470,7 @@ def real_validation_report() -> dict:
     for name in should_clear:
         result = results[name]
         require = REAL_CASES[name].get("if_flagged_require")
-        if result["highest_severity"] in ("high", "critical") and (
-            require is None or (require == "not_structural" and "BUS_STRUCTURAL_DECLINE" in result["actionable_rules"])
-        ):
+        if result["highest_severity"] in ("high", "critical") and (require is None or (require == "not_structural" and "BUS_STRUCTURAL_DECLINE" in result["actionable_rules"])):
             false_positives.append(name)
 
     detection_rate = len(detections) / len(should_flag) if should_flag else None

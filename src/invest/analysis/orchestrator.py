@@ -19,7 +19,6 @@ from ..data.http import CachedHttpClient
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ValidationError
-from ..redflags.context_builder import attach_redflags_to_analysis
 from ..valuation.decision import freeze_valuation
 from ..valuation.engine import value_company
 from ..valuation.external import compare_frozen_to_external, fetch_external_analyst_checks
@@ -52,6 +51,17 @@ def redflags_integration_summary(analysis: dict) -> dict:
         "manual_review": bool((analysis.get("eligibility") or {}).get("manual_review_required") or (consequences.get("purchase_eligibility") or {}).get("requires_manual_review")),
         "blocking_causes": list(consequences.get("critical_causes") or []),
     }
+
+
+def attach_redflags_to_analysis(analysis: dict):
+    """Lazy proxy to the red-flag adapter (kept module-level for patching/tests).
+
+    The redflags adapter imports ``analyze_ticker`` for its convenience path, so a static
+    top-level import here would create an analysis<->redflags cycle; resolve it on first use.
+    """
+    import importlib  # pylint: disable=import-outside-toplevel
+
+    return importlib.import_module("invest.redflags.context_builder").attach_redflags_to_analysis(analysis)
 
 
 def _integrate_redflags(result: dict) -> None:

@@ -13,7 +13,9 @@ Rules for the adapter:
   (filing) dates so findings remain auditable;
 * governance, guidance and capital blocks produced by their own agents are passed through
   unchanged when supplied; a lightweight capital view is derived only from reported facts;
-* nothing here contacts the network, calls OpenAI or mutates the analysis result.
+* payload construction never contacts the network or calls OpenAI. The acquisition helpers
+  (:func:`load_or_analyze`, :func:`payload_for_cli`) delegate to the existing analysis /
+  governance pipeline only when the caller explicitly enables live work.
 """
 # pylint: disable=missing-function-docstring, missing-class-docstring, too-many-arguments, too-many-locals, too-many-branches, too-many-statements, too-many-return-statements, too-many-lines, too-many-instance-attributes, too-few-public-methods, broad-exception-caught, invalid-name, line-too-long
 
@@ -705,12 +707,16 @@ def _quarterly_info(analysis: dict, package: dict) -> dict:
     quality = package.get("financial_data_quality") or analysis.get("financial_data_quality") or {}
     interim = quality.get("interim_reconciliation") or {}
     available = bool(interim.get("available"))
-    periods = int(_num(interim.get("quarter_count")) or 0)
-    if available and periods <= 0 and interim.get("latest_quarter"):
-        periods = 1
+    source_periods = int(_num(interim.get("quarter_count")) or 0)
+    loaded_periods = 0
+    if available:
+        loaded_periods = 1 if interim.get("latest_quarter") else 0
+        if source_periods <= 0:
+            source_periods = loaded_periods
     return {
         "available": available,
-        "periods": periods,
+        "periods": source_periods,
+        "loaded_periods": loaded_periods,
         "latest_quarter": interim.get("latest_quarter"),
         "ttm": interim.get("ttm"),
         "reason": interim.get("reason"),
@@ -785,10 +791,11 @@ def _build_evidence(
         published = _iso(meta.get("filed")) or published_default
         metric_unit = "millions of shares" if metric in ("shares_outstanding", "diluted_shares") else unit
         quote = f"{ticker} {source_metric} = {value:,.3f} {metric_unit} at {period}; source {meta.get('original_tag') or source_metric}."
+        locator_prefix = "actuals" if meta.get("source") == "company_inputs.actuals" else "companyfacts"
         evidence[evidence_id] = {
             "evidence_id": evidence_id,
             "source_url": default_url,
-            "locator": f"companyfacts:{source_metric}@{period}",
+            "locator": f"{locator_prefix}:{source_metric}@{period}",
             "quote": quote,
             "kind": "sec_company_fact" if meta.get("source") != "company_inputs.actuals" else "derived_fact",
             "published_at": published,
@@ -958,11 +965,13 @@ def build_payload_from_analysis(
             all_evidence[evidence_id] = _compact_evidence(analysis_evidence[evidence_id])
 
     resolved_industry, classification = _resolve_industry(industry, analysis, market, identity)
+    industry_unsupported = bool((classification or {}).get("unsupported"))
     business = {}
     peers = _peer_stats(analysis, metrics, facts, market_value_equity_m)
     quarterly = _quarterly_info(analysis, package)
     annual_years = len({period for period, values in period_values.items() if values.get("revenue") is not None or values.get("total_assets") is not None})
-    timeframe_block = history_timeframe(annual_years, quarterly["periods"])
+    timeframe_block = history_timeframe(annual_years, quarterly["loaded_periods"])
+    timeframe_block["quarterly"]["source_periods"] = quarterly["periods"]
     timeframe_block["quarterly_available"] = quarterly["available"]
     if timeframe:
         timeframe_block.update(timeframe)
@@ -970,7 +979,7 @@ def build_payload_from_analysis(
     derived_capital = capital if capital is not None else _derive_capital(facts, prior_facts, history, _explicit_acquisitions(inputs))
     governance_block = governance or {}
     restatements = list(governance_block.get("restatements") or []) if isinstance(governance_block, dict) else []
-    filings = _governance_filings(annual, annual_years, quarterly["periods"])
+    filings = _governance_filings(annual, annual_years, quarterly["loaded_periods"])
 
     limitations = _build_limitations(
         analysis=analysis,
@@ -984,6 +993,7 @@ def build_payload_from_analysis(
         guidance=block,
         guidance_limitations=guidance_limitations,
         industry=resolved_industry,
+        industry_unsupported=industry_unsupported,
         market_value_equity_note=mve_note,
         capital=derived_capital,
     )
@@ -1033,7 +1043,7 @@ def build_payload_from_analysis(
             "altman_variant": _altman_variant(resolved_industry),
             "timeframe": timeframe_block,
             "quarterly": quarterly,
-            "industry_unresolved": resolved_industry is None,
+            "industry_unresolved": resolved_industry is None or industry_unsupported,
             "industry_classification": classification,
             "additional_facts": _additional_facts(actuals),
             "metrics_method": {
@@ -1151,6 +1161,7 @@ def _provenance(
     history_sources: dict[str, dict] = {}
     for (period, metric), meta in history_meta.items():
         history_sources.setdefault(metric, {})[period] = {key: meta.get(key) for key in ("source_metric", "original_tag", "filed") if meta.get(key) is not None}
+    alternative = quality.get("alternative_sources") or {}
     return {
         "ticker": ticker,
         "entity_name": identity.get("name") or market.get("company_name"),
@@ -1163,6 +1174,9 @@ def _provenance(
         "fx_translation": package.get("fx_translation") or quality.get("fx_translation"),
         "ads_ratio": package.get("ads_ratio"),
         "anchor_basis": quality.get("anchor_basis"),
+        "annual_report_date": quality.get("annual_report_date"),
+        "claim_statuses": (inputs.get("actuals") or {}).get("claim_statuses"),
+        "alternative_sources": {"fmp_available": alternative.get("fmp_available"), "fallback_fields": alternative.get("fallback_fields")} if alternative else None,
         "annual_filing": {key: annual.get(key) for key in ("form", "filing_date", "report_date", "accession", "primary_document", "source_url") if annual.get(key) is not None},
         "fact_provenance": fact_provenance,
         "history_sources": history_sources,
@@ -1193,6 +1207,7 @@ def _build_limitations(
     guidance: dict,
     guidance_limitations: list,
     industry: str | None,
+    industry_unsupported: bool,
     market_value_equity_note: str | None,
     capital: dict,
 ) -> list:
@@ -1203,6 +1218,8 @@ def _build_limitations(
     if not quarterly.get("available"):
         reason = quarterly.get("reason") or "no interim/quarterly statements exposed by the analysis"
         limitations.append(f"quarterly/interim numeric statements unavailable ({reason}); annual and TTM anchors are used without fabricating a quarterly series.")
+    elif quarterly.get("periods", 0) > quarterly.get("loaded_periods", 0):
+        limitations.append(f"the analysis exposes {quarterly['periods']} quarterly period(s) but only the latest quarter/TTM anchors were loaded; quarterly trend diagnostics are limited.")
     if not facts:
         limitations.append("no financial-statement facts were available in the analysis package; accounting and capital diagnostics are unassessed.")
     missing_beneish = [key for key in ("cogs", "current_assets", "current_liabilities", "ppe", "depreciation", "sga") if facts.get(key) is None or (prior_facts and prior_facts.get(key) is None)]
@@ -1220,6 +1237,8 @@ def _build_limitations(
         limitations.append("no management guidance commitments were supplied or parsed; the guidance ledger is not evaluated.")
     if industry is None:
         limitations.append("industry tag unresolved; industry-specific diagnostics and templates are not applied.")
+    elif industry_unsupported:
+        limitations.append("industry classified as 'other' with no matching template; industry-specific diagnostics are not applied.")
     if market_value_equity_note:
         limitations.append(market_value_equity_note)
     if not capital.get("acquisitions_covered"):
@@ -1307,8 +1326,12 @@ def _cached_analysis(cache_dir: Path, ticker: str) -> tuple[dict | None, Path | 
             document = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if isinstance(document, dict) and ("financial_package" in document or "company_inputs" in document):
-            return document, path
+        if not isinstance(document, dict) or ("financial_package" not in document and "company_inputs" not in document):
+            continue
+        cached_ticker = str(document.get("ticker") or ((document.get("financial_package") or {}).get("company_inputs") or {}).get("ticker") or "").upper()
+        if cached_ticker and cached_ticker != ticker.upper():
+            continue
+        return document, path
     return None, None
 
 
