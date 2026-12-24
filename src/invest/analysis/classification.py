@@ -268,25 +268,6 @@ SYSTEM_PROMPT = (
     "Return strict JSON."
 )
 
-# Deterministic baseline keyword/SIC maps — retained ONLY as the offline fallback.
-_BASELINE_ARCHETYPE_TOKENS = (
-    ("reit", "equity REIT"),
-    ("real estate investment trust", "equity REIT"),
-    ("bank", "bank"),
-    ("depository", "bank"),
-    ("mortgage finance", "bank"),
-    ("insurance", "insurer"),
-    ("insurer", "insurer"),
-    ("oil", "commodity producer"),
-    ("gas", "commodity producer"),
-    ("mining", "commodity producer"),
-    ("metals", "commodity producer"),
-    ("commodity", "commodity producer"),
-    ("coal", "commodity producer"),
-    ("utility", "regulated utility"),
-    ("utilities", "regulated utility"),
-)
-
 
 @dataclass
 class CompanyClassification:
@@ -303,6 +284,13 @@ class CompanyClassification:
     source: str = "offline_heuristic"
     new_concepts: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    confidence: float = 0.0
+    ambiguity: dict | None = None
+    primary_activity: str = "unknown"
+    secondary_archetypes: list = field(default_factory=list)
+    segment_classifications: list = field(default_factory=list)
+    supporting_evidence: dict = field(default_factory=dict)
+    conflicts: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -317,31 +305,566 @@ class CompanyClassification:
             "source": self.source,
             "new_concepts": list(self.new_concepts),
             "warnings": list(self.warnings),
+            "confidence": self.confidence,
+            "ambiguity": copy.deepcopy(self.ambiguity),
+            "primary_activity": self.primary_activity,
+            "secondary_archetypes": list(self.secondary_archetypes),
+            "segment_classifications": copy.deepcopy(self.segment_classifications),
+            "supporting_evidence": copy.deepcopy(self.supporting_evidence),
+            "conflicts": copy.deepcopy(self.conflicts),
         }
 
 
+# ---------------------------------------------------------------------------
+# Economic classification reconciliation (milestone 7.2G §1)
+# ---------------------------------------------------------------------------
+# Provider industry/sector, SIC, segment composition and business-descriptive evidence are
+# independent observations of the same economics. The old baseline took the first provider token
+# hit (so a machinery maker selling to oil & gas became a "commodity producer"). Reconciliation
+# instead applies an explicit hierarchy:
+#   * sourced segment revenue decides the primary archetype (dominant segment wins; material
+#     secondary segments are exposed, and a non-dominant split is reported as ambiguity);
+#   * the issuer's own activity narrative decides when segment revenue is unavailable;
+#   * provider/SIC metadata only corroborates a decision and never overrides a clear activity
+#     signal;
+#   * mentions of CUSTOMERS, SUPPLIERS or INPUTS are not the issuer's own activity.
+# The regexes describe generic economic mechanisms (what is produced/sold/made, to whom), never
+# company names or tickers.
+
+_ACTIVITY_ARCHETYPE_ORDER = ("bank", "insurer", "equity REIT", "regulated utility", "commodity producer", "operating company")
+
+
+def _phrase_pattern(*phrases: str) -> re.Pattern:
+    """Compile phrases into a word-boundary regex (plural/gerund tolerant)."""
+    parts = [r"[\s\-&/]+".join(re.escape(word) for word in phrase.split()) for phrase in phrases]
+    return re.compile(r"(?<![^\W_])(?:" + "|".join(parts) + r")(?:s|es|ing)?(?![^\W_])", re.IGNORECASE)
+
+
+# Specialized activity mechanisms. A match means the text describes the issuer (or the provider
+# industry/segment) performing this activity, not merely naming the sector.
+_ACTIVITY_PATTERNS = (
+    (
+        "bank",
+        _phrase_pattern(
+            "bank",
+            "bank holding",
+            "banking services",
+            "commercial bank",
+            "retail bank",
+            "investment bank",
+            "mortgage finance",
+            "mortgage lending",
+            "depository",
+            "depository institution",
+            "credit union",
+            "savings bank",
+            "accepts deposits",
+            "accept deposits",
+            "deposit accounts",
+            "customer deposits",
+            "net interest income",
+            "interest income",
+        ),
+    ),
+    (
+        "insurer",
+        _phrase_pattern(
+            "insurance",
+            "insurer",
+            "reinsurance",
+            "policyholder",
+            "insurance premiums",
+            "premium income",
+            "gross premiums",
+            "underwriting income",
+        ),
+    ),
+    (
+        "equity REIT",
+        _phrase_pattern(
+            "reit",
+            "real estate investment trust",
+            "rental income",
+            "rent revenue",
+            "property rentals",
+            "rents properties",
+            "rents its properties",
+        ),
+    ),
+    (
+        "regulated utility",
+        _phrase_pattern(
+            "utility",
+            "utilities",
+            "regulated utility",
+            "electric utility",
+            "gas utility",
+            "water utility",
+            "rate base",
+            "regulated rates",
+            "power distribution",
+            "electricity distribution",
+            "natural gas distribution",
+            "electric power generation",
+            "independent power producer",
+        ),
+    ),
+)
+
+# Commodity terms only imply a producer when the text ties them to production/sale by the issuer.
+_COMMODITY_TERM_RE = _phrase_pattern(
+    "crude oil",
+    "natural gas",
+    "oil",
+    "gas",
+    "coal",
+    "lithium",
+    "copper",
+    "gold",
+    "silver",
+    "minerals",
+    "mineral",
+    "metals",
+    "metal",
+    "mining",
+    "iron ore",
+    "commodities",
+    "commodity",
+    "refined products",
+)
+_PRODUCTION_CONTEXT_RE = re.compile(
+    r"\b(?:produc(?:e|es|ed|ing|tion)|producers?|extract(?:s|ed|ing|ion)|min(?:e|es|ed|ing)|miners?|drill(?:s|ed|ing)?|refin(?:e|es|ed|ing)|"
+    r"sell(?:s|ing)?|sold|sale(?:s)? of|exploration (?:and|&) production|e&p|upstream|midstream|downstream)\b",
+    re.IGNORECASE,
+)
+
+# Contexts in which an industry token names a customer, supplier, input or exposure instead of the
+# issuer's own activity ("sells equipment to oil companies", "exposed to the price of gas", ...).
+_EXPOSURE_OBJECT_RE = re.compile(
+    r"\b(?:purchas(?:e|es|ing)|buys?|buying|inputs?|exposed to|exposure to|demand (?:for|from)|price(?:s)? of|"
+    r"sales? (?:to|into)|used (?:in|by|for)|use in|serv(?:e|es|ing|ic\w*)|customers?|clients?|suppliers?)\b[^.;]{0,40}$",
+    re.IGNORECASE,
+)
+_EXPOSURE_OFFERING_RE = re.compile(
+    r"\b(?:sell(?:s|ing)?|sold|suppl(?:y|ies|ying)|provid(?:e|es|ing)|offer(?:s|ing)?|deliver(?:s|ing)?|distribut(?:e|es|ing)|manufactur(?:e|es|ing)|design(?:s|ing)?|"
+    r"software|platforms?|equipment|machinery|systems?|components?|services?|solutions?|products?|supplies|tools?|instruments?)"
+    r"\b[^.;]{0,60}?\b(?:to|for|in|into|within)\b[^.;]{0,40}$",
+    re.IGNORECASE,
+)
+_EXPOSURE_AFTER_RE = re.compile(
+    r"^\s*(?:(?:[&/,\-]|and)\s*)?(?:\w+\s+){0,1}?(?:production|extraction|drilling|refining|exploration)?\s*"
+    r"(?:equipment|machinery|machine|services?|supplies|suppliers?|tools?|instruments?|components?|systems?|software|platforms?|technology|customers?|clients?|"
+    r"brokers?|brokerage|agencies|advisory|distributors?|retailers?|vehicles?|engines?|turbines?|generators?|motors?|pumps?|valves?)\b",
+    re.IGNORECASE,
+)
+
+# Manufacturing/equipment activity is a hard operating-company signal that can contradict a
+# specialized label. Generic services/products are soft: a bank or REIT also provides services.
+_OPERATING_HARD_RE = re.compile(
+    r"\b(?:manufactur(?:e|es|ing|ed)|assembl(?:e|es|ing|ed)|fabricat(?:e|es|ing|ed)|design(?:s|ing|ed)?|develop(?:s|ing|ed)?|produc(?:e|es|ing))\b"
+    r"[^.;]{0,70}\b(?:equipment|machinery|machine|components?|systems?|devices?|instruments?|tools?|vehicles?|engines?|turbines?|pumps?|robots?|appliances?|semiconductors?|chips?)\b"
+    r"|\b(?:sell|sells|selling|sold|distribut(?:e|es|ing|or)|suppl(?:y|ies|ying))\b"
+    r"[^.;]{0,50}\b(?:equipment|machinery|machine|components?|systems?|devices?|instruments?|tools?|vehicles?|engines?|turbines?|pumps?|software|platforms?)\b",
+    re.IGNORECASE,
+)
+_OPERATING_SOFT_RE = re.compile(
+    r"\b(?:provid(?:e|es|ing)|offer(?:s|ing)?|deliver(?:s|ing)?|sell(?:s|ing)?|distribut(?:e|es|ing)|operat(?:e|es|ing))\b"
+    r"[^.;]{0,70}\b(?:services?|solutions?|products?|software|platforms?|applications?|subscriptions?|fees?)\b"
+    r"|\b(?:payment processing|payment network|transaction processing|merchant acquiring|digital payments|software|saas|subscription|platform)\b",
+    re.IGNORECASE,
+)
+_OPERATING_NOUN_RE = re.compile(
+    r"\b(?:equipment|machinery|machine|manufactur\w*|components?|systems?|devices?|instruments?|tools?|software|platforms?|services?|solutions?|supplies|products?|technology|industrial|"
+    r"brokers?|brokerage|distributors?|retailers?|semiconductors?|chips?|appliances?|vehicles?|engines?|turbines?|generators?|motors?|pumps?|valves?)\b",
+    re.IGNORECASE,
+)
+
+
+def _excerpt(text: str, start: int, end: int, width: int = 60, limit: int = 240) -> str:
+    return text[max(0, start - width) : min(len(text), end + width)].strip()[:limit]
+
+
+def _mentions_as_exposure(text: str, start: int, end: int) -> bool:
+    """True when the token at ``start`` names a customer/supplier/input rather than the issuer."""
+    prefix = re.split(r"[.;!?]", text[max(0, start - 90) : start])[-1]
+    if _EXPOSURE_OBJECT_RE.search(prefix) or _EXPOSURE_OFFERING_RE.search(prefix):
+        return True
+    tail = re.split(r"[.;!?]", text[end : end + 60])[0]
+    return bool(_EXPOSURE_AFTER_RE.search(tail))
+
+
+def _commodity_excerpts(text: str, *, noun_phrases: bool) -> list[str]:
+    """Excerpts where the issuer produces/sells a commodity (not a customer or input)."""
+    excerpts = []
+    for match in _COMMODITY_TERM_RE.finditer(text):
+        start, end = match.span()
+        if text[max(0, start - 5) : start].lower().strip().endswith("data"):
+            continue  # data mining is a software activity, not a commodity
+        if _mentions_as_exposure(text, start, end):
+            continue
+        own = noun_phrases
+        prefix = re.split(r"[.;!?]", text[max(0, start - 90) : start])[-1]
+        verbs = list(_PRODUCTION_CONTEXT_RE.finditer(prefix))
+        if verbs and not re.search(r"\b(?:to|for|in|into|equipment|machinery|services?|supplies|tools?|components?|systems?|customers?|clients?)\b", prefix[verbs[-1].end() :], re.IGNORECASE):
+            own = True
+        tail = re.split(r"[.;!?]", text[end : end + 60])[0]
+        if re.match(r"\s*(?:is |are |was |were )?(?:produced|extracted|mined|drilled|refined|sold|sales?)\b", tail, re.IGNORECASE):
+            own = True
+        if re.match(r"\s*(?:production|exploration|extraction|mining|drilling|refining|e&p|mines?|operations?|properties|assets|projects|sites|producers?|miners?)\b", tail, re.IGNORECASE):
+            own = True
+        if own:
+            excerpts.append(_excerpt(text, start, end))
+    return excerpts
+
+
+def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
+    """Classify an activity narrative into an archetype with its matched evidence excerpts.
+
+    ``noun_phrases`` is used for provider industries/segment names, where a bare noun
+    ("machinery", "oil & gas integrated") is the whole description rather than a sentence.
+    """
+    sample = " ".join(str(text or "").split())
+    matches: dict[str, list[str]] = {}
+    if not sample:
+        return {"archetype": None, "matches": matches, "hard_operating": False}
+    for archetype, pattern in _ACTIVITY_PATTERNS:
+        excerpts = [_excerpt(sample, match.start(), match.end()) for match in pattern.finditer(sample) if not _mentions_as_exposure(sample, match.start(), match.end())]
+        if excerpts:
+            matches[archetype] = excerpts
+    commodity = _commodity_excerpts(sample, noun_phrases=noun_phrases)
+    if commodity:
+        matches["commodity producer"] = commodity
+    if noun_phrases and "regulated utility" in matches and "commodity producer" in matches and re.search(r"\b(?:utilit(?:y|ies)|distribution)\b", sample, re.IGNORECASE):
+        matches.pop("commodity producer")
+    hard = [_excerpt(sample, match.start(), match.end()) for match in _OPERATING_HARD_RE.finditer(sample)]
+    specialized = [archetype for archetype in matches if archetype != "operating company"]
+    if hard:
+        matches["operating company"] = hard
+    elif not specialized:
+        soft = [_excerpt(sample, match.start(), match.end()) for match in _OPERATING_SOFT_RE.finditer(sample)]
+        if soft:
+            matches["operating company"] = soft
+    if noun_phrases and not matches and _OPERATING_NOUN_RE.search(sample):
+        matches["operating company"] = [sample[:160]]
+    archetype = min(matches, key=lambda item: (_ACTIVITY_ARCHETYPE_ORDER.index(item), -len(matches[item]))) if matches else None
+    return {"archetype": archetype, "matches": matches, "hard_operating": bool(hard)}
+
+
+def _primary_activity_text(evidence: list[dict]) -> str:
+    if not evidence:
+        return ""
+    parts = [revenue_model_text(evidence)]
+    parts.extend(str(record.get("classification_text") or "") for record in business_descriptive_evidence(evidence))
+    # Some own-activity sentences ("accepts deposits", "underwrites insurance") are not matched by
+    # the legacy business-sentence scoper. Admit them only when an activity mechanism matches and
+    # the sentence is not risk/supplier boilerplate, so evidence scoping is not weakened.
+    for record in evidence:
+        if record.get("kind") in _NON_BUSINESS_KIND:
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+", str(record.get("text") or "")):
+            if not sentence.strip() or _NON_BUSINESS_SENTENCE.search(sentence):
+                continue
+            if _activity_evidence(sentence)["archetype"] is not None:
+                parts.append(sentence.strip())
+    return " ".join(dict.fromkeys(part for part in parts if part)).strip()
+
+
+def _as_float(value) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_share(value) -> float | None:
+    number = _as_float(value)
+    if number is None:
+        return None
+    if number > 1.0:
+        number /= 100.0
+    return min(1.0, max(0.0, number))
+
+
+def _normalise_segments(raw) -> list[dict]:
+    """Normalise list-of-dicts or name->financials segment evidence into rows."""
+    if not raw:
+        return []
+    pairs = raw.items() if isinstance(raw, dict) else ((None, item) for item in raw)
+    rows = []
+    for name_key, value in pairs:
+        if not isinstance(value, dict):
+            value = {"revenue": value}
+        name = str(value.get("name") or name_key or "").strip()
+        if not name:
+            continue
+        rows.append(
+            {
+                "name": name,
+                "revenue": _as_float(value.get("revenue")),
+                "ebitda": _as_float(value.get("ebitda")),
+                "revenue_share": _as_share(value.get("revenue_share", value.get("share"))),
+                "description": str(value.get("description") or "").strip(),
+                "business_model": str(value.get("business_model") or "").strip(),
+            }
+        )
+    return rows
+
+
+def _segment_classifications(raw) -> list[dict]:
+    rows = _normalise_segments(raw)
+    total_revenue = sum(row["revenue"] for row in rows if row["revenue"] is not None and row["revenue"] > 0)
+    for row in rows:
+        if row["revenue_share"] is None and total_revenue > 0 and row["revenue"] is not None:
+            row["revenue_share"] = round(row["revenue"] / total_revenue, 6)
+        activity = _activity_evidence(" ".join(part for part in (row["name"], row["description"], row["business_model"]) if part), noun_phrases=True)
+        row["archetype"] = activity["archetype"]
+        row["material"] = (row["revenue_share"] or 0.0) >= 0.25
+    return rows
+
+
+def _ordered_archetypes(items) -> list[str]:
+    unique = list(dict.fromkeys(str(item) for item in items if item))
+    return sorted(unique, key=lambda item: (_ACTIVITY_ARCHETYPE_ORDER.index(item) if item in _ACTIVITY_ARCHETYPE_ORDER else len(_ACTIVITY_ARCHETYPE_ORDER), item))
+
+
+def _segment_archetype_decision(rows: list[dict]) -> dict:
+    """Pick the dominant segment archetype; expose material secondary businesses/conflict."""
+    shared = [row for row in rows if row.get("revenue_share") is not None]
+    if not shared:
+        return {"dominant": None, "secondary": [], "competing": [], "conflict": False, "unknown_dominant": False, "partial": False}
+    if sum(float(row["revenue_share"]) for row in shared) < 0.9:
+        # Explicit shares that do not cover substantially all revenue cannot decide the primary.
+        return {"dominant": None, "secondary": [], "competing": [], "conflict": False, "unknown_dominant": True, "partial": True}
+    ranked = sorted(shared, key=lambda row: (-float(row["revenue_share"]), -row["ebitda"] if row.get("ebitda") is not None else float("inf"), str(row["name"])))
+    largest = ranked[0]
+    if not largest.get("archetype"):
+        return {"dominant": None, "secondary": [], "competing": [], "conflict": False, "unknown_dominant": True, "partial": False}
+    secondary = []
+    material_others = []
+    for row in ranked[1:]:
+        if not row.get("archetype") or row["archetype"] == largest["archetype"]:
+            continue
+        if row["revenue_share"] >= 0.25:
+            material_others.append(row)
+            if row["archetype"] not in secondary:
+                secondary.append(row["archetype"])
+    conflict = bool(material_others) and largest["revenue_share"] <= 0.55
+    competing = _ordered_archetypes([largest["archetype"], *secondary]) if conflict else []
+    return {"dominant": largest, "secondary": secondary, "competing": competing, "conflict": conflict, "unknown_dominant": False, "partial": False}
+
+
+def _sic_archetype(code: str, description: str) -> str | None:
+    """Map a standard SIC code/description to an archetype (supporting evidence only)."""
+    digits = re.sub(r"\D", "", str(code or ""))
+    description_activity = _activity_evidence(description, noun_phrases=True)["archetype"] if description else None
+    if digits.startswith("6798"):
+        return "equity REIT"
+    major = digits[:2]
+    if major in {"60", "61"}:
+        return "bank"
+    if major == "63":
+        return "insurer"
+    if major == "49":
+        return "regulated utility"
+    if major in {"10", "12", "13", "14"}:
+        # Equipment/service suppliers in extractive SIC groups are operating companies.
+        return "operating company" if description_activity == "operating company" else "commodity producer"
+    return description_activity
+
+
+def _ambiguity_evidence(segment_rows: list[dict], primary: dict, provider: str | None, sic: str | None) -> dict:
+    return {
+        "segments": [{"name": row["name"], "revenue_share": row["revenue_share"], "archetype": row["archetype"]} for row in segment_rows if (row.get("revenue_share") or 0.0) >= 0.25],
+        "primary_activity": primary["archetype"],
+        "provider": provider,
+        "sic": sic,
+    }
+
+
+def _ambiguity(status: str, competing: list[str], segment_rows: list[dict], primary: dict, provider: str | None, sic: str | None) -> dict:
+    return {"status": status, "competing_archetypes": competing, "evidence": _ambiguity_evidence(segment_rows, primary, provider, sic)}
+
+
+def reconcile_economic_classification(market: dict | None, *, evidence: list[dict] | None = None, segments: list | dict | None = None) -> dict:
+    """Reconcile segment composition, own-activity evidence, provider and SIC metadata.
+
+    Returns the chosen archetype with confidence, ambiguity/conflict details, secondary
+    businesses, segment classifications and auditable supporting evidence. Deterministic and
+    offline: no AI, network or company-specific rules.
+    """
+    market = market or {}
+    industry = str(market.get("industry") or "").strip()
+    sector = str(market.get("sector") or "").strip()
+    description = str(market.get("description") or "").strip()
+    if description.lower().startswith("sec sic"):
+        description = ""
+    sic_raw = market.get("sic") or market.get("sic_code")
+    if isinstance(sic_raw, dict):
+        sic_raw = sic_raw.get("code") or sic_raw.get("sic")
+    sic_code = str(sic_raw or "").strip()
+    sic_description = str(market.get("sic_description") or market.get("sicDescription") or "").strip()
+
+    primary_text = _primary_activity_text(evidence or [])
+    primary = _activity_evidence(primary_text)
+    description_activity = _activity_evidence(description, noun_phrases=True)
+    provider = _activity_evidence(" ".join(part for part in (industry, sector) if part), noun_phrases=True)
+    provider_archetype = provider["archetype"]
+    description_archetype = description_activity["archetype"]
+    sic_archetype = _sic_archetype(sic_code, sic_description)
+    segment_rows = _segment_classifications(segments if segments is not None else market.get("segment_financials"))
+    segment_decision = _segment_archetype_decision(segment_rows)
+
+    conflicts: list[dict] = []
+    secondary: list[str] = []
+    ambiguity = None
+    chosen_source = "default"
+
+    def note_conflict(reference: str, reference_value: str | None, other: str, other_value: str | None) -> None:
+        if reference_value and other_value and reference_value != other_value:
+            conflicts.append({"sources": [reference, other], "detail": f"{reference} implies '{reference_value}' but {other} implies '{other_value}'"})
+
+    dominant = segment_decision["dominant"]
+    if dominant is not None:
+        archetype = dominant["archetype"]
+        chosen_source = "segment_revenue"
+        confidence = 0.55 + min(0.15, max(0.0, (dominant["revenue_share"] - 0.55) * 0.5))
+        secondary = list(segment_decision["secondary"])
+        if primary["archetype"] == archetype:
+            confidence += 0.15
+        elif primary["archetype"]:
+            note_conflict("segment_revenue", archetype, "primary_activity", primary["archetype"])
+        if description_archetype == archetype:
+            confidence += 0.10
+        else:
+            note_conflict("segment_revenue", archetype, "provider_description", description_archetype)
+        if provider_archetype == archetype:
+            confidence += 0.10
+        else:
+            note_conflict("segment_revenue", archetype, "provider", provider_archetype)
+        if sic_archetype == archetype:
+            confidence += 0.05
+        else:
+            note_conflict("segment_revenue", archetype, "sic", sic_archetype)
+        if segment_decision["conflict"]:
+            ambiguity = _ambiguity("material_conflict", segment_decision["competing"], segment_rows, primary, provider_archetype, sic_archetype)
+        elif primary["archetype"] and primary["archetype"] != archetype:
+            ambiguity = _ambiguity("material_conflict", _ordered_archetypes([archetype, primary["archetype"]]), segment_rows, primary, provider_archetype, sic_archetype)
+    elif primary["archetype"]:
+        archetype = primary["archetype"]
+        chosen_source = "primary_activity"
+        confidence = 0.5
+        specialized = [item for item in primary["matches"] if item != "operating company"]
+        if len(specialized) > 1:
+            ambiguity = _ambiguity("material_conflict", _ordered_archetypes(specialized), segment_rows, primary, provider_archetype, sic_archetype)
+        elif specialized and primary["hard_operating"]:
+            ambiguity = _ambiguity("material_conflict", _ordered_archetypes([*specialized, "operating company"]), segment_rows, primary, provider_archetype, sic_archetype)
+        if description_archetype == archetype:
+            confidence += 0.10
+        if provider_archetype == archetype:
+            confidence += 0.10
+        if sic_archetype == archetype:
+            confidence += 0.05
+        for label, value in (("provider_description", description_archetype), ("provider", provider_archetype), ("sic", sic_archetype)):
+            note_conflict("primary_activity", archetype, label, value)
+    elif description_archetype:
+        archetype = description_archetype
+        chosen_source = "provider_description"
+        confidence = 0.35
+        if provider_archetype == archetype:
+            confidence += 0.10
+        if sic_archetype == archetype:
+            confidence += 0.05
+        for label, value in (("provider", provider_archetype), ("sic", sic_archetype)):
+            note_conflict("provider_description", archetype, label, value)
+    elif provider_archetype:
+        archetype = provider_archetype
+        chosen_source = "provider"
+        confidence = 0.3
+        if sic_archetype == archetype:
+            confidence += 0.05
+        note_conflict("provider", archetype, "sic", sic_archetype)
+    elif sic_archetype:
+        archetype = sic_archetype
+        chosen_source = "sic"
+        confidence = 0.25
+    else:
+        archetype = "operating company"
+        chosen_source = "default"
+        confidence = 0.2
+
+    if chosen_source != "primary_activity" and not segment_decision["conflict"] and (segment_decision["dominant"] is None):
+        competing = _ordered_archetypes([archetype, "operating company"] if archetype != "operating company" else [archetype])
+        ambiguity = _ambiguity("insufficient_evidence", competing, segment_rows, primary, provider_archetype, sic_archetype)
+        if segment_decision.get("partial"):
+            ambiguity["evidence"]["reason"] = "segment revenue shares do not cover substantially all revenue"
+        else:
+            ambiguity["evidence"]["reason"] = "dominant segment activity is unknown" if segment_decision["unknown_dominant"] else "no business-descriptive activity evidence"
+
+    if ambiguity:
+        confidence = min(confidence, 0.5 if ambiguity["status"] == "material_conflict" else 0.4)
+    confidence = round(min(0.95, max(0.05, confidence)), 2)
+    primary_activity = (primary["matches"].get(primary["archetype"], [""])[0] if primary["archetype"] else "") or (primary_text[:240] if primary_text else "unknown")
+
+    warnings = []
+    if ambiguity:
+        warnings.append(f"classification_ambiguity:{ambiguity['status']}")
+    warnings.extend(f"classification_conflict:{conflict['sources'][0]}_vs_{conflict['sources'][1]}" for conflict in conflicts)
+
+    return {
+        "archetype": archetype,
+        "archetype_source": chosen_source,
+        "confidence": confidence,
+        "ambiguity": ambiguity,
+        "primary_activity": primary_activity,
+        "secondary_archetypes": secondary,
+        "segment_classifications": segment_rows,
+        "conflicts": conflicts,
+        "warnings": warnings,
+        "supporting_evidence": {
+            "primary_activity": {"archetype": primary["archetype"], "matches": primary["matches"], "source": "business_descriptive_evidence" if primary_text else "unavailable"},
+            "provider_description": {"text": description or None, "archetype": description_archetype},
+            "provider": {"industry": industry or None, "sector": sector or None, "archetype": provider_archetype},
+            "sic": {"code": sic_code or None, "description": sic_description or None, "archetype": sic_archetype},
+            "segments": [{"name": row["name"], "revenue": row["revenue"], "revenue_share": row["revenue_share"], "archetype": row["archetype"]} for row in segment_rows],
+        },
+    }
+
+
 def _offline_archetype(market: dict) -> str:
-    industry = " ".join(str(market.get(key) or "") for key in ("industry", "sector")).lower()
-    for token, archetype in _BASELINE_ARCHETYPE_TOKENS:
-        if token in industry:
-            return archetype
-    return "operating company"
+    return reconcile_economic_classification(market)["archetype"]
 
 
-def baseline_classification(market: dict, *, sector_fallback: str | None = None) -> CompanyClassification:
+def _segment_hints(segment_rows: list[dict]) -> list[dict]:
+    return [{"name": row["name"], "business_model": row["archetype"] or "unknown", "revenue": row["revenue"], "revenue_share": row["revenue_share"]} for row in segment_rows]
+
+
+def baseline_classification(market: dict, *, sector_fallback: str | None = None, evidence: list[dict] | None = None, segments: list | dict | None = None) -> CompanyClassification:
     """Deterministic classification used when AI is unavailable or fails.
 
-    Reproduces the previous behaviour (keyword archetype) but labels its source.
+    Reconciles provider/SIC metadata with the issuer's own activity evidence and any sourced
+    segment revenue; the reconciliation decides the archetype and reports confidence/ambiguity.
     """
     industry = str(market.get("industry") or "").strip() or "unknown"
     sector = str(market.get("sector") or sector_fallback or "unknown").strip() or "unknown"
+    reconciliation = reconcile_economic_classification(market, evidence=evidence, segments=segments)
+    warnings = ["offline_heuristic: AI classification not available; archetype derived from keyword/SIC baseline", *reconciliation["warnings"]]
     return CompanyClassification(
-        archetype=_offline_archetype(market),
+        archetype=reconciliation["archetype"],
         sector=sector,
         industry=industry,
-        descriptive={"business_model": "unknown", "revenue_mechanism": "unknown"},
+        descriptive={"business_model": "unknown", "revenue_mechanism": "unknown", "primary_activity": reconciliation["primary_activity"]},
+        segment_hints=_segment_hints(reconciliation["segment_classifications"]),
         source="offline_heuristic",
-        warnings=["offline_heuristic: AI classification not available; archetype derived from keyword/SIC baseline"],
+        warnings=warnings,
+        confidence=reconciliation["confidence"],
+        ambiguity=reconciliation["ambiguity"],
+        primary_activity=reconciliation["primary_activity"],
+        secondary_archetypes=reconciliation["secondary_archetypes"],
+        segment_classifications=reconciliation["segment_classifications"],
+        supporting_evidence=reconciliation["supporting_evidence"],
+        conflicts=reconciliation["conflicts"],
     )
 
 
@@ -371,7 +894,8 @@ def classify_company(
     Falls back to :func:`baseline_classification` when no AI is available or the
     AI output fails validation.
     """
-    baseline = baseline_classification(market, sector_fallback=sector_fallback)
+    baseline = baseline_classification(market, sector_fallback=sector_fallback, evidence=evidence, segments=market.get("segment_financials"))
+    allowed: set | None = None
     if snapshot is not None:
         payload = copy.deepcopy(snapshot)
         source = "recorded_snapshot"
@@ -419,7 +943,14 @@ def classify_company(
                 industry=payload.get("industry") or baseline.industry,
                 descriptive=payload.get("descriptive") or {},
                 source="ai_ungrounded",
-                warnings=[f"classification rejected grounding: {exc}"],
+                warnings=[f"classification rejected grounding: {exc}", *baseline.warnings],
+                confidence=baseline.confidence,
+                ambiguity=baseline.ambiguity,
+                primary_activity=baseline.primary_activity,
+                secondary_archetypes=baseline.secondary_archetypes,
+                segment_classifications=baseline.segment_classifications,
+                supporting_evidence=baseline.supporting_evidence,
+                conflicts=baseline.conflicts,
             )
     result = _coerce_classification(payload, baseline, available_templates or list(KNOWN_ARCHETYPES), source, allowed)
     return result
@@ -427,14 +958,20 @@ def classify_company(
 
 def _coerce_classification(payload: dict, baseline: CompanyClassification, available_templates: list[str], source: str, allowed: set | None = None) -> CompanyClassification:
     archetype = str(payload.get("archetype") or baseline.archetype).strip() or baseline.archetype
-    warnings_early = []
+    warnings = []
+    arche_ev = [e for e in (payload.get("archetype_evidence_ids") or []) if allowed is None or e in allowed]
+    ai_resolved = False
     # A routing archetype that differs from the deterministic baseline MUST be
     # backed by cited evidence; otherwise it could silently re-route valuation.
-    if allowed is not None and archetype != baseline.archetype:
-        arche_ev = [e for e in (payload.get("archetype_evidence_ids") or []) if e in allowed]
-        if not arche_ev:
-            warnings_early.append(f"archetype_uncited_reverted_to_baseline:{archetype}->{baseline.archetype}")
+    if archetype != baseline.archetype:
+        if allowed is not None and not arche_ev:
+            warnings.append(f"archetype_uncited_reverted_to_baseline:{archetype}->{baseline.archetype}")
             archetype = baseline.archetype
+        else:
+            ai_resolved = True
+    elif baseline.ambiguity and (arche_ev or allowed is None):
+        # A cited AI interpretation confirming the chosen archetype adjudicates the conflict.
+        ai_resolved = True
     sector = str(payload.get("sector") or baseline.sector).strip() or baseline.sector
     industry = str(payload.get("industry") or baseline.industry).strip() or baseline.industry
     descriptive = payload.get("descriptive") or {}
@@ -442,7 +979,6 @@ def _coerce_classification(payload: dict, baseline: CompanyClassification, avail
     concepts = [c for c in concepts_raw if c in CANONICAL_CONCEPTS]
     new_concepts = [c for c in concepts_raw if c not in CANONICAL_CONCEPTS]
     candidates = []
-    warnings = list(warnings_early)
     for item in payload.get("template_candidates") or []:
         tid = str((item or {}).get("template_id") or "").strip()
         if not tid:
@@ -451,6 +987,22 @@ def _coerce_classification(payload: dict, baseline: CompanyClassification, avail
             warnings.append(f"template_candidate_rejected:{tid}:not_in_registry")
             continue
         candidates.append({"template_id": tid, "rationale": (item or {}).get("rationale"), "evidence_ids": (item or {}).get("evidence_ids") or []})
+    confidence = baseline.confidence
+    ambiguity = copy.deepcopy(baseline.ambiguity)
+    supporting = copy.deepcopy(baseline.supporting_evidence)
+    secondary = list(baseline.secondary_archetypes)
+    if ai_resolved:
+        # A cited AI interpretation adjudicates a deterministic conflict.
+        confidence = max(confidence, 0.6)
+        ambiguity = None
+        supporting["ai"] = {"archetype": archetype, "evidence_ids": arche_ev}
+        warnings.append(f"archetype_ai_adjudicated:{baseline.archetype}->{archetype}")
+        secondary = [item for item in secondary if item != archetype]
+    elif archetype == baseline.archetype and source == "ai":
+        confidence = min(0.95, confidence + 0.10)
+    payload_secondary = [str(item).strip() for item in (payload.get("secondary_archetypes") or []) if str(item).strip()]
+    if payload_secondary:
+        secondary = payload_secondary
     return CompanyClassification(
         archetype=archetype,
         sector=sector,
@@ -458,11 +1010,18 @@ def _coerce_classification(payload: dict, baseline: CompanyClassification, avail
         descriptive=descriptive,
         canonical_concepts=concepts,
         template_candidates=candidates,
-        segment_hints=payload.get("segments") or [],
+        segment_hints=payload.get("segments") or baseline.segment_hints,
         citations={c.get("statement"): c.get("evidence_ids") for c in payload.get("claims") or [] if isinstance(c, dict)},
         source=source,
         new_concepts=new_concepts,
         warnings=warnings,
+        confidence=confidence,
+        ambiguity=ambiguity,
+        primary_activity=str(payload.get("primary_activity") or baseline.primary_activity),
+        secondary_archetypes=secondary,
+        segment_classifications=baseline.segment_classifications,
+        supporting_evidence=supporting,
+        conflicts=baseline.conflicts,
     )
 
 
@@ -507,5 +1066,6 @@ __all__ = [
     "classify_business",
     "classify_company",
     "is_boilerplate_or_cover",
+    "reconcile_economic_classification",
     "revenue_model_text",
 ]

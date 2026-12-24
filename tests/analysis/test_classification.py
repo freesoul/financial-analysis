@@ -202,9 +202,14 @@ EVIDENCE = [
 
 class ClassificationTests(unittest.TestCase):
     def test_offline_baseline_is_labelled_and_reproduces_keyword_archetype(self):
-        result = classify_company(None, EVIDENCE, {"industry": "Oil & Gas Integrated", "sector": "Energy"})
+        result = classify_company(None, [], {"industry": "Oil & Gas Integrated", "sector": "Energy"})
         self.assertEqual(result.archetype, "commodity producer")
         self.assertEqual(result.source, "offline_heuristic")
+
+    def test_offline_provider_metadata_cannot_override_primary_activity(self):
+        # Provider industry says oil & gas, but the issuer's own revenue mechanism is payments.
+        result = classify_company(None, EVIDENCE, {"industry": "Oil & Gas Integrated", "sector": "Energy"})
+        self.assertEqual(result.archetype, "operating company")
 
     def test_offline_baseline_without_evidence(self):
         result = classify_company(object(), [], {"industry": "Banks - Diversified", "sector": "Financial Services"})
