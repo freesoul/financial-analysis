@@ -1,20 +1,34 @@
 """Milestone 7.2G-R9 — business-specific operating drivers and two-factor forecasts.
 
-This module extracts deterministic operating drivers from evidence text (subscribers,
-ARPU, units, price, occupancy, store count, take rate, backlog), validates them and,
-only when a complete reconciled two-factor path exists, derives a revenue-growth path.
-It is pure and offline: no AI, network access or hidden assumptions.
+This module extracts deterministic operating drivers from evidence text: revenue and
+segment-revenue levels, revenue/volume/price growth, FX-neutral growth and the implied FX
+effect, operating margin and margin change, subscribers/members, ARPU/ARM, units/volume,
+price (including realized price per barrel), occupancy, store/restaurant count,
+comparable/same-store sales, ARR, RPO, production/reserves, NIM and loan growth. It
+validates them and, when a complete reconciled two-factor path exists, derives a
+revenue-growth path from forward volume and price. It is pure and offline: no AI, network
+access or hidden assumptions.
 
 Design rules
 ------------
-* A two-factor path (``subscribers x ARPU`` or ``units x price``) is quantitative only
-  when both factors are individually validated, unit/currency consistent, belong to the
-  same segment and period, and their product reconciles to reported segment revenue
-  within :data:`RECONCILIATION_TOLERANCE` (5%). Otherwise the pair is refused.
+* A two-factor path (``subscribers x ARPU``, ``members x ARM``, ``units x price`` or
+  ``volume x price``) is quantitative only when both factors are individually validated,
+  unit/currency consistent, belong to the same segment and period, and their product
+  reconciles to reported segment revenue within :data:`RECONCILIATION_TOLERANCE` (5%).
+  Otherwise the pair is refused.
+* Non-pair drivers (revenue level, growth, FX-neutral growth, margins, ARR/RPO, NIM, ...)
+  are captured even when no volume/price pair exists. A numeric value is ``validated``
+  only when it has a parseable period and unit; a value lacking an explicit period (or a
+  count basis) is ``partial``/``qualitative``; a value that cannot be trusted is
+  ``refused``. One-sided bounds carry ``low``/``high`` and are only ``partial``.
 * Missing values never become zero: absent data is represented by ``None`` with a
-  ``refused``/``qualitative`` status and an explicit refusal/limitation.
-* Historical drivers alone never justify a forward volume/price path. The forecast is
-  available only when a validated forward path is supplied for **both** factors.
+  ``refused``/``qualitative`` status and an explicit refusal/limitation. When no numeric
+  driver is found the refusal/limitation list names the vocabulary that was searched.
+* Historical drivers alone never justify a forward volume/price path. The two-factor
+  forecast is available only when a validated forward path is supplied for **both**
+  factors. A growth-based path is allowed only when forward guidance supplies a
+  validated growth basis (``revenue_growth``, or ``fx_neutral_growth`` plus a validated
+  ``fx`` effect); forward volume/price values are never fabricated.
 * Multi-segment forecasts require complete, non-overlapping segment revenue coverage;
   partial coverage refuses the company-level quantitative path.
 * Output ordering and ids are deterministic and independent of evidence order. Issuer
@@ -75,19 +89,56 @@ _CURRENCY_CODES = frozenset(
 
 _DRIVER_UNITS = {
     "subscribers": "subscribers",
+    "members": "members",
     "arpu": "currency/subscriber",
+    "arm": "currency/member",
     "units": "units",
+    "volume": "volume",
     "price": "currency/unit",
     "occupancy": "fraction",
     "stores": "stores",
+    "restaurants": "restaurants",
     "take_rate": "fraction",
     "backlog": "currency",
+    "revenue": "currency",
+    "revenue_growth": "fraction",
+    "volume_growth": "fraction",
+    "price_growth": "fraction",
+    "fx_neutral_growth": "fraction",
+    "fx": "fraction",
+    "operating_margin": "fraction",
+    "margin_change": "fraction",
+    "same_store_sales": "fraction",
+    "arr": "currency",
+    "rpo": "currency",
+    "reserves": "volume",
+    "nim": "fraction",
+    "loan_growth": "fraction",
 }
-_STOCK_COUNT_KINDS = frozenset({"subscribers", "stores"})
-_MONETARY_KINDS = frozenset({"arpu", "price", "backlog"})
-_RATE_KINDS = frozenset({"occupancy", "take_rate"})
-_PAIR_DEFINITIONS = (("subscribers", "arpu"), ("units", "price"))
-_BASIS_RANK = {"average": 0, "period": 1, "point_in_time": 2, "annual": 3, "unstated": 9}
+_STOCK_COUNT_KINDS = frozenset({"subscribers", "members", "stores", "restaurants"})
+_MONETARY_KINDS = frozenset({"arpu", "arm", "price", "backlog", "revenue", "arr", "rpo"})
+_RATE_KINDS = frozenset(
+    {
+        "occupancy",
+        "take_rate",
+        "revenue_growth",
+        "volume_growth",
+        "price_growth",
+        "fx_neutral_growth",
+        "fx",
+        "operating_margin",
+        "same_store_sales",
+        "nim",
+        "loan_growth",
+    }
+)
+_BPS_KINDS = frozenset({"margin_change"})
+_NONNEGATIVE_RATE_KINDS = frozenset({"occupancy", "take_rate", "same_store_sales", "nim"})
+_LEGACY_KINDS = frozenset({"subscribers", "units", "stores", "arpu", "price", "occupancy", "take_rate", "backlog"})
+_STATUS_RANK = {"validated": 0, "partial": 1, "qualitative": 2, "refused": 3}
+_NEGATIVE_DIRECTIONS = frozenset({"declined", "decreased", "contracted", "contraction", "decline", "fell", "down", "was down", "were down"})
+_PAIR_DEFINITIONS = (("subscribers", "arpu"), ("members", "arm"), ("units", "price"), ("volume", "price"))
+_BASIS_RANK = {"average": 0, "period": 1, "year_over_year": 1, "point_in_time": 2, "annual": 3, "unstated": 9}
 _SEGMENT_META_KEYS = frozenset({"consolidated_revenue", "total_revenue", "currency", "reporting_currency", "revenue_unit"})
 
 _I = re.IGNORECASE
@@ -101,11 +152,15 @@ _MONTH_DATE = (
 _PERIOD_PATTERNS = (
     re.compile(rf"(?:fiscal\s+)?(?:year|quarter|three\s+months|six\s+months|nine\s+months|period)\s+ended\s+({_MONTH_DATE})", _I),
     re.compile(rf"(?:as\s+of|at)\s+({_MONTH_DATE})", _I),
+    re.compile(r"\bQ(?P<quarter>[1-4])\s*(?:(?:FY|CY)\s?)?(?P<quarter_year>20\d{2})\b", _I),
     re.compile(r"\bFY\s?(\d{4})\b", _I),
     re.compile(r"(?:full[-\s]?year|fiscal\s+year|calendar\s+year|year)\s+(\d{4})\b", _I),
     re.compile(r"(?:year|quarter|period)\s+ended\s+(?:\w+\s+\d{1,2},?\s+)?(\d{4})\b", _I),
     re.compile(r"\b(?:fiscal|calendar)\s+(\d{4})\b", _I),
 )
+_YEAR_ONLY_PATTERN = re.compile(r"\b(?P<year>20\d{2})\b")
+_PCT = r"\s*(?:%|percent\b)"
+_DIRECTION = r"(?P<direction>grew|increased|rose|were\s+up|was\s+up|gained|up|expanded|improved|declined|decreased|fell|down|contracted)"
 
 _SUBSCRIBER_PATTERNS = (
     re.compile(rf"\b(?:ending\s+|average\s+)?(?:(?:paid|active|total|streaming)\s+)*subscribers?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}", _I),
@@ -122,10 +177,10 @@ _STORE_PATTERNS = (
     re.compile(rf"\b(?:store\s+count|number\s+of\s+stores)\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
 )
 _ARPU_PATTERNS = (
-    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|member|customer))\s*(?:of|was|is|at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
-    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|member|customer))\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
-    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s*(?:of\s+)?(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|member|customer))\b", _I),
-    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|member|customer))\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\s*(?:of|was|is|at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
+    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s*(?:of\s+)?(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\b", _I),
+    re.compile(rf"\b(?:ARPU|average\s+revenue\s+per\s+(?:user|subscriber|customer))\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}", _I),
 )
 _PRICE_PATTERNS = (
     re.compile(
@@ -151,21 +206,137 @@ _BACKLOG_PATTERNS = (
     re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+backlog\b", _I),
     re.compile(rf"\bbacklog\s*(?:of|was|is|totaled|reached|stood\s+at|:|=)?\s*{_NUMBER}{_SCALE}", _I),
 )
-_PATTERN_GROUPS = (
-    ("subscribers", _SUBSCRIBER_PATTERNS),
-    ("units", _UNIT_PATTERNS),
-    ("stores", _STORE_PATTERNS),
-    ("arpu", _ARPU_PATTERNS),
-    ("price", _PRICE_PATTERNS),
-    ("occupancy", _OCCUPANCY_PATTERNS),
-    ("take_rate", _TAKE_RATE_PATTERNS),
-    ("backlog", _BACKLOG_PATTERNS),
+_MEMBER_PATTERNS = (
+    re.compile(rf"\b(?:ending\s+|average\s+)?(?:(?:paid|active|total|loyalty)\s+)*members?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:(?:paid|active|total|loyalty|ending|average)\s+)*members?\b", _I),
+    re.compile(rf"\b(?:ending\s+|average\s+)?(?:member\s+count|number\s+of\s+members)\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
 )
+_ARM_PATTERNS = (
+    re.compile(rf"\b(?:ARM|average\s+revenue\s+per\s+member)\s*(?:of|was|is|at|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\b(?:ARM|average\s+revenue\s+per\s+member)\s*(?:of|was|is|at|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
+)
+_RESTAURANT_PATTERNS = (
+    re.compile(rf"\b{_NUMBER}{_SCALE}\s+(?:restaurants?|restaurant\s+locations?)\b", _I),
+    re.compile(rf"\b(?:restaurant\s+count|number\s+of\s+restaurants)\s+(?:of|was|is|totaled|reached)?\s*{_NUMBER}{_SCALE}", _I),
+)
+_VOLUME_PATTERNS = (
+    re.compile(rf"\bproduction\s+(?:of|was|were|is|totaled|averaged|reached|stood\s+at)\s+{_NUMBER}{_SCALE}\s*(?:barrels?(?:\s+(?:of\s+oil\s+equivalent|per\s+day))?|boe(?:/(?:d|day))?|bbl)\b", _I),
+    re.compile(rf"\b{_NUMBER}{_SCALE}\s*(?:barrels?(?:\s+per\s+day)?|boe(?:/(?:d|day))?|bbl)\s+(?:per\s+day\s+)?(?:of\s+)?(?:production|produced)\b", _I),
+    re.compile(rf"\b(?:total\s+|average\s+)?(?:production\s+)?volumes?\s+(?:of|was|were|is|totaled|reached)\s+{_NUMBER}{_SCALE}\s+(?:units?|barrels?|boe)\b", _I),
+)
+_RESERVES_PATTERNS = (
+    re.compile(rf"\b(?:proved\s+|proven\s+)?reserves?\s+(?:of|were|was|totaled|reached|stood\s+at)\s+{_NUMBER}{_SCALE}\s*(?:barrels?|boe|bbl)\b", _I),
+    re.compile(rf"\b{_NUMBER}{_SCALE}\s*(?:barrels?|boe|bbl)\s+(?:of\s+)?(?:proved\s+|proven\s+)?reserves?\b", _I),
+)
+_REVENUE_PATTERNS = (
+    re.compile(
+        rf"\b(?:total\s+|net\s+|consolidated\s+|segment\s+|quarterly\s+|annual\s+|full[-\s]?year\s+)?revenues?\s+(?:of|was|were|is|totaled|reached|stood\s+at|came\s+in\s+at|:|=)\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}",
+        _I,
+    ),
+    re.compile(
+        rf"\b(?:total\s+|net\s+|consolidated\s+|segment\s+|quarterly\s+|annual\s+|full[-\s]?year\s+)?revenues?\s+(?:of|was|were|is|totaled|reached|stood\s+at|came\s+in\s+at|:|=)\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}",
+        _I,
+    ),
+    re.compile(rf"{_CURRENCY}\s*{_NUMBER}{_SCALE}\s+(?:in\s+)?(?:total\s+|net\s+|consolidated\s+|segment\s+)?revenues?\b", _I),
+)
+_REVENUE_GROWTH_PATTERNS = (
+    re.compile(
+        rf"\b(?:(?:subscription|service|product|segment|total|net|consolidated|advertising|streaming)\s+)*revenues?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}",
+        _I,
+    ),
+    re.compile(rf"\b(?:year[-\s]over[-\s]year\s+)?(?:revenue\s+)?growth\s+(?:of|was|is|came\s+in\s+at)\s+\+?{_NUMBER}{_PCT}", _I),
+    re.compile(rf"\b(?:up|down)\s+\+?{_NUMBER}{_PCT}\s+(?:year[-\s]over[-\s]year|yoy|versus\s+(?:last|prior)\s+year)\b", _I),
+    re.compile(rf"\b(?:(?:subscription|service|product|segment|total|net)\s+)*revenues?\s+(?:\+\s*|plus\s+){_NUMBER}{_PCT}", _I),
+)
+_FX_NEUTRAL_PATTERNS = (
+    re.compile(rf"\+?{_NUMBER}{_PCT}\s+(?:of\s+)?(?:growth\s+)?on\s+an?\s+(?:F/X|FX|foreign[-\s]?exchange|constant[-\s]?currency)(?:[-\s]neutral)?\s+basis", _I),
+    re.compile(rf"(?:F/X|FX|foreign[-\s]?exchange|constant[-\s]?currency)(?:[-\s]neutral)?\s+(?:revenue\s+)?growth\s+(?:of|was|is|came\s+in\s+at)\s+\+?{_NUMBER}{_PCT}", _I),
+    re.compile(rf"(?:grew|increased|rose|up)\s+\+?{_NUMBER}{_PCT}\s+(?:on\s+an?\s+)?(?:F/X|FX|foreign[-\s]?exchange|constant[-\s]?currency)(?:[-\s]neutral)?\b", _I),
+)
+_OPERATING_MARGIN_PATTERNS = (
+    re.compile(rf"\b(?:consolidated\s+|company\s+|adjusted\s+|gaap\s+)?operating\s+margin\s*(?:of|was|were|is|at|came\s+in\s+at|:|=)?\s*{_NUMBER}{_PCT}", _I),
+    re.compile(rf"\b{_NUMBER}{_PCT}\s+(?:consolidated\s+|adjusted\s+|gaap\s+)?operating\s+margin\b", _I),
+)
+_MARGIN_CHANGE_PATTERNS = (
+    re.compile(
+        rf"\b(?:operating\s+)?margins?\s+(?P<direction>expanded|improved|increased|contracted|declined|decreased)\s+(?:by\s+)?{_NUMBER}\s*(?:basis\s+points?|bps?)\b",
+        _I,
+    ),
+    re.compile(
+        rf"\b{_NUMBER}\s*(?:basis\s+points?|bps?)\s+(?:of\s+)?(?:operating\s+)?margin\s+(?P<direction>expansion|improvement|increase|contraction|decline)\b",
+        _I,
+    ),
+)
+_SAME_STORE_PATTERNS = (
+    re.compile(
+        rf"\b(?:comparable|same[-\s]store|comp)\s+(?:store\s+)?sales\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}",
+        _I,
+    ),
+    re.compile(rf"\b(?:comparable|same[-\s]store|comp)\s+(?:store\s+)?sales\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
+    re.compile(rf"\b(?:comparable|same[-\s]store)\s+(?:store\s+)?sales\s+(?:\+\s*|plus\s+){_NUMBER}{_PCT}", _I),
+)
+_ARR_PATTERNS = (
+    re.compile(rf"\bARR\s*(?:of|was|were|is|at|reached|totaled|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\b(?:annual\s+recurring\s+revenue|annualized\s+recurring\s+revenue)\s*(?:of|was|were|is|at|reached|totaled|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\bARR\s*(?:of|was|were|is|at|reached|totaled|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
+)
+_RPO_PATTERNS = (
+    re.compile(rf"\b(?:RPO|remaining\s+performance\s+obligations?)\s*(?:of|was|were|is|at|reached|totaled|:|=)?\s*{_CURRENCY}\s*{_NUMBER}{_SCALE}", _I),
+    re.compile(rf"\b(?:RPO|remaining\s+performance\s+obligations?)\s*(?:of|was|were|is|at|reached|totaled|:|=)?\s*{_NUMBER}{_SCALE}\s*{_CURRENCY}", _I),
+)
+_NIM_PATTERNS = (
+    re.compile(rf"\b(?:net\s+interest\s+margin|NIM)\s*(?:of|was|were|is|at|came\s+in\s+at|:|=)?\s*{_NUMBER}{_PCT}", _I),
+    re.compile(rf"\b{_NUMBER}{_PCT}\s+(?:net\s+interest\s+margin|NIM)\b", _I),
+)
+_LOAN_GROWTH_PATTERNS = (
+    re.compile(rf"\bloans?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}", _I),
+    re.compile(rf"\bloan\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
+)
+_VOLUME_GROWTH_PATTERNS = (
+    re.compile(rf"\b(?:unit\s+)?volumes?\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}", _I),
+    re.compile(rf"\b(?:unit\s+)?volume\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
+)
+_PRICE_GROWTH_PATTERNS = (
+    re.compile(
+        rf"\b(?:average\s+selling\s+price|selling\s+price|price|prices|pricing|price/mix|price\s+and\s+mix)\s+{_DIRECTION}\s+(?:by\s+)?\+?{_NUMBER}{_PCT}",
+        _I,
+    ),
+    re.compile(rf"\b(?:price|pricing|price/mix|price\s+and\s+mix)\s+(?:\+\s*|plus\s+){_NUMBER}{_PCT}", _I),
+    re.compile(rf"\b(?:price|pricing|price/mix)\s+growth\s+(?:of|was)\s+\+?{_NUMBER}{_PCT}", _I),
+)
+_PATTERN_GROUPS = (
+    ("subscribers", _SUBSCRIBER_PATTERNS, None),
+    ("members", _MEMBER_PATTERNS, None),
+    ("units", _UNIT_PATTERNS, None),
+    ("volume", _VOLUME_PATTERNS, None),
+    ("stores", _STORE_PATTERNS, None),
+    ("restaurants", _RESTAURANT_PATTERNS, None),
+    ("arpu", _ARPU_PATTERNS, None),
+    ("arm", _ARM_PATTERNS, None),
+    ("price", _PRICE_PATTERNS, None),
+    ("occupancy", _OCCUPANCY_PATTERNS, None),
+    ("take_rate", _TAKE_RATE_PATTERNS, None),
+    ("backlog", _BACKLOG_PATTERNS, None),
+    ("revenue", _REVENUE_PATTERNS, None),
+    ("revenue_growth", _REVENUE_GROWTH_PATTERNS, ("revenue", "revenues", "sales", "top line", "top-line")),
+    ("fx_neutral_growth", _FX_NEUTRAL_PATTERNS, None),
+    ("operating_margin", _OPERATING_MARGIN_PATTERNS, ("operating",)),
+    ("margin_change", _MARGIN_CHANGE_PATTERNS, ("operating",)),
+    ("same_store_sales", _SAME_STORE_PATTERNS, None),
+    ("arr", _ARR_PATTERNS, None),
+    ("rpo", _RPO_PATTERNS, None),
+    ("reserves", _RESERVES_PATTERNS, None),
+    ("nim", _NIM_PATTERNS, None),
+    ("loan_growth", _LOAN_GROWTH_PATTERNS, None),
+    ("volume_growth", _VOLUME_GROWTH_PATTERNS, None),
+    ("price_growth", _PRICE_GROWTH_PATTERNS, None),
+)
+_SEARCHED_VOCABULARY = "revenue level, revenue/volume/price growth, FX-neutral growth, operating margin and margin change, subscribers/members, ARPU/ARM, units/volume, price/realized price, occupancy, store/restaurant count, comparable/same-store sales, ARR, RPO, production/reserves, NIM and loan growth"
 
 
 @dataclass(frozen=True)
 class OperatingDriver:
-    """One validated, qualitative or refused operating driver with provenance."""
+    """One validated, partial, qualitative or refused operating driver with provenance."""
 
     driver_id: str
     kind: str
@@ -179,6 +350,9 @@ class OperatingDriver:
     evidence_ids: tuple[str, ...]
     status: str
     limitations: tuple[str, ...] = ()
+    low: float | None = None
+    high: float | None = None
+    bound: str | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -188,6 +362,9 @@ class OperatingDriver:
             "period_start": self.period_start,
             "period_end": self.period_end,
             "value": self.value,
+            "low": self.low,
+            "high": self.high,
+            "bound": self.bound,
             "unit": self.unit,
             "currency": self.currency,
             "basis": self.basis,
@@ -210,6 +387,10 @@ class _Candidate:
     status: str = "validated"
     limitations: list[str] = field(default_factory=list)
     reason: str | None = None
+    unit: str | None = None
+    low: float | None = None
+    high: float | None = None
+    bound: str | None = None
 
 
 @dataclass(frozen=True)
@@ -219,6 +400,7 @@ class _RawFact:
     currency: str | None
     start: int
     end: int
+    unit: str | None = None
 
 
 # --- public extraction --------------------------------------------------------------------
@@ -237,7 +419,9 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     Returns::
 
         {
-          "available": bool,
+          "available": bool,            # any validated OR partial driver
+          "driver_count": int,          # validated + partial driver records
+          "discovered_kinds": [str],    # sorted non-refused driver kinds
           "drivers": [OperatingDriver.as_dict()],
           "pairs": [{pair_id, volume, price, volume_kind, price_kind, segment, period_end,
                      computed_revenue, reported_revenue, reported_revenue_absolute,
@@ -250,6 +434,12 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
           "provenance": {...},
         }
 
+    A driver record carries ``kind``, ``value`` (``None`` when refused), ``low``/``high``/``bound``
+    for one-sided figures, ``unit``, ``currency``, ``period_start``/``period_end``, ``basis``,
+    ``evidence_ids`` and a ``status`` of ``validated`` (numeric value with explicit period and
+    unit), ``partial`` (numeric value with an incomplete period/basis or a one-sided bound),
+    ``qualitative`` (recognised signal without a usable numeric value) or ``refused``.
+
     A pair is quantitative (``status="validated"``, ``reconciled=True``) only when the
     product of both factors matches reported segment revenue within
     :data:`RECONCILIATION_TOLERANCE`; otherwise it is returned as ``refused`` with a reason.
@@ -261,14 +451,19 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     candidates: list[_Candidate] = []
     for evidence_id, record in usable_evidence:
         candidates.extend(_candidates_from_record(evidence_id, record, cutoff, segment_names))
+    candidates.extend(_derive_fx_candidates(candidates))
 
     drivers, conflict_refusals = _finalise_candidates(candidates)
     pairs, pair_refusals = _build_pairs(drivers, segment_rows, consolidated_revenue)
     coverage = _coverage(segment_rows, pairs, consolidated_revenue)
 
+    validated_or_partial = [driver for driver in drivers if driver["status"] in {"validated", "partial"}]
+    driver_count = len(validated_or_partial)
+    discovered_kinds = sorted({driver["kind"] for driver in drivers if driver["status"] != "refused"})
+
     limitations: list[str] = []
     if not candidates:
-        limitations.append("no operating-driver vocabulary was found in the usable evidence; no quantitative driver path is available")
+        limitations.append(f"no operating-driver vocabulary was found in the usable evidence; searched {_SEARCHED_VOCABULARY}")
     if not segment_rows:
         limitations.append("segment financials are unavailable; segment-level reconciliation and multi-segment coverage cannot be assessed")
     if segment_names and not any(pair["reconciled"] for pair in pairs):
@@ -277,12 +472,24 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
         limitations.append(f"multi-segment revenue coverage is incomplete ({_format_fraction(coverage['coverage_fraction'])}); a company-level quantitative driver path is refused")
     if any(driver["status"] == "qualitative" for driver in drivers):
         limitations.append("some parsed drivers are qualitative (period/basis/scope not explicit) and are excluded from quantitative reconciliation")
+    if any(driver["status"] == "partial" for driver in drivers):
+        limitations.append("some parsed drivers are partial (period/basis not explicit or one-sided); they are captured as operating signals but excluded from two-factor reconciliation")
     for pair in pairs:
         limitations.extend(pair["limitations"])
 
     refusals = [*conflict_refusals, *pair_refusals]
+    if driver_count == 0:
+        detail = (
+            f"no numeric operating-driver value with a parseable period and unit reached validated/partial status across "
+            f"{len(usable_evidence)} usable evidence record(s); searched {_SEARCHED_VOCABULARY}"
+        )
+        refusals.append(_refusal("no_numeric_operating_driver", detail, stage="extraction"))
+        limitations.append(detail)
+
     return {
-        "available": any(driver["status"] == "validated" for driver in drivers),
+        "available": driver_count > 0,
+        "driver_count": driver_count,
+        "discovered_kinds": discovered_kinds,
         "drivers": drivers,
         "pairs": pairs,
         "coverage": coverage,
@@ -306,11 +513,13 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
 
 
 def propose_driver_forecast(*, drivers: dict, history: list[dict], horizon: int, forward_guidance: dict | None = None) -> dict:
-    """Derive a two-factor revenue-growth path when both forward factors are sourced.
+    """Derive a revenue-growth path from sourced forward volume/price or forward growth.
 
     ``drivers`` is the output of :func:`extract_operating_drivers`. ``history`` is a list of
     historical rows with ``period_end`` and revenue in ``revenue`` or ``metrics.revenue``.
-    ``forward_guidance`` must supply a **validated** forward path for both components::
+
+    Two-factor path (preferred): ``forward_guidance`` must supply a **validated** forward path
+    for both components of a reconciled pair::
 
         {
           "subscribers": {"status": "validated", "source": "...", "values": [...]},
@@ -326,35 +535,61 @@ def propose_driver_forecast(*, drivers: dict, history: list[dict], horizon: int,
     ``year_values`` (mapping year -> value), ``growth_rates`` plus ``base_value``, or a sourced
     scalar ``value``. Every entry needs a non-empty ``source`` and ``status="validated"``.
 
+    Growth-based path (fallback when no complete two-factor path is available): a **validated**
+    forward growth basis may be supplied as ``revenue_growth``, or as ``fx_neutral_growth``
+    optionally combined with a separately validated ``fx`` effect::
+
+        {
+          "revenue_growth": {"status": "validated", "source": "company outlook", "values": [0.12, 0.10]},
+          # or
+          "fx_neutral_growth": {"status": "validated", "source": "...", "values": [0.11, 0.09]},
+          "fx": {"status": "validated", "source": "...", "values": [0.01, 0.01]},
+        }
+
     Returns::
 
         {
           "available": bool,
           "revenue_growth": [fraction per year],
-          "basis": [{year, volume, price, source, ...}],
+          "basis": [{year, volume, price, source, ...}] or [{year, growth, source, ...}],
+          "basis_kind": "two_factor" | "growth" | None,
           "refusals": [...],
           "limitations": [...],
           "pair_id"/"pair_ids", "segment"/"segments", "base_revenue", "base_year",
           "currency", "evidence_ids",
         }
 
-    If either forward factor is missing or unvalidated the function refuses: it never
-    extrapolates historical drivers or inserts zero paths.
+    If neither a complete forward two-factor path nor a validated forward growth basis is
+    available the function refuses: it never extrapolates historical drivers, fabricates forward
+    volume/price values, or inserts zero paths.
     """
     horizon = int(horizon)
     if horizon < 1:
         raise ValueError("horizon must be at least 1")
     drivers = drivers if isinstance(drivers, dict) else {}
     limitations = [str(item) for item in drivers.get("limitations") or [] if item]
+    two_factor, refusals, two_factor_limitations = _two_factor_forecast(drivers, history, horizon, forward_guidance, limitations)
+    if two_factor is not None:
+        return two_factor
+    growth, growth_refusal = _growth_forecast(drivers, history, horizon, forward_guidance, two_factor_limitations)
+    if growth is not None:
+        return growth
+    if growth_refusal is not None:
+        refusals = [*refusals, growth_refusal]
+    return _unavailable_forecast(refusals, two_factor_limitations)
+
+
+def _two_factor_forecast(drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str]) -> tuple[dict | None, list[dict], list[str]]:
+    limitations = list(limitations)
     selected, selection_refusal = _select_pairs(drivers)
     if selection_refusal is not None:
-        return _unavailable_forecast([selection_refusal], limitations)
+        return None, [selection_refusal], limitations
 
     latest = _latest_history_revenue(history)
     if latest is None:
         pair_years = [int(pair["period_end"][:4]) for pair in selected if str(pair.get("period_end") or "")[:4].isdigit()]
         if not pair_years:
-            return _unavailable_forecast([_refusal("history_revenue_unavailable", "no usable historical revenue and no driver period is available to anchor year 1", stage="forecast")], limitations)
+            return None, [_refusal("history_revenue_unavailable", "no usable historical revenue and no driver period is available to anchor year 1", stage="forecast")], limitations
         base_year = max(pair_years)
         limitations.append("historical revenue is unavailable; year-1 growth is anchored to the reconciled driver revenue and the driver period end")
     else:
@@ -367,24 +602,25 @@ def propose_driver_forecast(*, drivers: dict, history: list[dict], horizon: int,
     for pair in selected:
         volume_path, volume_refusal = _resolve_forward_path(forward_guidance, pair["volume_kind"], pair, horizon, start_year, segment_count, pair.get("volume_value"))
         if volume_refusal is not None:
-            return _unavailable_forecast([volume_refusal], limitations)
+            return None, [volume_refusal], limitations
         price_path, price_refusal = _resolve_forward_path(forward_guidance, pair["price_kind"], pair, horizon, start_year, segment_count, pair.get("price_value"))
         if price_refusal is not None:
-            return _unavailable_forecast([price_refusal], limitations)
+            return None, [price_refusal], limitations
         resolved.append({"pair": pair, "volume": volume_path, "price": price_path})
 
     currencies = {row["price"]["currency"] for row in resolved if row["price"].get("currency")}
     if len(currencies) > 1:
-        return _unavailable_forecast([_refusal("mixed_currency_segments", f"segment revenue paths are expressed in multiple currencies: {sorted(currencies)}", stage="forecast")], limitations)
+        return None, [_refusal("mixed_currency_segments", f"segment revenue paths are expressed in multiple currencies: {sorted(currencies)}", stage="forecast")], limitations
     currency = next(iter(currencies), None)
 
     base_revenue = sum(float(row["pair"]["reported_revenue_absolute"]) for row in resolved)
     if base_revenue <= 0:
-        return _unavailable_forecast([_refusal("nonpositive_base_revenue", "reconciled driver revenue is not positive", stage="forecast")], limitations)
+        return None, [_refusal("nonpositive_base_revenue", "reconciled driver revenue is not positive", stage="forecast")], limitations
     if latest is not None:
         history_scale, _history_difference = _match_absolute_scale(latest[1], base_revenue)
         if history_scale is None:
-            return _unavailable_forecast(
+            return (
+                None,
                 [
                     _refusal(
                         "history_base_does_not_reconcile",
@@ -423,21 +659,26 @@ def propose_driver_forecast(*, drivers: dict, history: list[dict], horizon: int,
     if multi:
         limitations.append("company revenue path is the sum of complete, non-overlapping segment two-factor paths")
     limitations.append("revenue growth is derived from sourced forward volume and price paths; historical driver trends are not extrapolated")
-    return {
-        "available": True,
-        "revenue_growth": revenue_growth,
-        "basis": basis,
-        "refusals": [],
-        "limitations": _dedupe(limitations),
-        "pair_id": None if multi else resolved[0]["pair"]["pair_id"],
-        "pair_ids": [row["pair"]["pair_id"] for row in resolved],
-        "segment": None if multi else resolved[0]["pair"].get("segment"),
-        "segments": [row["pair"].get("segment") for row in resolved] if multi else None,
-        "base_revenue": round(base_revenue, 6),
-        "base_year": base_year,
-        "currency": currency,
-        "evidence_ids": evidence_ids,
-    }
+    return (
+        {
+            "available": True,
+            "revenue_growth": revenue_growth,
+            "basis": basis,
+            "basis_kind": "two_factor",
+            "refusals": [],
+            "limitations": _dedupe(limitations),
+            "pair_id": None if multi else resolved[0]["pair"]["pair_id"],
+            "pair_ids": [row["pair"]["pair_id"] for row in resolved],
+            "segment": None if multi else resolved[0]["pair"].get("segment"),
+            "segments": [row["pair"].get("segment") for row in resolved] if multi else None,
+            "base_revenue": round(base_revenue, 6),
+            "base_year": base_year,
+            "currency": currency,
+            "evidence_ids": evidence_ids,
+        },
+        [],
+        limitations,
+    )
 
 
 # --- public application -------------------------------------------------------------------
@@ -453,7 +694,9 @@ def apply_driver_forecast(*, assumptions: list[dict], driver_forecast: dict) -> 
     leaves the assumptions untouched and records the refusal in ``meta``.
 
     ``meta`` records ``applied``, ``replaced``, ``refused``, ``already_applied``,
-    ``prior_values``, ``prior_provenance``, ``new_values``, ``pair_id`` and ``evidence_ids``.
+    ``prior_values``, ``prior_provenance``, ``new_values``, ``pair_id``, ``basis_kind`` and
+    ``evidence_ids``. ``basis_kind`` is ``two_factor`` for a reconciled volume/price path or
+    ``growth`` for a validated forward growth-guidance path.
     """
     rows = copy.deepcopy(list(assumptions or []))
     forecast = driver_forecast if isinstance(driver_forecast, dict) else {}
@@ -464,6 +707,7 @@ def apply_driver_forecast(*, assumptions: list[dict], driver_forecast: dict) -> 
         "refused": False,
         "already_applied": False,
         "metric": "revenue_growth",
+        "basis_kind": forecast.get("basis_kind"),
         "reasons": [],
         "prior_values": None,
         "prior_provenance": None,
@@ -510,17 +754,24 @@ def apply_driver_forecast(*, assumptions: list[dict], driver_forecast: dict) -> 
     prior_evidence_ids = copy.deepcopy(row.get("evidence_ids"))
     new_values = [round(float(value), 10) for value in growth]
     pair_ids = list(forecast.get("pair_ids") or ([forecast.get("pair_id")] if forecast.get("pair_id") else []))
+    basis_kind = forecast.get("basis_kind")
     source = "; ".join(str(item.get("source")) for item in forecast.get("basis") or [] if item.get("source"))
     row["values"] = new_values
     row["provenance"] = "derived_calculation"
     row["evidence_ids"] = list(forecast.get("evidence_ids") or [])
-    row["rationale"] = (
-        f"Revenue growth derived from reconciled two-factor operating drivers ({', '.join(pair_ids) or 'validated pair'}); sourced forward volume and price paths, not historical extrapolation."
-    )
-    row["mechanism"] = "two-factor operating driver path: revenue_t = volume_t x price_t reconciled to reported segment revenue"
-    row["uncertainty"] = {"basis": "two-factor operating driver forecast", "pair_ids": pair_ids, "sources": source or None}
+    if pair_ids:
+        row["rationale"] = f"Revenue growth derived from reconciled two-factor operating drivers ({', '.join(pair_ids)}); sourced forward volume and price paths, not historical extrapolation."
+        row["mechanism"] = "two-factor operating driver path: revenue_t = volume_t x price_t reconciled to reported segment revenue"
+        row["uncertainty"] = {"basis": "two-factor operating driver forecast", "pair_ids": pair_ids, "sources": source or None}
+    else:
+        row["rationale"] = (
+            "Revenue growth sourced from validated forward growth guidance (reported revenue growth or FX-neutral growth plus a validated FX effect); historical driver trends are not extrapolated."
+        )
+        row["mechanism"] = "growth-based operating driver path: revenue_growth_t taken from validated forward growth guidance"
+        row["uncertainty"] = {"basis": "growth-based operating driver forecast", "pair_ids": [], "sources": source or None}
     row["driver_forecast"] = {
         "applied": True,
+        "basis_kind": basis_kind,
         "pair_ids": pair_ids,
         "prior_values": prior_values,
         "prior_provenance": prior_provenance,
@@ -535,6 +786,7 @@ def apply_driver_forecast(*, assumptions: list[dict], driver_forecast: dict) -> 
             "prior_provenance": prior_provenance,
             "new_values": new_values,
             "reasons": [],
+            "basis_kind": basis_kind,
         }
     )
     return rows, meta
@@ -581,6 +833,12 @@ def _parse_month_date(text: str) -> date | None:
 
 
 def _period_from_match(match: re.Match) -> date | None:
+    groups = match.groupdict()
+    if groups.get("quarter") and groups.get("quarter_year"):
+        quarter = int(groups["quarter"])
+        month = quarter * 3
+        day = {3: 31, 6: 30, 9: 30, 12: 31}[month]
+        return date(int(groups["quarter_year"]), month, day)
     raw = match.group(1)
     if re.fullmatch(r"\d{4}", raw):
         return date(int(raw), 12, 31)
@@ -606,6 +864,9 @@ def _period_from_value(value) -> date | None:
             parsed = _period_from_match(match)
             if parsed is not None:
                 return parsed
+    year = _YEAR_ONLY_PATTERN.search(text)
+    if year:
+        return date(int(year.group("year")), 12, 31)
     return None
 
 
@@ -620,7 +881,15 @@ def _nearest_period(text: str, anchor: int) -> date | None:
             key = (distance, -match.start())
             if best is None or key < best[0]:
                 best = (key, parsed)
-    return best[1] if best else None
+    if best is not None:
+        return best[1]
+    year_match: tuple[tuple[int, int], date] | None = None
+    for match in _YEAR_ONLY_PATTERN.finditer(text):
+        distance = abs((match.start() + match.end()) // 2 - anchor)
+        key = (distance, -match.start())
+        if year_match is None or key < year_match[0]:
+            year_match = (key, date(int(match.group("year")), 12, 31))
+    return year_match[1] if year_match else None
 
 
 def _record_period(record: dict, metadata: dict) -> tuple[date | None, str | None]:
@@ -663,8 +932,10 @@ def _candidates_from_record(evidence_id: str, record: dict, cutoff: date, segmen
     record_period, record_period_start = _record_period(record, metadata)
     segment = _segment_for_record(text, record, metadata, segment_names)
     candidates: list[_Candidate] = []
-    for kind, patterns in _PATTERN_GROUPS:
+    for kind, patterns, context_terms in _PATTERN_GROUPS:
         for fact in _collect_facts(text, patterns, kind):
+            if context_terms is not None and not _has_context(text, fact.start, fact.end, context_terms):
+                continue
             candidates.append(
                 _validate_fact(
                     fact,
@@ -681,26 +952,60 @@ def _candidates_from_record(evidence_id: str, record: dict, cutoff: date, segmen
     return candidates
 
 
+def _has_context(text: str, start: int, end: int, terms: tuple[str, ...]) -> bool:
+    window = text[max(0, start - 120) : min(len(text), end + 120)].lower()
+    return any(term in window for term in terms)
+
+
 def _collect_facts(text: str, patterns: tuple[re.Pattern, ...], kind: str) -> list[_RawFact]:
     facts: list[_RawFact] = []
     for pattern in patterns:
         for match in pattern.finditer(text):
+            groups = match.groupdict()
             raw_value = match.group("value").replace(",", "")
-            if kind in _RATE_KINDS:
-                value = float(raw_value) / 100.0
+            parsed = float(raw_value)
+            if kind in _BPS_KINDS:
+                value = parsed / 10000.0
+                currency = None
+            elif kind in _RATE_KINDS:
+                value = parsed / 100.0
                 currency = None
             else:
-                scale = _SCALE_FACTORS.get(str(match.groupdict().get("scale") or "").lower(), 1.0)
-                value = float(raw_value) * scale
-                currency = _normalise_currency(match.groupdict().get("currency"))
-            fact = _RawFact(kind=kind, value=value, currency=currency, start=match.start(), end=match.end())
+                scale = _SCALE_FACTORS.get(str(groups.get("scale") or "").lower(), 1.0)
+                value = parsed * scale
+                currency = _normalise_currency(groups.get("currency"))
+            if str(groups.get("direction") or "").strip().lower() in _NEGATIVE_DIRECTIONS:
+                value = -abs(value)
+            fact = _RawFact(
+                kind=kind,
+                value=value,
+                currency=currency,
+                start=match.start(),
+                end=match.end(),
+                unit=_unit_for_fact(kind, text, match.start(), match.end()),
+            )
             _merge_fact(facts, fact)
     return facts
 
 
+def _unit_for_fact(kind: str, text: str, start: int, end: int) -> str | None:
+    if kind not in {"volume", "reserves", "price"}:
+        return None
+    window = text[max(0, start - 24) : min(len(text), end + 24)].lower()
+    if kind in {"volume", "reserves"}:
+        per_day = bool(re.search(r"\bper\s+day\b|/\s*(?:d|day)\b|\ba\s+day\b", window))
+        boe = "boe" in window
+        if per_day:
+            return "boe/day" if boe else "barrels/day"
+        return "boe" if boe else "barrels"
+    if re.search(r"\bper\s+barrel\b|/\s*bbl\b|\bper\s+bbl\b", window):
+        return "currency/barrel"
+    return None
+
+
 def _merge_fact(facts: list[_RawFact], fact: _RawFact) -> None:
     for index, existing in enumerate(facts):
-        if existing.kind != fact.kind:
+        if existing.kind != fact.kind or existing.unit != fact.unit:
             continue
         overlaps = fact.start < existing.end and existing.start < fact.end
         if not overlaps or not math.isclose(existing.value, fact.value, rel_tol=1e-9, abs_tol=1e-9):
@@ -730,6 +1035,7 @@ def _validate_fact(  # pylint: disable=too-many-arguments
     period = period or cutoff
     basis = _detect_basis(text, fact.start, fact.end, fact.kind)
     currency = _normalise_currency(fact.currency or record_currency) if fact.kind in _MONETARY_KINDS else None
+    unit = fact.unit or _DRIVER_UNITS[fact.kind]
     limitations: list[str] = []
     status = "validated"
     reason: str | None = None
@@ -738,23 +1044,37 @@ def _validate_fact(  # pylint: disable=too-many-arguments
         limitations.append(f"period_end {period.isoformat()} is after as_of {cutoff.isoformat()}; forward-dated values are not historical operating drivers")
         status = "qualitative"
     if not period_explicit:
-        limitations.append(f"driver period is not explicitly stated; period_end defaults to as_of {cutoff.isoformat()} and the value is not quantitative")
-        status = "qualitative"
+        limitations.append(f"driver period is not explicitly stated; period_end defaults to as_of {cutoff.isoformat()} and the value is not fully validated")
+        status = _downgrade(status, _incomplete_status(fact.kind))
     if fact.kind in _STOCK_COUNT_KINDS and basis == "unstated":
         limitations.append("count basis (average vs ending) is not stated; the count cannot be validated for a two-factor path")
-        status = "qualitative"
+        status = _downgrade(status, _incomplete_status(fact.kind))
     if segment is None and len(segment_names) > 1:
         limitations.append("driver scope is consolidated/unknown for a multi-segment issuer; segment reconciliation is not possible")
-        status = "qualitative"
+        status = _downgrade(status, _incomplete_status(fact.kind))
+
+    bound, low, high = _detect_bound(text, fact.start, fact.end, fact.value)
+    if bound is not None:
+        limitations.append(f"{fact.kind} is reported as a one-sided bound ({bound}); the exact value is unknown and the bound cannot be reconciled quantitatively")
+        status = _downgrade(status, "partial")
+
     if fact.kind in _MONETARY_KINDS and currency is None:
         status = "refused"
         reason = "currency_required"
         limitations.append(f"{fact.kind} requires an explicit currency; a missing currency is not inferred")
-    elif fact.kind in _RATE_KINDS and not 0.0 <= fact.value <= 1.0:
+    elif fact.kind in _RATE_KINDS and not -1.0 <= fact.value <= 1.0:
         status = "refused"
         reason = "fraction_out_of_range"
-        limitations.append(f"{fact.kind} must be a fraction in [0, 1] (percentage form is converted); parsed value {fact.value:.6g} is out of range")
-    elif fact.value < 0 or not math.isfinite(fact.value):
+        limitations.append(f"{fact.kind} must be a fraction in [-1, 1] (percentage form is converted); parsed value {fact.value:.6g} is out of range")
+    elif fact.kind in _BPS_KINDS and not -0.5 <= fact.value <= 0.5:
+        status = "refused"
+        reason = "fraction_out_of_range"
+        limitations.append(f"{fact.kind} basis-point change converts to a fraction that must be in [-0.5, 0.5]; parsed value {fact.value:.6g} is out of range")
+    elif fact.kind in _NONNEGATIVE_RATE_KINDS and fact.value < 0:
+        status = "refused"
+        reason = "nonnegative_value_required"
+        limitations.append(f"{fact.kind} must be nonnegative")
+    elif fact.kind not in _RATE_KINDS and fact.kind not in _BPS_KINDS and (fact.value < 0 or not math.isfinite(fact.value)):
         status = "refused"
         reason = "nonnegative_value_required"
         limitations.append(f"{fact.kind} must be finite and nonnegative")
@@ -771,7 +1091,80 @@ def _validate_fact(  # pylint: disable=too-many-arguments
         status=status,
         limitations=limitations,
         reason=reason,
+        unit=unit,
+        low=None if status == "refused" else low,
+        high=None if status == "refused" else high,
+        bound=bound,
     )
+
+
+def _detect_bound(text: str, start: int, end: int, value: float) -> tuple[str | None, float | None, float | None]:
+    before = text[max(0, start - 24) : start].lower()
+    after = text[end : end + 24].lower()
+    if re.search(r"(?:at\s+least|more\s+than|greater\s+than|no\s+less\s+than|in\s+excess\s+of)\s*$", before):
+        return "at_least", value, None
+    if re.search(r"(?:at\s+most|up\s+to|no\s+more\s+than|less\s+than|below)\s*$", before):
+        return "at_most", None, value
+    if re.match(r"\s*(?:or\s+more|or\s+greater|and\s+above)\b", after):
+        return "at_least", value, None
+    if re.match(r"\s*(?:or\s+less|or\s+fewer|and\s+below)\b", after):
+        return "at_most", None, value
+    return None, None, None
+
+
+def _incomplete_status(kind: str) -> str:
+    return "qualitative" if kind in _LEGACY_KINDS else "partial"
+
+
+def _downgrade(current: str, target: str) -> str:
+    return target if _STATUS_RANK.get(target, 3) > _STATUS_RANK.get(current, 0) else current
+
+
+def _derive_fx_candidates(candidates: list[_Candidate]) -> list[_Candidate]:
+    reported: dict[tuple, list[_Candidate]] = {}
+    neutral: dict[tuple, list[_Candidate]] = {}
+    for candidate in candidates:
+        if candidate.value is None:
+            continue
+        key = (candidate.segment, candidate.period_end)
+        if candidate.kind == "revenue_growth":
+            reported.setdefault(key, []).append(candidate)
+        elif candidate.kind == "fx_neutral_growth":
+            neutral.setdefault(key, []).append(candidate)
+    derived: list[_Candidate] = []
+    for key in sorted(reported, key=lambda item: (item[0] or "", item[1])):
+        if key not in neutral:
+            continue
+        reported_group = reported[key]
+        neutral_group = neutral[key]
+        reported_values = {round(float(candidate.value), 10) for candidate in reported_group}
+        neutral_values = {round(float(candidate.value), 10) for candidate in neutral_group}
+        if len(reported_values) != 1 or len(neutral_values) != 1:
+            continue
+        reported_candidate = min(reported_group, key=lambda candidate: tuple(sorted(candidate.evidence_ids)))
+        neutral_candidate = min(neutral_group, key=lambda candidate: tuple(sorted(candidate.evidence_ids)))
+        fx_value = float(reported_candidate.value) - float(neutral_candidate.value)
+        status = _downgrade(reported_candidate.status, neutral_candidate.status)
+        derived.append(
+            _Candidate(
+                kind="fx",
+                value=fx_value,
+                currency=None,
+                segment=key[0],
+                period_start=reported_candidate.period_start or neutral_candidate.period_start,
+                period_end=key[1],
+                basis=reported_candidate.basis,
+                evidence_ids=set(reported_candidate.evidence_ids) | set(neutral_candidate.evidence_ids),
+                status=status,
+                limitations=[
+                    (
+                        f"FX effect is derived as reported revenue growth ({float(reported_candidate.value):.4%}) minus FX-neutral growth ({float(neutral_candidate.value):.4%}); "
+                        f"the {'tailwind' if fx_value >= 0 else 'headwind'} contribution is {abs(fx_value):.2%}"
+                    )
+                ],
+            )
+        )
+    return derived
 
 
 def _detect_basis(text: str, start: int, end: int, kind: str) -> str:
@@ -787,7 +1180,7 @@ def _detect_basis(text: str, start: int, end: int, kind: str) -> str:
         for match in re.finditer(r"ending|period[-\s]?end|year[-\s]?end|as\s+of|at\s+the\s+end|point[-\s]?in[-\s]?time|at\s+\w+\s+\d{1,2},?\s+\d{4}", window):
             markers.append((abs(match.start() - anchor), "point_in_time"))
         return min(markers)[1] if markers else "unstated"
-    if kind in {"arpu", "price"}:
+    if kind in {"arpu", "arm", "price"}:
         return "average" if "average" in window else "period"
     if kind == "occupancy":
         return "average" if "average" in window else "point_in_time"
@@ -795,6 +1188,8 @@ def _detect_basis(text: str, start: int, end: int, kind: str) -> str:
         return "annual" if re.search(r"fiscal|full[-\s]?year|annual", window) else "period"
     if kind == "backlog":
         return "point_in_time"
+    if kind in {"revenue_growth", "volume_growth", "price_growth", "fx_neutral_growth", "same_store_sales", "loan_growth", "margin_change", "fx"}:
+        return "year_over_year" if re.search(r"year[-\s]over[-\s]year|yoy|versus\s+(?:last|prior)\s+year", window) else "period"
     return "period"
 
 
@@ -917,16 +1312,16 @@ def _same_segment(left: str | None, right: str | None) -> bool:
 
 
 def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list[dict]]:
-    driving = [candidate for candidate in candidates if candidate.value is not None and candidate.status in {"validated", "qualitative"}]
+    driving = [candidate for candidate in candidates if candidate.value is not None and candidate.status in {"validated", "partial", "qualitative"}]
     refused = [candidate for candidate in candidates if candidate.value is None]
     grouped: dict[tuple, list[_Candidate]] = {}
     for candidate in driving:
-        key = (candidate.kind, candidate.segment, candidate.period_end, candidate.basis)
+        key = (candidate.kind, candidate.segment, candidate.period_end, candidate.basis, candidate.unit or _DRIVER_UNITS[candidate.kind])
         grouped.setdefault(key, []).append(candidate)
 
     drivers: list[dict] = []
     refusals: list[dict] = []
-    for key in sorted(grouped, key=lambda item: (item[0], item[1] or "", item[2], item[3])):
+    for key in sorted(grouped, key=lambda item: (item[0], item[1] or "", item[2], item[3], item[4])):
         group = grouped[key]
         numeric_values = [float(candidate.value) for candidate in group if candidate.value is not None]
         distinct_values = {(round(candidate.value, 10) if candidate.value is not None else None, candidate.currency) for candidate in group}
@@ -950,7 +1345,7 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
                     period_start=None,
                     period_end=key[2],
                     value=None,
-                    unit=_DRIVER_UNITS[key[0]],
+                    unit=key[4],
                     currency=next(iter(currencies)) if len(currencies) == 1 else None,
                     basis=key[3],
                     evidence_ids=tuple(evidence_ids),
@@ -994,7 +1389,7 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
                 period_start=candidate.period_start,
                 period_end=candidate.period_end,
                 value=None,
-                unit=_DRIVER_UNITS[candidate.kind],
+                unit=candidate.unit or _DRIVER_UNITS[candidate.kind],
                 currency=candidate.currency,
                 basis=candidate.basis,
                 evidence_ids=tuple(sorted(candidate.evidence_ids)),
@@ -1031,12 +1426,15 @@ def _merge_group(group: list[_Candidate]) -> _Candidate:
         evidence_ids={eid for candidate in ordered for eid in candidate.evidence_ids},
         status="validated",
         limitations=[],
+        unit=ordered[0].unit,
+        low=ordered[0].low,
+        high=ordered[0].high,
+        bound=ordered[0].bound,
     )
     for candidate in ordered:
         merged.evidence_ids.update(candidate.evidence_ids)
         merged.limitations.extend(candidate.limitations)
-        if candidate.status == "qualitative" and merged.status == "validated":
-            merged.status = "qualitative"
+        merged.status = _downgrade(merged.status, candidate.status)
     merged.limitations = _dedupe(merged.limitations)
     return merged
 
@@ -1049,12 +1447,15 @@ def _candidate_to_driver(candidate: _Candidate) -> OperatingDriver:
         period_start=candidate.period_start,
         period_end=candidate.period_end,
         value=candidate.value,
-        unit=_DRIVER_UNITS[candidate.kind],
+        unit=candidate.unit or _DRIVER_UNITS[candidate.kind],
         currency=candidate.currency,
         basis=candidate.basis,
         evidence_ids=tuple(sorted(candidate.evidence_ids)),
         status=candidate.status,
         limitations=tuple(candidate.limitations),
+        low=candidate.low,
+        high=candidate.high,
+        bound=candidate.bound,
     )
 
 
@@ -1070,7 +1471,7 @@ def _driver_sort_key(driver: dict) -> tuple:
 
 
 def _driver_id(key: tuple, suffix: str) -> str:
-    kind, segment, period_end, basis = key
+    kind, segment, period_end, basis = key[:4]
     return f"{kind}:{_slug(segment or 'consolidated')}:{period_end}:{_slug(basis)}:{_slug(suffix)}"
 
 
@@ -1429,7 +1830,7 @@ def _resolve_forward_path(  # pylint: disable=too-many-arguments
             )
     currency = _normalise_currency(entry.get("currency"))
     limitations: list[str] = []
-    if kind in {"arpu", "price"}:
+    if kind in {"arpu", "arm", "price"}:
         base_currency = pair.get("currency")
         if currency is not None and base_currency is not None and currency != base_currency:
             return None, _refusal(
@@ -1495,6 +1896,148 @@ def _entry_values(entry: dict, horizon: int, start_year: int, current_value) -> 
     if entry.get("value") is not None:
         value = float(entry["value"])
         return [value] * horizon, None
+    return None, "forward_path_values_missing"
+
+
+def _growth_forecast(drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str]) -> tuple[dict | None, dict | None]:
+    limitations = list(limitations)
+    base = _growth_base(drivers, history)
+    if base is None:
+        return None, _refusal("base_revenue_unavailable", "a growth-based forecast requires historical revenue or a validated revenue driver to anchor the path", stage="forecast")
+    base_revenue, base_year, base_currency = base
+    start_year = base_year + 1
+
+    reported, reported_refusal = _resolve_growth_component(forward_guidance, "revenue_growth", horizon, start_year)
+    if reported is not None:
+        rates = [float(value) for value in reported["values"]]
+        growth_kind = "revenue_growth"
+        source = reported["source"]
+        evidence_ids = set(reported["evidence_ids"])
+        basis_rows = [{"year": start_year + offset, "growth": round(rate, 10), "growth_kind": "revenue_growth", "source": source} for offset, rate in enumerate(rates)]
+        limitations.append("revenue growth is sourced from validated forward revenue-growth guidance; forward volume/price values are not fabricated and historical trends are not extrapolated")
+    else:
+        neutral, _neutral_refusal = _resolve_growth_component(forward_guidance, "fx_neutral_growth", horizon, start_year)
+        if neutral is None:
+            searched_keys = sorted(forward_guidance) if isinstance(forward_guidance, dict) else []
+            return None, reported_refusal or _refusal(
+                "missing_forward_growth_basis",
+                f"no validated forward revenue_growth or fx_neutral_growth basis is available (forward_guidance keys: {searched_keys}); forward growth, volume and price are not fabricated",
+                stage="forecast",
+            )
+        fx, fx_refusal = _resolve_growth_component(forward_guidance, "fx", horizon, start_year)
+        if fx_refusal is not None:
+            return None, fx_refusal
+        if fx is not None:
+            rates = [round((1.0 + float(neutral_rate)) * (1.0 + float(fx_rate)) - 1.0, 10) for neutral_rate, fx_rate in zip(neutral["values"], fx["values"], strict=True)]
+            growth_kind = "fx_neutral_growth+fx"
+            source = f"fx_neutral_growth: {neutral['source']}; fx: {fx['source']}"
+            evidence_ids = set(neutral["evidence_ids"]) | set(fx["evidence_ids"])
+            basis_rows = [{"year": start_year + offset, "growth": rate, "growth_kind": growth_kind, "source": source} for offset, rate in enumerate(rates)]
+            limitations.append("revenue growth combines validated FX-neutral forward growth with a separately validated FX effect; no component is fabricated")
+        else:
+            rates = [float(value) for value in neutral["values"]]
+            growth_kind = "fx_neutral_growth"
+            source = neutral["source"]
+            evidence_ids = set(neutral["evidence_ids"])
+            basis_rows = [{"year": start_year + offset, "growth": round(rate, 10), "growth_kind": "fx_neutral_growth", "source": source} for offset, rate in enumerate(rates)]
+            limitations.append("revenue growth is sourced from validated FX-neutral forward growth; no FX effect was supplied, so zero FX is not assumed as a sourced component")
+
+    return (
+        {
+            "available": True,
+            "revenue_growth": [round(float(value), 10) for value in rates],
+            "basis": basis_rows,
+            "basis_kind": "growth",
+            "refusals": [],
+            "limitations": _dedupe(limitations),
+            "pair_id": None,
+            "pair_ids": [],
+            "segment": None,
+            "segments": None,
+            "base_revenue": round(base_revenue, 6),
+            "base_year": base_year,
+            "currency": base_currency,
+            "evidence_ids": sorted(evidence_ids),
+        },
+        None,
+    )
+
+
+def _growth_base(drivers: dict, history: list[dict]) -> tuple[float, int, str | None] | None:
+    latest = _latest_history_revenue(history)
+    if latest is not None and latest[1] > 0:
+        return latest[1], latest[0].year, None
+    for driver in drivers.get("drivers") or []:
+        if not isinstance(driver, dict) or driver.get("kind") != "revenue" or driver.get("status") != "validated" or driver.get("value") is None:
+            continue
+        period_end = str(driver.get("period_end") or "")
+        if not period_end[:4].isdigit():
+            continue
+        value = float(driver["value"])
+        if value <= 0:
+            continue
+        return value, int(period_end[:4]), driver.get("currency")
+    return None
+
+
+def _resolve_growth_component(forward_guidance, kind: str, horizon: int, start_year: int) -> tuple[dict | None, dict | None]:
+    entries = _forward_entries(forward_guidance, kind, None, 1)
+    if not entries:
+        return None, None
+    if len(entries) > 1:
+        return None, _refusal("ambiguous_forward_path", f"multiple forward {kind} growth paths match the consolidated forecast", stage="forecast", kind=kind, factor="growth")
+    entry = entries[0]
+    status = str(entry.get("status") or "").strip().lower()
+    source = str(entry.get("source") or "").strip()
+    if status != "validated" or not source:
+        return None, _refusal(
+            "forward_path_not_validated",
+            f"forward {kind} growth basis must carry status='validated' and a non-empty source (got status={status or 'missing'!r})",
+            stage="forecast",
+            kind=kind,
+            factor="growth",
+        )
+    try:
+        values, problem = _growth_values(entry, horizon, start_year)
+    except (TypeError, ValueError):
+        values, problem = None, "forward_path_invalid"
+    if values is None:
+        return None, _refusal(problem or "forward_path_invalid", f"forward {kind} growth basis could not be resolved", stage="forecast", kind=kind, factor="growth")
+    for value in values:
+        if not math.isfinite(value) or value <= -1.0:
+            return None, _refusal("forward_growth_rate_invalid", f"forward {kind} growth rate must be finite and greater than -100%", stage="forecast", kind=kind, factor="growth")
+    return {
+        "kind": kind,
+        "values": values,
+        "source": source,
+        "evidence_ids": sorted({str(eid) for eid in entry.get("evidence_ids") or [] if str(eid)}),
+    }, None
+
+
+def _growth_values(entry: dict, horizon: int, start_year: int) -> tuple[list[float] | None, str | None]:
+    if isinstance(entry.get("year_values"), dict):
+        mapping = entry["year_values"]
+        values = []
+        for offset in range(horizon):
+            year = start_year + offset
+            raw = mapping.get(year, mapping.get(str(year)))
+            if raw is None:
+                return None, "forward_path_missing_year"
+            values.append(float(raw))
+        return values, None
+    if isinstance(entry.get("values"), list):
+        raw = entry["values"]
+        if not raw:
+            return None, "forward_path_values_empty"
+        entry_start = int(entry.get("start_year") or start_year)
+        if entry_start > start_year:
+            return None, "forward_path_starts_after_forecast_year_1"
+        offset = start_year - entry_start
+        if len(raw) < offset + horizon:
+            return None, "forward_path_too_short"
+        return [float(value) for value in raw[offset : offset + horizon]], None
+    if entry.get("value") is not None:
+        return [float(entry["value"])] * horizon, None
     return None, "forward_path_values_missing"
 
 
@@ -1581,6 +2124,7 @@ def _unavailable_forecast(refusals: list[dict], limitations: list[str]) -> dict:
         "available": False,
         "revenue_growth": [],
         "basis": [],
+        "basis_kind": None,
         "refusals": refusals,
         "limitations": _dedupe(limitations),
         "pair_id": None,

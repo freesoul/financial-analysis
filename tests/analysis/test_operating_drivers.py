@@ -534,5 +534,285 @@ class DeterminismAndMetamorphicTests(unittest.TestCase):
         self.assertEqual(forecast["refusals"][0]["reason"], "missing_forward_path")
 
 
+def _non_pair_evidence() -> list[dict]:
+    return [
+        _ev(
+            "N1",
+            "Q4 2026 revenue of $13.4 billion, up 12% year over year. "
+            "Revenue grew 12% year over year (+11% on an F/X neutral basis). "
+            "Operating margin of 24% and operating margin expanded 200 basis points year over year.",
+            published="2026-10-20",
+        )
+    ]
+
+
+def _non_pair_extract(evidence=None, *, as_of="2027-03-31") -> dict:
+    return extract_operating_drivers(
+        classification={},
+        segment_financials={},
+        evidence=_non_pair_evidence() if evidence is None else evidence,
+        as_of=as_of,
+    )
+
+
+class NonPairOperatingDriverTests(unittest.TestCase):
+    def test_netflix_like_excerpt_yields_revenue_growth_fx_and_margin_drivers(self):
+        extracted = _non_pair_extract()
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+
+        self.assertTrue(extracted["available"])
+        self.assertGreaterEqual(extracted["driver_count"], 3)
+        for kind in ("revenue", "revenue_growth", "fx_neutral_growth", "fx", "operating_margin"):
+            self.assertIn(kind, extracted["discovered_kinds"])
+            self.assertIn(by_kind[kind]["status"], {"validated", "partial"})
+        self.assertAlmostEqual(by_kind["revenue"]["value"], 13.4e9)
+        self.assertEqual(by_kind["revenue"]["currency"], "USD")
+        self.assertEqual(by_kind["revenue"]["period_end"], "2026-12-31")
+        self.assertAlmostEqual(by_kind["revenue_growth"]["value"], 0.12)
+        self.assertAlmostEqual(by_kind["fx_neutral_growth"]["value"], 0.11)
+        self.assertAlmostEqual(by_kind["fx"]["value"], 0.01)
+        self.assertIn("reported revenue growth", by_kind["fx"]["limitations"][0])
+        self.assertAlmostEqual(by_kind["operating_margin"]["value"], 0.24)
+        self.assertAlmostEqual(by_kind["margin_change"]["value"], 0.02)
+
+        self.assertEqual(extracted["pairs"], [])
+        for pair_kind in ("subscribers", "units", "volume", "price", "arpu"):
+            self.assertNotIn(pair_kind, by_kind)
+
+    def test_volume_and_price_growth_capture_pair_when_revenue_reconciles(self):
+        segment_financials = _segments({"name": "Devices", "revenue": 250.0, "currency": "USD"}, consolidated=250.0)
+        evidence = [
+            _ev(
+                "V1",
+                "For the year ended December 31, 2025, unit volume grew 3%, price/mix +2%, while the Devices segment shipped 10.0 million units at an average selling price of $25.00 per unit.",
+            )
+        ]
+        extracted = extract_operating_drivers(classification={}, segment_financials=segment_financials, evidence=evidence, as_of="2026-12-31")
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+
+        self.assertAlmostEqual(by_kind["volume_growth"]["value"], 0.03)
+        self.assertAlmostEqual(by_kind["price_growth"]["value"], 0.02)
+        self.assertAlmostEqual(by_kind["units"]["value"], 10.0e6)
+        self.assertAlmostEqual(by_kind["price"]["value"], 25.0)
+        pair = extracted["pairs"][0]
+        self.assertTrue(pair["reconciled"])
+        self.assertEqual(pair["volume_kind"], "units")
+        self.assertEqual(pair["price_kind"], "price")
+        self.assertAlmostEqual(pair["computed_revenue"], 250.0e6)
+
+    def test_software_arr_rpo_and_revenue_growth_are_captured(self):
+        evidence = [
+            _ev(
+                "W1",
+                "For the year ended December 31, 2025, ARR was $1.2 billion, RPO of $3.4 billion, and subscription revenue grew 18% year over year.",
+            )
+        ]
+        extracted = _non_pair_extract(evidence, as_of="2026-12-31")
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+
+        self.assertIn("arr", extracted["discovered_kinds"])
+        self.assertIn("rpo", extracted["discovered_kinds"])
+        self.assertIn("revenue_growth", extracted["discovered_kinds"])
+        self.assertEqual(by_kind["arr"]["status"], "validated")
+        self.assertAlmostEqual(by_kind["arr"]["value"], 1.2e9)
+        self.assertEqual(by_kind["arr"]["currency"], "USD")
+        self.assertEqual(by_kind["rpo"]["status"], "validated")
+        self.assertAlmostEqual(by_kind["rpo"]["value"], 3.4e9)
+        self.assertEqual(by_kind["rpo"]["currency"], "USD")
+        self.assertAlmostEqual(by_kind["revenue_growth"]["value"], 0.18)
+        self.assertEqual(by_kind["revenue_growth"]["period_end"], "2025-12-31")
+
+    def test_commodity_production_and_realized_price_are_volume_and_price_drivers(self):
+        evidence = [
+            _ev(
+                "P1",
+                "For the year ended December 31, 2025, production of 3.1 million barrels per day and a realized crude price of $72 per barrel.",
+            )
+        ]
+        extracted = _non_pair_extract(evidence, as_of="2026-12-31")
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+
+        self.assertEqual(by_kind["volume"]["status"], "validated")
+        self.assertAlmostEqual(by_kind["volume"]["value"], 3.1e6)
+        self.assertEqual(by_kind["volume"]["unit"], "barrels/day")
+        self.assertEqual(by_kind["price"]["status"], "validated")
+        self.assertAlmostEqual(by_kind["price"]["value"], 72.0)
+        self.assertEqual(by_kind["price"]["unit"], "currency/barrel")
+        self.assertEqual(by_kind["price"]["currency"], "USD")
+        self.assertFalse(any(pair["reconciled"] for pair in extracted["pairs"]))
+
+    def test_bank_nim_and_loan_growth_are_captured(self):
+        evidence = [
+            _ev(
+                "B1",
+                "For the year ended December 31, 2025, net interest margin of 3.1% and loans grew 4% year over year.",
+            )
+        ]
+        extracted = _non_pair_extract(evidence, as_of="2026-12-31")
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+
+        self.assertEqual(by_kind["nim"]["status"], "validated")
+        self.assertAlmostEqual(by_kind["nim"]["value"], 0.031)
+        self.assertEqual(by_kind["loan_growth"]["status"], "validated")
+        self.assertAlmostEqual(by_kind["loan_growth"]["value"], 0.04)
+
+    def test_no_numeric_kpi_yields_zero_drivers_and_explains_search(self):
+        evidence = [_ev("Z1", "Management discussed subscriber engagement, brand strength and content strategy without disclosing any figures.")]
+        extracted = _non_pair_extract(evidence, as_of="2026-12-31")
+
+        self.assertFalse(extracted["available"])
+        self.assertEqual(extracted["driver_count"], 0)
+        self.assertEqual(extracted["discovered_kinds"], [])
+        self.assertTrue(extracted["refusals"])
+        refusal = next(item for item in extracted["refusals"] if item["reason"] == "no_numeric_operating_driver")
+        self.assertIn("searched", refusal["detail"])
+        self.assertIn("revenue", refusal["detail"])
+        self.assertIn("subscribers", refusal["detail"])
+        self.assertTrue(extracted["limitations"])
+
+    def test_missing_period_kpi_is_partial_instead_of_validated(self):
+        evidence = [_ev("Q1", "ARR was $1.2 billion and operating margin of 24%.")]
+        extracted = _non_pair_extract(evidence, as_of="2026-12-31")
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+
+        self.assertEqual(by_kind["arr"]["status"], "partial")
+        self.assertAlmostEqual(by_kind["arr"]["value"], 1.2e9)
+        self.assertEqual(by_kind["operating_margin"]["status"], "partial")
+        self.assertTrue(extracted["available"])
+
+
+class NonPairMetamorphicTests(unittest.TestCase):
+    def test_billion_and_million_revenue_forms_are_economically_equal(self):
+        def run(scale_text: str) -> dict:
+            evidence = [_ev("R1", f"Q4 2026 revenue of ${scale_text}, up 12% year over year, with an operating margin of 24%.")]
+            return _non_pair_extract(evidence)
+
+        extracted_a = run("1.2 billion")
+        extracted_b = run("1200 million")
+
+        self.assertEqual(extracted_a["drivers"], extracted_b["drivers"])
+        self.assertEqual(extracted_a["driver_count"], extracted_b["driver_count"])
+        self.assertEqual(extracted_a["discovered_kinds"], extracted_b["discovered_kinds"])
+        revenue = next(driver for driver in extracted_a["drivers"] if driver["kind"] == "revenue")
+        self.assertEqual(revenue["value"], 1.2e9)
+
+    def test_evidence_order_does_not_change_non_pair_extraction(self):
+        evidence = [
+            _ev("R1", "Q4 2026 revenue of $13.4 billion."),
+            _ev("R2", "Revenue grew 12% year over year in Q4 2026."),
+            _ev("R3", "FX-neutral growth was 11% on a foreign exchange neutral basis in Q4 2026."),
+        ]
+        extracted_a = _non_pair_extract(evidence)
+        extracted_b = _non_pair_extract(list(reversed(evidence)))
+
+        self.assertEqual(extracted_a["drivers"], extracted_b["drivers"])
+        self.assertEqual(extracted_a["pairs"], extracted_b["pairs"])
+        self.assertEqual(extracted_a["driver_count"], extracted_b["driver_count"])
+        self.assertEqual(extracted_a["discovered_kinds"], extracted_b["discovered_kinds"])
+        self.assertEqual(extracted_a["refusals"], extracted_b["refusals"])
+        fx = next(driver for driver in extracted_a["drivers"] if driver["kind"] == "fx")
+        self.assertAlmostEqual(fx["value"], 0.01)
+        self.assertEqual(sorted(fx["evidence_ids"]), ["R2", "R3"])
+
+
+class GrowthBasedForecastTests(unittest.TestCase):
+    def _extracted(self) -> dict:
+        return _non_pair_extract()
+
+    def _history(self) -> list[dict]:
+        return [{"period_end": "2026-12-31", "metrics": {"revenue": 13.4e9}}]
+
+    def _propose(self, forward_guidance) -> dict:
+        return propose_driver_forecast(
+            drivers=self._extracted(),
+            history=self._history(),
+            horizon=2,
+            forward_guidance=forward_guidance,
+        )
+
+    def _assumptions(self) -> list[dict]:
+        return [
+            {"metric": "revenue_growth", "values": [0.05, 0.05], "unit": "fraction", "provenance": "independent_forecast", "evidence_ids": ["OLD"], "rationale": "prior"},
+            {"metric": "ebit_margin", "values": [0.20, 0.20], "unit": "fraction", "provenance": "independent_forecast", "evidence_ids": [], "rationale": "prior margin"},
+        ]
+
+    def test_validated_forward_growth_produces_and_applies_once(self):
+        forecast = self._propose({"revenue_growth": {"status": "validated", "source": "Q4 2026 shareholder letter outlook", "values": [0.12, 0.09], "evidence_ids": ["G1"]}})
+
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["basis_kind"], "growth")
+        self.assertEqual(forecast["revenue_growth"], [0.12, 0.09])
+        self.assertEqual(forecast["pair_ids"], [])
+        self.assertIsNone(forecast["pair_id"])
+        self.assertEqual(forecast["base_revenue"], 13.4e9)
+        self.assertEqual(forecast["base_year"], 2026)
+        self.assertEqual([row["year"] for row in forecast["basis"]], [2027, 2028])
+        self.assertIn("shareholder letter", forecast["basis"][0]["source"])
+        self.assertEqual(forecast["evidence_ids"], ["G1"])
+
+        assumptions = self._assumptions()
+        original = copy.deepcopy(assumptions)
+        rows, meta = apply_driver_forecast(assumptions=assumptions, driver_forecast=forecast)
+
+        self.assertTrue(meta["applied"])
+        self.assertTrue(meta["replaced"])
+        self.assertFalse(meta["refused"])
+        self.assertEqual(meta["basis_kind"], "growth")
+        self.assertEqual(meta["prior_values"], [0.05, 0.05])
+        self.assertEqual(meta["prior_provenance"], "independent_forecast")
+        self.assertEqual(rows[0]["values"], [0.12, 0.09])
+        self.assertEqual(rows[0]["driver_forecast"]["prior_values"], [0.05, 0.05])
+        self.assertIn("growth-based", rows[0]["mechanism"])
+        self.assertEqual(assumptions, original)
+
+        rows_again, meta_again = apply_driver_forecast(assumptions=rows, driver_forecast=forecast)
+        self.assertFalse(meta_again["applied"])
+        self.assertTrue(meta_again["already_applied"])
+        self.assertTrue(meta_again["refused"])
+        self.assertEqual(rows_again[0]["values"], [0.12, 0.09])
+        self.assertEqual(len([row for row in rows_again if row.get("metric") == "revenue_growth"]), 1)
+
+    def test_unvalidated_or_missing_forward_growth_is_refused(self):
+        cases = {
+            "unvalidated": {"revenue_growth": {"status": "draft", "source": "rumor", "values": [0.12, 0.09]}},
+            "no_source": {"revenue_growth": {"status": "validated", "source": "", "values": [0.12, 0.09]}},
+            "missing": None,
+        }
+        for label, guidance in cases.items():
+            with self.subTest(label=label):
+                forecast = self._propose(guidance)
+                self.assertFalse(forecast["available"])
+                self.assertEqual(forecast["revenue_growth"], [])
+                self.assertEqual(forecast["basis"], [])
+                self.assertTrue(forecast["refusals"])
+
+                assumptions = self._assumptions()
+                original = copy.deepcopy(assumptions)
+                rows, meta = apply_driver_forecast(assumptions=assumptions, driver_forecast=forecast)
+                self.assertFalse(meta["applied"])
+                self.assertTrue(meta["refused"])
+                self.assertEqual(rows, original)
+                self.assertEqual(assumptions, original)
+
+        unvalidated = self._propose(cases["unvalidated"])
+        self.assertIn("forward_path_not_validated", [item["reason"] for item in unvalidated["refusals"]])
+        missing = self._propose(cases["missing"])
+        self.assertIn("missing_forward_growth_basis", [item["reason"] for item in missing["refusals"]])
+
+    def test_fx_neutral_forward_growth_combines_with_a_validated_fx_effect(self):
+        forecast = self._propose(
+            {
+                "fx_neutral_growth": {"status": "validated", "source": "company outlook", "values": [0.10, 0.08]},
+                "fx": {"status": "validated", "source": "FX plan", "values": [0.01, 0.01]},
+            }
+        )
+
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["basis_kind"], "growth")
+        self.assertEqual(forecast["revenue_growth"], [round(1.10 * 1.01 - 1.0, 10), round(1.08 * 1.01 - 1.0, 10)])
+        self.assertEqual(forecast["basis"][0]["growth_kind"], "fx_neutral_growth+fx")
+        self.assertIn("FX plan", forecast["basis"][0]["source"])
+
+
 if __name__ == "__main__":
     unittest.main()

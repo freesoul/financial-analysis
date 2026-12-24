@@ -973,6 +973,9 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     profile["operating_drivers"] = {
         "available": operating_drivers.get("available"),
+        "driver_count": operating_drivers.get("driver_count"),
+        "discovered_kinds": operating_drivers.get("discovered_kinds"),
+        "drivers": operating_drivers.get("drivers"),
         "pairs": operating_drivers.get("pairs"),
         "coverage": operating_drivers.get("coverage"),
         "refusals": operating_drivers.get("refusals"),
