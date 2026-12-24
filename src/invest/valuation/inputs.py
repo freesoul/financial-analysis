@@ -8,6 +8,7 @@ from ..errors import ValidationError
 from ..data.market_reference import assert_no_country_double_count
 from .common import finite_float as _finite
 from .cost_of_capital import WaccInputs, bottom_up_beta, calculate_wacc, cost_of_equity
+from .jurisdiction import resolve_cost_of_debt, resolve_tax_rate
 
 MONETARY_KEYS = {
     "revenue",
@@ -268,30 +269,19 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
 
 
 def synthetic_cost_of_debt(actuals: dict, risk_free_rate: float) -> dict:
-    """Transparent credit-spread fallback anchored on interest coverage or a conservative spread."""
+    """Coverage-based bounded assumption; the reported yield remains a cross-check."""
     interest = float(actuals.get("interest_expense", 0.0) or 0.0)
     debt = float(actuals.get("total_debt", 0.0) or 0.0)
     leases = float(actuals.get("lease_liabilities", actuals.get("finance_lease_liabilities", 0.0)) or 0.0)
     ebit = float(actuals.get("operating_income", actuals.get("operating_profit", 0.0)) or 0.0)
     reported_yield = interest / (debt + leases) if (debt + leases) > 0 and interest > 0 else None
     coverage = ebit / interest if interest > 0 and ebit > 0 else None
-    if coverage is None:
-        spread = 0.025
-        basis = "missing interest/coverage; conservative 250bp spread assumption"
-    elif coverage >= 12:
-        spread, basis = 0.008, f"interest coverage {coverage:.1f}x >=12x -> 80bp spread"
-    elif coverage >= 8:
-        spread, basis = 0.012, f"interest coverage {coverage:.1f}x in [8,12) -> 120bp spread"
-    elif coverage >= 4:
-        spread, basis = 0.020, f"interest coverage {coverage:.1f}x in [4,8) -> 200bp spread"
-    elif coverage >= 2:
-        spread, basis = 0.035, f"interest coverage {coverage:.1f}x in [2,4) -> 350bp spread"
-    else:
-        spread, basis = 0.060, f"interest coverage {coverage:.1f}x <2x -> 600bp spread"
+    resolved = resolve_cost_of_debt(risk_free_rate=risk_free_rate, coverage=coverage)
     return {
-        "selected_pre_tax_cost_of_debt": risk_free_rate + spread,
-        "synthetic_spread": spread,
-        "basis": basis + "; synthetic credit-spread table anchored on currency risk-free rate",
+        "selected_pre_tax_cost_of_debt": resolved["rate"],
+        "synthetic_spread": resolved["spread"],
+        "basis": resolved["basis"] + "; synthetic credit-spread table anchored on currency risk-free rate",
+        "tier": resolved["tier"],
         "reported_interest_yield": reported_yield,
         "interest_coverage": coverage,
         "interest_expense_present": interest > 0,
@@ -354,7 +344,10 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
     beta_data = beta_data or {}
     own_beta = float(beta_data["company_beta"]["beta"]) if beta_data.get("company_beta") and beta_data["company_beta"].get("beta") is not None else None
     peers = beta_data.get("peers", []) or []
-    tax_rate = float(profile["actuals"].get("cash_tax_rate") or 0.21)
+    tax_resolution = resolve_tax_rate(historical_effective=profile["actuals"].get("cash_tax_rate"))
+    if tax_resolution["refused"]:
+        raise ValidationError(f"tax rate unavailable for {cid}: {tax_resolution['reason']}")
+    tax_rate = tax_resolution["rate"]
     tax_rate = min(0.35, max(0.0, tax_rate))
     market_equity = profile["market_cap"]
     market_debt = profile["claims"]["total_debt"] + profile["claims"]["leases"]
@@ -423,7 +416,15 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
             "reported_interest_yield": (float(profile["actuals"].get("interest_expense", 0.0)) / profile["claims"]["total_debt"]) if profile["claims"]["total_debt"] else None,
             "interest_coverage": None,
             "interest_expense_present": bool(profile["actuals"].get("interest_expense")),
+            "tier": "tier_7",
+            "assumption": "bounded assumption (financial/REIT illustrative, not credit-specific)",
+            "warnings": ["Replace illustrative spread with observable debt yield when available; retained for baseline compatibility."],
         }
+        observed = cost_debt_info["reported_interest_yield"]
+        if cost_debt_info["interest_expense_present"] and observed == rf + 0.012:
+            cost_debt_info["tier"] = "tier_1"
+            cost_debt_info["basis"] = "observable reported interest yield"
+            cost_debt_info["warnings"] = []
     else:
         cost_debt_info = synthetic_cost_of_debt(profile["actuals"], rf)
         if profile["actuals"].get("interest_expense") is None:

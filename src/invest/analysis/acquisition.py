@@ -12,6 +12,7 @@ from ..data.providers import EodhdClient
 from ..data.sec import SecEdgarClient
 from ..errors import ProviderError, ValidationError
 from ..valuation.data import fetch_market_snapshot
+from .benchmarks import BENCHMARKS, VENUES, resolve_benchmark, translate_beta_prices, venue_symbol
 
 
 def _sector_from_sic(sic: str, description: str) -> str:  # pylint: disable=too-many-return-statements
@@ -101,22 +102,26 @@ def _blume_adjust_beta(raw_beta: float) -> float:
     return 0.67 * float(raw_beta) + 0.33 * 1.0
 
 
-def _eodhd_history_price_beta(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
+def _eodhd_history_price_beta(ticker: str, http: CachedHttpClient, as_of: datetime, *, listing_venue=None, trading_currency=None, return_currency=None, economic_exposure=None, fx_series=None) -> dict:
     """Free/paid EODHD fallback for listing price and beta when FMP profile is unavailable."""
     client = EodhdClient(http, env("EODHD_API_KEY"))
-    symbol = f"{ticker.upper()}.US"
+    selection = resolve_benchmark(listing_venue=listing_venue, trading_currency=trading_currency, return_currency=return_currency, economic_exposure=economic_exposure)
+    benchmark = selection["benchmark_symbol"]
+    benchmark_currency, benchmark_eodhd = BENCHMARKS[benchmark]
+    symbol = venue_symbol(ticker, listing_venue, provider="eodhd")
     to_date = as_of.date().isoformat()
     from_date = (as_of.date() - timedelta(days=14)).isoformat()
     price_result = client.eod(symbol, from_date, to_date, limit_rows=10)
     latest = price_result.get("latest") or {}
     price = float(latest.get("adjusted_close") or latest.get("close"))
-    beta_result = {"beta": None, "source": "EODHD daily returns vs SPY", "window_days": None, "status": "not_computed"}
+    beta_result = {"beta": None, "source": f"EODHD daily returns vs {benchmark}", "window_days": None, "status": "not_computed"}
     try:
         hist_from = (as_of.date() - timedelta(days=370)).isoformat()
         stock = client.eod(symbol, hist_from, to_date, limit_rows=400)
-        market = client.eod("SPY.US", hist_from, to_date, limit_rows=400)
+        market = client.eod(benchmark_eodhd, hist_from, to_date, limit_rows=400)
         stock_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in stock.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
         market_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in market.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
+        stock_map, market_map, fx_warnings = translate_beta_prices(stock_map, market_map, stock_currency=trading_currency or (VENUES.get(str(listing_venue or '').upper()) or (None, None, 'USD'))[2], benchmark_currency=benchmark_currency, return_currency=return_currency, fx_series=fx_series)
         dates = sorted(set(stock_map) & set(market_map))
         if len(dates) >= 60:
             sr = [math.log(stock_map[dates[i]] / stock_map[dates[i - 1]]) for i in range(1, len(dates))]
@@ -128,16 +133,21 @@ def _eodhd_history_price_beta(ticker: str, http: CachedHttpClient, as_of: dateti
             if var > 0:
                 beta_result = {
                     "beta": cov / var,
-                    "source": "EODHD daily returns vs SPY.US",
+                    "source": f"EODHD daily returns vs {benchmark_eodhd}",
                     "window_days": len(dates),
                     "status": "computed_short_window_provider_limited",
                     "warning": "EODHD endpoint returned approximately one year of daily history under current plan; beta uses short-window OLS and is lower-confidence than a five-year monthly beta.",
                 }
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         beta_result["error"] = f"{type(exc).__name__}: {exc}"
+        fx_warnings = []
+    beta_result["benchmark_selection"] = selection
+    beta_result["warnings"] = selection["warnings"] + fx_warnings
+    if str(listing_venue or "").upper() not in VENUES and "." not in ticker:
+        beta_result["warnings"].append("listing_venue_unknown:using_US_suffix")
     return {
         "price": price,
-        "price_currency": "USD",
+        "price_currency": trading_currency or (VENUES.get(str(listing_venue or '').upper()) or (None, None, 'USD'))[2],
         "latest_date": latest.get("date"),
         "beta": beta_result.get("beta"),
         "beta_detail": beta_result,
@@ -160,7 +170,7 @@ def _profile_snapshot(ticker: str, http: CachedHttpClient, identity: dict, as_of
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         sec = SecEdgarClient(http)
         submissions, _ = sec.fetch_submissions(identity["cik"])
-        eod = _eodhd_history_price_beta(ticker, http, as_of)
+        eod = _eodhd_history_price_beta(ticker, http, as_of, listing_venue=(submissions.get("exchanges") or [None])[0])
         sic = str(submissions.get("sic") or "")
         sic_desc = str(submissions.get("sicDescription") or "")
         return {
@@ -231,15 +241,18 @@ def _yahoo_monthly_series(ticker: str, http: CachedHttpClient, as_of: datetime, 
         return {"status": "error", "ticker": str(ticker).upper(), "error": f"{type(exc).__name__}: {exc}", "prices": {}}
 
 
-def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_observations: int = 24, months: int | None = None) -> dict:
+def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_observations: int = 24, months: int | None = None, stock_currency=None, benchmark_currency=None, return_currency=None, fx_series=None) -> dict:
     """Compute OLS beta/correlation/R2 from aligned monthly log returns."""
     if not stock_prices or not market_prices:
         return {"status": "error", "error": "missing monthly price series"}
+    fx_warnings = []
+    if stock_currency or benchmark_currency or return_currency:
+        stock_prices, market_prices, fx_warnings = translate_beta_prices(stock_prices, market_prices, stock_currency=stock_currency, benchmark_currency=benchmark_currency, return_currency=return_currency, fx_series=fx_series)
     dates = sorted(set(stock_prices) & set(market_prices))
     if months is not None:
         dates = dates[-months - 1 :]
     if len(dates) < min_observations + 1:
-        return {"status": "error", "error": f"insufficient aligned monthly observations: {len(dates)}"}
+        return {"status": "error", "error": f"insufficient aligned monthly observations: {len(dates)}", "warnings": fx_warnings}
     stock_returns = [math.log(stock_prices[dates[i]] / stock_prices[dates[i - 1]]) for i in range(1, len(dates))]
     market_returns = [math.log(market_prices[dates[i]] / market_prices[dates[i - 1]]) for i in range(1, len(dates))]
     mean_stock = sum(stock_returns) / len(stock_returns)
@@ -264,19 +277,23 @@ def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_ob
         "return_months": len(dates),
         "window_start": dates[0],
         "window_end": dates[-1],
+        **({"warnings": fx_warnings} if fx_warnings else {}),
     }
 
 
-def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
+def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: datetime, *, listing_venue=None, trading_currency=None, return_currency=None, economic_exposure=None, fx_series=None, benchmark_selection=None) -> dict:
     """Compute multiple short daily windows from the provider-limited EODHD history."""
     try:
+        selection = benchmark_selection or resolve_benchmark(listing_venue=listing_venue, trading_currency=trading_currency, return_currency=return_currency, economic_exposure=economic_exposure)
+        benchmark_currency, benchmark_eodhd = BENCHMARKS[selection["benchmark_symbol"]]
         client = EodhdClient(http, env("EODHD_API_KEY"))
         to_date = as_of.date().isoformat()
         hist_from = (as_of.date() - timedelta(days=370)).isoformat()
-        stock = client.eod(f"{ticker.upper()}.US", hist_from, to_date, limit_rows=400)
-        market = client.eod("SPY.US", hist_from, to_date, limit_rows=400)
+        stock = client.eod(venue_symbol(ticker, listing_venue, provider="eodhd"), hist_from, to_date, limit_rows=400)
+        market = client.eod(benchmark_eodhd, hist_from, to_date, limit_rows=400)
         stock_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in stock.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
         market_map = {row["date"]: float(row.get("adjusted_close") or row.get("close")) for row in market.get("rows", []) if row.get("date") and (row.get("adjusted_close") or row.get("close"))}
+        stock_map, market_map, fx_warnings = translate_beta_prices(stock_map, market_map, stock_currency=trading_currency or (VENUES.get(str(listing_venue or '').upper()) or (None, None, 'USD'))[2], benchmark_currency=benchmark_currency, return_currency=return_currency, fx_series=fx_series)
         dates = sorted(set(stock_map) & set(market_map))
         windows = {}
         for window in (63, 126, 251):
@@ -303,7 +320,8 @@ def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: dateti
         return {
             "status": "ok" if windows else "error",
             "windows": windows,
-            "source": "EODHD daily adjusted close vs SPY.US",
+            "source": f"EODHD daily adjusted close vs {benchmark_eodhd}",
+            "warnings": selection["warnings"] + fx_warnings,
             "provider_limitation": "Current plan returns approximately one year of daily history; daily windows are short-window and lower-confidence than monthly multi-year beta.",
         }
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
@@ -334,6 +352,14 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
     as_of: datetime,
     market: dict | None = None,
     max_peers: int = 8,
+    listing_venue: str | None = None,
+    trading_currency: str | None = None,
+    return_currency: str | None = None,
+    economic_exposure: dict | None = None,
+    fx_series: dict | None = None,
+    liquidity=None,
+    data_quality=None,
+    history_overlap=None,
 ) -> dict:
     """Estimate beta with multi-window regression, peer betas, reliability shrinkage and ranges.
 
@@ -342,22 +368,33 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
     or market beta; all raw candidates and the resulting uncertainty range remain visible.
     """
     market = market or {}
-    spy = _yahoo_monthly_series("SPY", http, as_of, 5)
-    own_series = _yahoo_monthly_series(ticker, http, as_of, 5)
+    listing_venue = listing_venue or market.get("exchange")
+    trading_currency = trading_currency or market.get("price_currency") or market.get("currency")
+    return_currency = return_currency or trading_currency
+    economic_exposure = economic_exposure if economic_exposure is not None else market.get("economic_exposure")
+    selection = resolve_benchmark(listing_venue=listing_venue, trading_currency=trading_currency, return_currency=return_currency, economic_exposure=economic_exposure, liquidity=liquidity, data_quality=data_quality, history_overlap=history_overlap)
+    benchmark = selection["benchmark_symbol"]
+    spy = _yahoo_monthly_series(benchmark, http, as_of, 5)
+    own_series = _yahoo_monthly_series(venue_symbol(ticker, listing_venue), http, as_of, 5)
+    beta_warnings = list(selection["warnings"])
+    if str(listing_venue or "").upper() not in VENUES and "." not in ticker:
+        beta_warnings.append("listing_venue_unknown:using_US_suffix")
     candidates = []
     if own_series.get("status") == "ok" and spy.get("status") == "ok":
         for years, suffix, min_obs in ((5, "monthly_5y", 36), (3, "monthly_3y", 24)):
-            stats = _monthly_beta_from_series(own_series["prices"], spy["prices"], min_observations=min_obs, months=years * 12)
+            stats = _monthly_beta_from_series(own_series["prices"], spy["prices"], min_observations=min_obs, months=years * 12, stock_currency=own_series.get("currency") or trading_currency or "USD", benchmark_currency=spy.get("currency") or BENCHMARKS[benchmark][0], return_currency=return_currency, fx_series=fx_series)
+            beta_warnings.extend(stats.get("warnings", []))
             if stats.get("status") == "ok":
                 cand = {
                     "name": suffix,
-                    "source": "Yahoo Finance monthly adjusted close vs SPY",
+                    "source": f"Yahoo Finance monthly adjusted close vs {benchmark}",
                     "window_years": years,
                     **stats,
                 }
                 cand["reliability"], cand["reliability_weight"] = _beta_reliability(cand)
                 candidates.append(cand)
-    eodhd_windows = _eodhd_daily_beta_windows(ticker, http, as_of)
+    eodhd_windows = _eodhd_daily_beta_windows(ticker, http, as_of, listing_venue=listing_venue, trading_currency=trading_currency, return_currency=return_currency, economic_exposure=economic_exposure, fx_series=fx_series, benchmark_selection=selection)
+    beta_warnings.extend(eodhd_windows.get("warnings", []))
     for name, stats in (eodhd_windows.get("windows") or {}).items():
         cand = {
             "name": name,
@@ -395,14 +432,15 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
             break
         seen_peers.add(peer_ticker)
         peer_series = _yahoo_monthly_series(peer_ticker, http, as_of, 5)
-        peer_stats = _monthly_beta_from_series(peer_series.get("prices") or {}, spy.get("prices") or {}, min_observations=36, months=60)
+        peer_stats = _monthly_beta_from_series(peer_series.get("prices") or {}, spy.get("prices") or {}, min_observations=36, months=60, stock_currency=peer_series.get("currency") or "USD", benchmark_currency=spy.get("currency") or BENCHMARKS[benchmark][0], return_currency=return_currency, fx_series=fx_series)
+        beta_warnings.extend(peer_stats.get("warnings", []))
         peer_row = {
             "peer": peer_ticker,
             "beta": peer_stats.get("beta") if peer_stats.get("status") == "ok" else None,
             "correlation": peer_stats.get("correlation") if peer_stats.get("status") == "ok" else None,
             "observations": peer_stats.get("observations") if peer_stats.get("status") == "ok" else peer_series.get("observations"),
             "window": "monthly_5y",
-            "source": "Yahoo Finance monthly adjusted close vs SPY",
+            "source": f"Yahoo Finance monthly adjusted close vs {benchmark}",
             "status": peer_stats.get("status"),
             "error": peer_series.get("error") or peer_stats.get("error"),
         }
@@ -436,7 +474,7 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
         anchor_beta = 1.0
     selected_own = raw_beta
     selection_basis = ""
-    warnings = []
+    warnings = list(dict.fromkeys(beta_warnings))
     if raw_beta is None:
         selected_own = anchor_beta
         reliability = "fallback_no_company_monthly_beta"
@@ -480,6 +518,7 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
         "selected_own_beta": selected_own,
         "raw_company_beta": raw_beta,
         "company_beta_detail": {
+            "benchmark_selection": selection,
             "source": primary.get("source") if primary else "peer/market fallback",
             "status": reliability,
             "beta": selected_own,

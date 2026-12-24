@@ -166,30 +166,34 @@ def validate_assumption_bundle(  # pylint: disable=too-many-branches,too-many-st
                 rejected.append({"assumption_id": assumption_id, "reason": f"value_outside_explicit_valid_range:{valid_range}"})
                 continue
         if metric in RATE_LIKE_METRICS:
+            from .forecast_context import validate_forecast
+
             invalid_bounds = False
+            if metric in {"revenue_growth", "ebit_margin", "gross_margin", "terminal_margin", "terminal_growth"}:
+                try:
+                    result = validate_forecast({metric: {**raw, "values": values}}, context=raw.get("context") or {})
+                    if result["rejected"]:
+                        reason = result["rejected"][0]["reason"]
+                        if reason == "departure_from_legacy":
+                            reason = {
+                                "revenue_growth": "revenue_growth_above_100pct_implausible",
+                                "ebit_margin": "ebit_margin_outside_-300pct_to_100pct",
+                                "gross_margin": "gross_margin_must_be_between_0_and_1",
+                                "terminal_margin": "terminal_margin_must_be_between_0_and_1",
+                                "terminal_growth": "terminal_growth_outside_-5pct_to_8pct",
+                            }[metric]
+                        rejected.append({"assumption_id": assumption_id, "reason": reason})
+                        invalid_bounds = True
+                except ValueError as exc:
+                    reason = "revenue_growth_must_exceed_-100pct" if metric == "revenue_growth" and any(value <= -1 for value in values) else str(exc)
+                    rejected.append({"assumption_id": assumption_id, "reason": reason})
+                    invalid_bounds = True
             for value in values:
-                if metric == "revenue_growth":
-                    if value <= -1:
-                        rejected.append({"assumption_id": assumption_id, "reason": "revenue_growth_must_exceed_-100pct"})
-                        invalid_bounds = True
-                        break
-                    if value > 1.0:
-                        rejected.append({"assumption_id": assumption_id, "reason": "revenue_growth_above_100pct_implausible"})
-                        invalid_bounds = True
-                        break
-                elif metric == "ebit_margin":
-                    if not -3.0 <= value <= 1.0:
-                        rejected.append({"assumption_id": assumption_id, "reason": "ebit_margin_outside_-300pct_to_100pct"})
-                        invalid_bounds = True
-                        break
-                elif metric in {"gross_margin", "cash_tax_rate", "terminal_roi", "terminal_margin"}:
+                if metric in {"revenue_growth", "ebit_margin", "gross_margin", "terminal_margin", "terminal_growth"}:
+                    continue
+                if metric in {"cash_tax_rate", "terminal_roi"}:
                     if not 0 <= value <= 1:
                         rejected.append({"assumption_id": assumption_id, "reason": f"{metric}_must_be_between_0_and_1"})
-                        invalid_bounds = True
-                        break
-                elif metric == "terminal_growth":
-                    if not -0.05 <= value <= 0.08:
-                        rejected.append({"assumption_id": assumption_id, "reason": "terminal_growth_outside_-5pct_to_8pct"})
                         invalid_bounds = True
                         break
                 elif value < -1 or value > 2:
