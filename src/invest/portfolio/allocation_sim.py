@@ -134,9 +134,44 @@ def model_tracking_error(weights: dict[str, float], benchmark: dict[str, float],
 # ---------------------------------------------------------------------------
 
 
+def _gauss(rng: random.Random, count: int) -> list[float]:
+    """``count`` standard normals in one call, bit-identical to repeated ``rng.gauss(0.0, 1.0)``.
+
+    Uses the same Box-Muller transform CPython 3.12 uses (``sqrt(-2 * log(1 - y))`` with the
+    ``2*pi*x`` angle drawn first), consumes the uniforms in the same order and carries the
+    cached even value in ``gauss_next`` just like chained ``gauss`` calls. Both the values
+    and the resulting generator state are therefore identical to ``count`` successive
+    ``rng.gauss(0.0, 1.0)`` calls, while producing a whole pair per pass with local
+    ``random``/``math`` lookups runs several times faster in this hot loop.
+    """
+    random_double = rng.random
+    sqrt = math.sqrt
+    log = math.log
+    sin = math.sin
+    cos = math.cos
+    twopi = 2.0 * math.pi
+    out: list[float] = []
+    append = out.append
+    cached: float | None = rng.gauss_next  # carries over exactly as chained gauss() calls do
+    for _ in range(count):
+        if cached is not None:
+            append(cached)
+            cached = None
+            continue
+        x2pi = random_double() * twopi
+        g2rad = sqrt(-2.0 * log(1.0 - random_double()))
+        append(cos(x2pi) * g2rad)
+        cached = sin(x2pi) * g2rad
+    rng.gauss_next = cached
+    return out[:count]
+
+
 def _standard_normals(rng: random.Random, n_paths: int, n_periods: int, k: int) -> list[list[list[float]]]:
     """Draw a fixed [path][period][asset] block of standard normals (shared across candidates)."""
-    return [[[rng.gauss(0.0, 1.0) for _ in range(k)] for _ in range(n_periods)] for _ in range(n_paths)]
+    width = n_periods * k
+    if width <= 0:
+        return []
+    return [[flat[i : i + k] for i in range(0, width, k)] for flat in (_gauss(rng, width) for _ in range(n_paths))]
 
 
 def _cholesky_active(model: dict, active: list[str], ppy: int) -> list[list[float]]:
@@ -248,6 +283,10 @@ def simulate_paths(
     if normals is None:
         normals = _standard_normals(random.Random(seed), n_paths, n_periods, len(ASSET_ORDER))
     cols = [idx[a] for a in active]
+    # Precompute the portfolio return as a linear combination of the shocks:
+    # port_ret = base + sum(coeff[j] * shocks[j]), where coeff absorbs w, lower and mu.
+    coeff = [math.fsum(w[i] * lower[i][j] for i in range(j, k)) for j in range(k)]
+    base = math.fsum(w[i] * mu_period[i] for i in range(k))
     deflation = (1.0 + float(inflation)) ** horizon_years
 
     drawdowns: list[float] = []
@@ -260,20 +299,19 @@ def simulate_paths(
         max_dd = 0.0
         dd_path = []
         shocks_all = normals[p]
-        for period in range(n_periods):
-            shocks = [shocks_all[period][c] for c in cols]
-            if k:
-                active_returns = [mu_period[i] + sum(lower[i][j] * shocks[j] for j in range(i + 1)) for i in range(k)]
-                port_ret = sum(w[i] * active_returns[i] for i in range(k))
-            else:
-                port_ret = 0.0
-            wealth *= 1.0 + port_ret
-            if wealth > peak:
-                peak = wealth
-            dd = (peak - wealth) / peak if peak > 0.0 else 0.0
-            if dd > max_dd:
-                max_dd = dd
-            dd_path.append(dd)
+        if k:
+            for period in range(n_periods):
+                shocks = shocks_all[period]
+                port_ret = base + sum(c * shocks[col] for c, col in zip(coeff, cols, strict=True))
+                wealth *= 1.0 + port_ret
+                if wealth > peak:
+                    peak = wealth
+                dd = (peak - wealth) / peak if peak > 0.0 else 0.0
+                if dd > max_dd:
+                    max_dd = dd
+                dd_path.append(dd)
+        else:
+            dd_path = [0.0] * n_periods
         drawdowns.append(max_dd)
         terminal_nominal.append(wealth)
         terminal_real.append(wealth / deflation)
@@ -474,6 +512,12 @@ def monte_carlo_wealth(
         cov_source = "static_correlation"
     mu_period = [float(mu.get(a, 0.0)) / ppy for a in active]
     active_cols = [index[a] for a in active]
+    k = len(active)
+    # Portfolio return per period = base + sum(coeff[j] * z_j): precompute the absorbers
+    # so each period costs one dot product of at most ``k`` terms instead of a nested loop.
+    coeff = [math.fsum(w_active[i] * lower[i][j] for i in range(j, k)) for j in range(k)]
+    base = math.fsum(w_active[i] * mu_period[i] for i in range(k))
+    cash_flow = contrib_per_period - withdraw_per_period
 
     rng = random.Random(seed)
     nominal_terminal: list[float] = []
@@ -488,15 +532,13 @@ def monte_carlo_wealth(
         max_drawdown = 0.0
         depleted = False
         for _period in range(n_periods):
-            if active:
-                raw = [rng.gauss(0.0, 1.0) for _ in ASSET_ORDER]
-                shocks = [raw[c] for c in active_cols]
-                asset_returns = [mu_period[i] + sum(lower[i][j] * shocks[j] for j in range(i + 1)) for i in range(len(active))]
-                portfolio_return = sum(w_active[i] * asset_returns[i] for i in range(len(active)))
+            if k:
+                raw = _gauss(rng, len(ASSET_ORDER))
+                portfolio_return = base + sum(c * raw[col] for c, col in zip(coeff, active_cols, strict=True))
             else:
                 portfolio_return = 0.0
             wealth *= 1.0 + portfolio_return
-            wealth += contrib_per_period - withdraw_per_period
+            wealth += cash_flow
             if wealth <= 0.0:
                 depleted = True
                 wealth = 0.0
