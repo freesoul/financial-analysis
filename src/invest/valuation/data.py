@@ -82,6 +82,22 @@ METRIC_TAGS = {
         ("ifrs-full", "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"),
         ("ifrs-full", "PurchaseOfIntangibleAssets"),
     ],
+    # Content production investment (streaming/media): cash additions to content assets. Reported
+    # separately from tangible capex so it can enter the reinvestment/FCFF base without being conflated
+    # with property/plant or double-counted against content amortization already in D&A.
+    "content_production": [
+        ("us-gaap", "PaymentsToAcquireContent"),
+        ("us-gaap", "AdditionsToContentAssets"),
+        ("us-gaap", "PaymentsForContent"),
+        ("us-gaap", "ContentProductionExpense"),
+        ("ifrs-full", "AdditionsOtherThanThroughBusinessCombinationsContentAssets"),
+    ],
+    "content_amortization": [
+        ("us-gaap", "AmortizationOfContent"),
+        ("us-gaap", "ContentAmortization"),
+        ("us-gaap", "CostOfContentAmortization"),
+        ("us-gaap", "AmortizationOfIntangibleAssetsContent"),
+    ],
     "operating_cash_flow": [
         ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
         ("us-gaap", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),

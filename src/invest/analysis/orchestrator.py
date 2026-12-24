@@ -26,6 +26,7 @@ from ..valuation.external import compare_frozen_to_external, fetch_external_anal
 from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
+from .accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge
 from .acquisition import _profile_snapshot, estimate_robust_beta
 from .classification import classify_company
 from .dependencies import run_generic_dependency_research
@@ -798,6 +799,15 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         financial_data_quality=financial_package["financial_data_quality"],
         ai_client=ai_client,
     )
+    # Industry accounting bridge (Package I): content/intangible investment must reach the FCFF base and
+    # residual uncertainty must be disclosed, not merely warned. Applied before valuation so the forecast,
+    # reinvestment, cash flows and intrinsic value all reflect it.
+    accounting_bridge = assess_accounting_bridge(profile, research.get("business_model"))
+    if accounting_bridge.get("applies_to_forecast"):
+        profile["actuals"] = apply_accounting_bridge_to_actuals(profile["actuals"], accounting_bridge)
+        interventions.append(f"accounting_bridge:{accounting_bridge['archetype']}")
+    elif accounting_bridge.get("limitation"):
+        interventions.append(f"accounting_bridge_limitation:{accounting_bridge['archetype']}")
     # 8. Cost of capital with peer beta inputs and domicile country exposure.
     exposures, exposure_basis, exposure_warning = _country_exposure(market, cap_data)
     if exposure_warning:
@@ -1331,6 +1341,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         },
         redflag_consequences=result["redflag_consequences"],
     )
+    result["accounting_bridge"] = accounting_bridge
+    if accounting_bridge.get("reliability_cap") == "partial":
+        # Explicitly limit valuation reliability when industry investment could not be fully reconstructed.
+        existing = list(confidence.get("reasons", []))
+        existing.append("accounting_bridge_limitation:" + str(accounting_bridge.get("limitation") or accounting_bridge.get("archetype")))
+        confidence["reasons"] = list(dict.fromkeys(existing))
+        if confidence.get("confidence_label") == "high":
+            confidence["confidence_label"] = "medium"
     result["confidence"] = confidence
     result["eligibility"] = eligibility
     result["valuation_model"]["uncertainty_confidence"] = confidence
