@@ -1,18 +1,30 @@
-# invest — offline-first global investment research engine
+# invest — global investment research and valuation engine
 
 `invest` is a Python package and CLI for **auditable, reproducible investment
-research**. It turns recorded provider snapshots and point-in-time evidence into
-deterministic fundamental analysis, company intelligence, valuation, portfolio
-accounting, risk/stress and allocation analytics — with every result tied back
-to its source, and every saved report replayable from a frozen manifest.
+research**. It runs a full analytical workflow — from macroeconomic conditions
+down to individual stocks, and back up from a stock's economic dependencies to
+a valuation and into a whole-portfolio view — with every result tied back to its
+source and every saved report replayable from a frozen manifest.
 
-The design principles, enforced throughout the code:
+The workflow the tool is built around:
+
+1. **Top-down.** Read dated macroeconomic, volatility, event and sector-cycle
+   conditions, then narrow to sectors and individual companies.
+2. **Bottom-up.** Trace each company's economics through its dependency graph
+   (macro drivers, commodities, suppliers, customers, rates, FX, …) so a
+   valuation reflects real transmission, not just reported history.
+3. **Valuation.** Run versioned valuation models with explicit assumptions,
+   scenarios and sensitivities.
+4. **Red flags.** Layer governance, accounting-quality, capital-allocation,
+   guidance/history and thesis checks on top of the valuation.
+5. **Portfolio.** Aggregate holdings into risk, stress, performance,
+   look-through and strategic/tactical allocation views.
+
+The design principles enforced throughout the code:
 
 - **Evidence first.** Each observation is stored once with its source,
   availability time and digest; dated evidence and frozen reports are never
   overwritten.
-- **Offline by default.** The suite and the sample cases run entirely on
-  recorded fixtures. Any live network or AI call is strictly opt-in.
 - **Deterministic core, advisory AI.** Fundamental and valuation maths never
   depend on AI. AI outputs are budget-capped, citation/grounding-validated and
   used only to propose, never to fabricate, material inputs.
@@ -37,9 +49,8 @@ uv sync --extra dev
 python3 -m pip install -e .
 ```
 
-Add a `.env` next to the working directory (copy `.env.example`). It is only
-needed for live providers/brokers; the offline cases and the test suite need
-none of it. Common keys:
+Add a `.env` next to the working directory (copy `.env.example`) for live
+providers and brokers. Common keys:
 
 | Key | Purpose |
 | --- | --- |
@@ -53,46 +64,13 @@ none of it. Common keys:
 Every CLI command accepts `--cache-dir` (default `.cache/invest`, overridable with
 `INVEST_CACHE_DIR`). `.cache/` is git-ignored.
 
-## Capabilities
+## Data sources
 
-### Company & fundamental research
-Unified research pipeline for any SEC-supported ticker: acquisition, financial
-statements, evidence, research, peers, economic dependencies, validation,
-stability checks, eligibility and reporting. Outputs text, JSON, Markdown
-reports and comparison tables.
-
-### Valuation
-Versioned valuation templates (FCFF/DCF, multi-stage fades, high-growth, reverse
-DCF, relative/peer/SOTP, bank residual income, REIT NAV/AFFO), currency-matched
-cost of capital, scenarios, sensitivity tables and break-even analysis, Excel
-workbook export, and external cross-checks. Missing or inconsistent inputs are
-refused rather than silently filled.
-
-### Portfolio analytics
-Read-only accounting, reconciliation and data-quality views over imported broker
-statements or manual assets, plus non-trivial analytics:
-
-- Performance: TWR, XIRR, FX and benchmark attribution, flows.
-- Risk: volatility, downside, drawdown, VaR/CVaR, beta, Sharpe/Sortino/Calmar,
-  correlations, risk contributions, covariance methods.
-- Stress testing: historical, hypothetical and custom scenarios with methodology
-  reconciliation.
-- Factor look-through, liquidity/forced-sale survivability, NAV bridge and
-  allocation-readiness audit.
-- Strategic and tactical allocation with capital-market assumptions, investor
-  policy presets and comparable allocation reports.
-
-### Red flags, governance & theses
-A versioned red-flag rule set (accounting quality — Beneish/Altman/Piotroski/
-accruals — plus capital allocation, business deterioration, governance and
-industry-specific diagnostics), governance and management-integrity extraction
-from filings, a management promise / guidance ledger, investment-thesis
-monitoring with history, and portfolio-wide roll-ups of all of the above.
-
-### Providers & brokers
 SEC EDGAR (10-K/10-Q/XBRL), GLEIF (LEI), OpenFIGI, ECB (FX), FRED/ALFRED,
 Marketstack, Finnhub, FMP and EODHD, plus ESEF and MOPS statement routes. Live
-access is opt-in and cost-guarded.
+access is opt-in and cost-guarded. Recorded provider snapshot fixtures ship in
+the repo so the same workflow can be reviewed and replayed without external
+calls.
 
 Broker support is **strictly read-only** — no trading or account-changing calls:
 
@@ -102,53 +80,64 @@ Broker support is **strictly read-only** — no trading or account-changing call
 
 Private broker evidence is written outside the Git tree (`INVEST_PRIVATE_DATA_DIR`).
 
-### AI (advisory only)
-AI reasoning is optional (`--live-ai`, `--ai`), runs behind a pre-call budget
-check, and every claim is validated against cited evidence before use. It never
-replaces a deterministic calculation or an evidence point.
+## Workflow
 
-## Commands
+### 1. Top-down: conditions → companies
 
-Run via `uv run invest …` (after `uv sync`) or `PYTHONPATH=src python3 -m invest …`.
-Most commands accept `--format text|json` (some add `markdown`/`mermaid`),
-`--output <file>` and `--as-of <ISO>` for point-in-time cutoffs.
+Read dated macro/volatility/event/sector-cycle conditions, then evaluate
+companies and dependencies for a sector or name.
 
 ```bash
-# Offline demo and reports (no network, no credentials)
-python3 -m invest offline-case --format text
-python3 -m invest identity --ticker AAPL
-python3 -m invest data-case
-python3 -m invest statements-case
-python3 -m invest conditions-case
+python3 -m invest conditions-case --format text            # macro, volatility, events, sector cycles
+python3 -m invest identity --ticker AAPL                   # resolve issuer/security/listing
 python3 -m invest company-case --companies ferrari,salesforce --format json
-python3 -m invest drivers-case --company dhl --format text
-python3 -m invest drivers-research --company xom,dal --format text
-python3 -m invest valuation-case --company ferrari --xlsx /tmp/valuation.xlsx
-python3 -m invest valuation-templates
+```
 
-# Coverage and providers
-python3 -m invest coverage                 # add --live to probe providers
-python3 -m invest providers status
+### 2. Bottom-up: dependencies back to macro and commodities
 
-# Generic research + valuation for any SEC-supported ticker
+Trace a company's economic drivers (macro factors, commodities, suppliers,
+customers, rates, FX), inspect shock transmission, and use recursive discovery
+to research dependencies from real evidence.
+
+```bash
+python3 -m invest drivers-case --company dhl --format text     # dependency graph and factors
+python3 -m invest drivers-case --company tsmc --shock brent=+10  # apply a factor shock
+python3 -m invest drivers-research --company xom,dal --format text  # evidence-based research
+```
+
+### 3. Valuation
+
+Run the research + valuation pipeline for any SEC-supported ticker, or a
+standalone valuation case with scenarios, sensitivity and Excel export.
+
+```bash
 python3 -m invest analyze AAPL NVDA --research-depth standard --format text
 python3 -m invest valuation-stock --ticker AAPL,MSFT --format json
+python3 -m invest valuation-case --company ferrari --xlsx /tmp/valuation.xlsx
+python3 -m invest valuation-templates
+```
 
-# Replay a saved report from its frozen manifest (verifies digests, no network)
-python3 -m invest replay report.json
+### 4. Red flags, governance and theses
 
-# Advanced red flags / thesis / governance (per issuer)
+Layer red-flag rules (accounting quality, capital allocation, business
+deterioration, governance, industry-specific diagnostics), governance and
+management-integrity extraction, a management promise / guidance ledger, and
+investment-thesis monitoring on top of the analysis.
+
+```bash
 python3 -m invest red-flags AAPL --format text
 python3 -m invest management AAPL --no-governance --format text
-python3 -m invest guidance-history ASML --format markdown
 python3 -m invest capital-allocation AAPL --format text
+python3 -m invest guidance-history ASML --format markdown
 python3 -m invest thesis AAPL --thesis-file .cache/redflags/thesis.json --format text
 ```
 
-### Portfolio
+### 5. Portfolio
 
-`portfolio` operates on either a JSON portfolio (`--portfolio <file>`) or the
-latest consolidated broker sync (`--latest`).
+Import broker statements or add manual assets, then run risk, stress,
+performance, look-through and allocation views. `portfolio` operates on either
+a JSON portfolio (`--portfolio <file>`) or the latest consolidated broker sync
+(`--latest`).
 
 ```bash
 # Import a statement (read-only) and inspect it
@@ -189,14 +178,26 @@ python3 -m invest portfolio guidance-history --latest
 ```
 
 Note: broker synchronization is done through `brokers sync` or `portfolio refresh`
-(there is no `portfolio sync` subcommand). Run `invest brokers --help` and
-`invest portfolio <sub> --help` for the full flag set (tolerances, covariance
-methods, horizon, presets, etc.).
+(there is no `portfolio sync` subcommand).
+
+### Supporting commands
+
+```bash
+python3 -m invest offline-case --format text   # self-contained demo case
+python3 -m invest coverage --live              # provider coverage scorecard
+python3 -m invest providers status
+python3 -m invest replay report.json           # replay a saved report from its frozen manifest
+```
+
+Most commands accept `--format text|json` (some add `markdown`/`mermaid`),
+`--output <file>` and `--as-of <ISO>` for point-in-time cutoffs. Run
+`invest <command> --help` for the full flag set (tolerances, covariance methods,
+horizon, presets, budgets, etc.).
 
 ## Tests and checks
 
 Tests use the standard-library `unittest` and live under `tests/` (mirroring the
-package layout; ~900 offline tests).
+package layout; ~900 tests).
 
 The suite runs each test module in its own interpreter across parallel workers,
 which brings the full run to roughly 5 seconds. Always go through the wrapper:
@@ -229,14 +230,14 @@ Static checks (with the `dev` extra): `ruff check .`, `ruff format --check .`,
 ```text
 src/invest/
   cli.py, config.py        CLI entry point, .env/config loading, errors, units
-  analysis/                unified research + valuation pipeline and its stages
-  valuation/               valuation templates, cost of capital, scenarios, XLSX
-  portfolio/               accounting, risk/stress, allocation, NAV, reporting
-  redflags/                red-flag rules, governance, guidance ledger, theses
-  market/                  identity registry/resolution, FX, corporate actions
-  statements/              ESEF and MOPS statement parsers
   conditions/              dated macro/volatility/event/sector panels
   dependencies/            shared economic factors and dependency graphs
+  market/                  identity registry/resolution, FX, corporate actions
+  statements/              ESEF and MOPS statement parsers
+  analysis/                unified research + valuation pipeline and its stages
+  valuation/               valuation templates, cost of capital, scenarios, XLSX
+  redflags/                red-flag rules, governance, guidance ledger, theses
+  portfolio/               accounting, risk/stress, allocation, NAV, reporting
   company/                 company intelligence and the grounded AI client
   data/                    evidence store, resilient HTTP, providers, SEC parser
   brokers/                 read-only IBKR and eToro connectors, sync, consolidation
@@ -244,7 +245,7 @@ src/invest/
 
 scripts/                   test runner and data-generation utilities
 tests/                     unittest suite (mirrors the package layout)
-fixtures/                  recorded (real/) and explicitly synthetic fixture data
+fixtures/                  recorded and synthetic fixture data
 docs/                      narrative docs; docs/audit/ holds historical audit artifacts
 ```
 
