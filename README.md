@@ -196,6 +196,15 @@ python3 -m invest portfolio actions --latest --high-confidence-only
 python3 -m invest portfolio decision-report --latest --contributions-only --output-format markdown
 ```
 
+Milestone 7.3.1 adds strategic-allocation modes and a cost/covariance override for experiments:
+```bash
+# Strategic allocation: implement a 7.2 equity target/band, or keep the current sleeve (default)
+python3 -m invest portfolio decision-report --latest --mode implement_strategic_allocation --strategic-allocation strat.json
+# Independent reconstruction + sanitized real-portfolio acceptance experiments
+python3 docs/audit/m7_3_1_reconstruction.py
+python3 docs/audit/m7_3_1_experiments.py
+```
+
 Note: broker synchronization is done through `brokers sync` or `portfolio refresh`
 (there is no `portfolio sync` subcommand).
 

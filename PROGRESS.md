@@ -4,6 +4,23 @@ Last updated: 2026-12-24
 
 ## Current status
 
+- **Milestone 7.3.1 (quantitative-correctness audit): preliminary implementation complete on branch `feat/milestone-7.3.1`; pending final integrated acceptance after 7.2G.**
+  Independently reviewed/corrected the committed 7.3 (0955ebb). WP1 expected returns → exact DCF roll-forward (no convergence
+  double count; zero return at intrinsic for any capital structure). WP2 current-portfolio turnover exactly 0 (was 24.17%),
+  NAV decomposition reconciles. WP3 security covariance via the shared 7.1.3 pairwise engine (120 obs, PSD, corporate-action
+  filter), covariance-aware counterfactual volatility, complete expected-return map (no silent 0%). WP4 solver
+  convergence/feasibility/eligibility separated + analytic KKT tests. WP5 permissions constrain the solve via weight bounds.
+  WP6 per-capability coverage by issuer/NAV (company-specific vs baseline), robust per-issuer acquisition preserving successes
+  with classified diagnostics (finding A), identifier-mapping fix (finding B: alternatives reconcile because issuer_id was lost
+  and baselines dominated — now inputs have dispersion), DCF validation across debt/net cash/buybacks/dilution/archetypes.
+  WP9 strategic-allocation modes (within-sleeve / implement strategic / full multi-asset) with explicit equity sleeve and
+  preferences vs hard constraints. WP10 account-level cash conservation, withdrawal underfunding not clipped, tax-lot
+  provenance (snapshot ≠ acquisition). WP11 proposed trades match the counterfactual-selected alternative (do-nothing → no
+  trades). WP12 independent stdlib reconstruction (12/12). WP13 18 offline acceptance experiments + sanitized artifacts.
+  Records: docs/audit/m7_3_1_implementation_audit.md, m7_3_1_experiments_table.md, m7_3_1_acceptance_summary.json,
+  docs/02_development_plan/milestone_7.3.1.md. Full suite 102 modules OK; ruff clean; pylint 10.00. Live AI spend €0.
+  Read-only: no orders/broker mutation/subscriptions. Milestone 8 NOT started (readiness verdict: not ready until final
+  integrated acceptance after 7.2G merges).
 - **Milestone 7.3: implemented (A–D), read-only; acceptance run complete.** Individual security optimization,
   portfolio construction and actionable rebalancing. Spec: `docs/19_security_optimization_and_rebalancing_spec.md`
   (from `docs/02_development_plan/milestone_7.3.md`); sanitised audit: `docs/audit/m7_3_implementation_audit.md`.
