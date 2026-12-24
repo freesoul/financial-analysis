@@ -21,6 +21,7 @@ from invest.portfolio.costs import (
     transaction_cost,
 )
 from invest.portfolio.counterfactuals import compare_alternatives
+from invest.portfolio.coverage import coverage_report, expected_return_distribution
 from invest.portfolio.decisions import EXIT, INCREASE, INSUFFICIENT, REDUCE, build_decisions
 from invest.portfolio.eligibility import action_permissions, calibrate_findings
 from invest.portfolio.expected_returns import investment_return_scenarios, scenario_return
@@ -172,7 +173,15 @@ def _hand_inputs(price, value, conv_growth=0.0, dilution=0.0):
         "terminal_growth": 0.0,
         "wacc": 0.10,
         "shares_growth_annual": dilution,
-        "dcf_model": {"available": True, "noi_per_share": value, "anchor_ratio": 1.0, "claim_drag_per_share": 0.0, "explicit_years": 5, "explicit_growth": conv_growth},
+        "dcf_model": {
+            "available": True,
+            "noi_per_share": value,
+            "anchor_ratio": 1.0,
+            "enterprise_value_per_share": value,
+            "claim_drag_per_share": 0.0,
+            "explicit_years": 5,
+            "explicit_growth": conv_growth,
+        },
         "_value_growth_factors": None,
         "uncertainty": {"confidence_label": "high"},
     }
@@ -206,6 +215,121 @@ def _cov_computed(prices_by_symbol, *, extra_positions=None, base_currency="EUR"
     dates = sorted({r["date"] for rows in prices_by_symbol.values() for r in rows})
     market["benchmark"]["series"] = [{"date": d, "close": 100.0} for d in dates]
     return computed, market
+
+
+class CoverageAndAcquisitionTests(unittest.TestCase):
+    """Finding A: a single failed acquisition must not discard successes; §5 per-capability coverage."""
+
+    def test_procurement_local_analysis_without_valuation_is_not_company_specific(self):
+        # An analysis present but with no valuation must NOT count as a company-specific expected return.
+        analysis = {"ticker": "NOV", "valuation": {}, "market": {"price": 100.0}, "eligibility": {}, "confidence": {}}
+        assessment = build_security_assessment({"issuer_id": "NOV", "ticker": "NOV"}, analysis, None)
+        self.assertFalse((assessment.get("expected_return_bounded") or {}).get("company_specific"))
+
+    def test_valued_analysis_is_company_specific(self):
+        analysis, _ = _dcf_analysis()
+        assessment = build_security_assessment({"issuer_id": "DCF", "ticker": "DCF"}, analysis, None)
+        self.assertTrue((assessment.get("expected_return_bounded") or {}).get("company_specific"))
+
+    def test_coverage_report_separates_company_specific_from_baseline(self):
+        valued, _ = _dcf_analysis()
+        assessed = build_security_assessment({"issuer_id": "V", "ticker": "V"}, valued, None, [{"symbol": "V", "market_value_base": 60000.0}])
+        baseline = build_security_assessment({"issuer_id": "B", "ticker": "B"}, None, None, [{"symbol": "B", "market_value_base": 40000.0}]) if False else None
+        from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
+
+        baseline = market_baseline_assessment({"issuer_id": "B", "ticker": "B"}, [{"symbol": "B", "market_value_base": 40000.0}], baseline_return=0.05, base_currency="EUR", reason="no analysis")
+        computed = _computed([{"symbol": "V", "quantity": 600, "price": 100.0, "asset_class": "equity"}, {"symbol": "B", "quantity": 400, "price": 100.0, "asset_class": "equity"}], cash=0.0)
+        base = build_investable_base(computed, [assessed, baseline])
+        report = coverage_report([assessed, baseline], base=base)
+        self.assertEqual(report["capabilities"]["independent_valuation"]["issuers"], 1)
+        self.assertEqual(report["company_specific_expected_return"]["issuers"], 1)
+        self.assertEqual(report["baseline_or_missing_expected_return"]["issuers"], 1)
+        # NAV fractions sum to 1 across the two paths
+        self.assertAlmostEqual(report["company_specific_expected_return"]["nav_fraction"] + report["baseline_or_missing_expected_return"]["nav_fraction"], 1.0, places=6)
+
+    def test_expected_return_distribution_reports_dispersion(self):
+        valued, _ = _dcf_analysis(price=None)
+        a = build_security_assessment({"issuer_id": "V", "ticker": "V"}, valued, None)
+        from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
+
+        b = market_baseline_assessment({"issuer_id": "B", "ticker": "B"}, [], baseline_return=0.05, base_currency="EUR", reason="no analysis")
+        dist = expected_return_distribution([a, b])
+        self.assertEqual(dist["company_specific_total"]["count"], 1)
+        self.assertEqual(dist["market_baseline_assumption"]["count"], 1)
+
+    def test_identifier_mismatch_baseline_is_flagged_not_silent_zero(self):
+        # A market_baseline fallback carries company_specific False and the baseline return, never 0.
+        from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
+
+        b = market_baseline_assessment({"issuer_id": "B", "ticker": "B"}, [], baseline_return=0.045, base_currency="EUR", reason="no analysis")
+        bounded = b["expected_return_bounded"]
+        self.assertFalse(bounded.get("company_specific"))
+        self.assertAlmostEqual(bounded["expected_return"], 0.045, places=6)
+
+    def test_different_allocations_give_different_returns(self):
+        # Two assets: one high-return, one low; different weights -> different portfolio expected return.
+        from invest.portfolio.counterfactuals import _portfolio_moments  # pylint: disable=import-outside-toplevel
+
+        er = {"A": {"expected_return": 0.10, "available": True}, "B": {"expected_return": 0.02, "available": True}}
+        cov = {"asset_order": ["A", "B"], "covariance": [[0.04, 0.0], [0.0, 0.04]]}
+        low = _portfolio_moments({"A": 0.2, "B": 0.8}, er, covariance=cov)
+        high = _portfolio_moments({"A": 0.8, "B": 0.2}, er, covariance=cov)
+        self.assertGreater(high["expected_annual_return"], low["expected_annual_return"])
+
+
+class DcfArchetypeValidationTests(unittest.TestCase):
+    """Independent validation of the DCF roll-forward beyond the five simple cases (§ finding).
+
+    Covers substantial debt, net cash, dividends/buybacks (share trajectory), dilution, and that
+    the model refuses or degrades honestly for unsupported (non-DCF) valuation templates.
+    """
+
+    def test_substantial_debt_zero_return_at_intrinsic(self):
+        # Zero growth: priced at intrinsic, a levered company returns exactly zero at any horizon.
+        analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=300.0, plowback=0.0)
+        analysis["valuation"]["price"] = res.value_per_share
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
+        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+
+    def test_net_cash_zero_return_at_intrinsic(self):
+        analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=-3000.0, plowback=0.0)
+        analysis["valuation"]["price"] = res.value_per_share
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
+        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+
+    def test_buyback_vs_dilution_direction(self):
+        base = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=0.0, years=5)[0]
+        buyback = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=-0.02, years=5)[0]
+        dilution = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=0.03, years=5)[0]
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        rb = scenario_return(extract_valuation_inputs(base), 5, 1.0)
+        rbuy = scenario_return(extract_valuation_inputs(buyback), 5, 1.0)
+        rdil = scenario_return(extract_valuation_inputs(dilution), 5, 1.0)
+        self.assertGreater(rbuy["total_return_central"], rb["total_return_central"])
+        self.assertLess(rdil["total_return_central"], rb["total_return_central"])
+
+    def test_non_dcf_template_refused(self):
+        # A valuation with only relative-multiple methods and no DCF bridge must be refused.
+        analysis = {
+            "market": {"price": 50.0},
+            "valuation": {"base_value_per_share": 60.0, "methods": [{"template_id": "relative_multiples", "outputs": {"value_per_share": 60.0}}]},
+            "eligibility": {"valuation_available": True},
+            "confidence": {},
+        }
+        result = investment_return_scenarios(analysis)
+        self.assertEqual(result["status"], "insufficient_evidence")
+
+    def test_dividend_payer_flagged_not_zero(self):
+        # Distributions are not assumed zero: the distributions gap is disclosed, return_basis names it.
+        analysis, _ = _dcf_analysis()
+        result = investment_return_scenarios(analysis)
+        self.assertFalse(result["distributions_available"])
+        self.assertIn("dividend", result["distributions_gap_note"].lower())
 
 
 class CovarianceTests(unittest.TestCase):

@@ -34,6 +34,7 @@ from .ai_review import adversarial_review
 from .concentration import analyse_concentration
 from .costs import default_cost_profile, disposal_tax, holding_period_months, lot_gains, tax_rules
 from .counterfactuals import compare_alternatives
+from .coverage import coverage_report, expected_return_distribution
 from .decisions import build_decisions
 from .eligibility import action_permissions, calibrate_findings
 from .multiaccount import compute_trades
@@ -289,32 +290,70 @@ def build_decision_report(
         )
     per_issuer = redflags.get("per_issuer") or {}
     issued = redflags.get("issuers") or []
-    # 2. Acquire (or reuse cached) company analyses directly, keyed by issuer, so expected returns
-    # can be computed without duplicating the research pipeline. Reuses the exact 7.2E acquisition
-    # chain (cached library -> statements -> live analysis) and never re-runs valuation.
+    # 2. Acquire (or reuse cached) company analyses directly, keyed by issuer, reusing the exact
+    # 7.2E acquisition chain. Acquisitions are performed per issuer so a single failing issuer can
+    # NEVER discard the successes of the rest: a failure is classified and reported, and every
+    # successfully acquired analysis is preserved. A portfolio is never silently downgraded to
+    # market-baseline because one acquisition raised.
     eligible = []
-    outcomes = {}
+    outcomes_by_issuer = {}
+    acquisition_diagnostics = {"attempted": 0, "succeeded": 0, "failed": 0, "failures": [], "provider": "cached_analysis_library"}
     try:
         resolved_positions = resolve_positions(computed)
         eligible = [row for row in resolved_positions if row.get("research_eligible")]
-        outcomes = _acquire_analyses(
-            eligible,
-            analyses_dir=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
-            cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
-            as_of_text=as_of_text,
-            offline=offline,
-            ai_client=ai_client,
-            budget_eur=budget_eur,
-            skip_governance=True,
-            max_workers=1,
-        )
-    except Exception:  # pylint: disable=broad-except
-        outcomes = {}
-    outcomes_by_ticker = {}
+    except Exception as exc:  # pylint: disable=broad-except
+        eligible = []
+        acquisition_diagnostics["failures"].append({"stage": "resolve_positions", "error_type": type(exc).__name__, "error": str(exc)[:300], "retryable": True})
     for row in eligible:
-        outcome = outcomes.get(row.get("issuer_id"))
-        if outcome and outcome.get("analysis"):
-            outcomes_by_ticker[str(row.get("ticker") or row.get("symbol") or "").upper()] = outcome["analysis"]
+        acquisition_diagnostics["attempted"] += 1
+        try:
+            single = _acquire_analyses(
+                [row],
+                analyses_dir=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
+                cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
+                as_of_text=as_of_text,
+                offline=offline,
+                ai_client=ai_client,
+                budget_eur=budget_eur,
+                skip_governance=True,
+                max_workers=1,
+            )
+            outcome = single.get(row.get("issuer_id")) or {}
+            outcomes_by_issuer[row.get("issuer_id")] = outcome
+            if outcome.get("analysis"):
+                acquisition_diagnostics["succeeded"] += 1
+            else:
+                acquisition_diagnostics["failed"] += 1
+                acquisition_diagnostics["failures"].append(
+                    {
+                        "issuer_id": row.get("issuer_id"),
+                        "ticker": row.get("ticker") or row.get("symbol"),
+                        "nav": row.get("nav"),
+                        "stage": "acquire_none",
+                        "limitation": outcome.get("limitation"),
+                        "retryable": True,
+                        "classification": "unavailable_or_refused",
+                    }
+                )
+        except Exception as exc:  # pylint: disable=broad-except
+            acquisition_diagnostics["failed"] += 1
+            classification = _classify_acquisition_exception(exc)
+            acquisition_diagnostics["failures"].append(
+                {
+                    "issuer_id": row.get("issuer_id"),
+                    "ticker": row.get("ticker") or row.get("symbol"),
+                    "nav": row.get("nav"),
+                    "stage": "acquire_exception",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:300],
+                    "classification": classification["classification"],
+                    "retryable": classification["retryable"],
+                }
+            )
+            outcomes_by_issuer[row.get("issuer_id")] = {"analysis": None, "limitation": f"{type(exc).__name__}: {str(exc)[:200]}", "source": None, "auto_analyzed": False, "governance": None}
+    acquisition_diagnostics["affected_nav"] = sum(float(f.get("nav") or 0.0) for f in acquisition_diagnostics["failures"])
+    # Issuer-id-keyed successful analyses (the stable key; tickers/names differ across sources).
+    analyses_by_issuer = {str(iid): outcome["analysis"] for iid, outcome in outcomes_by_issuer.items() if outcome and outcome.get("analysis")}
     # 2a. Build 7.3A assessments per issuer using the analysis embedded in the red-flag report.
     assessments = []
     positions_by_issuer: dict[str, list[dict]] = {}
@@ -325,16 +364,20 @@ def build_decision_report(
         issuer_id = str(issuer.get("issuer_id"))
         item = per_issuer.get(issuer_id) or {}
         listings = positions_by_issuer.get(issuer_id) or positions_by_issuer.get(str(issuer.get("symbol"))) or []
-        if not item.get("analysis_available"):
+        # Prefer an analysis *this* engine acquired (issuer-keyed), falling back to the red-flag
+        # report flag and the exported-analysis file. A success in our own acquisition is never
+        # discarded because the separate red-flag pass missed it (and vice versa).
+        analysis = analyses_by_issuer.get(issuer_id)
+        if analysis is None:
+            analysis = _load_issuer_analysis(
+                redflags,
+                issuer_id,
+                cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
+                analyses_root=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
+            )
+        if analysis is None and not item.get("analysis_available"):
             assessments.append(market_baseline_assessment(issuer, listings, baseline_return=baseline_return, base_currency=base_currency, reason="no current company analysis"))
             continue
-        analysis = _load_issuer_analysis(
-            redflags,
-            issuer_id,
-            cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
-            analyses_root=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
-            outcomes_by_ticker=outcomes_by_ticker,
-        )
         assessment = build_security_assessment(issuer, analysis, item, listings, portfolio_id=computed.get("portfolio_id"), inflation=inflation, base_currency=base_currency)
         assessments.append(assessment)
     # 2b. Eligibility/calibration and permissions.
@@ -347,7 +390,8 @@ def build_decision_report(
         permissions_by_issuer[issuer_id] = action_permissions(assessment, restricted=restricted, review_overrides=overrides)
     calibration = calibrate_findings(issued, per_issuer, total_nav=redflags.get("total_nav"), eligible_nav=redflags.get("research_eligible_nav"))
     # 3. Portfolio construction and optimization.
-    base = build_investable_base(computed, assessments, baseline_return=baseline_return)
+    issuer_map = _issuer_map_from_resolved(computed, resolved_positions)
+    base = build_investable_base(computed, assessments, baseline_return=baseline_return, issuer_map=issuer_map)
     cov = covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text)
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
@@ -456,7 +500,15 @@ def build_decision_report(
         adversarial_review=ai_result.get("reviews") or None,
     )
     rp = research_plan(assessments, portfolio_nav=nav, permissions_by_issuer=permissions_by_issuer)
-    research = _research_block(assessments, rp)
+    coverage = coverage_report(
+        assessments,
+        base=base,
+        permissions_by_issuer=permissions_by_issuer,
+        decisions=decisions,
+        eligible_nav=redflags.get("research_eligible_nav"),
+    )
+    er_distribution = expected_return_distribution(assessments, optimizer_result)
+    research = _research_block(assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution)
     return {
         "command": "decision-report",
         "view": "decision-report",
@@ -524,6 +576,56 @@ def _method_rows(base: dict, optimizer_result: dict) -> dict:
             "constraints": result.get("constraints"),
         }
     return rows
+
+
+def _classify_acquisition_exception(exc: Exception) -> dict:
+    """Classify an acquisition exception for diagnostics (retryability and likely cause)."""
+    text = str(exc).lower()
+    if isinstance(exc, (TimeoutError, ConnectionError)) or "timeout" in text or "connection" in text or "temporarily" in text:
+        return {"classification": "transient_network", "retryable": True}
+    if isinstance(exc, (FileNotFoundError, PermissionError)) or "no such file" in text or "permission denied" in text:
+        return {"classification": "io", "retryable": True}
+    if "rate limit" in text or "429" in text or "quota" in text:
+        return {"classification": "provider_rate_limit", "retryable": True}
+    if isinstance(exc, (ValueError, KeyError, TypeError)) or "parse" in text or "schema" in text:
+        return {"classification": "data_or_schema", "retryable": False}
+    return {"classification": "unexpected", "retryable": False}
+
+
+def _issuer_map_from_resolved(computed: dict, resolved_positions: list[dict]) -> dict[str, str]:
+    """Map raw position identifiers to the canonical issuer_id resolved by resolve_positions.
+
+    ``resolve_positions`` performs issuer identity resolution (ISIN/name/symbol aliases) while raw
+    ``computed`` positions usually lack ``issuer_id``. This reconstructs the listing/isin/symbol ->
+    issuer_id mapping so the investable base groups holdings by the SAME issuer used for research.
+    """
+    by_isin = {}
+    by_symbol = {}
+    by_name = {}
+    for row in resolved_positions or []:
+        iid = str(row.get("issuer_id") or "")
+        if not iid:
+            continue
+        if row.get("isin"):
+            by_isin[str(row.get("isin")).upper()] = iid
+        if row.get("symbol"):
+            by_symbol[str(row.get("symbol")).upper()] = iid
+        if row.get("ticker"):
+            by_symbol.setdefault(str(row.get("ticker")).upper(), iid)
+        for name_key in (row.get("name"), row.get("issuer_name")):
+            if name_key:
+                by_name[str(name_key).casefold()] = iid
+    mapping: dict[str, str] = {}
+    for position in computed.get("positions") or []:
+        iid = str(position.get("issuer_id") or "")
+        if not iid:
+            iid = by_isin.get(str(position.get("isin") or "").upper()) or by_symbol.get(str(position.get("symbol") or "").upper()) or by_name.get(str(position.get("name") or "").casefold()) or ""
+        if not iid:
+            continue
+        for key in (position.get("listing_id"), position.get("isin"), (str(position.get("symbol") or "").upper())):
+            if key:
+                mapping[str(key)] = iid
+    return mapping
 
 
 def _permission_weight_bounds(base: dict, permissions_by_issuer: dict[str, dict]) -> dict[str, dict]:
@@ -653,39 +755,21 @@ def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, a
     return None
 
 
-def _research_block(assessments: list[dict], rp: dict) -> dict:
-    coverage = {
-        "company_diagnostics": 0,
-        "independent_valuation": 0,
-        "expected_returns": 0,
-        "management_assessment": 0,
-        "economic_dependencies": 0,
-        "investment_eligibility": 0,
-        "tax_lot_information": None,
-        "implementable_rebalance_decisions": 0,
+def _research_block(assessments: list[dict], rp: dict, *, coverage: dict | None = None, acquisition_diagnostics: dict | None = None, er_distribution: dict | None = None) -> dict:
+    coverage = coverage or {}
+    capabilities = coverage.get("capabilities") or {}
+    out = {
+        "issuers": coverage.get("issuers_assessed") or len(assessments),
+        "capabilities_by_issuer_and_nav": capabilities,
+        "company_specific_expected_return": coverage.get("company_specific_expected_return"),
+        "baseline_or_missing_expected_return": coverage.get("baseline_or_missing_expected_return"),
+        "expected_return_distribution": er_distribution,
+        "acquisition_diagnostics": acquisition_diagnostics,
+        "priority": (rp.get("research_priority") or [])[:15],
+        "unresolved_holdings": rp.get("unresolved_holdings"),
+        "blocked_decision_count": rp.get("blocked_decision_count"),
+        "note": "Each capability is reported by issuer count and NAV independently; a generic market baseline is not counted as company-specific research. Missing coverage is not treated as healthy.",
     }
-    total = len(assessments)
-    for assessment in assessments:
-        components = assessment.get("components") or {}
-        if (components.get("financial_performance") or {}).get("state") == "available":
-            coverage["company_diagnostics"] += 1
-        if (components.get("intrinsic_valuation") or {}).get("state") == "available":
-            coverage["independent_valuation"] += 1
-        if (assessment.get("expected_return_bounded") or {}).get("available"):
-            coverage["expected_returns"] += 1
-        if (components.get("management_integrity") or {}).get("state") == "available":
-            coverage["management_assessment"] += 1
-        if (components.get("economic_exposure") or {}).get("state") == "available":
-            coverage["economic_dependencies"] += 1
-        if (assessment.get("eligibility") or {}).get("eligible_for_portfolio_risk_analysis"):
-            coverage["investment_eligibility"] += 1
-    coverage["issuers"] = total
-    out = {key: (round(value / total, 4) if isinstance(value, int) and key != "issuers" else value) for key, value in coverage.items()}
-    out["issuers"] = total
-    out["priority"] = (rp.get("research_priority") or [])[:15]
-    out["unresolved_holdings"] = rp.get("unresolved_holdings")
-    out["blocked_decision_count"] = rp.get("blocked_decision_count")
-    out["note"] = "Coverage is reported separately per category; missing coverage is not treated as healthy."
     return out
 
 

@@ -48,7 +48,7 @@ def _num(value):
         return None
 
 
-def build_investable_base(computed: dict, assessments: list[dict], *, baseline_return: float = 0.05) -> dict:
+def build_investable_base(computed: dict, assessments: list[dict], *, baseline_return: float = 0.05, issuer_map: dict[str, str] | None = None) -> dict:
     """Group positions into investable holdings and produce current weights/metadata.
 
     Holdings are grouped by issuer when an issuer has a usable assessment (so multiple listings of
@@ -57,10 +57,15 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
     """
     nav = _num((computed.get("totals") or {}).get("total_net_assets")) or 0.0
     assessment_by_issuer = {str(a.get("issuer_id")): a for a in assessments if a.get("issuer_id")}
+    issuer_map = issuer_map or {}
     positions = [p for p in computed.get("positions") or [] if _num(p.get("market_value_base")) is not None]
     holdings: dict[str, dict] = {}
     for position in positions:
-        issuer_id = str(position.get("issuer_id") or "")
+        # Resolve issuer identity from the canonical mapping (position-level issuer_id is often
+        # absent in raw computed positions); fall back to any inline issuer_id.
+        raw_issuer = str(position.get("issuer_id") or "")
+        mapped = issuer_map.get(str(position.get("listing_id") or "")) or issuer_map.get(str(position.get("isin") or "")) or issuer_map.get(str(position.get("symbol") or "").upper())
+        issuer_id = mapped or raw_issuer
         assessment = assessment_by_issuer.get(issuer_id)
         # Broker "other/real_asset" or fund/cash/commodity listings are held outside security-level
         # optimisation even when they carry a spuriously resolved issuer id.
@@ -111,18 +116,30 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
                 "price_date": position.get("price_date"),
             }
         )
-        if position.get("nontradable"):
+        # Record per-listing tradability; the holding-level investability is decided after all
+        # listings are aggregated so a single non-equity/CFD listing cannot disqualify an equity bet.
+        listing_tradable = bool(position.get("nontradable") is False and asset_class in {"equity", "adr", "reit"} and not position.get("external_asset"))
+        holding.setdefault("_listing_flags", []).append({"tradable_equity": listing_tradable, "nontradable": bool(position.get("nontradable")), "non_security": bool(non_security)})
+        holding["restricted"] = holding.get("restricted") or bool(position.get("nontradable"))
+        if assessment is None and "no_company_analysis" not in holding["reasons"]:
+            holding["reasons"].append("no_company_analysis")
+    # Decide holding-level investability from the aggregated listings.
+    for holding in holdings.values():
+        flags = holding.get("_listing_flags") or []
+        tradable_equity = any(f["tradable_equity"] for f in flags)
+        all_nontradable = bool(flags) and all(f["nontradable"] for f in flags)
+        all_non_security = bool(flags) and all(f["non_security"] for f in flags)
+        holding["reasons"] = [r for r in holding["reasons"] if r != "external_or_non_equity_asset"]
+        if all_nontradable:
             holding["investable"] = False
-            holding["restricted"] = True
             holding["reasons"].append("non_tradable_or_restricted")
-        if non_security:
-            # External/manual physical assets, funds, cash, crypto and broker "real_asset"/CFD
-            # exposure are preserved, not optimised security-by-security here (they stay in NAV and
-            # asset-class structure).
+        elif all_non_security or not tradable_equity:
+            # Nothing tradable as equity (fund/cash/commodity/CFD-only/real asset): not optimised.
             holding["investable"] = False
             holding["reasons"].append("external_or_non_equity_asset")
-        if assessment is None:
-            holding["reasons"].append("no_company_analysis")
+        # Otherwise the holding is a tradable equity exposure and remains investable, even if some
+        # listings are CFD/other variants of the same issuer.
+        holding.pop("_listing_flags", None)
     current_cash = _num((computed.get("totals") or {}).get("available_cash")) or 0.0
     cash_weight = (current_cash / nav) if nav else 0.0
     weights = {}

@@ -207,7 +207,9 @@ def dcf_parameters(valuation: dict) -> dict:
     ev_ps = ev / shares
     equity_ps = (equity / shares) if equity is not None else base_value
     # Net-debt/other-claim drag per share: applied from year 1 onward at the anchor (conservative).
-    claim_drag_ps = max(0.0, ev_ps - equity_ps)
+    # Signed EV->equity adjustment per share: positive = net debt/other claims (subtract), negative
+    # = net cash (add). Carried flat over the horizon so net cash benefits persist without growing.
+    claim_drag_ps = ev_ps - equity_ps
     anchor_ratio = noi_ps / ev_ps
     growth_stats = _forecast_growth_stats(rows)
     noi_growth = _noi_path_growth(valuation)
@@ -366,25 +368,35 @@ def _value_growth_factors(model: dict, inputs: dict) -> list[float]:
 
 
 def _future_intrinsic(inputs: dict, year: int, value_multiplier: float = 1.0) -> float | None:
-    """Roll the DCF intrinsic value per share forward ``year`` years (exact DCF term structure).
+    """Roll the DCF **equity** intrinsic value per share forward ``year`` years.
 
-    Returns value(year) / value(0) * current intrinsic, so at year 0 it equals the published value and
-    over the horizon it grows at the DCF-implied rate. ``value_multiplier`` scales the whole path.
+    The base DCF is homogeneous in NOI, so *enterprise* value grows by the NOI growth factor
+    ``EV(t)/EV(0) = NOI(t)/NOI(0)`` (exact against ``value_fcff``).  Equity value per share is then
+    ``EV(t)/shares - net_claim_per_share`` with the net debt/other claim held constant over the
+    horizon (we do not model debt repayment, so this is the conservative, defensible treatment).
+    Net cash (negative claim) therefore persists without growing, which keeps a zero-growth company
+    priced at intrinsic returning exactly zero for any capital structure.  ``value_multiplier``
+    scales the whole equity path (uniform valuation haircut).
     """
     model = inputs.get("dcf_model") or {}
-    base_value = _num(inputs.get("base_value_per_share"))
-    if not model.get("available") or base_value is None:
+    if not model.get("available"):
+        return None
+    ev_ps = _num(model.get("enterprise_value_per_share"))
+    claim = _num(model.get("claim_drag_per_share")) or 0.0
+    if ev_ps is None:
         return None
     factors = inputs.get("_value_growth_factors")
     if not factors:
         factors = _value_growth_factors(model, inputs)
     year = max(0, int(year))
     if year >= len(factors):
-        # Extrapolate beyond the stored horizon at the steady-state growth.
         extra = year - (len(factors) - 1)
         g_t = _num(inputs.get("terminal_growth")) or 0.0
-        return base_value * factors[-1] * (1.0 + g_t) ** extra * value_multiplier
-    return base_value * factors[year] * value_multiplier
+        ev_t = ev_ps * factors[-1] * (1.0 + g_t) ** extra
+    else:
+        ev_t = ev_ps * factors[year]
+    equity_t = ev_t - claim
+    return equity_t * value_multiplier
 
 
 def _cumulative_buyback(inputs: dict, year: int) -> float:
@@ -462,13 +474,10 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         # (fully-converged) intrinsic value and the *full* remaining gap is realised via the value path
         # — expressed as ratio 1.0. Inside the forecast, convergence closes ``convergence * cap``.
         ratio_now = price / (base_value * value_multiplier)
-        if cap <= 0.0:
-            # Past the explicit forecast the DCF terminal already assumes intrinsic capitalisation:
-            # positive convergence closes the full remaining gap via the value path; persistent
-            # (0) keeps the gap open; contraction (> gap) widens it. All use the raw gap once.
-            ratio_future = ratio_now + convergence * (1.0 - ratio_now)
-        else:
-            ratio_future = ratio_now + convergence * cap * (1.0 - ratio_now)
+        # Past the explicit forecast (cap 0) the DCF terminal already assumes intrinsic capitalisation:
+        # positive convergence closes the full remaining gap via the value path; persistent (0) keeps
+        # the gap open; contraction widens it. Inside the forecast only ``convergence * cap`` closes.
+        ratio_future = ratio_now + convergence * (1.0 - ratio_now) if cap <= 0.0 else ratio_now + convergence * cap * (1.0 - ratio_now)
         end_price = future_intrinsic * ratio_future
         total = end_price / price - 1.0
         detail = {
@@ -654,6 +663,8 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
             "expected_return": None,
             "capped": False,
             "confidence": scenarios.get("confidence"),
+            "company_specific": False,
+            "basis": "refused",
         }
     capped = max(min_return, min(max_return, float(annual)))
     return {
@@ -668,6 +679,8 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
         "upside": scenarios.get("upside_return_annual"),
         "fundamental_component": scenarios.get("fundamental_component"),
         "convergence_component": scenarios.get("convergence_component"),
+        "company_specific": True,
+        "basis": "dcf_roll_forward_company_valuation",
     }
 
 
