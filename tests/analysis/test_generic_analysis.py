@@ -585,3 +585,28 @@ class ResearchDepthHorizonTests(unittest.TestCase):
         self.assertEqual(_measured_horizon(0.03, {"revenue": 100, "capex": 5}), 5)  # mature
         self.assertEqual(_measured_horizon(None, {}), 5)  # unknown -> baseline
         self.assertEqual(_measured_horizon(0.30, {"revenue": 100, "capex": 1}), 6)  # high growth, light capex
+
+
+class ClaimBoundsMissingNotZeroTests(unittest.TestCase):
+    """A peer that does not report a claim must not produce a zero bound (7.2G #14)."""
+
+    def test_missing_peer_field_is_unbounded_not_zero(self):
+        from invest.analysis.reliability import _compute_claim_bounds
+
+        profile = {"claims": {"unresolved_claims": ["minority_interest"]}, "actuals": {"revenue": 1000.0}, "reporting_to_valuation_rate": 1.0}
+        peers = {"peer_metrics": {"P1": {"included": True, "revenue_m": 500.0}, "P2": {"included": True, "revenue_m": 700.0}}}
+        result = _compute_claim_bounds(profile, peers, {}, {})
+        unbounded = {row["item"]: row for row in result["unbounded_items"]}
+        self.assertIn("minority_interest", unbounded)
+        self.assertIsNone(unbounded["minority_interest"]["bound"])
+        self.assertTrue(result["point_estimate_refused"])
+
+    def test_explicit_peer_zero_is_a_zero_bound(self):
+        from invest.analysis.reliability import _compute_claim_bounds
+
+        profile = {"claims": {"unresolved_claims": ["minority_interest"]}, "actuals": {"revenue": 1000.0}, "reporting_to_valuation_rate": 1.0}
+        peers = {"peer_metrics": {"P1": {"included": True, "revenue_m": 500.0, "minority_m": 0.0}, "P2": {"included": True, "revenue_m": 700.0, "minority_m": 0.0}}}
+        result = _compute_claim_bounds(profile, peers, {}, {})
+        bounds = {row["item"]: row for row in result["claim_bounds"]}
+        self.assertEqual(bounds["minority_interest"]["bound"], 0.0)
+        self.assertEqual(bounds["minority_interest"]["method"], "peer_explicit_zero_bound")

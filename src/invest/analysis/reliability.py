@@ -19,14 +19,24 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         "short_term_investments": ("short_term_investments",),
         "finance_lease_liabilities": ("finance_lease_liabilities",),
     }
+
+    # A missing peer field must NOT be read as a reported zero (that would fabricate a zero bound).
+    # Each lambda returns None unless the underlying value is explicitly present and numeric.
+    def _ratio(peer: dict, field: str):
+        value = peer.get(field)
+        if value is None or not peer.get("revenue_m"):
+            return None
+        try:
+            return float(value) / float(peer["revenue_m"])
+        except (TypeError, ValueError):
+            return None
+
     peer_ratio_map = {
-        "lease_claim": lambda peer: ((peer.get("leases_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
-        "finance_lease_liabilities": lambda peer: ((peer.get("leases_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
-        "minority_interest": lambda peer: ((peer.get("minority_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
-        "preferred_stock": lambda peer: ((peer.get("preferred_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") else None,
-        "short_term_investments": lambda peer: (
-            ((peer.get("short_term_investments_m") or 0.0) / peer["revenue_m"]) if peer.get("revenue_m") and peer.get("short_term_investments_m") is not None else None
-        ),
+        "lease_claim": lambda peer: _ratio(peer, "leases_m"),
+        "finance_lease_liabilities": lambda peer: _ratio(peer, "leases_m"),
+        "minority_interest": lambda peer: _ratio(peer, "minority_m"),
+        "preferred_stock": lambda peer: _ratio(peer, "preferred_m"),
+        "short_term_investments": lambda peer: _ratio(peer, "short_term_investments_m"),
     }
     claim_bounds = []
     asset_bounds = []
@@ -48,6 +58,16 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
                 ratio = peer_ratio_map[key](peer)
                 if ratio is not None:
                     peer_values.append(float(ratio))
+        peer_values = []
+        peer_reports_field = 0
+        for peer in peer_rows:
+            ratio_fn = peer_ratio_map.get(key)
+            if ratio_fn is None:
+                continue
+            ratio = ratio_fn(peer)
+            if ratio is not None:
+                peer_reports_field += 1
+                peer_values.append(float(ratio))
         if stale_value is not None and stale_value > 0:
             bound = stale_value
             basis = f"last stale observation ({stale_source}) used as conservative bound; not treated as current verified value"
@@ -56,15 +76,16 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
             ordered_ratios = sorted(peer_values)
             p75 = ordered_ratios[min(len(ordered_ratios) - 1, int(0.75 * (len(ordered_ratios) - 1) + 0.5))]
             bound = p75 * revenue * 1.25
-            basis = f"peer 75th-percentile {key} ratio {p75:.2%} of revenue x company revenue x 1.25 conservatism; peer count {len(peer_values)}"
-            method = "peer_ratio_bound"
-        elif peer_rows:
-            bound = 0.0
-            basis = "all comparable peers report zero/near-zero for this item; peer-evidence zero bound"
-            method = "peer_zero_bound"
+            if bound > 0:
+                basis = f"peer 75th-percentile {key} ratio {p75:.2%} of revenue x company revenue x 1.25 conservatism; peer count {len(peer_values)}"
+                method = "peer_ratio_bound"
+            else:
+                basis = f"all {peer_reports_field} comparable peers that report {key} report an explicit zero; peer-evidence zero bound"
+                method = "peer_explicit_zero_bound"
         else:
+            # Peers either do not exist or do not report this field: missing must not become a zero bound.
             bound = None
-            basis = "no stale observation and no peer evidence to bound unresolved item"
+            basis = "no stale observation and no peer explicitly reports this item; unresolved (missing != zero)"
             method = "unbounded"
         record = {"item": key, "bound": bound, "basis": basis, "method": method, "role": "asset" if is_asset else "claim"}
         if bound is None:
