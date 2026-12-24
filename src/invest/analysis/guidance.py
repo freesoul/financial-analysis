@@ -14,7 +14,11 @@ Responsibilities
 * :func:`compare_guidance_to_forecast` — classify each forward guidance commitment against the
   internal modeled assumption path as ``agree`` / ``differ`` / ``incomparable``. A material
   ``differ`` is never silently accepted: it carries the numeric departure and either the model's
-  recorded mechanism or an explicit adversarial-review flag.
+  recorded mechanism or an explicit adversarial-review flag. Absolute-currency metrics (revenue,
+  FCF, EPS, capex) are comparable only when both currencies are known and equal; rate metrics
+  (growth, margin, tax rate) are currency-agnostic. Annual periods are aligned by fiscal-year label
+  and flagged ``fiscal_calendar_assumed`` when the issuer's fiscal year end is unknown; quarterly
+  guidance is incomparable rather than mapped onto assumed calendar quarter boundaries.
 * :func:`guidance_assumption_hints` — bounded, evidence-cited anchor suggestions for a forecast
   proposer, only when the ledger-derived credibility clears a threshold.
 * :func:`management_quality_from_ledger` — high/medium/low/unknown execution-quality rating.
@@ -35,6 +39,7 @@ reliable anchor.
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from datetime import date
 
 from ..redflags.ledger import evaluate_commitments
@@ -49,6 +54,10 @@ DEFAULT_ABSOLUTE_TOLERANCE_FRACTION = 0.02  # 2% of the guidance midpoint for cu
 MATERIAL_RANGE_FRACTION = 0.25  # departures beyond this share of the guidance range are material
 
 _PCT_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
+# Rate metrics are currency-agnostic: a 45% margin or a 9% growth rate compares across currencies.
+# Every other supported metric (revenue, fcf, eps, capex) is absolute-currency and only comparable when
+# both the guidance and forecast currencies are known and equal.
+_RATE_METRICS = _PCT_METRICS | {"tax_rate"}
 # Guidance metric -> the model assumption/forecast-line metric it is compared against.
 _GUIDANCE_TO_MODEL_METRIC = {
     "revenue_growth": "revenue_growth",
@@ -222,18 +231,19 @@ def _credibility(accuracy: dict) -> float | None:
 def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
     """Return the nearest still-forward, non-abandoned commitment per metric."""
     cutoff = _iso_date(as_of)
-    selected: dict[str, tuple[date, dict]] = {}
+    selected: dict[str, tuple[tuple[int, int], dict]] = {}
     for commitment in commitments:
         if commitment.get("abandoned") or commitment.get("low") is None or commitment.get("high") is None:
             continue
-        end = _period_end_date(commitment.get("period"))
-        if end is None:
+        period = commitment.get("period")
+        ordinal = _period_ordinal(period)
+        if ordinal is None:
             continue
-        if cutoff is not None and end <= cutoff:
+        if not _period_is_forward(period, cutoff=cutoff, fiscal_year_end_month=None):
             continue
         metric = commitment.get("metric")
-        if metric not in selected or end < selected[metric][0]:
-            selected[metric] = (end, commitment)
+        if metric not in selected or ordinal < selected[metric][0]:
+            selected[metric] = (ordinal, commitment)
     return {
         metric: {
             "commitment_id": commitment.get("commitment_id"),
@@ -246,7 +256,7 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
             "published": commitment.get("published"),
             "evidence_ids": list(commitment.get("source_evidence_ids") or []),
         }
-        for metric, (_end, commitment) in sorted(selected.items())
+        for metric, (_ordinal, commitment) in sorted(selected.items())
     }
 
 
@@ -260,6 +270,7 @@ def compare_guidance_to_forecast(
     horizon: int,
     forecast_currency: str | None = None,
     start_year: int | None = None,
+    fiscal_year_end_month: int | None = None,
     rate_tolerance: float = DEFAULT_RATE_TOLERANCE,
 ) -> dict:
     """Compare forward guidance commitments with the internal modeled assumption path.
@@ -270,6 +281,11 @@ def compare_guidance_to_forecast(
     year 1 is aligned with ``start_year`` when supplied, else with the first fiscal year after the
     analysis' latest historical period end, else with the earliest forward guidance period.
 
+    ``fiscal_year_end_month`` supplies the issuer's fiscal year-end month when known; it is used to
+    place annual guidance relative to the as-of cutoff. When omitted, annual periods are aligned by
+    fiscal year label (year index) and each compared row carries the ``fiscal_calendar_assumed``
+    limitation instead of silently mapping every fiscal year to 31 December.
+
     Classification per metric/period:
 
     * ``agree`` — model inside the guidance range, or outside it within comparison tolerance /
@@ -277,8 +293,11 @@ def compare_guidance_to_forecast(
     * ``differ`` — model materially outside the range. The row carries the numeric departure and
       either the model's own ``mechanism`` (``resolution="model_justification_recorded"``) or
       ``requires_adversarial_review=True``. Guidance is surfaced, never silently accepted.
-    * ``incomparable`` — currency mismatch, quarterly guidance vs annual model assumptions,
-      period outside the modeled horizon, abandoned guidance, or no comparable model value.
+    * ``incomparable`` — unknown currency for absolute-currency guidance (``currency_unknown``),
+      currency mismatch, quarterly guidance vs annual model assumptions, period outside the modeled
+      horizon, abandoned guidance, or no comparable model value. Rate metrics (growth, margin, tax
+      rate) are currency-agnostic; absolute-currency metrics (revenue, FCF, EPS, capex) require both
+      currencies known and equal.
 
     Returns ``{"rows", "summary", "comparability", "limitations", "basis"}``; the
     ``comparability`` grouping has the same ``agree``/``differ``/``incomparable`` shape as the
@@ -289,7 +308,7 @@ def compare_guidance_to_forecast(
     assumptions_by_metric = {row.get("metric"): row for row in assumption_rows if row.get("metric")}
     commitments = [item for item in guidance.get("commitments") or [] if isinstance(item, dict)]
     cutoff = _iso_date((guidance.get("provenance") or {}).get("as_of"))
-    forward = _forward_commitments(commitments, cutoff=cutoff)
+    forward = _forward_commitments(commitments, cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)
     base_year = start_year or (guidance.get("provenance") or {}).get("forecast_start_year") or _earliest_forward_year(forward)
 
     rows = []
@@ -301,6 +320,7 @@ def compare_guidance_to_forecast(
                 base_year=base_year,
                 forecast_currency=forecast_currency,
                 guidance_currency=(guidance.get("provenance") or {}).get("currency"),
+                fiscal_year_end_month=fiscal_year_end_month,
                 assumptions_by_metric=assumptions_by_metric,
                 forecast_rows=forecast_rows,
                 rate_tolerance=rate_tolerance,
@@ -358,23 +378,14 @@ def _split_forecast_inputs(forecast_assumptions: dict | list) -> tuple[list[dict
     return [], []
 
 
-def _forward_commitments(commitments: list[dict], *, cutoff: date | None) -> list[dict]:
-    forward = []
-    for commitment in commitments:
-        end = _period_end_date(commitment.get("period"))
-        if cutoff is not None and end is not None and end <= cutoff:
-            continue
-        forward.append(commitment)
-    forward.sort(key=lambda item: (_period_end_date(item.get("period")) or date.max, str(item.get("metric") or "")))
+def _forward_commitments(commitments: list[dict], *, cutoff: date | None, fiscal_year_end_month: int | None = None) -> list[dict]:
+    forward = [commitment for commitment in commitments if _period_is_forward(commitment.get("period"), cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)]
+    forward.sort(key=lambda item: (_period_ordinal(item.get("period")) or (9999, 9), str(item.get("metric") or "")))
     return forward
 
 
 def _earliest_forward_year(forward: list[dict]) -> int | None:
-    years = []
-    for item in forward:
-        end = _period_end_date(item.get("period"))
-        if end is not None:
-            years.append(end.year)
+    years = [parsed[1] for item in forward if (parsed := _parse_period(item.get("period"))) is not None]
     return min(years) if years else None
 
 
@@ -385,6 +396,7 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
     base_year: int | None,
     forecast_currency: str | None,
     guidance_currency: str | None,
+    fiscal_year_end_month: int | None,
     assumptions_by_metric: dict,
     forecast_rows: list[dict],
     rate_tolerance: float,
@@ -395,20 +407,26 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
     if commitment.get("abandoned"):
         return _incomparable(row, "guidance was withdrawn/abandoned and cannot be compared with the forecast")
     currency = commitment.get("currency") or guidance_currency
-    if forecast_currency and currency and str(currency).upper() != str(forecast_currency).upper():
-        return _incomparable(row, f"currency mismatch: guidance is in {currency} while the model is in {forecast_currency}")
-    end = _period_end_date(period)
-    if end is None:
+    if metric not in _RATE_METRICS:
+        if not currency or not forecast_currency:
+            return _incomparable(row, "currency_unknown: absolute-currency guidance requires both guidance and forecast currency")
+        if str(currency).upper() != str(forecast_currency).upper():
+            return _incomparable(row, f"currency mismatch: guidance is in {currency} while the model is in {forecast_currency}")
+    parsed = _parse_period(period)
+    if parsed is None:
         return _incomparable(row, "guidance period could not be parsed into an annual/quarterly period")
-    if str(period).startswith("Q"):
+    kind, fiscal_year, _quarter = parsed
+    if kind == "Q":
         return _incomparable(row, "quarterly guidance period cannot be compared with annual model assumptions")
     if base_year is None:
         return _incomparable(row, "no forecast start year is available to align the guidance period with a model year")
-    year_index = end.year - int(base_year) + 1
+    year_index = fiscal_year - int(base_year) + 1
     if year_index < 1:
         return _incomparable(row, f"guidance period {period} precedes forecast year 1")
     if year_index > int(horizon):
         return _incomparable(row, f"guidance period {period} falls after the {horizon}-year forecast horizon")
+    if fiscal_year_end_month is None:
+        row["limitations"] = ["fiscal_calendar_assumed"]
 
     model_metric = _GUIDANCE_TO_MODEL_METRIC.get(metric)
     model_value, model_row = _model_value(metric, year_index - 1, assumptions_by_metric, forecast_rows)
@@ -461,6 +479,7 @@ def _comparison_row(commitment: dict) -> dict:
         "model_mechanism": None,
         "requires_adversarial_review": False,
         "resolution": None,
+        "limitations": [],
         "evidence_ids": list(commitment.get("source_evidence_ids") or []),
     }
 
@@ -740,18 +759,49 @@ def _iso_date(value) -> date | None:
         return None
 
 
-def _period_end_date(period) -> date | None:
+def _parse_period(period) -> tuple[str, int, int | None] | None:
+    """Parse ``FY2027``/``Q32027`` into ``(kind, fiscal_year, quarter)`` without inventing a date."""
     if not period:
         return None
     text = str(period)
     annual = re.fullmatch(r"FY(\d{4})", text)
     if annual:
-        return date(int(annual.group(1)), 12, 31)
+        return "FY", int(annual.group(1)), None
     quarter = re.fullmatch(r"Q([1-4])(\d{4})", text)
     if quarter:
-        month = int(quarter.group(1)) * 3
-        return date(int(quarter.group(2)), month, {3: 31, 6: 30, 9: 30, 12: 31}[month])
+        return "Q", int(quarter.group(2)), int(quarter.group(1))
     return None
+
+
+def _period_ordinal(period) -> tuple[int, int] | None:
+    """Deterministic ``(fiscal_year, slot)`` ordering; annual slots follow the year's quarters."""
+    parsed = _parse_period(period)
+    if parsed is None:
+        return None
+    kind, year, quarter = parsed
+    return year, (quarter if kind == "Q" else 5)
+
+
+def _period_is_forward(period, *, cutoff: date | None, fiscal_year_end_month: int | None) -> bool:
+    """Whether a period may be current/forward at the cutoff.
+
+    Annual periods use the issuer's fiscal year-end month when known; otherwise they are compared at
+    year level (which the caller flags as ``fiscal_calendar_assumed``). Quarter periods are only used
+    for surfacing (they are incomparable to annual model assumptions).
+    """
+    parsed = _parse_period(period)
+    if parsed is None or cutoff is None:
+        return True
+    kind, year, quarter = parsed
+    if kind == "FY":
+        if fiscal_year_end_month is not None:
+            return _month_end(year, fiscal_year_end_month) > cutoff
+        return year >= cutoff.year
+    return _month_end(year, quarter * 3) > cutoff
+
+
+def _month_end(year: int, month: int) -> date:
+    return date(year, month, monthrange(year, month)[1])
 
 
 def _dedupe(items: list[str]) -> list[str]:

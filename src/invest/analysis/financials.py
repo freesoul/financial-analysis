@@ -567,7 +567,7 @@ def _parse_6k_number(token: str) -> float | None:
         return None
 
 
-def _extract_6k_row(text: str, patterns: list[str]) -> dict | None:
+def _extract_6k_row(text: str, patterns: list[str], *, annual_end: date | None = None, filing_date: date | None = None) -> dict | None:
     """Extract a four-column income statement row and map current/prior quarter and YTD values."""
     for pattern in patterns:
         for match in re.finditer(
@@ -615,6 +615,7 @@ def _extract_6k_row(text: str, patterns: list[str]) -> dict | None:
                 continue
             if is_ytd and (current_ytd_value is None or prior_ytd_value is None or current_ytd_value <= 0 or prior_ytd_value <= 0):
                 continue
+            header = _release_header_context(text, match.start(), annual_end, filing_date)
             return {
                 "values": values,
                 "current_q": current_q_value,
@@ -624,12 +625,13 @@ def _extract_6k_row(text: str, patterns: list[str]) -> dict | None:
                 "has_ytd": is_ytd,
                 "match": match.group(0),
                 "match_start": match.start(),
+                **header,
             }
     return None
 
 
-def _extract_quarter_pair(text: str, patterns: list[str]) -> dict | None:
-    """Extract a two-column current/prior-year quarter row for releases without YTD columns."""
+def _extract_quarter_pair(text: str, patterns: list[str], *, annual_end: date | None = None, filing_date: date | None = None) -> dict | None:
+    """Extract a two-column current/prior-year row and bind it to its own statement header."""
     for pattern in patterns:
         for match in re.finditer(pattern + r"\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)", text, flags=re.IGNORECASE):
             # A third adjacent number means this is a four-column statement handled by _extract_6k_row;
@@ -660,6 +662,7 @@ def _extract_quarter_pair(text: str, patterns: list[str]) -> dict | None:
                 current_q, prior_q = values[1], values[0]
             if current_q <= 0 or prior_q <= 0:
                 continue
+            header = _release_header_context(text, match.start(), annual_end, filing_date)
             return {
                 "values": values,
                 "current_q": current_q,
@@ -669,6 +672,7 @@ def _extract_quarter_pair(text: str, patterns: list[str]) -> dict | None:
                 "has_ytd": False,
                 "match": match.group(0),
                 "match_start": match.start(),
+                **header,
             }
     return None
 
@@ -718,18 +722,64 @@ def _release_period_end(text: str, annual_end: date, filing_date: date) -> date 
     return max(candidates) if candidates else None
 
 
-def _release_unit_multiplier(text: str, position: int | None = None) -> tuple[float, str, bool]:
-    """Return (scale to millions, unit label, assumed) from the statement's unit header."""
+RELEASE_ROW_HEADER_WINDOW = 1800
+RELEASE_STATEMENT_UNIT_WINDOW = 3000
+RELEASE_UNIT_SCALES = {"thousand": 0.001, "million": 1.0, "billion": 1000.0}
+_RELEASE_HEADER_ANCHOR = re.compile(
+    r"(?P<duration>three|six|nine|twelve|3|6|9|12)[\s-]*months?\s+ended"
+    r"|(?P<quarter>quarter\s+ended)"
+    r"|(?P<annual>years?\s+ended|fiscal\s+year(?:\s+ended)?|full\s+year)"
+    r"|(?P<bare_years>\b(?:19|20)\d{2}\b\s+\b(?:19|20)\d{2}\b)",
+    re.IGNORECASE,
+)
+_RELEASE_DURATION_BY_TOKEN = {"three": "quarter", "3": "quarter", "six": "ytd", "6": "ytd", "nine": "ytd", "9": "ytd", "twelve": "annual", "12": "annual"}
+
+
+def _release_header_context(text: str, position: int, annual_end: date | None = None, filing_date: date | None = None) -> dict:
+    """Bind a matched statement row to its own column-header duration and statement period end.
+
+    Only the statement headers immediately preceding the row are inspected, so duration cues
+    elsewhere in the document (e.g. a headline mentioning the first quarter) cannot classify
+    the row. Bare-year column pairs carry no duration and are reported as ``unknown`` so the
+    caller refuses a statement that could be annual.
+    """
+    window = text[max(0, position - RELEASE_ROW_HEADER_WINDOW) : position]
+    anchors = list(_RELEASE_HEADER_ANCHOR.finditer(window))
+    period_end = _release_period_end(window, annual_end, filing_date) if annual_end is not None and filing_date is not None else None
+    durations = []
+    for anchor in anchors:
+        groups = anchor.groupdict()
+        if groups.get("duration"):
+            durations.append(_RELEASE_DURATION_BY_TOKEN[groups["duration"].lower()])
+        elif groups.get("quarter"):
+            durations.append("quarter")
+        elif groups.get("annual"):
+            durations.append("annual")
+        else:
+            durations.append("unknown")
+    return {"duration": durations[-1] if durations else "unknown", "period_end": period_end, "header_durations": durations}
+
+
+def _release_unit_multiplier(text: str, position: int | None = None) -> tuple[float | None, str | None, bool]:
+    """Return (scale to millions, unit label, statement_local) for a statement-local unit marker.
+
+    Only a marker within a bounded window immediately before the matched statement row is
+    accepted; a document-wide marker (e.g. in a different exhibit) is not statement-local and
+    returns ``scale=None`` with ``statement_local=False``. Conflicting units inside the window
+    also return ``scale=None`` but with ``statement_local=True`` (ambiguous). The caller must
+    refuse the numeric bridge in both cases instead of assuming millions.
+    """
     end = position if position is not None else len(text)
-    window = text[max(0, end - 3000) : end]
+    window = text[max(0, end - RELEASE_STATEMENT_UNIT_WINDOW) : end]
     unit_pattern = r"(?:\b(?:in|dkk|usd|eur|gbp|jpy|ntd|chf|cad|aud|cny|rmb|sek|nok|inr|brl|mxn|krw|hkd|sgd)\s+|[€£$]\s*)(thousand|million|billion)s?\b"
     markers = list(re.finditer(unit_pattern, window, flags=re.IGNORECASE))
     if not markers:
-        markers = list(re.finditer(unit_pattern, text, flags=re.IGNORECASE))
-    if not markers:
-        return 1.0, "millions", True
-    unit = markers[-1].group(1).lower()
-    return {"thousand": 0.001, "million": 1.0, "billion": 1000.0}[unit], f"{unit}s", False
+        return None, None, False
+    units = {marker.group(1).lower() for marker in markers}
+    if len(units) != 1:
+        return None, None, True
+    unit = units.pop()
+    return RELEASE_UNIT_SCALES[unit], f"{unit}s", True
 
 
 def _foreign_6k_interim(  # pylint: disable=too-many-nested-blocks,too-many-locals
@@ -870,8 +920,12 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
     The bridge uses the same annual+YTD arithmetic as the structured interim paths:
     latest audited annual FY + current-year YTD release figures - prior-year YTD release figures.
     When only a two-column quarterly statement is available, a quarter delta is accepted only if
-    the release is identifiable as the first fiscal quarter after the annual anchor. Figures are
-    never fabricated: an unidentifiable statement or period returns ``available=False``.
+    the row's own headers identify a quarterly duration and the period end is the first quarter
+    after the annual anchor. A numeric bridge requires a statement-local unit marker (absence or
+    conflicting units refuse the bridge rather than assuming millions), and each row is bound to
+    the period end in its own column headers; bare-year annual-looking statements are refused as
+    ``periodicity_ambiguous``. Figures are never fabricated: an unidentifiable statement, unit or
+    period returns ``available=False``.
     """
     result: dict = {
         "available": False,
@@ -888,6 +942,9 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         "units": f"{reporting_currency}_m",
         "searched_documents": [],
         "ttm_supersedes_annual": False,
+        "unit_statement_local": False,
+        "unit_ambiguous": False,
+        "units_assumed_millions": False,
     }
     accepted = _parse_iso_timestamp(release_filing.get("accepted_at"))
     filing_date_text = str(release_filing.get("filing_date") or "")
@@ -958,6 +1015,7 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             r"(?<!Adjusted )Operating cash flow",
         ],
     }
+    rejection_reason = None
     for doc_name in doc_names:
         result["searched_documents"].append(doc_name)
         try:
@@ -968,16 +1026,13 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         lowered = text.lower()
         if not any(term in lowered for term in ("net sales", "net revenue", "total revenue", "revenues", "operating income", "income from operations", "operating profit", "net income", "net profit")):
             continue
-        period_end = _release_period_end(text, annual_end, filing_date)
-        if period_end is None or period_end > cutoff.date():
-            continue
         rows: dict[str, dict] = {}
         for metric, metric_patterns in patterns.items():
-            row = _extract_6k_row(text, metric_patterns)
+            row = _extract_6k_row(text, metric_patterns, annual_end=annual_end, filing_date=filing_date)
             if row is not None and row.get("has_ytd"):
                 rows[metric] = row
                 continue
-            pair = _extract_quarter_pair(text, metric_patterns)
+            pair = _extract_quarter_pair(text, metric_patterns, annual_end=annual_end, filing_date=filing_date)
             if pair is not None:
                 rows[metric] = pair
         revenue = rows.get("revenue")
@@ -985,26 +1040,50 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         net_income = rows.get("net_income")
         if revenue is None or operating is None:
             continue
-        use_ytd = bool(revenue.get("has_ytd"))
-        # All income rows applied to one bridge must come from the same statement periodicity.
+        # Bind the bridge to the duration of the matched row's own column headers. A bare-year
+        # (possibly annual) statement or a document-level "first quarter" mention cannot classify it.
+        if revenue.get("duration") == "ytd":
+            use_ytd = True
+        elif revenue.get("duration") == "quarter":
+            use_ytd = False
+        else:
+            rejection_reason = rejection_reason or "periodicity_ambiguous"
+            continue
+        income_rows = {"revenue": revenue, "operating_income": operating}
+        if net_income is not None:
+            income_rows["net_income"] = net_income
+        if any(row.get("duration") != revenue["duration"] or bool(row.get("has_ytd")) != use_ytd for row in income_rows.values()):
+            rejection_reason = rejection_reason or "periodicity_ambiguous"
+            continue
+        if use_ytd and "quarter" not in revenue.get("header_durations", []):
+            # A four-column YTD row is only interpretable when its header identifies both the
+            # quarter and YTD durations that the column mapping assumes.
+            rejection_reason = rejection_reason or "periodicity_ambiguous"
+            continue
+        period_ends = {row.get("period_end") for row in income_rows.values()}
+        if len(period_ends) != 1 or None in period_ends:
+            rejection_reason = rejection_reason or "periodicity_ambiguous"
+            continue
+        period_end = period_ends.pop()
+        if not annual_end < period_end <= cutoff.date():
+            continue
+        days_after_annual = (period_end - annual_end).days
+        if not 0 < days_after_annual <= 370:
+            continue
+        if not use_ytd and days_after_annual > 110:
+            continue
         if use_ytd:
-            if not operating.get("has_ytd") or (net_income is not None and not net_income.get("has_ytd")):
-                continue
             if revenue.get("current_ytd") is None or revenue.get("prior_ytd") is None or operating.get("current_ytd") is None or operating.get("prior_ytd") is None:
                 continue
             if revenue["current_ytd"] < revenue["current_q"] or revenue["prior_ytd"] < revenue["prior_q"]:
                 continue
-        else:
-            if operating.get("has_ytd") or (net_income is not None and net_income.get("has_ytd")):
-                continue
-            if period_end <= annual_end or (period_end - annual_end).days > 110:
-                continue
-            if not re.search(r"\bfirst quarter\b|\bq1\b", lowered):
-                continue
-        days_after_annual = (period_end - annual_end).days
-        if not 0 < days_after_annual <= 370:
+        scale, unit_label, statement_local = _release_unit_multiplier(text, revenue.get("match_start"))
+        if scale is None:
+            result["unit_statement_local"] = statement_local
+            result["unit_ambiguous"] = statement_local
+            result["units_assumed_millions"] = statement_local
+            rejection_reason = rejection_reason or ("unit_ambiguous" if statement_local else "unit_not_statement_local")
             continue
-        scale, unit_label, units_assumed = _release_unit_multiplier(text, revenue.get("match_start"))
         if use_ytd:
             ttm_revenue = float(actuals["revenue"]) + float(revenue["current_ytd"]) * scale - float(revenue["prior_ytd"]) * scale
             ttm_operating = float(actuals["operating_income"]) + float(operating["current_ytd"]) * scale - float(operating["prior_ytd"]) * scale
@@ -1084,6 +1163,9 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "quarter_prior": quarter_prior,
         }
         cash_flow = rows.get("operating_cash_flow")
+        if cash_flow is not None and (cash_flow.get("duration") != revenue["duration"] or cash_flow.get("period_end") != period_end):
+            # A cash-flow row from a different statement period cannot be bridged with this income statement.
+            cash_flow = None
         ttm_operating_cash_flow = None
         if cash_flow is not None and cash_flow.get("has_ytd") == use_ytd and actuals.get("operating_cash_flow") is not None:
             if use_ytd and cash_flow.get("current_ytd") is not None and cash_flow.get("prior_ytd") is not None:
@@ -1128,13 +1210,15 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "units": f"{reporting_currency}_m",
             "document_text_units": unit_label,
             "scale_to_millions": scale,
-            "units_assumed_millions": units_assumed,
+            "unit_statement_local": True,
+            "unit_ambiguous": False,
+            "units_assumed_millions": False,
             "note": (
                 "Post-anchor 8-K/6-K Item 2.02 earnings release parsed deterministically. The TTM figures are UNAUDITED/PRELIMINARY and update the "
                 "analytical baseline only; audited annual statements remain separately identifiable." + material_note
             ),
         }
-    result["reason"] = "no reliable income-statement bridge in release documents" if result["searched_documents"] else "no release documents fetched"
+    result["reason"] = rejection_reason or ("no reliable income-statement bridge in release documents" if result["searched_documents"] else "no release documents fetched")
     return result
 
 
@@ -1464,9 +1548,13 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         preliminary_ttm = earnings_release_preliminary.get("ttm") or {}
         anchor_period_end = str(freshness.get("anchor_period_end") or "")
         preliminary_period_end = str(preliminary_ttm.get("period_end") or "")
+        unit_ambiguous = bool(earnings_release_preliminary.get("unit_ambiguous"))
+        material_discrepancy = bool(earnings_release_preliminary.get("material_discrepancy"))
         reliable = bool(
             earnings_release_preliminary.get("available")
             and earnings_release_preliminary.get("ttm_supersedes_annual")
+            and not unit_ambiguous
+            and not material_discrepancy
             and preliminary_ttm.get("revenue_m") is not None
             and preliminary_ttm.get("operating_income_m") is not None
             and (not anchor_period_end or not preliminary_period_end or preliminary_period_end > anchor_period_end)
@@ -1542,12 +1630,24 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 earnings_release_preliminary["available"] = False
                 earnings_release_preliminary["ttm_supersedes_annual"] = False
                 earnings_release_preliminary["reason"] = "preliminary_period_not_after_current_anchor"
+            elif earnings_release_preliminary.get("available"):
+                # Parsed but not trustworthy enough to replace the audited/structured baseline:
+                # disclose the release and keep the anchor intact.
+                earnings_release_preliminary["valuation_anchor_applied"] = False
+                earnings_release_preliminary["ttm_supersedes_annual"] = False
+                if unit_ambiguous:
+                    earnings_release_preliminary["reason"] = "unit_ambiguous"
+                elif material_discrepancy:
+                    earnings_release_preliminary["reason"] = "material_discrepancy_requires_review"
             freshness["earnings_release_parse_attempt"] = {
                 "available": earnings_release_preliminary.get("available"),
                 "reason": earnings_release_preliminary.get("reason"),
                 "error": earnings_release_preliminary.get("error"),
                 "filing": earnings_release_preliminary.get("filing"),
                 "searched_documents": earnings_release_preliminary.get("searched_documents"),
+                "unit_ambiguous": unit_ambiguous,
+                "material_discrepancy": material_discrepancy,
+                "requires_review": earnings_release_preliminary.get("requires_review"),
             }
     data_quality = {
         "annual_filing": inputs["annual_filing"],

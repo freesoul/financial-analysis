@@ -233,7 +233,7 @@ class ForecastComparisonTests(unittest.TestCase):
 
     def test_inside_range_agrees_and_material_departure_differs(self):
         guidance = self._guidance()
-        comparison = compare_guidance_to_forecast(guidance, self._forecast(), horizon=3)
+        comparison = compare_guidance_to_forecast(guidance, self._forecast(), horizon=3, forecast_currency="USD")
         rows = {(row["metric"], row["period"]): row for row in comparison["rows"]}
 
         revenue = rows[("revenue_growth", "FY2027")]
@@ -263,7 +263,7 @@ class ForecastComparisonTests(unittest.TestCase):
     def test_model_mechanism_resolves_material_difference(self):
         forecast = self._forecast()
         forecast["assumptions"][1]["mechanism"] = "mix shift to higher-margin services lifts operating margin"
-        comparison = compare_guidance_to_forecast(self._guidance(), forecast, horizon=3)
+        comparison = compare_guidance_to_forecast(self._guidance(), forecast, horizon=3, forecast_currency="USD")
         margin = next(row for row in comparison["rows"] if row["metric"] == "operating_margin")
         self.assertEqual(margin["status"], "differ")
         self.assertTrue(margin["material"])
@@ -273,7 +273,7 @@ class ForecastComparisonTests(unittest.TestCase):
         self.assertEqual(comparison["summary"]["unresolved_differences"], 0)
 
     def test_unsupported_metric_and_wrong_period_are_incomparable(self):
-        comparison = compare_guidance_to_forecast(self._guidance(), self._forecast(), horizon=3)
+        comparison = compare_guidance_to_forecast(self._guidance(), self._forecast(), horizon=3, forecast_currency="USD")
         rows = {(row["metric"], row["period"]): row for row in comparison["rows"]}
         fcf = rows[("fcf", "FY2027")]
         self.assertEqual(fcf["status"], "incomparable")
@@ -282,16 +282,56 @@ class ForecastComparisonTests(unittest.TestCase):
         self.assertEqual(quarter["status"], "incomparable")
         self.assertIn("quarterly guidance", quarter["reason"])
 
-    def test_currency_mismatch_is_incomparable(self):
+    def test_currency_mismatch_is_incomparable_for_monetary_metrics_only(self):
         comparison = compare_guidance_to_forecast(self._guidance(), self._forecast(), horizon=3, forecast_currency="EUR")
-        self.assertEqual(comparison["summary"]["agree"], 0)
-        self.assertEqual(comparison["summary"]["differ"], 0)
-        self.assertEqual(comparison["summary"]["incomparable"], 5)
-        for row in comparison["rows"]:
-            self.assertIn("currency mismatch", row["reason"])
+        rows = {(row["metric"], row["period"]): row for row in comparison["rows"]}
+        # Rate metrics are currency-agnostic; absolute-currency metrics are not comparable.
+        self.assertEqual(rows[("revenue_growth", "FY2027")]["status"], "agree")
+        self.assertEqual(rows[("operating_margin", "FY2027")]["status"], "differ")
+        for key in (("capex", "FY2027"), ("fcf", "FY2027"), ("revenue", "Q32027")):
+            self.assertEqual(rows[key]["status"], "incomparable")
+            self.assertIn("currency mismatch", rows[key]["reason"])
+        self.assertEqual(comparison["summary"]["agree"], 1)
+        self.assertEqual(comparison["summary"]["differ"], 1)
+        self.assertEqual(comparison["summary"]["incomparable"], 3)
+
+    def test_monetary_guidance_with_unknown_currency_is_incomparable(self):
+        commitments = [
+            _ledger_commitment("revenue", "FY2027", 1000.0, 1100.0, None),
+            _ledger_commitment("revenue_growth", "FY2027", 0.08, 0.10, None),
+        ]
+        for commitment in commitments:
+            commitment["currency"] = None
+        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=commitments)
+        forecast = {
+            "assumptions": [
+                {"metric": "revenue_level", "values": [1050.0]},
+                {"metric": "revenue_growth", "values": [0.09]},
+            ]
+        }
+        comparison = compare_guidance_to_forecast(guidance, forecast, horizon=1, forecast_currency="USD")
+        rows = {row["metric"]: row for row in comparison["rows"]}
+        self.assertEqual(rows["revenue"]["status"], "incomparable")
+        self.assertIn("currency_unknown", rows["revenue"]["reason"])
+        # A rate metric is unaffected by the unknown currency.
+        self.assertEqual(rows["revenue_growth"]["status"], "agree")
+
+    def test_non_calendar_fiscal_year_is_year_aligned_with_assumed_calendar(self):
+        commitment = _ledger_commitment("revenue_growth", "FY2027", 0.08, 0.10, None)
+        commitment["currency"] = None  # rate metrics are currency-agnostic
+        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=[commitment])
+        comparison = compare_guidance_to_forecast(guidance, {"revenue_growth": [0.09]}, horizon=1, start_year=2027)
+        row = comparison["rows"][0]
+        self.assertEqual(row["status"], "agree")
+        self.assertEqual(row["forecast_year"], 1)
+        self.assertEqual(row["limitations"], ["fiscal_calendar_assumed"])
+
+        known_calendar = compare_guidance_to_forecast(guidance, {"revenue_growth": [0.09]}, horizon=1, start_year=2027, fiscal_year_end_month=6)
+        self.assertEqual(known_calendar["rows"][0]["status"], "agree")
+        self.assertEqual(known_calendar["rows"][0]["limitations"], [])
 
     def test_period_outside_horizon_is_incomparable(self):
-        comparison = compare_guidance_to_forecast(self._guidance(), self._forecast(), horizon=0)
+        comparison = compare_guidance_to_forecast(self._guidance(), self._forecast(), horizon=0, forecast_currency="USD")
         self.assertEqual(comparison["summary"]["incomparable"], 5)
         annual = [row for row in comparison["rows"] if row["period"] == "FY2027"]
         self.assertTrue(annual)
@@ -302,7 +342,7 @@ class ForecastComparisonTests(unittest.TestCase):
             "revenue_growth": [0.09, 0.08, 0.07],
             "ebit_margin": [0.30, 0.45, 0.46],
         }
-        comparison = compare_guidance_to_forecast(self._guidance(), mapping, horizon=3)
+        comparison = compare_guidance_to_forecast(self._guidance(), mapping, horizon=3, forecast_currency="USD")
         rows = {(row["metric"], row["period"]): row for row in comparison["rows"]}
         self.assertEqual(rows[("revenue_growth", "FY2027")]["status"], "agree")
         self.assertEqual(rows[("operating_margin", "FY2027")]["status"], "differ")
@@ -313,7 +353,7 @@ class ForecastComparisonTests(unittest.TestCase):
     def test_comparison_does_not_mutate_guidance(self):
         guidance = self._guidance()
         before = copy.deepcopy(guidance)
-        compare_guidance_to_forecast(guidance, self._forecast(), horizon=3)
+        compare_guidance_to_forecast(guidance, self._forecast(), horizon=3, forecast_currency="USD")
         self.assertEqual(guidance, before)
         self.assertEqual(guidance["comparability"]["differ"], [])
 
@@ -337,7 +377,7 @@ class ResearchSummaryTests(unittest.TestCase):
             ],
             "rows": [{"year": 1, "revenue": 10000.0, "capex": 2050.0}],
         }
-        comparison = compare_guidance_to_forecast(guidance, forecast, horizon=3)
+        comparison = compare_guidance_to_forecast(guidance, forecast, horizon=3, forecast_currency="USD")
         summary = summary_for_research(guidance, comparison=comparison)
 
         self.assertTrue(summary["available"])

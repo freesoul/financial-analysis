@@ -1,4 +1,10 @@
-"""Automatic economic peer discovery independent of observed valuation multiples."""
+"""Automatic economic peer discovery independent of observed valuation multiples.
+
+Economic-similarity verdicts have consumer-specific consequences: peer relative-valuation
+multiples require a ``pass`` verdict (independent business-description evidence), while
+beta estimation may treat ``insufficient_evidence`` label peers (SIC/industry/size) as a
+standard co-movement proxy. An affirmative ``fail`` verdict is excluded from both uses.
+"""
 
 # ruff: noqa: E501
 # pylint: disable=line-too-long
@@ -27,40 +33,61 @@ _STOPWORDS = {"the", "and", "for", "with", "from", "that", "this", "into", "over
 def assess_economic_similarity(*, subject: dict, candidate: dict) -> dict:
     """Deterministic economic-similarity verdict for one candidate peer.
 
-    Uses only already-acquired characteristics. SIC/industry/size similarity are discovery signals, NOT
-    proof of economic equivalence; a peer passes only when it has an independent business-mechanism signal
-    (industry or description token overlap above a floor) reinforced by comparable operating characteristics
-    (margin/growth/capex) when available. Missing values are unknown, never assumed equal.
+    Industry/SIC/sector labels and size are discovery signals, NOT proof of economic
+    equivalence. A peer passes only with independent business-description evidence:
+    ``description_token_overlap >= 0.04`` versus the subject.
+
+    Verdicts:
+    - ``pass``: independent description evidence at or above the 0.04 floor.
+    - ``insufficient_evidence``: the only affirmative signals are label-based
+      (industry/sector/SIC), or description evidence is missing while no explicit
+      contradiction exists. Economic similarity is unproven: the peer is excluded
+      from peer-multiple valuation but may serve as a beta co-movement proxy with
+      its verdict recorded.
+    - ``fail``: ``industry_match``, ``description_token_overlap`` and ``sic_exact``
+      are all observed and explicitly zero/negative -- an affirmative contradiction.
+
+    Missing values are unknown, never assumed equal.
     """
     similarity = candidate.get("similarity") or {}
     industry_match = similarity.get("industry_match")
+    sector_match = similarity.get("sector_match")
     token_overlap = similarity.get("description_token_overlap")
     sic_exact = similarity.get("sic_exact")
+    size_similarity = similarity.get("size_similarity")
     components = {
         "industry_match": industry_match,
-        "sector_match": similarity.get("sector_match"),
+        "sector_match": sector_match,
         "description_token_overlap": token_overlap,
         "sic_exact": sic_exact,
-        "size_similarity": similarity.get("size_similarity"),
+        "size_similarity": size_similarity,
     }
-    mechanism_signals = [
+    if token_overlap is not None and token_overlap >= 0.04:
+        return {"verdict": "pass", "reason": "independent_description_evidence", "components": components, "mechanism_signals": ["description_overlap"]}
+    label_signals = [
         name
         for name, ok in (
             ("industry_match", (industry_match or 0.0) >= 1.0),
-            ("description_overlap", (token_overlap or 0.0) >= 0.04),
+            ("sector_match", (sector_match or 0.0) >= 1.0),
+            ("sic_exact", (sic_exact or 0.0) >= 1.0),
         )
         if ok
     ]
-    # SIC exact alone is a discovery signal, not an independent business-mechanism confirmation.
-    if not mechanism_signals:
-        verdict = "insufficient_evidence" if (industry_match is None and token_overlap is None and sic_exact is None) else "fail"
-        reason = "no_independent_business_mechanism_signal" if verdict == "fail" else "missing_similarity_fields"
-        return {"verdict": verdict, "reason": reason, "components": components, "mechanism_signals": mechanism_signals}
-    return {"verdict": "pass", "reason": "industry/description business-mechanism agreement", "components": components, "mechanism_signals": mechanism_signals}
+    if label_signals:
+        return {"verdict": "insufficient_evidence", "reason": "label_only_signals_without_description_evidence", "components": components, "mechanism_signals": []}
+    core_signals = (industry_match, token_overlap, sic_exact)
+    if all(value is not None and value <= 0.0 for value in core_signals):
+        return {"verdict": "fail", "reason": "all_primary_similarity_signals_zero", "components": components, "mechanism_signals": []}
+    return {"verdict": "insufficient_evidence", "reason": "missing_independent_similarity_evidence", "components": components, "mechanism_signals": []}
 
 
 def validate_peer_baskets(*, subject: dict, peer_metrics: dict) -> dict:
-    """Apply :func:`assess_economic_similarity` to every peer and summarise pass/fail/insufficient."""
+    """Apply :func:`assess_economic_similarity` to every peer and summarise verdict counts.
+
+    Eligibility is consumer-specific: peer-multiple valuation keeps only ``pass`` peers,
+    beta estimation may also use ``insufficient_evidence`` peers as a co-movement proxy,
+    and ``fail`` peers are never eligible for either use.
+    """
     verdicts = {}
     counts = {"pass": 0, "fail": 0, "insufficient_evidence": 0}
     for ticker, row in (peer_metrics or {}).items():
@@ -68,6 +95,29 @@ def validate_peer_baskets(*, subject: dict, peer_metrics: dict) -> dict:
         verdicts[ticker] = verdict
         counts[verdict["verdict"]] = counts.get(verdict["verdict"], 0) + 1
     return {"subject": subject, "peers": verdicts, "counts": counts}
+
+
+_ECONOMIC_EXCLUSION_REASONS = {"fail": "economic_similarity_fail", "insufficient_evidence": "economic_similarity_insufficient"}
+
+
+def _apply_economic_eligibility(peer_metrics: dict, economic_similarity: dict) -> None:
+    """Record verdicts and derive consumer-specific eligibility flags on each peer row.
+
+    ``peer_multiple_eligible`` requires a ``pass`` verdict; ``beta_eligible`` accepts
+    ``insufficient_evidence`` and rejects only an affirmative ``fail``. ``included`` stays
+    a backward-compatible alias of ``beta_eligible``, and ``reason`` records the non-pass
+    verdict that blocks peer-multiple use.
+    """
+    for peer_row in peer_metrics.values():
+        verdict_row = economic_similarity["peers"].get(peer_row.get("ticker"))
+        peer_row["economic_similarity"] = verdict_row
+        verdict = (verdict_row or {}).get("verdict")
+        was_included = bool(peer_row.get("included"))
+        peer_row["beta_eligible"] = was_included and verdict in {"pass", "insufficient_evidence"}
+        peer_row["peer_multiple_eligible"] = was_included and verdict == "pass"
+        peer_row["included"] = peer_row["beta_eligible"]
+        if was_included and verdict in _ECONOMIC_EXCLUSION_REASONS:
+            peer_row["reason"] = _ECONOMIC_EXCLUSION_REASONS[verdict]
 
 
 def _tokens(text: str) -> set[str]:
@@ -260,7 +310,20 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
     max_peers_per_basket: int = 6,
     max_profile_candidates: int = 16,
 ) -> dict:
-    """Discover peers from SEC SIC filings and FMP business descriptions, independent of multiples."""
+    """Discover peers from SEC SIC filings and FMP business descriptions, independent of multiples.
+
+    Every row in ``peer_metrics`` records its ``economic_similarity`` verdict and two explicit
+    consumer-eligibility flags:
+
+    - ``peer_multiple_eligible``: verdict ``pass`` only. Relative-valuation multiples and medians
+      (``_peer_metrics_for_engine`` -> ``valuation.methods.peer_method_for_company``) must use only
+      these peers.
+    - ``beta_eligible``: verdict ``pass`` or ``insufficient_evidence``. Beta measures return
+      co-movement, for which SIC/industry/size peers are a standard proxy; only an affirmative
+      ``fail`` (e.g. an opposite business model) is excluded.
+    - ``included``: backward-compatible alias of ``beta_eligible`` for beta consumers; it is no
+      longer the peer-multiple inclusion signal.
+    """
     registry, registry_meta = fetch_sec_ticker_registry(http)
     cik_to_ticker = {str(int(row["cik"])): tick for tick, row in registry.items()}
     subject_sic = str(submissions.get("sic") or "").strip()
@@ -277,7 +340,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             subject_profile = {}
     subject_industry = str(subject_profile.get("industry") or "").strip().lower()
     subject_sector = str(subject_profile.get("sector") or "").strip().lower()
-    subject_tokens = _tokens(subject_profile.get("description") or subject_industry)
+    subject_tokens = _tokens(subject_profile.get("description"))
     subject_cap = subject_market.get("market_cap")
     subject_cap_m = float(subject_cap) / 1_000_000.0 if subject_cap else None
     peer_investigation = {
@@ -362,23 +425,23 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
                 continue
         if profile is None:
             revenue_rank = (revenue_frame or {}).get(int(row["cik"]))
+            # No peer business description is available from FMP here; do not synthesize one from the
+            # subject's text because a copied description is not independent peer evidence.
             profile = {
                 "company_name": row.get("name"),
                 "price": None,
                 "currency": subject_profile.get("price_currency") or "USD",
                 "market_cap": None,
-                "industry": subject_profile.get("industry"),
-                "sector": subject_profile.get("sector"),
+                "industry": None,
+                "sector": None,
                 "country": None,
-                "description": f"{subject_profile.get('description') or ''} SEC SIC {row.get('sic') or subject_sic} peer candidate.",
+                "description": None,
                 "beta": None,
                 "provider": "SEC SIC Atom + XBRL revenue frame fallback",
                 "_revenue_m": revenue_rank,
             }
-        peer_tokens = _tokens(profile.get("description") or profile.get("industry"))
+        peer_tokens = _tokens(profile.get("description"))
         token_overlap = len(subject_tokens & peer_tokens) / max(1, len(subject_tokens | peer_tokens)) if subject_tokens and peer_tokens else 0.0
-        if profile.get("_revenue_m") is not None and subject_tokens:
-            token_overlap = max(token_overlap, 0.25 if str(profile.get("industry") or "").lower() == subject_industry else 0.0)
         industry_match = 1.0 if subject_industry and str(profile.get("industry") or "").lower() == subject_industry else 0.0
         sector_match = 1.0 if subject_sector and str(profile.get("sector") or "").lower() == subject_sector else 0.0
         cap_peer = profile.get("market_cap")
@@ -426,10 +489,10 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
                 "price": None,
                 "currency": subject_profile.get("price_currency") or "USD",
                 "market_cap": None,
-                "industry": subject_profile.get("industry"),
-                "sector": subject_profile.get("sector"),
+                "industry": None,
+                "sector": None,
                 "country": None,
-                "description": f"{subject_profile.get('description') or ''} SEC SIC {row.get('sic') or subject_sic} peer candidate.",
+                "description": None,
                 "beta": None,
                 "provider": "SEC SIC Atom + XBRL revenue frame fallback",
                 "_revenue_m": revenue_rank,
@@ -444,10 +507,10 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
                     "cik": row["cik"],
                     "sic": row.get("sic") or row.get("discovery_sic"),
                     "discovery_basket": row.get("discovery_basket"),
-                    "industry": subject_profile.get("industry"),
-                    "sector": subject_profile.get("sector"),
+                    "industry": None,
+                    "sector": None,
                     "country": None,
-                    "description": profile["description"],
+                    "description": None,
                     "similarity": {
                         "score": 0.45 + 0.25 * size_similarity,
                         "industry_match": 0.0,
@@ -514,7 +577,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
                 metrics_by_ticker[item["ticker"]].setdefault("baskets", []).append(basket_name)
 
     def _basket_summary(items):
-        included = [metrics_by_ticker[item["ticker"]] for item in items if item["ticker"] in metrics_by_ticker and metrics_by_ticker[item["ticker"]].get("included")]
+        multiple_eligible = [metrics_by_ticker[item["ticker"]] for item in items if item["ticker"] in metrics_by_ticker and metrics_by_ticker[item["ticker"]].get("peer_multiple_eligible")]
 
         def _median(values):
             values = sorted(v for v in values if v is not None)
@@ -525,52 +588,51 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
 
         return {
             "members": [item["ticker"] for item in items],
-            "included": [peer["ticker"] for peer in included],
-            "count": len(included),
-            "adequate": len(included) >= 3,
-            "refusal_reason": None if len(included) >= 3 else f"fewer_than_3_credible_peers:{len(included)}",
+            "included": [peer["ticker"] for peer in multiple_eligible],
+            "count": len(multiple_eligible),
+            "adequate": len(multiple_eligible) >= 3,
+            "refusal_reason": None if len(multiple_eligible) >= 3 else f"fewer_than_3_credible_peers:{len(multiple_eligible)}",
             "median": {
-                "ev_ebitda": _median([peer.get("ev_ebitda") for peer in included]),
-                "ev_ebit": _median([peer.get("ev_ebit") for peer in included]),
-                "pe": _median([peer.get("pe") for peer in included]),
-                "revenue_cagr": _median([peer.get("revenue_cagr") for peer in included]),
-                "operating_margin": _median([peer.get("operating_margin") for peer in included]),
-                "capex_pct_revenue": _median([peer.get("capex_pct_revenue") for peer in included]),
-                "leases_to_revenue": _median([peer.get("leases_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in included]),
-                "minority_to_revenue": _median([peer.get("minority_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in included]),
-                "preferred_to_revenue": _median([peer.get("preferred_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in included]),
+                "ev_ebitda": _median([peer.get("ev_ebitda") for peer in multiple_eligible]),
+                "ev_ebit": _median([peer.get("ev_ebit") for peer in multiple_eligible]),
+                "pe": _median([peer.get("pe") for peer in multiple_eligible]),
+                "revenue_cagr": _median([peer.get("revenue_cagr") for peer in multiple_eligible]),
+                "operating_margin": _median([peer.get("operating_margin") for peer in multiple_eligible]),
+                "capex_pct_revenue": _median([peer.get("capex_pct_revenue") for peer in multiple_eligible]),
+                "leases_to_revenue": _median([peer.get("leases_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
+                "minority_to_revenue": _median([peer.get("minority_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
+                "preferred_to_revenue": _median([peer.get("preferred_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") else None for peer in multiple_eligible]),
                 "short_term_investments_to_revenue": _median(
-                    [peer.get("short_term_investments_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") and peer.get("short_term_investments_m") is not None else None for peer in included]
+                    [
+                        peer.get("short_term_investments_m", 0.0) / peer["revenue_m"] if peer.get("revenue_m") and peer.get("short_term_investments_m") is not None else None
+                        for peer in multiple_eligible
+                    ]
                 ),
             },
-            "peers": included,
+            "peers": multiple_eligible,
         }
 
-    # Additional operating-characteristic baskets derived after metrics (still independent of valuation multiples).
-    included_rows = [row for row in metrics_by_ticker.values() if row.get("included")]
-    if len(included_rows) >= 3 and subject_revenue_cagr is not None:
-        growth_sorted = sorted(included_rows, key=lambda row: abs((row.get("revenue_cagr") if row.get("revenue_cagr") is not None else 0.0) - subject_revenue_cagr))[
-            : max(3, min(5, len(included_rows)))
-        ]
-        baskets["growth_similarity"] = [{"ticker": row["ticker"], "cik": row.get("cik"), "name": row.get("name"), "similarity": row.get("similarity") or {}} for row in growth_sorted]
-    if len(included_rows) >= 3 and subject_capex_pct_revenue is not None:
-        capex_sorted = sorted(included_rows, key=lambda row: abs((row.get("capex_pct_revenue") if row.get("capex_pct_revenue") is not None else 0.0) - subject_capex_pct_revenue))[
-            : max(3, min(5, len(included_rows)))
-        ]
-        baskets["capital_intensity_similarity"] = [{"ticker": row["ticker"], "cik": row.get("cik"), "name": row.get("name"), "similarity": row.get("similarity") or {}} for row in capex_sorted]
-    # Economic peer validation gate: exclude peers whose economic similarity is not supported by independent
-    # business-mechanism evidence (SIC/industry/size alone are insufficient), so they cannot enter peer medians
-    # or the peer beta set. Verdicts are recorded per peer; excluded peers are never silently reinserted.
+    # Economic peer validation gate: keep the strict verdict semantics (only independent
+    # description evidence passes) while separating consumer eligibility. Peer-multiple
+    # valuation uses pass peers only; beta estimation also accepts insufficient_evidence
+    # peers as a co-movement proxy; an affirmative fail is excluded from both.
     economic_similarity = validate_peer_baskets(
         subject={"ticker": ticker.upper(), "sic": subject_sic, "industry": subject_industry, "sector": subject_sector},
         peer_metrics=metrics_by_ticker,
     )
-    for peer_row in metrics_by_ticker.values():
-        verdict = economic_similarity["peers"].get(peer_row.get("ticker"), {}).get("verdict")
-        peer_row["economic_similarity"] = economic_similarity["peers"].get(peer_row.get("ticker"))
-        if peer_row.get("included") and verdict == "fail":
-            peer_row["included"] = False
-            peer_row["reason"] = "economic_similarity_fail"
+    _apply_economic_eligibility(metrics_by_ticker, economic_similarity)
+    # Additional operating-characteristic baskets derived after metrics (still independent of valuation multiples).
+    multiple_eligible_rows = [row for row in metrics_by_ticker.values() if row.get("peer_multiple_eligible")]
+    if len(multiple_eligible_rows) >= 3 and subject_revenue_cagr is not None:
+        growth_sorted = sorted(multiple_eligible_rows, key=lambda row: abs((row.get("revenue_cagr") if row.get("revenue_cagr") is not None else 0.0) - subject_revenue_cagr))[
+            : max(3, min(5, len(multiple_eligible_rows)))
+        ]
+        baskets["growth_similarity"] = [{"ticker": row["ticker"], "cik": row.get("cik"), "name": row.get("name"), "similarity": row.get("similarity") or {}} for row in growth_sorted]
+    if len(multiple_eligible_rows) >= 3 and subject_capex_pct_revenue is not None:
+        capex_sorted = sorted(multiple_eligible_rows, key=lambda row: abs((row.get("capex_pct_revenue") if row.get("capex_pct_revenue") is not None else 0.0) - subject_capex_pct_revenue))[
+            : max(3, min(5, len(multiple_eligible_rows)))
+        ]
+        baskets["capital_intensity_similarity"] = [{"ticker": row["ticker"], "cik": row.get("cik"), "name": row.get("name"), "similarity": row.get("similarity") or {}} for row in capex_sorted]
     basket_metrics = {name: _basket_summary(items) for name, items in baskets.items()}
     return {
         "subject": {"ticker": ticker.upper(), "cik": cik, "name": company_name, "sic": subject_sic, "industry": subject_industry, "sector": subject_sector},

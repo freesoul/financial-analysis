@@ -381,6 +381,7 @@ _ACTIVITY_PATTERNS = (
             "underwrites insurance",
             "underwrites policies",
             "writes insurance",
+            "insurance product",
             "reinsurance",
         ),
     ),
@@ -415,6 +416,41 @@ _ACTIVITY_PATTERNS = (
         ),
     ),
 )
+
+# STRONG constituents: phrases that by themselves describe the specialized economic mechanism, as
+# opposed to weak/ambiguous mentions ("offers insurance products", "writes insurance", a narrative
+# name-dropping banks). A specialized archetype matched only via a weak constituent may be
+# downgraded when provider metadata affirmatively describes a generic operating business; a strong
+# one is kept and the provider conflict is disclosed instead. Commodity producers are always strong
+# when matched, because _commodity_excerpts already requires production/sale context.
+_STRONG_ACTIVITY_PATTERNS = {
+    "bank": _phrase_pattern(
+        "bank holding",
+        "commercial bank",
+        "accepts deposits",
+        "accept deposits",
+        "deposits",
+        "net interest income",
+        "lending",
+        "loan portfolio",
+        "depositor",
+    ),
+    "insurer": _phrase_pattern("insurance premiums", "premium income", "underwriting", "policyholder", "reinsur"),
+    "equity REIT": _phrase_pattern("reit", "real estate investment trust", "rental income", "rent revenue", "property rentals", "rents properties", "rents its properties"),
+    "regulated utility": _phrase_pattern(
+        "regulated utility",
+        "electric utility",
+        "gas utility",
+        "water utility",
+        "rate base",
+        "regulated rates",
+        "power distribution",
+        "electricity distribution",
+        "natural gas distribution",
+        "public utility",
+        "investor-owned utility",
+    ),
+}
 
 # Commodity terms only imply a producer when the text ties them to production/sale by the issuer.
 _COMMODITY_TERM_RE = _phrase_pattern(
@@ -493,7 +529,7 @@ _OPERATING_SOFT_RE = re.compile(
 )
 _OPERATING_NOUN_RE = re.compile(
     r"\b(?:equipment|machinery|machine|manufactur\w*|components?|systems?|devices?|instruments?|tools?|software|platforms?|services?|solutions?|supplies|products?|technology|industrial|"
-    r"brokers?|brokerage|distributors?|retailers?|semiconductors?|chips?|appliances?|vehicles?|engines?|turbines?|generators?|motors?|pumps?|valves?)\b",
+    r"retail(?:ers?|ing)?|brokers?|brokerage|distributors?|semiconductors?|chips?|appliances?|vehicles?|engines?|turbines?|generators?|motors?|pumps?|valves?)\b",
     re.IGNORECASE,
 )
 
@@ -570,10 +606,12 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
     """
     sample = " ".join(str(text or "").split())
     matches: dict[str, list[str]] = {}
+    strong: set[str] = set()
     if not sample:
-        return {"archetype": None, "matches": matches, "hard_operating": False}
+        return {"archetype": None, "matches": matches, "hard_operating": False, "strong": strong}
     for archetype, pattern in _ACTIVITY_PATTERNS:
         excerpts = []
+        strong_pattern = _STRONG_ACTIVITY_PATTERNS.get(archetype)
         for match in pattern.finditer(sample):
             if _mentions_as_exposure(sample, match.start(), match.end()):
                 continue
@@ -581,6 +619,8 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
             if _NON_ISSUER_CONTEXT_RE.search(sentence) or _is_financial_table_fragment(sentence):
                 continue
             excerpts.append(_excerpt(sample, match.start(), match.end()))
+            if strong_pattern is not None and strong_pattern.search(match.group(0)):
+                strong.add(archetype)
         if excerpts:
             matches[archetype] = excerpts
     if noun_phrases:
@@ -590,8 +630,10 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
     commodity = _commodity_excerpts(sample, noun_phrases=noun_phrases)
     if commodity:
         matches["commodity producer"] = commodity
+        strong.add("commodity producer")
     if noun_phrases and "regulated utility" in matches and "commodity producer" in matches and re.search(r"\b(?:utilit(?:y|ies)|distribution)\b", sample, re.IGNORECASE):
         matches.pop("commodity producer")
+        strong.discard("commodity producer")
     hard = [_excerpt(sample, match.start(), match.end()) for match in _OPERATING_HARD_RE.finditer(sample)]
     specialized = [archetype for archetype in matches if archetype != "operating company"]
     if hard:
@@ -603,7 +645,7 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
     if noun_phrases and not matches and _OPERATING_NOUN_RE.search(sample):
         matches["operating company"] = [sample[:160]]
     archetype = min(matches, key=lambda item: (_ACTIVITY_ARCHETYPE_ORDER.index(item), -len(matches[item]))) if matches else None
-    return {"archetype": archetype, "matches": matches, "hard_operating": bool(hard)}
+    return {"archetype": archetype, "matches": matches, "hard_operating": bool(hard), "strong": strong}
 
 
 def _primary_activity_text(evidence: list[dict]) -> str:
@@ -824,21 +866,28 @@ def reconcile_economic_classification(market: dict | None, *, evidence: list[dic
             confidence += 0.05
         for label, value in (("provider_description", description_archetype), ("provider", provider_archetype), ("sic", sic_archetype)):
             note_conflict("primary_activity", archetype, label, value)
-        # Corroboration guard: a specialized archetype inferred only from narrative must be corroborated by at
-        # least one independent source (provider description, provider industry, SIC or segment revenue). If the
-        # provider metadata affirmatively indicates a generic operating business and nothing corroborates the
-        # specialized label, the narrative mention is incidental (e.g. an e-commerce/fintech describing
-        # insurance/credit products, a software firm mentioning banks) — downgrade to operating company rather
-        # than force an unsupported specialized classification, and record the conflict for adjudication.
+        # Corroboration guard: a specialized archetype inferred from narrative is kept when it rests on a
+        # STRONG constituent (a phrase that by itself describes the mechanism: "accepts deposits", "underwriting
+        # income", "rate base", a REIT's rental income, commodity production). A provider label that merely says
+        # "operating company" cannot override such a mechanism. Only a WEAK specialized mention (e.g. an
+        # e-commerce/fintech "offering insurance products", a software firm name-dropping banks), uncorroborated
+        # by description/SIC/segments, is downgraded when provider metadata affirmatively indicates a generic
+        # operating business. Either way the disagreement is surfaced as material_conflict, never hidden.
         if archetype != "operating company" and not primary["hard_operating"]:
-            corroborating = [value for value in (description_archetype, provider_archetype, sic_archetype) if value == archetype] + list(secondary)
-            operating_signal = "operating company" in {description_archetype, provider_archetype, sic_archetype}
+            material_segments = {row["archetype"] for row in segment_rows if row.get("archetype") and (row.get("revenue_share") or 0.0) >= 0.25}
+            corroborating = [value for value in (description_archetype, provider_archetype, sic_archetype) if value == archetype] + [*secondary]
+            if archetype in material_segments:
+                corroborating.append("segments")
+            operating_signal = "operating company" in {description_archetype, provider_archetype, sic_archetype} | material_segments
             if not corroborating and operating_signal:
-                note_conflict("primary_activity", archetype, "provider", "operating company")
-                ambiguity = _ambiguity("material_conflict", _ordered_archetypes([archetype, "operating company"]), segment_rows, primary, provider_archetype, sic_archetype)
-                archetype = "operating company"
-                chosen_source = "primary_activity_downgraded_to_operating"
-                confidence = 0.4
+                competing = _ordered_archetypes([*specialized, "operating company"])
+                ambiguity = _ambiguity("material_conflict", competing, segment_rows, primary, provider_archetype, sic_archetype)
+                if "operating company" in material_segments:
+                    note_conflict("primary_activity", archetype, "segments", "operating company")
+                if archetype not in primary["strong"]:
+                    archetype = "operating company"
+                    chosen_source = "primary_activity_downgraded_to_operating"
+                    confidence = 0.4
     elif description_archetype:
         archetype = description_archetype
         chosen_source = "provider_description"
@@ -865,7 +914,10 @@ def reconcile_economic_classification(market: dict | None, *, evidence: list[dic
         chosen_source = "default"
         confidence = 0.2
 
-    if chosen_source != "primary_activity" and not segment_decision["conflict"] and (segment_decision["dominant"] is None):
+    # Insufficient-evidence disclosure for metadata-only decisions. It must never overwrite an
+    # ambiguity already established by the activity branch: a strong specialized classification
+    # with a provider conflict keeps its material_conflict and competing archetypes.
+    if ambiguity is None and chosen_source not in {"primary_activity", "primary_activity_downgraded_to_operating"} and not segment_decision["conflict"] and (segment_decision["dominant"] is None):
         competing = _ordered_archetypes([archetype, "operating company"] if archetype != "operating company" else [archetype])
         ambiguity = _ambiguity("insufficient_evidence", competing, segment_rows, primary, provider_archetype, sic_archetype)
         if segment_decision.get("partial"):

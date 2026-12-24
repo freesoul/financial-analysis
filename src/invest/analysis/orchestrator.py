@@ -304,7 +304,9 @@ def _peer_beta_data(peers: dict) -> dict:
 def _peer_metrics_for_engine(peers: dict) -> dict:
     metrics = {}
     for ticker, row in sorted((peers.get("peer_metrics") or {}).items()):
-        if not row.get("included"):
+        # Peer-multiple valuation requires credible economic comparability: only peers that PASS the
+        # economic-similarity gate (not merely beta-eligible / insufficient-evidence) may set multiples.
+        if not row.get("peer_multiple_eligible", row.get("included")):
             continue
         source = row.get("source") or {}
         metrics[ticker] = {
@@ -1093,10 +1095,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # both factors are sourced and reconciled to reported revenue); otherwise the model is unchanged and the
     # refusal/driver limitation is recorded. This is the single revenue_growth layer; scenario overlays and
     # dependency schedules remain separate and reconciled downstream.
+    # The driver path requires validated forward volume AND price paths; absent those (the common case) the
+    # function refuses and the model is unchanged + the refusal is recorded. We supply any acquired forward
+    # guidance so that, when validated forward driver paths exist, they are used; we never fabricate them.
     driver_forecast = propose_driver_forecast(
         drivers=operating_drivers,
         history=history_rows,
         horizon=horizon,
+        forward_guidance=structured_guidance if isinstance(structured_guidance, dict) else None,
     )
     base_assumptions, driver_apply_meta = apply_driver_forecast(assumptions=base_assumptions, driver_forecast=driver_forecast)
     ai_validation["operating_driver_forecast"] = {
@@ -1171,23 +1177,28 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 dependency_schedule_provider=provider,
             )
         except ValidationError as exc:
-            # A specialized archetype (e.g. a genuine bank without acquired CET1/ROE inputs) refusing to
-            # fall back to a generic DCF is a correct, explicit refusal — surface it as a refused valuation
-            # instead of aborting the whole analysis run.
-            valuation = {
-                "template_id": None,
-                "status": "refused",
-                "applicable": False,
-                "refused": True,
-                "refusal_reason": f"specialized_archetype_inputs_missing:{exc}",
-                "base_value_per_share": None,
-                "base_equity_value": None,
-                "base_upside_downside_pct": None,
-                "methods": [],
-                "methods_applicable": [],
-                "scenarios": {},
-            }
-            interventions.append(f"valuation_refused:{valuation['refusal_reason']}")
+            # Only a specialized archetype legitimately refusing to fall back to a generic DCF (e.g. a genuine
+            # bank without acquired CET1/ROE inputs) is surfaced as a refused valuation instead of aborting.
+            # Any other valuation ValidationError is a genuine model/input failure and is re-raised so it is not
+            # mislabelled as a missing-specialized-inputs refusal.
+            message = str(exc)
+            if "archetype" in message and "requires" in message:
+                valuation = {
+                    "template_id": None,
+                    "status": "refused",
+                    "applicable": False,
+                    "refused": True,
+                    "refusal_reason": f"specialized_archetype_inputs_missing:{exc}",
+                    "base_value_per_share": None,
+                    "base_equity_value": None,
+                    "base_upside_downside_pct": None,
+                    "methods": [],
+                    "methods_applicable": [],
+                    "scenarios": {},
+                }
+                interventions.append(f"valuation_refused:{valuation['refusal_reason']}")
+            else:
+                raise
         valuation["cost_of_capital"] = cost_cap
         valuation["profile"] = profile
         if valuation.get("refused"):

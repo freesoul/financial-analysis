@@ -46,7 +46,7 @@ present means that domain is in scope and a gap registry entry is produced (term
       "classification": {                        # CompanyClassification.to_dict() + optional status
         "archetype": "...", "confidence": 0.5,
         "ambiguity": {"status": "material_conflict", "competing_archetypes": [...], "evidence_ids": [...]},
-        "status": "open" | "refused" | "unavailable",
+        "status": "open" | "in_progress" | "resolved" | "refused" | "unavailable",
       },
       "guidance": {"available": bool, "by_metric": {...}, "commitments": [...],
                     "refused": bool, "status": "..."},
@@ -79,20 +79,31 @@ Adapter contract
 The returned mapping may contain::
 
     {
-      "evidence": [evidence_record, ...],          # requires evidence_id; text used for content dedupe
+      "evidence": [evidence_record, ...],          # requires evidence_id and non-whitespace text
       "new_usable_evidence_count": int,            # advisory only; the loop recounts after dedupe
       "requests": int,                             # HTTP requests consumed
       "document_bytes": int,                       # optional; defaults to UTF-8 bytes of evidence text
       "cache_hit": bool,                           # optional
       "cost_eur": float,                           # AI/provider cost consumed
+      "resolved": bool,                            # optional explicit resolution signal for this gap
       "error": str | None,
       "state_updates": dict,                       # shallow top-level update applied to ``state``
     }
 
 ``budget`` carries the remaining shared allowance: ``remaining_actions``, ``remaining_http_requests``,
 ``remaining_document_bytes``, ``remaining_cost_eur`` and ``remaining_gap_actions``. Adapters should stay
-within it; the loop clamps over-reported usage to the remaining allowance (recording
-``adapter_exceeded_allocated_budget``) so aggregate budgets are never exceeded.
+within it. Each action record keeps the adapter-reported ``reported_requests`` /
+``reported_document_bytes`` / ``reported_cost_eur`` usage separate from the enforced ``charged_*`` usage
+applied to the shared budget. Over-reporting sets ``budget_overrun`` (and adds ``budget_exceeded`` to
+``stopping_reasons`` when charging the allowance exhausts a global budget); the artifact reports the true
+adapter usage and an aggregate ``reported_overrun`` total instead of presenting clipped numbers as what the
+adapter did.
+
+A gap is resolved only by an explicit signal: an adapter ``"resolved": True`` for that gap, or
+``state_updates`` that make the recomputed gap status ``resolved`` (including a declared ``gap_inputs``
+status). New usable evidence alone is progress: it moves the gap to ``in_progress``, which is not terminal,
+remains eligible for further actions, and is never counted as resolved in ``gap_yield``. Evidence rows
+whose text is missing or whitespace-only are not usable yield.
 
 ``acquisition`` is the evidence store: either the orchestrator acquisition dict (``evidence`` and
 ``evidence_by_id``) or a plain evidence list. New deduplicated evidence is appended in place. ``state`` is
@@ -106,6 +117,9 @@ Stopping criteria (recorded in ``artifact["stopping_reasons"]``)
     A selected gap returned no new usable evidence; that gap is suppressed, not the loop.
 ``budget_exhausted``
     An external-acquisition budget (HTTP/document/cost) is exhausted while eligible gaps remain.
+``budget_exceeded``
+    An adapter reported usage beyond the remaining allowance and charging that allowance exhausted a
+    global acquisition budget.
 ``depth_objectives_met``
     Every objective-stage gap (or decision blocker when ``"decision_blockers"`` is an objective) is
     terminal (resolved/refused/unavailable).
@@ -136,7 +150,8 @@ from typing import Any
 from ..errors import ValidationError
 
 VOI_FORMULA_VERSION = "research_voi_v1"
-GAP_STATUSES = ("open", "resolved", "refused", "unavailable")
+GAP_STATUSES = ("open", "in_progress", "resolved", "refused", "unavailable")
+ACTIVE_STATUSES = frozenset({"open", "in_progress"})
 TERMINAL_STATUSES = frozenset({"resolved", "refused", "unavailable"})
 DECISION_BLOCKER_OBJECTIVE = "decision_blockers"
 DEFAULT_UNCERTAINTY = 0.5
@@ -794,8 +809,13 @@ def _add_reason(reasons: list[str], reason: str) -> None:
         reasons.append(reason)
 
 
+def _state_resolves_gap(state: dict, gap_id: str, *, as_of: datetime) -> bool:
+    """Whether a state update recomputes the gap as resolved (the explicit resolution signal)."""
+    return any(gap.gap_id == gap_id and gap.status == "resolved" for gap in collect_research_gaps(state, as_of=as_of))
+
+
 def _select_gap(gaps: list[ResearchGap], state: dict, policy: ResearchPolicy, actions_per_gap: dict[str, int]) -> tuple[ResearchGap, dict] | None:
-    scored = [(gap, score_research_gap(gap, state=state)) for gap in gaps if gap.status == "open" and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap]
+    scored = [(gap, score_research_gap(gap, state=state)) for gap in gaps if gap.status in ACTIVE_STATUSES and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap]
     eligible = [(gap, score) for gap, score in scored if gap.decision_blocker or (score["voi"] is not None and score["voi"] >= policy.min_material_voi)]
     if not eligible:
         return None
@@ -845,6 +865,11 @@ def _known_evidence(acquisition) -> tuple[set[str], set[str]]:
         if digest:
             digests.add(digest)
     return ids, digests
+
+
+def _usable_evidence(row: dict) -> bool:
+    """Only evidence with non-whitespace text can answer a research question."""
+    return bool(str(row.get("text") or "").strip())
 
 
 def _unique_new_evidence(rows: list[dict], known_ids: set[str], known_digests: set[str]) -> list[dict]:
@@ -921,6 +946,7 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
     route_failures: list[str] = []
     zero_yield_gaps: list[str] = []
     used = {"actions": 0, "http_requests": 0, "document_bytes": 0, "cost_eur": 0.0}
+    reported_overrun = {"http_requests": 0, "document_bytes": 0, "cost_eur": 0.0}
     known_ids, known_digests = _known_evidence(acquisition)
     max_iterations = int(policy.max_actions) + max(1, len(initial_gaps)) * (int(policy.max_actions_per_gap) + 2) + 4
     iterations = 0
@@ -932,10 +958,10 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
             _add_reason(stopping_reasons, "safety_limit")
             break
         gaps = _terminalize(collect_research_gaps(state, as_of=as_of), status_overrides)
-        open_gaps = [gap for gap in gaps if gap.status == "open"]
+        active_gaps = [gap for gap in gaps if gap.status in ACTIVE_STATUSES]
         objective_gaps = _objective_gaps(gaps, policy.objectives)
         objectives_met = bool(objective_gaps) and all(gap.status in TERMINAL_STATUSES for gap in objective_gaps)
-        if not open_gaps:
+        if not active_gaps:
             _add_reason(stopping_reasons, "all_gaps_resolved")
             if objectives_met:
                 _add_reason(stopping_reasons, "depth_objectives_met")
@@ -943,8 +969,8 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
         if objectives_met:
             _add_reason(stopping_reasons, "depth_objectives_met")
             break
-        selectable = [gap for gap in open_gaps if actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap]
-        selected = _select_gap(open_gaps, state, policy, actions_per_gap)
+        selectable = [gap for gap in active_gaps if actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap]
+        selected = _select_gap(active_gaps, state, policy, actions_per_gap)
         if selected is None:
             _add_reason(stopping_reasons, "action_cap" if not selectable else "voi_below_materiality")
             break
@@ -967,11 +993,17 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
                     "question": gap.question,
                     "score_inputs": score["inputs"],
                     "route": gap.action,
+                    "status": "unavailable",
+                    "resolved": False,
                     "new_usable_evidence_count": 0,
                     "evidence_ids": [],
-                    "cost_eur": 0.0,
-                    "http_requests": 0,
-                    "document_bytes": 0,
+                    "reported_requests": 0,
+                    "reported_document_bytes": 0,
+                    "reported_cost_eur": 0.0,
+                    "charged_requests": 0,
+                    "charged_document_bytes": 0,
+                    "charged_cost_eur": 0.0,
+                    "budget_overrun": False,
                     "cache_hit": False,
                     "error": None,
                     "refusal": refusal,
@@ -987,42 +1019,51 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
         if not isinstance(result, dict):
             result = {"error": f"adapter_returned_{type(result).__name__}"}
         evidence_rows = [row for row in result.get("evidence") or [] if isinstance(row, dict)]
-        new_rows = _unique_new_evidence(evidence_rows, known_ids, known_digests)
+        new_rows = _unique_new_evidence([row for row in evidence_rows if _usable_evidence(row)], known_ids, known_digests)
         new_ids = [str(row["evidence_id"]) for row in new_rows]
         _append_evidence(acquisition, new_rows)
         reported_requests = _as_int(result.get("requests"))
         reported_document_bytes = sum(len(str(row.get("text") or "").encode("utf-8")) for row in evidence_rows) if result.get("document_bytes") is None else _as_int(result.get("document_bytes"))
         reported_cost = _as_float(result.get("cost_eur"))
-        requests = min(reported_requests, budget["remaining_http_requests"])
-        document_bytes = min(reported_document_bytes, budget["remaining_document_bytes"])
-        cost_eur = min(reported_cost, budget["remaining_cost_eur"])
+        charged_requests = min(reported_requests, budget["remaining_http_requests"])
+        charged_document_bytes = min(reported_document_bytes, budget["remaining_document_bytes"])
+        charged_cost = min(reported_cost, budget["remaining_cost_eur"])
         error = result.get("error")
         if error and not isinstance(error, str):
             error = str(error)
-        overrun = reported_requests > requests or reported_document_bytes > document_bytes or reported_cost > cost_eur + 1e-12
+        overrun = reported_requests > charged_requests or reported_document_bytes > charged_document_bytes or reported_cost > charged_cost + 1e-12
+        used["actions"] += 1
+        used["http_requests"] += charged_requests
+        used["document_bytes"] += charged_document_bytes
+        used["cost_eur"] += charged_cost
         if overrun:
             error = _with_error(error, "adapter_exceeded_allocated_budget")
-        used["actions"] += 1
-        used["http_requests"] += requests
-        used["document_bytes"] += document_bytes
-        used["cost_eur"] += cost_eur
+            reported_overrun["http_requests"] += reported_requests - charged_requests
+            reported_overrun["document_bytes"] += reported_document_bytes - charged_document_bytes
+            reported_overrun["cost_eur"] += reported_cost - charged_cost
+            if _budget_exhausted(policy, used):
+                _add_reason(stopping_reasons, "budget_exceeded")
         actions_per_gap[gap.gap_id] = actions_per_gap.get(gap.gap_id, 0) + 1
+        state_updates = result.get("state_updates")
+        if isinstance(state_updates, dict) and state_updates:
+            state.update(state_updates)
+        resolved_signal = result.get("resolved") is True or (isinstance(state_updates, dict) and bool(state_updates) and _state_resolves_gap(state, gap.gap_id, as_of=as_of))
         yield_count = len(new_rows)
         if error:
             status = "unavailable"
             refusal = error
             route_failures.append(gap.gap_id)
+        elif resolved_signal:
+            status = "resolved"
+            refusal = None
         elif yield_count == 0:
             status = "unavailable"
             refusal = "zero_usable_evidence_yield"
             zero_yield_gaps.append(gap.gap_id)
         else:
-            status = "resolved"
+            status = "in_progress"
             refusal = None
         status_overrides[gap.gap_id] = {"status": status, "refusal_reason": refusal, "evidence_ids": tuple(new_ids)}
-        state_updates = result.get("state_updates")
-        if isinstance(state_updates, dict):
-            state.update(state_updates)
         actions.append(
             {
                 "gap_id": gap.gap_id,
@@ -1030,11 +1071,17 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
                 "question": gap.question,
                 "score_inputs": score["inputs"],
                 "route": gap.action,
+                "status": status,
+                "resolved": status == "resolved",
                 "new_usable_evidence_count": yield_count,
                 "evidence_ids": new_ids,
-                "cost_eur": cost_eur,
-                "http_requests": requests,
-                "document_bytes": document_bytes,
+                "reported_requests": reported_requests,
+                "reported_document_bytes": reported_document_bytes,
+                "reported_cost_eur": reported_cost,
+                "charged_requests": charged_requests,
+                "charged_document_bytes": charged_document_bytes,
+                "charged_cost_eur": charged_cost,
+                "budget_overrun": overrun,
                 "cache_hit": bool(result.get("cache_hit", False)),
                 "error": error,
                 "refusal": refusal,
@@ -1045,15 +1092,16 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
         row["new_usable_evidence_count"] += yield_count
         row["evidence_ids"] = [*row["evidence_ids"], *new_ids]
         row["status"] = status
+        row["resolved"] = status == "resolved"
         if status == "unavailable" and refusal == "zero_usable_evidence_yield":
             row["reason"] = "zero_yield"
 
     final_gaps = _terminalize(collect_research_gaps(state, as_of=as_of), status_overrides)
-    open_eligible = any(gap.status == "open" and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap for gap in final_gaps)
-    if route_failures and not open_eligible:
+    active_eligible = any(gap.status in ACTIVE_STATUSES and actions_per_gap.get(gap.gap_id, 0) < policy.max_actions_per_gap for gap in final_gaps)
+    if route_failures and not active_eligible:
         _add_reason(stopping_reasons, "routes_unavailable")
     total_yield = sum(int(row["new_usable_evidence_count"]) for row in gap_yield.values())
-    if zero_yield_gaps and total_yield == 0 and not open_eligible:
+    if zero_yield_gaps and total_yield == 0 and not active_eligible:
         _add_reason(stopping_reasons, "zero_yield")
     as_of_text = as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of)
     unresolved_blockers = sorted(
@@ -1072,6 +1120,11 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
             "http_requests": used["http_requests"],
             "document_bytes": used["document_bytes"],
             "cost_eur": used["cost_eur"],
+            "reported_overrun": {
+                "http_requests": reported_overrun["http_requests"],
+                "document_bytes": reported_overrun["document_bytes"],
+                "cost_eur": reported_overrun["cost_eur"],
+            },
         },
         "depth": policy.depth,
         "gap_yield": gap_yield,
@@ -1080,6 +1133,7 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements
 
 
 __all__ = [
+    "ACTIVE_STATUSES",
     "GAP_STATUSES",
     "TERMINAL_STATUSES",
     "VOI_FORMULA_VERSION",

@@ -32,6 +32,9 @@ def _reconcile(market, evidence=None):
     return reconcile_economic_classification(market, evidence=evidence)
 
 
+GENERIC_PROVIDER = {"industry": "Services-Business Services, NEC"}
+
+
 class CustomerIndustryDiscriminationTests(unittest.TestCase):
     """An issuer supplying an industry must remain an operating company."""
 
@@ -122,6 +125,63 @@ class GenuineSpecializedIssuerTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 result = _reconcile({}, [_ev(text)])
                 self.assertEqual(result["archetype"], expected)
+
+
+class StrongSpecializedSignalTests(unittest.TestCase):
+    """A strong specialized mechanism survives generic/garbage provider metadata.
+
+    The provider label "Services-Business Services, NEC" is a generic operating-company bucket; it
+    must not downgrade an issuer whose own activity states a strong specialized mechanism. The
+    disagreement stays visible as material_conflict instead of being silently forced.
+    """
+
+    def test_real_bank_with_generic_provider_stays_bank_and_discloses_conflict(self):
+        result = _reconcile(GENERIC_PROVIDER, [_ev("The company accepts deposits and makes commercial loans")])
+        self.assertEqual(result["archetype"], "bank")
+        self.assertNotEqual(result["archetype"], "operating company")
+        self.assertEqual(result["archetype_source"], "primary_activity")
+        self.assertIsNotNone(result["ambiguity"])
+        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
+        self.assertIn("bank", result["ambiguity"]["competing_archetypes"])
+        self.assertIn("operating company", result["ambiguity"]["competing_archetypes"])
+        self.assertGreater(result["confidence"], 0.0)
+        self.assertTrue(any(conflict["sources"] == ["primary_activity", "provider"] for conflict in result["conflicts"]))
+
+    def test_real_insurer_with_generic_provider_stays_insurer(self):
+        result = _reconcile(GENERIC_PROVIDER, [_ev("We underwrite property and casualty insurance and earn premiums from policyholders.")])
+        self.assertEqual(result["archetype"], "insurer")
+        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
+        self.assertIn("insurer", result["ambiguity"]["competing_archetypes"])
+        self.assertIn("operating company", result["ambiguity"]["competing_archetypes"])
+
+    def test_real_reit_with_generic_provider_stays_reit(self):
+        result = _reconcile(GENERIC_PROVIDER, [_ev("We own and operate shopping centers and earn rental income from leases.")])
+        self.assertEqual(result["archetype"], "equity REIT")
+        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
+        self.assertIn("equity REIT", result["ambiguity"]["competing_archetypes"])
+
+    def test_real_utility_with_generic_provider_stays_utility(self):
+        result = _reconcile(GENERIC_PROVIDER, [_ev("We operate a regulated utility and earn a regulated return on our rate base.")])
+        self.assertEqual(result["archetype"], "regulated utility")
+        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
+        self.assertIn("regulated utility", result["ambiguity"]["competing_archetypes"])
+
+    def test_weak_incidental_insurance_mention_is_downgraded_with_conflict(self):
+        # A single weak narrative ("offers insurance products") in an internet retailer is not the
+        # issuer's mechanism: it is downgraded, but the competing archetypes are disclosed.
+        result = _reconcile({"industry": "Internet Retail"}, [_ev("The company offers insurance products")])
+        self.assertEqual(result["archetype"], "operating company")
+        self.assertEqual(result["archetype_source"], "primary_activity_downgraded_to_operating")
+        self.assertEqual(result["ambiguity"]["status"], "material_conflict")
+        self.assertIn("insurer", result["ambiguity"]["competing_archetypes"])
+        self.assertIn("operating company", result["ambiguity"]["competing_archetypes"])
+        self.assertLessEqual(result["confidence"], 0.4)
+
+    def test_meli_style_risk_sentence_stays_operating_company(self):
+        evidence = [_ev("We are exposed to increased insurance premiums and may be adversely affected by rising insurance coverage costs.")]
+        result = _reconcile({"industry": "Internet Retail"}, evidence)
+        self.assertEqual(result["archetype"], "operating company")
+        self.assertIsNone(result["supporting_evidence"]["primary_activity"]["archetype"])
 
 
 class SegmentCompositionTests(unittest.TestCase):

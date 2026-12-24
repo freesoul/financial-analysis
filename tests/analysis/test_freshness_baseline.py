@@ -34,6 +34,50 @@ MATERIAL_HTML = """<html><body>
 
 NO_TABLE_HTML = """<html><body><h1>ACME announces results</h1><p>Revenue grew strongly this quarter.</p></body></html>"""
 
+THOUSANDS_HTML = """<html><body>
+<h1>ACME Reports Third Quarter 2026 Results</h1>
+<p>In thousands, except per share data.</p>
+<table>
+<tr><th></th><th>Three Months Ended Sep 30, 2026</th><th>Sep 30, 2025</th><th>Nine Months Ended Sep 30, 2026</th><th>Sep 30, 2025</th></tr>
+<tr><td>Total revenues</td><td>28,000,000</td><td>25,000,000</td><td>78,000,000</td><td>70,000,000</td></tr>
+<tr><td>Operating income</td><td>6,500,000</td><td>5,500,000</td><td>18,000,000</td><td>15,000,000</td></tr>
+<tr><td>Net income</td><td>4,500,000</td><td>3,800,000</td><td>12,000,000</td><td>10,000,000</td></tr>
+</table>
+</body></html>"""
+
+# "In millions" is only in the headline area, far outside the bounded statement window.
+NO_LOCAL_UNIT_HTML = (
+    """<html><body>
+<h1>ACME Reports Third Quarter 2026 Results</h1>
+<p>In millions, except per share data.</p>
+<p>"""
+    + ("The company continued to invest in its operations during the period. " * 70)
+    + """</p>
+<table>
+<tr><th></th><th>Three Months Ended Sep 30, 2026</th><th>Sep 30, 2025</th><th>Nine Months Ended Sep 30, 2026</th><th>Sep 30, 2025</th></tr>
+<tr><td>Total revenues</td><td>28,000</td><td>25,000</td><td>78,000</td><td>70,000</td></tr>
+<tr><td>Operating income</td><td>6,500</td><td>5,500</td><td>18,000</td><td>15,000</td></tr>
+<tr><td>Net income</td><td>4,500</td><td>3,800</td><td>12,000</td><td>10,000</td></tr>
+</table>
+</body></html>"""
+)
+
+# Two annual columns, but the release discusses the first quarter and repeats a post-anchor
+# period elsewhere; neither may turn this annual statement into a quarterly bridge.
+ANNUAL_TWO_COLUMN_HTML = """<html><body>
+<h1>ACME Reports First Quarter 2026 Results</h1>
+<p>In millions, except per share data.</p>
+<p>Three Months Ended March 31, 2026</p>
+<table>
+<tr><th></th><th>Year Ended Dec 31, 2026</th><th>Year Ended Dec 31, 2025</th></tr>
+<tr><td>Total revenues</td><td>28,000</td><td>25,000</td></tr>
+<tr><td>Operating income</td><td>6,500</td><td>5,500</td></tr>
+<tr><td>Net income</td><td>4,500</td><td>3,800</td></tr>
+</table>
+</body></html>"""
+
+AMBIGUOUS_UNIT_HTML = EARNINGS_HTML.replace("In millions, except per share data.", "In millions, except per share data. DKK thousands.")
+
 Q1_QUARTERLY_HTML = """<html><body>
 <h1>ACME Reports First Quarter 2026 Results</h1>
 <p>In millions.</p>
@@ -71,6 +115,7 @@ class _FakeResponse:
         self.retrieved_at = retrieved_at
 
     def json(self):
+        """Return the stubbed JSON payload."""
         return self.payload
 
 
@@ -82,12 +127,15 @@ class _FakeSec:
         self.default_document = default_document
 
     def fetch_submissions(self, _cik):
+        """Return the stubbed submissions payload and response."""
         return self.submissions, _FakeResponse(payload=self.submissions, sha256="submissions")
 
     def fetch_companyfacts(self, _cik):
+        """Return the stubbed companyfacts payload and response."""
         return self.facts, _FakeResponse(payload=self.facts, sha256="facts")
 
     def fetch_filing_document(self, _cik, _accession, document):
+        """Return the requested stubbed filing document and response."""
         body = self.documents.get(document, self.default_document)
         if body is None:
             body = next(iter(self.documents.values()), "<html><body>no document</body></html>")
@@ -99,7 +147,8 @@ class _FakeHttp:
     def __init__(self, index_payload=None):
         self.index_payload = index_payload
 
-    def get(self, _url, headers=None):
+    def get(self, _url, headers=None):  # pylint: disable=unused-argument
+        """Return the stubbed index payload or a 404 response."""
         if self.index_payload is not None:
             return _FakeResponse(payload=self.index_payload)
         return _FakeResponse(status=404)
@@ -304,6 +353,48 @@ class EarningsReleaseBridgeParsingTests(unittest.TestCase):
         self.assertEqual(sorted(result["material_metrics"]), ["operating_income", "revenue"])
         self.assertIn("material reconciliation discrepancy", result["note"].lower())
 
+    def test_statement_local_unit_marker_is_required_and_diagnostics_recorded(self):
+        result = self._parse(EARNINGS_HTML)
+        self.assertTrue(result["available"])
+        self.assertTrue(result["unit_statement_local"])
+        self.assertFalse(result["unit_ambiguous"])
+        self.assertFalse(result["units_assumed_millions"])
+        self.assertEqual(result["scale_to_millions"], 1.0)
+        self.assertEqual(result["document_text_units"], "millions")
+
+    def test_units_far_from_statement_are_refused(self):
+        result = self._parse(NO_LOCAL_UNIT_HTML)
+        self.assertFalse(result["available"])
+        self.assertFalse(result["ttm_supersedes_annual"])
+        self.assertIsNone(result["ttm"])
+        self.assertEqual(result["reason"], "unit_not_statement_local")
+        self.assertFalse(result["unit_statement_local"])
+        self.assertFalse(result["units_assumed_millions"])
+
+    def test_ambiguous_statement_units_are_refused(self):
+        result = self._parse(AMBIGUOUS_UNIT_HTML)
+        self.assertFalse(result["available"])
+        self.assertFalse(result["ttm_supersedes_annual"])
+        self.assertEqual(result["reason"], "unit_ambiguous")
+        self.assertTrue(result["unit_ambiguous"])
+        self.assertTrue(result["units_assumed_millions"])
+
+    def test_statement_in_thousands_is_scaled_to_millions(self):
+        result = self._parse(THOUSANDS_HTML)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["scale_to_millions"], 0.001)
+        self.assertEqual(result["document_text_units"], "thousands")
+        self.assertAlmostEqual(result["ttm"]["revenue_m"], 108000.0)  # 100000 + 78000 - 70000
+        self.assertAlmostEqual(result["ttm"]["operating_income_m"], 23000.0)  # 20000 + 18000 - 15000
+        self.assertAlmostEqual(result["ttm"]["net_income_m"], 17000.0)  # 15000 + 12000 - 10000
+
+    def test_two_column_annual_statement_is_periodicity_ambiguous(self):
+        result = self._parse(ANNUAL_TWO_COLUMN_HTML)
+        self.assertFalse(result["available"])
+        self.assertFalse(result["ttm_supersedes_annual"])
+        self.assertIsNone(result["ttm"])
+        self.assertEqual(result["reason"], "periodicity_ambiguous")
+
 
 class _AcquireHarness(unittest.TestCase):
     def _run_acquire(self, *, release_html=None, include_release=True, facts=None, fmp=None, as_of=None):
@@ -376,15 +467,51 @@ class AcquirePreliminaryBaselineTests(_AcquireHarness):
         self.assertFalse(quality["earnings_release_preliminary"]["available"])
         self.assertTrue(any("earnings_release_not_incorporated_disclose_only" in warning for warning in quality["warnings"]))
 
-    def test_material_preliminary_bridge_is_applied_but_flagged(self):
+    def test_material_preliminary_bridge_is_disclosed_without_overwriting_actuals(self):
         package = self._run_acquire(release_html=MATERIAL_HTML)
         actuals = package["company_inputs"]["actuals"]
         quality = package["financial_data_quality"]
-        self.assertAlmostEqual(actuals["revenue"], 140000.0)
+        # A >25% reconciliation gap against the audited anchor is disclose-only, never applied.
+        self.assertEqual(actuals["revenue"], 100000.0)
+        self.assertEqual(actuals["operating_income"], 20000.0)
+        self.assertEqual(actuals["net_income"], 15000.0)
+        self.assertEqual(quality["metric_periods"]["revenue"], "annual")
+        self.assertNotIn("_audited_anchor", actuals)
         self.assertTrue(quality["earnings_release_preliminary"]["material_discrepancy"])
         self.assertTrue(quality["earnings_release_preliminary"]["requires_review"])
-        self.assertTrue(quality["financial_freshness"]["preliminary_bridge"]["material_discrepancy"])
-        self.assertTrue(any("material_discrepancy_requires_review" in warning for warning in quality["warnings"]))
+        self.assertFalse(quality["earnings_release_preliminary"]["valuation_anchor_applied"])
+        self.assertFalse(quality["earnings_release_preliminary"]["ttm_supersedes_annual"])
+        self.assertEqual(quality["financial_freshness"]["status"], "newer_earnings_release_not_fully_incorporated")
+        self.assertTrue(quality["financial_freshness"]["anchor_may_understate_most_recent_period"])
+        attempt = quality["financial_freshness"]["earnings_release_parse_attempt"]
+        self.assertEqual(attempt["reason"], "material_discrepancy_requires_review")
+        self.assertTrue(attempt["material_discrepancy"])
+        self.assertTrue(attempt["requires_review"])
+        self.assertTrue(any("disclose_only:material_discrepancy_requires_review" in warning for warning in quality["warnings"]))
+        self.assertFalse(quality["financial_freshness"].get("preliminary_incorporated", False))
+
+    def test_release_without_statement_local_units_does_not_overwrite_actuals(self):
+        package = self._run_acquire(release_html=NO_LOCAL_UNIT_HTML)
+        actuals = package["company_inputs"]["actuals"]
+        quality = package["financial_data_quality"]
+        self.assertEqual(actuals["revenue"], 100000.0)
+        self.assertEqual(actuals["operating_income"], 20000.0)
+        self.assertEqual(quality["metric_periods"]["revenue"], "annual")
+        self.assertFalse(quality["earnings_release_preliminary"]["available"])
+        self.assertEqual(quality["earnings_release_preliminary"]["reason"], "unit_not_statement_local")
+        self.assertEqual(quality["financial_freshness"]["status"], "newer_earnings_release_not_fully_incorporated")
+        self.assertTrue(any("disclose_only:unit_not_statement_local" in warning for warning in quality["warnings"]))
+
+    def test_two_column_annual_release_is_not_applied_as_a_quarter(self):
+        package = self._run_acquire(release_html=ANNUAL_TWO_COLUMN_HTML)
+        actuals = package["company_inputs"]["actuals"]
+        quality = package["financial_data_quality"]
+        self.assertEqual(actuals["revenue"], 100000.0)
+        self.assertEqual(actuals["operating_income"], 20000.0)
+        self.assertEqual(quality["metric_periods"]["revenue"], "annual")
+        self.assertFalse(quality["earnings_release_preliminary"]["available"])
+        self.assertEqual(quality["earnings_release_preliminary"]["reason"], "periodicity_ambiguous")
+        self.assertEqual(quality["financial_freshness"]["status"], "newer_earnings_release_not_fully_incorporated")
 
     def test_quarterly_only_second_quarter_is_refused_and_actuals_stay_annual(self):
         package = self._run_acquire(release_html=Q2_QUARTERLY_HTML)
@@ -419,6 +546,8 @@ class AcquirePreliminaryBaselineTests(_AcquireHarness):
 
 
 class FreshnessPointInTimeTests(unittest.TestCase):
+    """Point-in-time gating of post-anchor earnings releases."""
+
     def test_future_release_is_not_flagged_or_parsed(self):
         future = [{"form": "8-K", "filing_date": "2026-12-09", "accepted_at": "2026-12-09T21:00:00Z", "items": "2.02", "accession": "a", "document": "d"}]
         freshness = _financial_freshness("latest_annual_sec", "2025-12-31", {"available": False}, future, datetime(2026, 12, 1, tzinfo=UTC))
@@ -427,6 +556,8 @@ class FreshnessPointInTimeTests(unittest.TestCase):
 
 
 class ForeignSixKRegressionTests(unittest.TestCase):
+    """Shared document helpers must preserve 6-K interim parsing."""
+
     def test_shared_document_helpers_preserve_6k_interim_parsing(self):
         submissions = {
             "cik": "1234567",
