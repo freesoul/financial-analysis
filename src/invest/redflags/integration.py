@@ -104,10 +104,18 @@ def consequence_model(findings: list) -> dict:
     }
 
 
-def issuer_assessment(findings: list, *, covered: bool = True) -> dict:
-    """Per-issuer summary: highest severity, eligibility, unassessed exposure flag."""
+def issuer_assessment(findings: list, *, covered: bool = True, coverage: dict | None = None) -> dict:
+    """Per-issuer summary: highest severity, eligibility, unassessed exposure flag.
+
+    ``covered`` is retained for backwards compatibility but is no longer trusted on its own:
+    when a ``coverage`` block (from :func:`redflags.coverage.assess_coverage`) is supplied the
+    eligibility is derived from evidence. A nonempty list of ``unknown`` findings is **not**
+    coverage — such an issuer is ``unassessed``/``insufficient_evidence``, never healthy.
+    """
     actionable = [f for f in findings if _status(f) in ACTIONABLE_STATUSES]
     actionable.sort(key=lambda f: SEVERITY_RANK[_severity(f)], reverse=True)
+    if coverage is not None:
+        return _assessment_from_coverage(findings, actionable, coverage)
     if not covered or (not findings):
         return {
             "covered": False,
@@ -116,6 +124,16 @@ def issuer_assessment(findings: list, *, covered: bool = True) -> dict:
             "actionable_count": 0,
             "purchase_eligibility": "unassessed",
             "note": "No coverage: the issuer is unassessed, NOT healthy.",
+        }
+    # Even without an explicit coverage block, unknown-only findings must never look covered.
+    if not actionable and all(_status(f) in (Status.UNKNOWN, Status.NOT_APPLICABLE) for f in findings):
+        return {
+            "covered": False,
+            "unassessed": True,
+            "highest_severity": None,
+            "actionable_count": 0,
+            "purchase_eligibility": "unassessed",
+            "note": "Only missing-evidence/not-applicable findings: the issuer is unassessed, NOT healthy.",
         }
     consequence = consequence_model(findings)
     return {
@@ -130,11 +148,81 @@ def issuer_assessment(findings: list, *, covered: bool = True) -> dict:
     }
 
 
+def _assessment_from_coverage(findings: list, actionable: list, coverage: dict) -> dict:
+    """Combine the finding consequence model with the evidence-coverage gate."""
+    consequence = consequence_model(findings)
+    cov_elig = (coverage or {}).get("eligibility") or {}
+    purchase = cov_elig.get("purchase_eligibility", "unassessed")
+    overall = cov_elig.get("overall_assessment", (coverage or {}).get("overall", "unassessed"))
+    cat_fraction = cov_elig.get("category_assessed_fraction")
+    if cat_fraction is None:
+        cat_fraction = (coverage or {}).get("category_assessed_fraction", 0.0)
+    pe = consequence["purchase_eligibility"]
+
+    # A critical finding always blocks automatic purchase eligibility pending review.
+    if not pe["automatic_purchase_allowed"]:
+        purchase = "blocked"
+    elif pe["requires_manual_review"] and purchase in ("assessed", "partial_coverage", "allowed", "limitation"):
+        purchase = "manual_review"
+    elif overall in ("unassessed", "not_applicable") and not actionable:
+        purchase = "unassessed"
+    elif purchase == "assessed":
+        # Coverage gate on *categories*: a category with no usable evidence restricts; merely
+        # unsupported optional diagnostics are recorded as explicit limitations.
+        if cat_fraction >= 0.999:
+            purchase = "allowed"
+        elif cat_fraction >= 0.5:
+            purchase = "limitation"
+        else:
+            purchase = "partial_coverage"
+
+    unassessed = overall in ("unassessed", "not_applicable") and not actionable
+    return {
+        "covered": not unassessed,
+        "unassessed": unassessed,
+        "highest_severity": actionable[0].severity.value if actionable else "none",
+        "actionable_count": len(actionable),
+        "purchase_eligibility": purchase,
+        "coverage_overall": overall,
+        "assessed_fraction": (coverage or {}).get("assessed_fraction"),
+        "category_assessed_fraction": cat_fraction,
+        "coverage_reason": cov_elig.get("reason"),
+        "consequence": consequence,
+        "note": _assessment_note(purchase, actionable, overall),
+    }
+
+
+def _restriction_categories(coverage: dict) -> list[str]:
+    rows = (coverage or {}).get("categories") or {}
+    return sorted(cat for cat, row in rows.items() if row.get("state") == "unassessed" and row.get("applicable_rules"))
+
+
+def _assessment_note(purchase: str, actionable: list, overall: str) -> str:
+    if purchase == "unassessed":
+        return "No usable evidence retrieved: the issuer is unassessed, NOT healthy."
+    if purchase == "insufficient_evidence":
+        return "Evidence retrieved is insufficient to reach a conclusion about the issuer."
+    if purchase == "partial_coverage":
+        return "Some concerns may exist, but research coverage is partial; automatic purchase eligibility is not granted."
+    if purchase == "limitation":
+        return "Adequate investigation with no identified concern; shorter histories or unsupported diagnostics are recorded as explicit limitations."
+    if purchase == "manual_review":
+        return "Serious findings or incomplete coverage require manual review before purchase eligibility."
+    if purchase == "blocked":
+        return "A critical unresolved finding blocks automatic purchase eligibility pending review (never an automatic sell)."
+    if actionable:
+        return "Automatic purchase eligibility is restricted by coverage/severity; see consequences."
+    return "Adequate investigation with no identified concern."
+
+
 def portfolio_red_flag_summary(holdings: list[dict], nav_by_issuer: dict | None = None) -> dict:
     """Aggregate per-holding findings into a portfolio view without double-counting NAV.
 
-    ``holdings`` items: {issuer_id, nav (optional), findings (list), covered (bool)}.
-    Total NAV affected counts an issuer at most once (across all its causes), highest severity.
+    ``holdings`` items: {issuer_id, nav (optional), findings (list), covered (bool),
+    coverage (optional dict), thesis (optional dict), research_eligible (bool, default True)}.
+    Total NAV affected counts an issuer at most once (across all its causes), at its highest
+    severity. Research-eligible NAV is reported separately from total portfolio NAV so that
+    non-equity sleeves are never counted as covered company research.
     """
     nav_by_issuer = nav_by_issuer or {}
     highest = []
@@ -144,23 +232,56 @@ def portfolio_red_flag_summary(holdings: list[dict], nav_by_issuer: dict | None 
     invalidated_theses = []
     manual_review = []
     unassessed = []
+    management_credibility = []
+    overlapping_causes: dict[str, list] = {}
     affected_nav = 0.0
     total_nav = 0.0
     covered_nav = 0.0
+    research_eligible_nav = 0.0
+    affected_research_eligible_nav = 0.0
+    category_coverage: dict[str, dict] = {}
     for h in holdings:
         issuer = h["issuer_id"]
         nav = float(h.get("nav") if h.get("nav") is not None else nav_by_issuer.get(issuer, 0.0) or 0.0)
         total_nav += nav
+        research_eligible = bool(h.get("research_eligible", True))
+        if research_eligible:
+            research_eligible_nav += nav
         covered = h.get("covered", True)
         findings = h.get("findings") or []
-        if not covered or not findings:
-            unassessed.append({"issuer_id": issuer, "nav": nav})
+        coverage = h.get("coverage")
+        if coverage is not None:
+            for cat, row in (coverage.get("categories") or {}).items():
+                bucket = category_coverage.setdefault(cat, {"label": row.get("label"), "issuers": 0, "assessed_issuers": 0, "nav": 0.0, "assessed_nav": 0.0})
+                if research_eligible:
+                    bucket["nav"] += nav
+                    if row.get("state") in ("fully_assessed", "partially_assessed"):
+                        bucket["assessed_issuers"] += 1
+                        bucket["assessed_nav"] += nav
+        assessment = issuer_assessment(findings, covered=covered, coverage=coverage)
+        if assessment["unassessed"]:
+            unassessed.append({"issuer_id": issuer, "nav": nav, "state": (coverage or {}).get("overall", "unassessed")})
             continue
-        covered_nav += nav
-        assessment = issuer_assessment(findings, covered=True)
+        if coverage is not None and coverage.get("overall") in ("fully_assessed", "partially_assessed"):
+            covered_nav += nav
         if assessment["actionable_count"] > 0:
             affected_nav += nav  # counted once per issuer regardless of number of causes
-            highest.append({"issuer_id": issuer, "nav": nav, "highest_severity": assessment["highest_severity"], "actionable_count": assessment["actionable_count"]})
+            if research_eligible:
+                affected_research_eligible_nav += nav
+            causes = (assessment.get("consequence") or {}).get("by_cause") or {}
+            highest.append(
+                {
+                    "issuer_id": issuer,
+                    "nav": nav,
+                    "highest_severity": assessment["highest_severity"],
+                    "actionable_count": assessment["actionable_count"],
+                    "causes": sorted(c for c, g in causes.items() if g.get("actionable_count", 0) > 0),
+                }
+            )
+            actionable_causes = [c for c, g in causes.items() if g.get("actionable_count", 0) > 0]
+            if len(actionable_causes) > 1:
+                for cause in actionable_causes:
+                    overlapping_causes.setdefault(cause, []).append(issuer)
         for f in findings:
             state = f.lifecycle.value if hasattr(f.lifecycle, "value") else str(f.lifecycle)
             if state == "new" and _status(f) in ACTIONABLE_STATUSES:
@@ -171,9 +292,19 @@ def portfolio_red_flag_summary(holdings: list[dict], nav_by_issuer: dict | None 
                 resolved.append({"issuer_id": issuer, "rule_id": f.rule_id})
             if getattr(f, "category", "") == "investment_thesis" and state in ("partially_invalidated", "invalidated"):
                 invalidated_theses.append({"issuer_id": issuer, "rule_id": f.rule_id, "state": state})
-        if assessment["purchase_eligibility"] in ("blocked", "manual_review"):
+            if (
+                _status(f) in ACTIONABLE_STATUSES
+                and _severity(f) in (Severity.HIGH, Severity.CRITICAL)
+                and getattr(f, "category", "") in ("guidance_and_promises", "management_and_governance")
+                and f.rule_id.startswith(("GUIDE_", "GOV_"))
+            ):
+                management_credibility.append({"issuer_id": issuer, "rule_id": f.rule_id, "severity": _severity(f).value})
+        if assessment["purchase_eligibility"] in ("blocked", "manual_review", "partial_coverage"):
             manual_review.append({"issuer_id": issuer, "nav": nav, "eligibility": assessment["purchase_eligibility"]})
     highest.sort(key=lambda x: SEVERITY_RANK[Severity(x["highest_severity"])], reverse=True)
+    overlapping = {cause: sorted(set(issuers)) for cause, issuers in overlapping_causes.items() if len(set(issuers)) > 1}
+    for row in category_coverage.values():
+        row["assessed_nav_fraction"] = round(row["assessed_nav"] / row["nav"], 4) if row["nav"] else None
     return {
         "highest_severity_findings": highest,
         "newly_emerging": newly_emerging,
@@ -181,11 +312,22 @@ def portfolio_red_flag_summary(holdings: list[dict], nav_by_issuer: dict | None 
         "resolved": resolved,
         "invalidated_theses": invalidated_theses,
         "manual_review": manual_review,
+        "management_credibility": management_credibility,
+        "overlapping_causes": overlapping,
         "unassessed": unassessed,
+        "category_coverage": dict(sorted(category_coverage.items())),
         "total_nav": round(total_nav, 2),
         "affected_nav": round(affected_nav, 2),
         "covered_nav": round(covered_nav, 2),
+        "research_eligible_nav": round(research_eligible_nav, 2),
+        "non_research_eligible_nav": round(total_nav - research_eligible_nav, 2),
+        "affected_research_eligible_nav": round(affected_research_eligible_nav, 2),
         "affected_nav_fraction": round(affected_nav / total_nav, 4) if total_nav else None,
-        "research_coverage": round(covered_nav / total_nav, 4) if total_nav else None,
-        "note": "NAV affected counts each issuer once (highest severity) — overlapping causes are not summed repeatedly. Unassessed issuers are NOT counted as healthy.",
+        "research_coverage": round(covered_nav / research_eligible_nav, 4) if research_eligible_nav else None,
+        "affected_research_eligible_fraction": round(affected_research_eligible_nav / research_eligible_nav, 4) if research_eligible_nav else None,
+        "note": (
+            "NAV affected counts each issuer once (highest severity); overlapping causes are not summed repeatedly. "
+            "Research-eligible NAV excludes cash/funds/commodities/crypto and is reported separately from total portfolio NAV. "
+            "Unassessed issuers are NOT counted as healthy, and an issuer with only unknown findings is unassessed."
+        ),
     }

@@ -1782,7 +1782,7 @@ def _handle_redflags(args) -> None:
     if args.command == "guidance-history":
         text = json.dumps(result.get("ledger") or {"commitments": []}, indent=2) if args.output_format == "json" else _render_ledger_text(result.get("ledger"))
     elif args.output_format == "json":
-        serializable = {k: v for k, v in result.items() if k != "findings"}
+        serializable = {k: v for k, v in result.items() if k not in ("findings", "all_findings")}
         text = report_to_json(serializable)
     elif args.output_format == "markdown":
         text = render_markdown(result)
