@@ -500,6 +500,21 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         dest="output_format",
     )
     replay.add_argument("--output", default=None, help="Write the replayed report to a file")
+
+    for name, helptext in (
+        ("red-flags", "Advanced red flags for an issuer (7.2E)"),
+        ("management", "Management and governance red flags (7.2E)"),
+        ("guidance-history", "Management promise / guidance ledger (7.2E)"),
+        ("capital-allocation", "Capital-allocation quality red flags (7.2E)"),
+        ("thesis", "Investment thesis assessment and history (7.2E)"),
+    ):
+        sub = subparsers.add_parser(name, help=helptext)
+        sub.add_argument("ticker", help="Issuer id or ticker")
+        sub.add_argument("--context", default=None, help="Path to a normalized JSON context/fixture")
+        sub.add_argument("--thesis-file", default=None, help="Path to the thesis store (JSON) for assessment/history")
+        sub.add_argument("--history", action="store_true", help="Show thesis history (thesis command)")
+        sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
+        sub.add_argument("--output", default=None, help="Write the report to a file")
     return parser
 
 
@@ -1743,6 +1758,88 @@ def _handle_valuation_templates(args) -> None:
     _write_output(payload, args.output)
 
 
+def _load_redflag_context(args) -> dict:
+    """Load a normalized red-flag context from --context, else a minimal synthetic stub."""
+    if getattr(args, "context", None):
+        return json.loads(Path(args.context).read_text(encoding="utf-8"))
+    return {"issuer_id": args.ticker, "as_of": None, "facts": {}, "prior_facts": {}, "metrics": {}}
+
+
+def _handle_redflags(args) -> None:
+    """Handle red-flags / management / guidance-history / capital-allocation commands (7.2E)."""
+    from .redflags.service import render_markdown, render_text, run_red_flags  # pylint: disable=import-outside-toplevel
+
+    payload = _load_redflag_context(args)
+    payload.setdefault("issuer_id", args.ticker)
+    category = None
+    if args.command == "management":
+        category = "management_and_governance"
+    elif args.command == "capital-allocation":
+        category = "capital_allocation"
+    elif args.command == "guidance-history":
+        category = "guidance_and_promises"
+    result = run_red_flags(payload, category_filter=category)
+    if args.command == "guidance-history":
+        text = json.dumps(result.get("ledger") or {"commitments": []}, indent=2) if args.output_format == "json" else _render_ledger_text(result.get("ledger"))
+    elif args.output_format == "json":
+        serializable = {k: v for k, v in result.items() if k != "findings"}
+        text = report_to_json(serializable)
+    elif args.output_format == "markdown":
+        text = render_markdown(result)
+    else:
+        text = render_text(result)
+    _emit(text, args.output)
+
+
+def _render_ledger_text(ledger) -> str:
+    if not ledger:
+        return "No commitments supplied.\n"
+    c = ledger["counts"]
+    return (
+        f"Guidance ledger: hit rate {ledger['hit_rate']}, directional {ledger['directional_accuracy']}, "
+        f"optimism {ledger['optimism_rate']}; evaluated {c['evaluated']}/{c['total']}, "
+        f"deadline slips {c['deadline_slips']}, definition changes {c['definition_changes']}, abandoned {c['abandoned']}.\n"
+    )
+
+
+def _handle_thesis(args) -> None:
+    """Handle the thesis command: assess against a stored thesis or show its history (7.2E)."""
+    from .redflags.thesis import assess_thesis, thesis_finding, thesis_history  # pylint: disable=import-outside-toplevel
+
+    store = Path(args.thesis_file or ".cache/redflags/thesis.json")
+    if args.history:
+        hist = thesis_history(store, args.ticker)
+        text = json.dumps(hist, indent=2) if args.output_format == "json" else "\n".join(f"{r['as_of']} [{r['origin']}] {r['rationale']}" for r in hist) + "\n"
+        _emit(text, args.output)
+        return
+    hist = thesis_history(store, args.ticker)
+    if not hist:
+        _emit(f"No thesis stored for {args.ticker}.\n", args.output)
+        return
+    original = hist[0]
+    evidence = {}
+    if getattr(args, "context", None):
+        evidence = (json.loads(Path(args.context).read_text(encoding="utf-8"))).get("thesis_evidence") or {}
+    assessment = assess_thesis(original, evidence)
+    finding = thesis_finding(args.ticker, assessment)
+    payload = {"issuer_id": args.ticker, "assessment": assessment, "finding": finding}
+    if args.output_format == "json":
+        text = report_to_json(payload)
+    elif args.output_format == "markdown":
+        changes = "; ".join(assessment["material_changes"]) or "none"
+        text = f"# Thesis - {args.ticker}\n\n- Evolution: **{assessment['evolution']}**\n- Price vs fundamentals: {assessment.get('price_vs_fundamentals')}\n- Material changes: {changes}\n"
+    else:
+        text = f"Thesis {args.ticker}: {assessment['evolution']} ({assessment.get('price_vs_fundamentals')}); changes: {'; '.join(assessment['material_changes']) or 'none'}\n"
+    _emit(text, args.output)
+
+
+def _emit(text: str, output) -> None:
+    if output:
+        Path(output).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
@@ -1798,6 +1895,11 @@ def main(argv: list[str] | None = None) -> int:
         "providers": lambda: _handle_providers(args),
         "brokers": lambda: _handle_brokers(args),
         "replay": lambda: _handle_replay(args),
+        "red-flags": lambda: _handle_redflags(args),
+        "management": lambda: _handle_redflags(args),
+        "guidance-history": lambda: _handle_redflags(args),
+        "capital-allocation": lambda: _handle_redflags(args),
+        "thesis": lambda: _handle_thesis(args),
     }
     try:
         handlers[args.command]()
