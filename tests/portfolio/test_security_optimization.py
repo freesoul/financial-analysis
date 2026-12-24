@@ -32,6 +32,7 @@ from invest.portfolio.research_decisions import decisions_for_issuer, record_dec
 from invest.portfolio.research_plan import research_plan
 from invest.portfolio.security_assessment import build_security_assessment
 from invest.portfolio.security_covariance import build_security_covariance, covariance_for_assets
+from invest.portfolio.strategic import equity_sleeve_constraints, resolve_mode
 from invest.valuation.dcf import ValuationInputs, value_fcff
 
 
@@ -215,6 +216,69 @@ def _cov_computed(prices_by_symbol, *, extra_positions=None, base_currency="EUR"
     dates = sorted({r["date"] for rows in prices_by_symbol.values() for r in rows})
     market["benchmark"]["series"] = [{"date": d, "close": 100.0} for d in dates]
     return computed, market
+
+
+class StrategicAllocationTests(unittest.TestCase):
+    """Spec §9: modes are explicit; the equity sleeve bounds securities; preferences vs hard constraints."""
+
+    def _base(self):
+        computed = _computed(
+            [
+                {"symbol": "EQ1", "quantity": 200, "price": 100.0, "asset_class": "equity"},
+                {"symbol": "BOND1", "quantity": 200, "price": 100.0, "asset_class": "government_bond"},
+            ],
+            cash=10000.0,
+        )
+        assessments = [build_security_assessment({"issuer_id": "EQ1", "ticker": "EQ1"}, _analysis(base_value=120.0, price=100.0), None)]
+        return build_investable_base(computed, assessments)
+
+    def test_default_mode_is_within_sleeve(self):
+        base = self._base()
+        sleeve = equity_sleeve_constraints(base)
+        self.assertEqual(sleeve["mode"], "security_selection_within_sleeve")
+        # Within-sleeve mode keeps total equity exposure unchanged.
+        self.assertAlmostEqual(sleeve["equity_lower"], sleeve["equity_upper"], places=6)
+
+    def test_strategic_mode_uses_target_and_band(self):
+        base = self._base()
+        strategic = {"recommendation": {"weights": {"equities": 0.30}, "ranges": {"equities": {"lower": 0.25, "upper": 0.35}}}}
+        sleeve = equity_sleeve_constraints(base, strategic=strategic)
+        self.assertEqual(sleeve["mode"], "implement_strategic_allocation")
+        self.assertAlmostEqual(sleeve["equity_target"], 0.30)
+        self.assertAlmostEqual(sleeve["equity_upper"], 0.35)
+        self.assertAlmostEqual(sleeve["equity_lower"], 0.25)
+
+    def test_unreliable_strategic_widens_band(self):
+        base = self._base()
+        strategic = {"recommendation": {"weights": {"equities": 0.30}, "ranges": {"equities": {"lower": 0.29, "upper": 0.31}}, "reliable": False}}
+        sleeve = equity_sleeve_constraints(base, strategic=strategic)
+        self.assertTrue(any(g["issue"] == "strategic_allocation_flagged_unreliable" for g in sleeve["implementation_gaps"]))
+        self.assertGreater(sleeve["equity_upper"] - sleeve["equity_lower"], 0.02)
+
+    def test_requested_mode_without_allocation_falls_back_explicitly(self):
+        base = self._base()
+        sleeve = equity_sleeve_constraints(base, strategic=None, mode="implement_strategic_allocation")
+        self.assertEqual(sleeve["mode"], "security_selection_within_sleeve")
+        self.assertTrue(any(g["issue"] == "strategic_allocation_requested_but_unavailable" for g in sleeve["implementation_gaps"]))
+
+    def test_resolve_mode_explicit(self):
+        self.assertEqual(resolve_mode(strategic=None, mode="full_multiasset_rebalance"), "full_multiasset_rebalance")
+        self.assertEqual(resolve_mode(strategic=None, mode=None), "security_selection_within_sleeve")
+
+    def test_strategic_cap_reduces_budget(self):
+        # Strategic equity target below current equity sleeve caps the optimizable budget.
+        base = self._base()
+        strategic = {"recommendation": {"weights": {"equities": 0.10}, "ranges": {"equities": {"lower": 0.05, "upper": 0.12}}}}
+        sleeve = equity_sleeve_constraints(base, strategic=strategic)
+        base = dict(base, strategic_equity_cap=min(sleeve["equity_upper"], base["current_investable_share_of_nav"]))
+        res = optimize_portfolio(base, [], covariance=None, constraints={})
+        self.assertLessEqual(res["budget"], sleeve["equity_upper"] + 1e-9)
+
+    def test_preferences_vs_hard_constraints_are_distinguished(self):
+        base = self._base()
+        sleeve = equity_sleeve_constraints(base)
+        self.assertIn("drawdown_tolerance", sleeve["preferences"])
+        self.assertIn("no_leverage", sleeve["hard_constraints"])
 
 
 class CoverageAndAcquisitionTests(unittest.TestCase):

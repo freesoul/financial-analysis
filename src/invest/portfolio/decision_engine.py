@@ -43,6 +43,7 @@ from .research_decisions import decisions_for_issuer, load_decisions
 from .research_plan import research_plan
 from .security_assessment import build_security_assessment, market_baseline_assessment
 from .security_covariance import build_security_covariance, covariance_for_assets
+from .strategic import equity_sleeve_constraints, implementation_gaps
 
 DEFAULT_OUT_DIR = Path(".cache/rebuild/portfolio")
 STALE_SESSION_DAYS = 3
@@ -268,6 +269,8 @@ def build_decision_report(
     skip_redflags: bool = False,
     redflag_report: dict | None = None,
     covariance: dict | None = None,
+    strategic_allocation: dict | None = None,
+    mode: str | None = None,
 ) -> dict:
     """Build the private 7.3 portfolio decision report."""
     as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
@@ -392,6 +395,12 @@ def build_decision_report(
     # 3. Portfolio construction and optimization.
     issuer_map = _issuer_map_from_resolved(computed, resolved_positions)
     base = build_investable_base(computed, assessments, baseline_return=baseline_return, issuer_map=issuer_map)
+    # Strategic-allocation mode: keep it explicit; the equity sleeve bounds the security solve.
+    sleeve = equity_sleeve_constraints(base, strategic=strategic_allocation, mode=mode)
+    if sleeve.get("mode") == "implement_strategic_allocation":
+        # Reduce the deployable equity budget to the strategic upper band if it is below the current.
+        equity_cap = float(sleeve.get("equity_upper") or 1.0)
+        base["strategic_equity_cap"] = min(equity_cap, float(base.get("current_investable_share_of_nav") or 0.0))
     cov = covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text)
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
@@ -547,6 +556,7 @@ def build_decision_report(
                 "covariance_notes": optimizer_result.get("covariance_notes"),
             },
             "concentration": concentration,
+            "strategic": {**sleeve, "implementation_gaps": implementation_gaps(base, sleeve)},
             "asset_class_targets": asset_class_targets(base, target_weights, cash_weight=(base.get("cash_weight") or 0.0)) if target_weights else None,
         },
         "rebalance": {

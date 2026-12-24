@@ -482,6 +482,10 @@ def optimize_portfolio(
         current_security_share = _num(base.get("investable_value")) / (_num(base.get("nav")) or 1.0)
     min_cash = max(float(config.get("min_consolidated_cash") or 0.0), float(base.get("cash_weight") or 0.0))
     budget = max(0.0, min(current_security_share, 1.0 - min_cash - float((base.get("nav_decomposition") or {}).get("excluded_assets") or 0.0)))
+    # Strategic allocation: never deploy more equity than the strategic upper band allows.
+    strategic_cap = _num(base.get("strategic_equity_cap"))
+    if strategic_cap is not None:
+        budget = min(budget, max(0.0, strategic_cap))
     max_single = float(config.get("max_single_position") or 1.0)
     mu_rows = expected_overrides or _expected_returns(base, assessments, baseline_return=baseline_return if baseline_return is not None else base.get("baseline_return", 0.05))
     mu = {a: row["expected_return"] for a, row in mu_rows.items()}
