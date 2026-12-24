@@ -226,7 +226,11 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
     fc_validation = {row["metric"]: row for row in accepted if row.get("metric") in OPERATING_FORECAST_METRICS}
     if all(metric in fc_validation for metric in ("revenue_growth", "ebit_margin", "cash_tax_rate", "dep_amort_pct_revenue", "capex_pct_revenue", "nwc_pct_incremental_revenue")):
         try:
-            forecast = build_fcff_forecast(profile["actuals"], accepted, horizon=horizon)
+            # Validate against the SAME evidence registry as the production forecast. Rebuilding with
+            # an empty map previously rejected accepted assumptions whose evidence_ids were valid,
+            # producing a spurious `unknown_evidence_ids` rebuild failure while a valuation proceeded.
+            evidence_by_id = {record["evidence_id"]: record for record in evidence if record.get("evidence_id")}
+            forecast = build_fcff_forecast(profile["actuals"], accepted, horizon=horizon, evidence_by_id=evidence_by_id)
             rows = forecast["rows"]
             implied_roics = []
             prev_nopat = float(profile["actuals"].get("operating_income") or 0.0) * (1.0 - float(profile["actuals"].get("cash_tax_rate") or 0.21))

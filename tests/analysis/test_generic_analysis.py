@@ -295,6 +295,19 @@ class EconomicValidationTests(unittest.TestCase):
         self.assertEqual(accepted["ebit_margin"]["economic_validation_flag"], "justified_with_mechanism")
         self.assertGreaterEqual(len(result["material_departures"]), 2)
 
+    def test_forecast_rebuild_uses_full_evidence_registry(self):
+        # Regression (7.2G #8): a material departure whose evidence_ids are present in the supplied
+        # evidence must not produce a spurious `unknown_evidence_ids` forecast_rebuild failure. The
+        # economic-validation rebuild previously called build_fcff_forecast with an empty evidence map.
+        profile, history, assumptions, evidence = self._payload(with_mechanism=True)
+        result = validate_economic_forecast(
+            profile=profile, assumptions=assumptions, ai_validation={}, history=history, peers={"peer_metrics": {}}, evidence=evidence, conditions={}, dependencies={}, horizon=5
+        )
+        rebuild = [c for c in result.get("forecast_checks", []) if c.get("name") == "forecast_rebuild"]
+        self.assertEqual(rebuild, [], f"forecast rebuild should validate against supplied evidence, got {rebuild}")
+        roic = [c for c in result.get("forecast_checks", []) if c.get("name") == "implied_incremental_roic"]
+        self.assertEqual(len(roic), 1, "implied incremental ROIC check should run after a successful rebuild")
+
 
 class ClaimBoundsAndReportingTests(unittest.TestCase):
     """Tests for bounded claim ranges and complete report rendering."""
