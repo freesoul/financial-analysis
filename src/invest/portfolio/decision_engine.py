@@ -78,17 +78,52 @@ def _parse_date(value):
     return None
 
 
-def _covariance_block(market_data: dict, base: dict, as_of: str | None) -> dict:
-    assets = []
-    for asset_id in base.get("investable_asset_ids") or []:
-        holding = (base.get("holdings") or {}).get(asset_id) or {}
-        listings = holding.get("listings") or []
-        listing_id = listings[0].get("listing_id") if listings else None
-        assets.append({"asset_id": asset_id, "symbol": holding.get("symbol"), "listing_id": listing_id})
+def _rekey_listing_covariance(result: dict, listing_to_asset: dict[str, str]) -> dict:
+    """Map a listing-level covariance result onto optimiser asset ids (first listing per asset)."""
+    est_order = result.get("asset_order") or []
+    cov = result.get("covariance") or []
+    keep = [(i, listing_to_asset[lid]) for i, lid in enumerate(est_order) if lid in listing_to_asset]
+    if not keep:
+        return {**result, "asset_order": [], "covariance": [], "missing_assets": []}
+    new_order = [asset for _, asset in keep]
+    idx = [i for i, _ in keep]
+    new_cov = [[cov[a][b] for b in idx] for a in idx]
+    return {**result, "asset_order": new_order, "covariance": new_cov}
+
+
+def _covariance_block(computed: dict, market_data: dict, base: dict, as_of: str | None) -> dict:
+    """Security-level covariance via the shared pairwise engine, mapped to the optimiser asset order.
+
+    The engine keys positions by ``issuer:<issuer_id>`` (or listing) in the computed portfolio; the
+    optimiser uses the same ``asset_id`` scheme, so the mapping is direct.  Securities the engine
+    cannot estimate receive a conservative proxy variance/correlation (never zero correlation).
+    """
     if not market_data:
         return {"status": "unavailable", "reason": "no market data supplied", "asset_order": [], "covariance": [], "missing_assets": []}
-    result = build_security_covariance(market_data, assets, as_of=as_of)
-    mapping = covariance_for_assets(result, base.get("investable_asset_ids") or [], 0.0225)
+    # The shared engine keys positions by their listing id. Map each optimiser asset_id (issuer:<id>
+    # or listing:<id>) to the listing-level asset that represents it (first investable listing).
+    listing_to_asset = {}
+    for asset_id in base.get("investable_asset_ids") or []:
+        holding = (base.get("holdings") or {}).get(asset_id) or {}
+        for listing in holding.get("listings") or []:
+            lid = listing.get("listing_id")
+            if lid and lid not in listing_to_asset:
+                listing_to_asset[lid] = asset_id
+                break
+    result = build_security_covariance(computed, market_data, assets=None, as_of=as_of)
+    # Re-key the engine's listing-level covariance onto optimiser asset ids.
+    result = _rekey_listing_covariance(result, listing_to_asset)
+    order = base.get("investable_asset_ids") or []
+    # Realistic proxy variance: average estimated variance (falls back to a 15%-vol default).
+    est = result.get("covariance") or []
+    est_order = result.get("asset_order") or []
+    if est:
+        idx = {aid: i for i, aid in enumerate(est_order)}
+        variances = [est[idx[a]][idx[a]] for a in est_order if a in idx]
+        proxy_var = (sum(variances) / len(variances)) if variances else 0.0225
+    else:
+        proxy_var = 0.0225
+    mapping = covariance_for_assets(result, order, proxy_var, proxy_variance=proxy_var)
     return {**result, **mapping, "asset_status": result.get("asset_status"), "correlation_extremes": result.get("correlation_extremes")}
 
 
@@ -313,7 +348,7 @@ def build_decision_report(
     calibration = calibrate_findings(issued, per_issuer, total_nav=redflags.get("total_nav"), eligible_nav=redflags.get("research_eligible_nav"))
     # 3. Portfolio construction and optimization.
     base = build_investable_base(computed, assessments, baseline_return=baseline_return)
-    cov = covariance if covariance is not None else _covariance_block(market_data or {}, base, as_of_text)
+    cov = covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text)
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
     optimizer_result = optimize_portfolio(base, assessments, covariance=None if cov.get("status") == "unavailable" else cov, constraints=constraints, baseline_return=baseline_return)
@@ -333,7 +368,7 @@ def build_decision_report(
         current_nav_weights,
         factor_analysis=factor_analysis,
         covariance_model={"asset_order": cov.get("asset_order") or [], "matrix": cov.get("covariance") or []} if cov.get("covariance") else None,
-        expected_returns={a: (r.get("expected_return") or 0.0) for a, r in _expected_map(assessments).items()},
+        expected_returns={a: (r.get("expected_return") or 0.0) for a, r in _expected_map(assessments, base).items()},
     )
     # 4. Multi-broker implementable trades. Purchases are only permitted for issuers whose
     # purchase action is permitted (or permitted under conditions); a blocked/manual-review/insufficient
@@ -350,11 +385,11 @@ def build_decision_report(
         issuer_id = holding.get("issuer_id")
         if issuer_id and str(issuer_id) in allowed_issuers:
             increase_allowed.add(asset_id)
-    expected_map = _expected_map(assessments)
+    expected_map = _expected_map(assessments, base)
     high_confidence_assets = set()
     for asset_id, holding in (base.get("holdings") or {}).items():
         issuer_id = holding.get("issuer_id")
-        if issuer_id and (expected_map.get(f"issuer:{issuer_id}") or {}).get("available"):
+        if issuer_id and (expected_map.get(f"issuer:{issuer_id}") or {}).get("company_specific"):
             high_confidence_assets.add(asset_id)
     actionable = bool(optimizer_result.get("actionable", True))
     no_sales = no_sales or contributions_only
@@ -390,12 +425,13 @@ def build_decision_report(
     # 5. Decisions, counterfactuals, AI review.
     counterfactual = compare_alternatives(
         base,
-        current_weights=current_nav_weights,
+        current_weights={aid: base.get("current_investable_weights", {}).get(aid, 0.0) for aid in (base.get("holdings") or {})},
         target_weights=full_targets,
         cash_weight=(base.get("cash_weight") or 0.0),
-        expected_returns=_expected_map(assessments),
+        expected_returns=_expected_map(assessments, base),
         trades=trades,
         constraints=constraints,
+        covariance={"asset_order": cov.get("asset_order") or [], "covariance": cov.get("covariance") or []},
     )
     preliminary = build_decisions(base, assessments, permissions_by_issuer, trades, target_weights=full_targets, portfolio_id=computed.get("portfolio_id"), as_of=as_of_text)
     ai_result = adversarial_review(assessments, preliminary.get("decisions") or [], ai_client=ai_client, budget_eur=budget_eur if not offline else 0.0)
@@ -480,18 +516,44 @@ def _method_rows(base: dict, optimizer_result: dict) -> dict:
     return rows
 
 
-def _expected_map(assessments: list[dict]) -> dict:
+def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline_return: float = 0.05) -> dict:
+    """Asset-keyed expected returns covering *every* optimizable/covariance asset.
+
+    Each optimisable asset_id (``issuer:<id>`` or ``listing:<id>``) maps to a row carrying the
+    company-specific expected return when an assessment exists, otherwise the labelled market
+    baseline with its provenance and wide uncertainty.  A security never maps to a silent 0%:
+    a missing company return becomes an explicit ``market_baseline`` row, and the provenance is
+    preserved so downstream (counterfactuals, decisions) can distinguish it from researched names.
+    """
     out = {}
     by_issuer = {str(a.get("issuer_id")): a for a in assessments if a.get("issuer_id")}
     for issuer_id, assessment in by_issuer.items():
         bounded = assessment.get("expected_return_bounded") or {}
+        rate = bounded.get("expected_return")
+        served = bounded.get("available") and rate is not None and bounded.get("basis") != "market_baseline_fallback"
         out[f"issuer:{issuer_id}"] = {
-            "expected_return": bounded.get("expected_return"),
+            "expected_return": rate if rate is not None else baseline_return,
             "downside": bounded.get("downside"),
             "upside": bounded.get("upside"),
-            "available": bool(bounded.get("available")),
-            "confidence": bounded.get("confidence"),
+            "available": True,
+            "company_specific": bool(served),
+            "basis": "company_valuation" if served else "market_baseline_fallback",
+            "confidence": bounded.get("confidence") or "low",
         }
+    if base:
+        for asset_id in base.get("holdings") or {}:
+            if asset_id in out:
+                continue
+            # No company assessment: explicit baseline, wide uncertainty, labelled provenance.
+            out[asset_id] = {
+                "expected_return": baseline_return,
+                "downside": baseline_return - 0.15,
+                "upside": baseline_return + 0.15,
+                "available": True,
+                "company_specific": False,
+                "basis": "market_baseline_fallback",
+                "confidence": "low",
+            }
     return out
 
 

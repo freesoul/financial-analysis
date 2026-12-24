@@ -17,7 +17,7 @@ import itertools
 import math
 from datetime import date
 
-from .risk_market import _parse_date
+from .risk_market import _asset_return_panel, _parse_date, correlation_and_diversification_analysis
 
 DEFAULT_MIN_RETURNS = 24
 DEFAULT_MAX_STALE_DAYS = 45
@@ -71,94 +71,154 @@ def _returns_from_monthly(closes: dict[tuple[int, int], float]) -> dict[tuple[in
     return returns
 
 
+def _latest_price_date(market_data: dict) -> date | None:
+    latest = None
+    for rows in (market_data.get("prices") or {}).values():
+        for row in rows or []:
+            parsed = _parse_date(row.get("date"))
+            if parsed and (latest is None or parsed > latest):
+                latest = parsed
+    return latest
+
+
 def build_security_covariance(
+    computed: dict,
     market_data: dict,
-    assets: list[dict],
+    assets: list[dict] | None = None,
     *,
     as_of: date | str | None = None,
     min_returns: int = DEFAULT_MIN_RETURNS,
     ridge: float = 1e-6,
+    proxy_correlation: float | None = None,
+    config: dict | None = None,
 ) -> dict:
-    """Annualised, shrunk security-level covariance matrix.
+    """Security-level annualised covariance via the shared portfolio risk engine.
 
-    ``assets`` is a list of ``{asset_id, symbol, listing_id}`` dicts.  The result includes the
-    ordered asset ids, the covariance matrix, per-asset observation counts, a shrinkage intensity
-    and a coverage report. Assets without enough common history are dropped from the matrix and
-    reported as missing (callers keep them at their current weight or treat their risk separately).
+    Delegates to the canonical 7.1.3 pairwise engine (``risk_market``), which builds a
+    corporate-action- and FX-aware return panel, uses pairwise complete-case alignment (a short
+    history does not truncate the whole portfolio), shrinks toward the sample average correlation,
+    and enforces PSD.  This replaces the earlier median-/common-window variant that collapsed to a
+    handful of observations.
+
+    ``assets`` (optional) restricts the covariance to a subset of positions; by default every
+    position in ``computed`` is included.  Securities the engine cannot estimate (too little
+    overlap) are returned in ``missing_assets`` with a conservative proxy correlation so they are
+    never treated as zero-volatility or perfectly uncorrelated (see
+    :func:`covariance_for_assets`).
     """
     as_of_date = _parse_date(as_of) if isinstance(as_of, str) else as_of
-    per_asset_returns: dict[str, dict[tuple[int, int], float]] = {}
-    per_asset_status: dict[str, dict] = {}
-    for asset in assets:
-        asset_id = str(asset.get("asset_id"))
-        rows = _series_for_asset(market_data, asset.get("symbol"), listing_id=asset.get("listing_id"))
-        monthly = _monthly_closes(rows, as_of_date)
-        rets = _returns_from_monthly(monthly)
-        per_asset_returns[asset_id] = rets
-        per_asset_status[asset_id] = {"observations": len(rets), "price_points": len(monthly), "rows": len(rows)}
-    # Intersection of months with all assets having a return (pairwise would be more generous,
-    # but a common window keeps the matrix PSD and comparable).
-    usable = [aid for aid, rets in per_asset_returns.items() if len(rets) >= min_returns]
-    missing = [aid for aid in per_asset_returns if aid not in usable]
-    if len(usable) < 2:
+    if as_of_date is None:
+        as_of_date = _latest_price_date(market_data or {})
+    engine_config = {
+        "data_frequency": "monthly",
+        "periods_per_year": 12,
+        "max_stale_days": DEFAULT_MAX_STALE_DAYS,
+        "covariance_min_observations": int(min_returns),
+        **(config or {}),
+    }
+    panel = _asset_return_panel(computed, market_data or {}, as_of_date, engine_config)
+    returns = panel.get("returns") or {}
+    weights = panel.get("weights") or {}
+    allowed = None
+    if assets is not None:
+        allowed = {str(a.get("asset_id")) for a in assets}
+        weights = {aid: w for aid, w in weights.items() if aid in allowed}
+    # Zero-weight assets are excluded by the engine; give the optimiser a floor weight so every
+    # requested security is attempted (its own covariance is what we need, not the portfolio risk).
+    attempt_weights = {aid: max(float(w), 1e-9) for aid, w in weights.items() if w >= 0}
+    analysis = correlation_and_diversification_analysis(
+        returns,
+        attempt_weights,
+        dates=panel.get("dates"),
+        min_observations=max(2, int(min_returns)),
+        shrinkage_min_observations=max(2, int(min_returns)),
+        periods_per_year=12,
+        min_coverage_fraction=0.5,
+    )
+    stabilized = analysis.get("stabilized_covariance") or {}
+    est_order = list(stabilized.get("asset_ids") or [])
+    periods_per_year = int(panel.get("periods_per_year") or 12)
+    # Covariance integrity filter: an extreme periodic return almost always signals an unadjusted
+    # corporate action (split/merger) or a bad tick, which produces an absurd sample variance and
+    # would swamp portfolio risk. Such securities (and those with implausible variance) are dropped
+    # from the estimated matrix and reported as missing so they receive a conservative proxy instead.
+    rejected_integrity = _integrity_rejections(est_order, panel.get("returns") or {}, stabilized)
+    # The engine's stabilized covariance is already annualized (its risk_contributions report an
+    # annualized portfolio volatility); keep the units and just cast to float.
+    sample_cov = [[float(v) for v in row] for row in (stabilized.get("sample_covariance") or [])]
+    stabilized_cov = [[float(v) for v in row] for row in (stabilized.get("stabilized_covariance") or [])]
+    if rejected_integrity:
+        keep = [i for i, aid in enumerate(est_order) if aid not in rejected_integrity]
+        est_order = [est_order[i] for i in keep]
+        sample_cov = [[sample_cov[i][j] for j in keep] for i in keep]
+        stabilized_cov = [[stabilized_cov[i][j] for j in keep] for i in keep]
+    requested = list(attempt_weights)
+    missing = [aid for aid in requested if aid not in est_order]
+    asset_status = {}
+    for aid in requested:
+        obs = (analysis.get("asset_observed_observations") or {}).get(aid)
+        asset_status[aid] = {"observations": obs, "estimated": aid in est_order, "integrity_rejected": aid in rejected_integrity}
+    if not est_order:
         return {
             "status": "insufficient",
-            "reason": "fewer than two securities with enough monthly returns",
+            "reason": analysis.get("status") or "no covariance estimable",
             "asset_order": [],
             "covariance": [],
-            "asset_status": per_asset_status,
+            "asset_status": asset_status,
             "missing_assets": missing,
-            "n_observations": 0,
-            "shrinkage": None,
+            "n_observations": analysis.get("n_obs"),
+            "shrinkage": stabilized.get("shrinkage_intensity"),
+            "engine_status": analysis.get("status"),
+            "note": "No security-level covariance could be estimated; optimisation must fall back to proxies documented by the caller.",
         }
-    common_months = set(per_asset_returns[usable[0]].keys())
-    for aid in usable[1:]:
-        common_months &= set(per_asset_returns[aid].keys())
-    ordered_months = sorted(common_months)
-    n_obs = len(ordered_months)
-    if n_obs < max(3, min_returns // 2):
-        return {
-            "status": "insufficient",
-            "reason": f"only {n_obs} common monthly returns",
-            "asset_order": usable,
-            "covariance": [],
-            "asset_status": per_asset_status,
-            "missing_assets": missing,
-            "n_observations": n_obs,
-            "shrinkage": None,
-        }
-    k = len(usable)
-    series = [[per_asset_returns[aid][m] for m in ordered_months] for aid in usable]
-    means = [sum(s) / n_obs for s in series]
-    sample_cov = [[0.0] * k for _ in range(k)]
-    for i in range(k):
-        for j in range(i, k):
-            cov = sum((series[i][t] - means[i]) * (series[j][t] - means[j]) for t in range(n_obs)) / (n_obs - 1)
-            sample_cov[i][j] = sample_cov[j][i] = cov * 12.0  # annualise monthly covariance
-    # Shrink toward the diagonal (variances preserved, off-diagonals scaled to zero). The
-    # intensity grows when the sample is small relative to the number of assets.
-    target = [[sample_cov[i][i] if i == j else 0.0 for j in range(k)] for i in range(k)]
-    intensity = min(0.9, max(0.1, k / max(n_obs, 1)))
-    shrunk = [[(1.0 - intensity) * sample_cov[i][j] + intensity * target[i][j] for j in range(k)] for i in range(k)]
-    for i in range(k):
-        shrunk[i][i] = max(shrunk[i][i], ridge)
-    psd_ok, min_eigen = _psd_check(shrunk)
-    corr = _correlation(shrunk, k)
+    corr = analysis.get("correlation_matrix") or []
     return {
-        "status": "ok" if n_obs >= min_returns else "limited",
-        "asset_order": usable,
-        "covariance": shrunk,
+        "status": "ok" if analysis.get("status") == "ok" and not missing else ("limited" if analysis.get("status") in {"ok", "insufficient_observations"} else "insufficient"),
+        "asset_order": est_order,
+        "covariance": stabilized_cov,
         "sample_covariance": sample_cov,
-        "shrinkage": intensity,
-        "n_observations": n_obs,
-        "asset_status": per_asset_status,
+        "shrinkage": stabilized.get("shrinkage_intensity"),
+        "n_observations": analysis.get("n_obs"),
+        "asset_status": asset_status,
         "missing_assets": missing,
-        "psd": psd_ok,
-        "min_eigenvalue": min_eigen,
-        "correlation_extremes": _correlation_extremes(corr, usable),
-        "basis": "monthly_security_returns_annualised_shrunk_to_diagonal",
-        "note": "Securities without enough common monthly history are excluded from the matrix and reported as missing; they are never treated as zero-volatility or perfectly uncorrelated.",
+        "psd": _psd_check(stabilized_cov)[0] if stabilized_cov else False,
+        "min_eigenvalue": _psd_check(stabilized_cov)[1] if stabilized_cov else None,
+        "integrity_rejected": sorted(rejected_integrity),
+        "correlation_matrix": corr,
+        "correlation_extremes": _correlation_extremes_from_matrix(corr, est_order),
+        "effective_observation_definition": analysis.get("effective_observation_definition"),
+        "observation_range": analysis.get("observation_range"),
+        "coverage_after_covariance_exclusions": analysis.get("coverage_after_covariance_exclusions"),
+        "engine_status": analysis.get("status"),
+        "basis": "pairwise_complete_case_fx_aware_constant_correlation_shrinkage",
+        "annualized": True,
+        "periods_per_year": periods_per_year,
+        "proxy_correlation": proxy_correlation,
+        "note": (
+            "Security-level covariance is estimated by the shared 7.1.3 pairwise engine (FX-aware return "
+            "panel, pairwise overlap, constant-correlation shrinkage, PSD). Securities without enough overlap "
+            "are reported missing and receive a conservative proxy correlation downstream, never zero correlation."
+        ),
     }
+
+
+def _integrity_rejections(est_order: list[str], returns: dict[str, list], stabilized: dict, *, max_abs_return: float = 3.0, max_variance: float = 6.0) -> set[str]:
+    """Flag securities whose return series or variance is implausible (corporate action / bad tick).
+
+    ``max_abs_return``: a single monthly return beyond +/-300% is almost always an unadjusted split or a
+    data error.  ``max_variance``: an annual variance above 600% (vol > ~245%) is not credible for a
+    listed equity and would dominate portfolio risk.
+    """
+    rejected = set()
+    cov = stabilized.get("stabilized_covariance") or []
+    for i, aid in enumerate(est_order):
+        series = [r for r in (returns.get(aid) or []) if r is not None]
+        if any(abs(r) > max_abs_return for r in series):
+            rejected.add(aid)
+            continue
+        if cov and i < len(cov) and cov[i][i] > max_variance:
+            rejected.add(aid)
+    return rejected
 
 
 def _correlation(cov: list[list[float]], k: int) -> list[list[float]]:
@@ -171,11 +231,18 @@ def _correlation(cov: list[list[float]], k: int) -> list[list[float]]:
     return corr
 
 
+def _correlation_extremes_from_matrix(corr: list[list[float]], order: list[str]) -> list[dict]:
+    return _correlation_extremes(corr, order)
+
+
 def _correlation_extremes(corr: list[list[float]], order: list[str]) -> list[dict]:
     pairs = []
     for i in range(len(order)):
         for j in range(i + 1, len(order)):
-            pairs.append({"a": order[i], "b": order[j], "correlation": round(corr[i][j], 4)})
+            value = corr[i][j]
+            if value is None:
+                continue
+            pairs.append({"a": order[i], "b": order[j], "correlation": round(value, 4)})
     pairs.sort(key=lambda row: row["correlation"], reverse=True)
     return pairs[:5] + pairs[-3:]
 
@@ -195,36 +262,79 @@ def _psd_check(matrix: list[list[float]]) -> tuple[bool, float | None]:
     return (eig + scale) >= -1e-6 * scale, eig + scale
 
 
-def covariance_for_assets(result: dict, asset_order: list[str], default_variance: float) -> dict:
-    """Map a partial covariance result onto a full deterministic asset order.
+def covariance_for_assets(
+    result: dict,
+    asset_order: list[str],
+    default_variance: float,
+    *,
+    proxy_correlation: float | None = None,
+    proxy_variance: float | None = None,
+) -> dict:
+    """Map a partial covariance result onto a full deterministic asset order with conservative proxies.
 
-    Same-order assets use the estimated covariance; any pair missing from the matrix falls back to
-    ``default_variance`` on the diagonal and zero correlation, so the result stays PSD and the
-    substitution is disclosed by the caller.
+    Estimated pairs use the engine covariance.  A security missing from the estimate receives
+    ``proxy_variance`` (default = the average estimated variance, so it carries realistic risk) and a
+    conservative *proxy correlation* with every other asset — default the average absolute sample
+    correlation of the estimated matrix (so unknown securities are assumed to co-move with the book,
+    NOT independent).  This avoids the artificial diversification of zero correlation while keeping
+    the matrix PSD.  The substitution is reported explicitly.
     """
-    est_order = result.get("asset_order") or []
+    est_order = list(result.get("asset_order") or [])
     index = {aid: pos for pos, aid in enumerate(est_order)}
     cov = result.get("covariance") or []
     n = len(asset_order)
+    # Resolve proxy variance and correlation from the estimated block.
+    est_vars = [cov[index[a]][index[a]] for a in est_order if index.get(a) is not None and cov]
+    avg_var = (sum(est_vars) / len(est_vars)) if est_vars else default_variance
+    pv = proxy_variance if proxy_variance is not None else avg_var
+    if proxy_correlation is None:
+        proxy_correlation = _average_abs_correlation(cov, est_order)
+    pc = max(0.0, min(1.0, float(proxy_correlation)))
     matrix = [[0.0] * n for _ in range(n)]
     substituted = []
     for i, a in enumerate(asset_order):
         for j, b in enumerate(asset_order):
             if i == j:
-                matrix[i][j] = cov[index[a]][index[a]] if a in index else default_variance
+                matrix[i][j] = cov[index[a]][index[a]] if a in index else pv
                 if a not in index:
                     substituted.append(a)
             elif a in index and b in index:
                 matrix[i][j] = cov[index[a]][index[b]]
             else:
-                matrix[i][j] = 0.0
+                var_a = cov[index[a]][index[a]] if a in index else pv
+                var_b = cov[index[b]][index[b]] if b in index else pv
+                matrix[i][j] = pc * math.sqrt(max(var_a, 0.0) * max(var_b, 0.0))
+    psd_ok, min_eig = _psd_check(matrix)
     return {
         "asset_order": list(asset_order),
         "covariance": matrix,
         "substituted_assets": sorted(set(substituted)),
         "estimated_assets": [aid for aid in asset_order if aid in index],
+        "proxy_correlation": pc,
+        "proxy_variance": pv,
+        "psd": psd_ok,
+        "min_eigenvalue": min_eig,
         "status": result.get("status"),
+        "note": (
+            "Estimated pairs use the shared engine covariance; securities without enough overlap receive a conservative proxy variance and average-absolute proxy correlation (never zero correlation)."
+        ),
     }
+
+
+def _average_abs_correlation(cov: list[list[float]], order: list[str]) -> float:
+    """Average absolute sample correlation across estimated pairs (proxy for unknown securities)."""
+    n = len(order)
+    if n < 2 or not cov:
+        return 0.5
+    total = 0.0
+    count = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            denom = math.sqrt(max(cov[i][i], 0.0) * max(cov[j][j], 0.0))
+            if denom > 1e-15:
+                total += abs(cov[i][j] / denom)
+                count += 1
+    return (total / count) if count else 0.5
 
 
 __all__ = [

@@ -44,10 +44,9 @@ def _security_vol(expected: dict) -> float:
     return BASELINE_ANNUAL_VOL
 
 
-def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, dict], *, horizon: int | None = None) -> dict:
+def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, dict], *, horizon: int | None = None, covariance: dict | None = None) -> dict:
     expected = 0.0
     downside = 0.0
-    vol_sq = 0.0
     for asset_id, weight in weights.items():
         row = expected_returns.get(asset_id) or {}
         rate = _num(row.get("expected_return"))
@@ -57,8 +56,7 @@ def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, di
         down = rate if down is None else down
         expected += weight * rate
         downside += weight * down
-        vol_sq += (weight * _security_vol(row)) ** 2
-    vol = math.sqrt(vol_sq)
+    vol = _portfolio_volatility(weights, expected_returns, covariance)
     # Downside distribution (one-standard-deviation adverse case approximated conservatively).
     lower = expected - 1.28 * vol
     return {
@@ -70,6 +68,34 @@ def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, di
         "wealth_multiplier_5y_real": ((1.0 + expected) ** 5) / (1.02**5),
         "downside_wealth_multiplier_5y": (1.0 + min(downside, lower)) ** 5,
     }
+
+
+def _portfolio_volatility(weights: dict[str, float], expected_returns: dict[str, dict], covariance: dict | None) -> float:
+    """Portfolio volatility from the shared covariance model (wᵀΣw) when available.
+
+    Falls back to the diagonal (zero-correlation) sum of squared security vols ONLY when no
+    covariance is supplied, and flags the fallback so the assumption is visible.
+    """
+    order = (covariance or {}).get("asset_order") or []
+    matrix = (covariance or {}).get("covariance") or []
+    if order and matrix and len(order) == len(matrix):
+        idx = {aid: i for i, aid in enumerate(order)}
+        var = 0.0
+        covered = 0.0
+        for a, wa in weights.items():
+            if a not in idx:
+                continue
+            covered += wa
+            for b, wb in weights.items():
+                if b in idx:
+                    var += wa * wb * matrix[idx[a]][idx[b]]
+        # Uncovered weight (excluded/cash) contributes no variance; disclosed by the caller.
+        return math.sqrt(max(0.0, var))
+    vol_sq = 0.0
+    for asset_id, weight in weights.items():
+        row = expected_returns.get(asset_id) or {}
+        vol_sq += (weight * _security_vol(row)) ** 2
+    return math.sqrt(vol_sq)
 
 
 def _concentration(weights: dict[str, float]) -> dict:
@@ -137,6 +163,7 @@ def compare_alternatives(
     expected_returns: dict[str, dict],
     trades: dict | None = None,
     constraints: dict | None = None,
+    covariance: dict | None = None,
 ) -> dict:
     """Compare the six alternatives on return, downside, stress loss, concentration, liquidity and cost.
 
@@ -152,7 +179,7 @@ def compare_alternatives(
     base_for_compare = {**base, "expected_returns": expected_returns}
     for mode in ALTERNATIVES:
         weights, cash, cost_detail = _weights_after(base_for_compare, current_weights, target_weights, mode=mode, cash_weight=cash_weight)
-        moments = _portfolio_moments(weights, expected_returns)
+        moments = _portfolio_moments(weights, expected_returns, covariance=covariance)
         concentration = _concentration(weights)
         severe_loss = _severe_loss(weights, base)
         cost_total = _trade_cost(trades, mode)
@@ -198,8 +225,8 @@ def compare_alternatives(
     sensitivities = {}
     for mode in ("apply", "lower_turnover"):
         weights = scenarios[mode]["weights"]
-        low = _portfolio_moments(weights, {a: {**row, "expected_return": (row.get("expected_return") or 0.0) - 0.01} for a, row in expected_returns.items()})
-        high = _portfolio_moments(weights, {a: {**row, "expected_return": (row.get("expected_return") or 0.0) + 0.01} for a, row in expected_returns.items()})
+        low = _portfolio_moments(weights, {a: {**row, "expected_return": (row.get("expected_return") or 0.0) - 0.01} for a, row in expected_returns.items()}, covariance=covariance)
+        high = _portfolio_moments(weights, {a: {**row, "expected_return": (row.get("expected_return") or 0.0) + 0.01} for a, row in expected_returns.items()}, covariance=covariance)
         sensitivities[mode] = {"return_minus_1pp": low["wealth_multiplier_5y"], "return_plus_1pp": high["wealth_multiplier_5y"]}
     recommendation = _recommend(scenarios, deltas)
     return {
@@ -207,6 +234,7 @@ def compare_alternatives(
         "deltas_vs_no_action": deltas,
         "sensitivity": sensitivities,
         "recommendation": recommendation,
+        "covariance_basis": "shared_covariance_matrix" if (covariance and covariance.get("covariance")) else "diagonal_security_vol_fallback",
         "note": (
             "No-action is a valid successful outcome. Wealth figures are deterministic conversions of "
             "security-level expected returns and a disclosed volatility baseline; they are not a promise "

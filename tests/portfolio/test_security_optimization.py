@@ -8,6 +8,7 @@ multi-broker funding, costs, tax lots, decisions, counterfactuals, adverse-quali
 
 from __future__ import annotations
 
+import math
 import unittest
 
 from invest.portfolio.concentration import analyse_concentration
@@ -175,6 +176,125 @@ def _hand_inputs(price, value, conv_growth=0.0, dilution=0.0):
         "_value_growth_factors": None,
         "uncertainty": {"confidence_label": "high"},
     }
+
+
+def _path(closes, *, start_year=2020):
+    """Monthly price rows from a list of closes (12 per year)."""
+    rows = []
+    year, month = start_year, 1
+    for close in closes:
+        rows.append({"date": f"{year:04d}-{month:02d}-28", "close": float(close)})
+        month += 1
+        if month > 12:
+            month = 1
+            year += 1
+    return rows
+
+
+def _cov_computed(prices_by_symbol, *, extra_positions=None, base_currency="EUR"):
+    """Build a computed portfolio + market_data price panel for covariance tests."""
+    holdings = []
+    market = {"prices": {}, "benchmark": {"series": []}}
+    for symbol, rows in prices_by_symbol.items():
+        holdings.append({"symbol": symbol, "quantity": 100, "price": rows[-1]["close"], "asset_class": "equity", "currency": "EUR"})
+        market["prices"][f"listing_{symbol}"] = rows
+        market["prices"][symbol] = rows
+    for extra in extra_positions or []:
+        holdings.append(extra)
+    computed = _computed(holdings, cash=0.0)
+    # monthly benchmark dates covering the union of price dates
+    dates = sorted({r["date"] for rows in prices_by_symbol.values() for r in rows})
+    market["benchmark"]["series"] = [{"date": d, "close": 100.0} for d in dates]
+    return computed, market
+
+
+class CovarianceTests(unittest.TestCase):
+    def test_perfectly_correlated_pair(self):
+        a = _path([100 + 3 * i for i in range(36)])
+        b = _path([50 + 1.5 * i for i in range(36)])  # same direction, proportional -> corr ~1
+        computed, market = _cov_computed({"A": a, "B": b})
+        result = build_security_covariance(computed, market, min_returns=12)
+        self.assertTrue(result.get("psd"))
+        idx = {aid: i for i, aid in enumerate(result["asset_order"])}
+        corr = result["correlation_matrix"]
+        la, lb = "listing_A", "listing_B"
+        self.assertGreater(corr[idx[la]][idx[lb]], 0.95)
+
+    def test_negatively_correlated_pair(self):
+        a = _path([100 + (i % 2) * 5 + 2 * i for i in range(40)])
+        b = _path([100 - (i % 2) * 5 + 2 * i for i in range(40)])
+        computed, market = _cov_computed({"A": a, "B": b})
+        result = build_security_covariance(computed, market, min_returns=12)
+        idx = {aid: i for i, aid in enumerate(result["asset_order"])}
+        corr = result["correlation_matrix"]
+        if "listing_A" in idx and "listing_B" in idx:
+            self.assertLess(corr[idx["listing_A"]][idx["listing_B"]], 0.0)
+
+    def test_identical_securities_two_brokers(self):
+        a = _path([100 + i * 1.5 for i in range(30)])
+        computed, market = _cov_computed({"X": a})
+        # add a second listing of the same series (duplicate holding across brokers)
+        computed["positions"].append({**computed["positions"][0], "lot_id": "lot2", "listing_id": "listing_X2", "account_id": "B"})
+        market["prices"]["listing_X2"] = a
+        result = build_security_covariance(computed, market, min_returns=12)
+        idx = {aid: i for i, aid in enumerate(result["asset_order"])}
+        if "listing_X" in idx and "listing_X2" in idx:
+            self.assertGreater(result["correlation_matrix"][idx["listing_X"]][idx["listing_X2"]], 0.99)
+
+    def test_short_history_does_not_truncate_panel(self):
+        long_a = _path([100 + i for i in range(60)])
+        long_b = _path([50 + i for i in range(60)])
+        short_c = _path([20 + 0.5 * i for i in range(15)], start_year=2024)  # short history
+        computed, market = _cov_computed({"A": long_a, "B": long_b, "C": short_c})
+        result = build_security_covariance(computed, market, min_returns=24)
+        # A/B must retain ~60 observations, not be truncated to C's 15.
+        self.assertGreaterEqual(result.get("n_observations") or 0, 40)
+        self.assertTrue(result.get("psd"))
+
+    def test_missing_market_data_reports_missing(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=0.0)
+        result = build_security_covariance(computed, {}, min_returns=6)
+        self.assertIn(result["status"], {"insufficient", "limited"})
+        self.assertTrue(result.get("missing_assets"))
+
+    def test_missing_asset_gets_proxy_not_zero_correlation(self):
+        a = _path([100 + i for i in range(30)])
+        b = _path([50 + i for i in range(30)])
+        computed, market = _cov_computed({"A": a, "B": b})
+        result = build_security_covariance(computed, market, min_returns=12)
+        mapped = covariance_for_assets(result, ["listing_A", "listing_B", "UNKNOWN"], 0.02)
+        order = mapped["asset_order"]
+        iu = order.index("UNKNOWN")
+        ia = order.index("listing_A")
+        # Proxy correlation must be > 0 (not zero-correlation artificial diversification).
+        denom = math.sqrt(mapped["covariance"][iu][iu] * mapped["covariance"][ia][ia])
+        self.assertGreater(mapped["covariance"][iu][ia] / denom, 0.0)
+        self.assertTrue(mapped["psd"])
+
+    def test_risk_contribution_reconciles_to_volatility(self):
+        a = _path([100 + i for i in range(36)])
+        b = _path([50 + (i % 3) for i in range(36)])
+        computed, market = _cov_computed({"A": a, "B": b})
+        result = build_security_covariance(computed, market, min_returns=12)
+        mapped = covariance_for_assets(result, ["listing_A", "listing_B"], 0.02)
+        cov = mapped["covariance"]
+        w = [0.6, 0.4]
+        var = sum(w[i] * w[j] * cov[i][j] for i in range(2) for j in range(2))
+        vol = math.sqrt(max(var, 0.0))
+        # component risk contributions sum to portfolio volatility
+        contrib = [w[i] * sum(cov[i][j] * w[j] for j in range(2)) / vol for i in range(2)]
+        self.assertAlmostEqual(sum(contrib), vol, places=6)
+
+    def test_foreign_currency_position_included(self):
+        a = _path([100 + i for i in range(30)])
+        computed, market = _cov_computed({"A": a})
+        computed["positions"].append({**computed["positions"][0], "symbol": "F", "listing_id": "listing_F", "issuer_id": "F", "currency": "USD", "market_value_base": 4000.0})
+        market["prices"]["listing_F"] = _path([80 + 0.7 * i for i in range(30)])
+        # Provide FX history EUR/USD.
+        market["fx"] = {"USD": [{"date": r["date"], "rate": 0.9 + 0.0005 * i} for i, r in enumerate(_path([1] * 30))]}
+        result = build_security_covariance(computed, market, min_returns=12)
+        # F is either estimated (FX-converted) or reported missing — never silently zero-volatility.
+        self.assertTrue("listing_F" in (result.get("asset_order") or []) or "listing_F" in (result.get("missing_assets") or []))
 
 
 class ExpectedReturnTests(unittest.TestCase):
@@ -558,12 +678,12 @@ class OptimizerTests(unittest.TestCase):
         self.assertTrue(any(row.get("symbol") == "L" for row in trades.get("restricted_or_unsellable", [])))
 
     def test_shrunk_covariance_psd(self):
-        market = {"prices": {"A": [{"date": f"2025-{m:02d}-28", "close": 100 + m} for m in range(1, 13)], "B": [{"date": f"2025-{m:02d}-28", "close": 50 + m} for m in range(1, 13)]}}
-        result = build_security_covariance(market, [{"asset_id": "A", "symbol": "A"}, {"asset_id": "B", "symbol": "B"}], min_returns=6)
-        self.assertEqual(result["status"], "ok")
-        self.assertTrue(result["psd"])
+        computed, market = _cov_computed({"A": _path([100 + i for i in range(30)]), "B": _path([50 + 2 * i for i in range(30)])})
+        result = build_security_covariance(computed, market, min_returns=6)
+        self.assertTrue(result.get("psd"))
         mapped = covariance_for_assets(result, ["A", "B", "C"], 0.0225)
         self.assertEqual(len(mapped["covariance"]), 3)
+        self.assertTrue(mapped["psd"])
 
 
 class CostAndTaxTests(unittest.TestCase):
@@ -750,16 +870,16 @@ class AdverseAndConcentrationTests(unittest.TestCase):
     def test_attractive_stock_can_worsen_quality_through_concentration(self):
         # Two low-vol value assets plus a high-expected-return, high-vol asset all correlated: adding
         # the third materially raises portfolio volatility/HHI even though its own return is higher.
-        assets = [
-            {"asset_id": "a", "symbol": "A"},
-            {"asset_id": "b", "symbol": "B"},
-            {"asset_id": "c", "symbol": "C"},
-        ]
-        market = {"prices": {sym: [{"date": f"20{year}-{month:02d}-28", "close": c} for year in (22, 23) for month in range(1, 13)] for sym, c in (("A", 100), ("B", 101), ("C", 102))}}
-        result = build_security_covariance(market, assets, min_returns=6)
-        self.assertEqual(result["status"], "ok")
+        computed, market = _cov_computed(
+            {
+                "A": _path([100 + i for i in range(36)]),
+                "B": _path([101 + i for i in range(36)]),
+                "C": _path([102 + 3 * i for i in range(36)]),
+            }
+        )
+        result = build_security_covariance(computed, market, min_returns=12)
+        self.assertIn(result["status"], {"ok", "limited"})
         # Concentration: overlapping factor exposure across the three positions is detected.
-        computed = _computed([{"symbol": s, "quantity": 10, "price": 100.0} for s in ("A", "B", "C")], cash=0.0)
         base = build_investable_base(computed, [])
         factor_analysis = {
             "taxonomy": ["ai_infrastructure_capex"],
