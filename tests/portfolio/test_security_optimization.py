@@ -426,6 +426,95 @@ class EligibilityTests(unittest.TestCase):
         self.assertEqual(result["by_rule"]["R1"]["unknown"], 2)
 
 
+class CurrentPortfolioInvariantTests(unittest.TestCase):
+    """Mandatory mixed-portfolio fixture (spec §2): 40/25/15/10/5/5 and reconstruction invariants."""
+
+    def _mixed(self):
+        # Total NAV = 100000 EUR distributed exactly 40/25/15/10/5/5.
+        rows = [
+            {"symbol": "EQ1", "quantity": 200, "price": 100.0, "asset_class": "equity"},  # 20000 = 20%
+            {"symbol": "EQ2", "quantity": 200, "price": 100.0, "asset_class": "equity"},  # 20000 = 20%
+            {"symbol": "FUND1", "quantity": 250, "price": 100.0, "asset_class": "fund"},  # 25000 = 25%
+            {"symbol": "BOND1", "quantity": 150, "price": 100.0, "asset_class": "government_bond"},  # 15000 = 15%
+            {"symbol": "GOLD1", "quantity": 50, "price": 100.0, "asset_class": "physical_precious_metal"},  # 5000 = 5%
+            {"symbol": "REST1", "quantity": 50, "price": 100.0, "asset_class": "equity", "nontradable": True, "restricted": True},  # 5000 = 5%
+        ]
+        computed = _computed(rows, cash={"A": 10000.0})  # 10000 = 10% cash
+        assessments = [build_security_assessment({"issuer_id": sym, "ticker": sym}, _analysis(base_value=price * 0.7, price=price), None) for sym, price in (("EQ1", 100.0), ("EQ2", 100.0))]
+        return build_investable_base(computed, assessments), computed
+
+    def test_nav_reconciles_to_one(self):
+        base, _ = self._mixed()
+        self.assertAlmostEqual(base["nav"], 100000.0, places=2)
+        dec = base["nav_decomposition"]
+        self.assertAlmostEqual(dec["optimizable_securities"], 0.40, places=4)
+        self.assertAlmostEqual(dec["excluded_assets"], 0.50, places=4)  # 25% fund + 15% bond + 5% gold + 5% restricted
+        self.assertAlmostEqual(dec["cash"], 0.10, places=4)
+        self.assertTrue(dec["reconciles"])
+        self.assertAlmostEqual(sum(base["weights"].values()) + base["cash_weight"], 1.0, places=6)
+
+    def test_current_turnover_exactly_zero(self):
+        base, _ = self._mixed()
+        result = optimize_portfolio(base, [], covariance=None, constraints={})
+        self.assertEqual(result["methods"]["current"]["turnover_vs_current"], 0.0)
+        self.assertEqual(result["budget"], base["current_investable_share_of_nav"])
+
+    def test_current_weights_unmodified(self):
+        base, _ = self._mixed()
+        result = optimize_portfolio(base, [], covariance=None)
+        current = result["methods"]["current"]["weights"]
+        # EQ1 and EQ2 are 20% each of NAV; the current method must reproduce exactly that.
+        self.assertAlmostEqual(current["issuer:EQ1"], 0.20, places=6)
+        self.assertAlmostEqual(current["issuer:EQ2"], 0.20, places=6)
+
+    def test_non_optimizable_assets_preserved(self):
+        base, _ = self._mixed()
+        result = optimize_portfolio(base, [], covariance=None, constraints={"max_turnover": 1.0})
+        total_after = sum(result["methods"]["mean_variance"]["weights"].values())
+        # Solutions stay within the equity sleeve (<= 40%); excluded 45% + cash 10% never redistributed.
+        self.assertLessEqual(total_after, base["current_investable_share_of_nav"] + 1e-9)
+        # No trading of excluded holdings in any solution.
+        self.assertTrue(all(k.startswith("issuer:") or k.startswith("listing:") for k in result["methods"]["mean_variance"]["weights"]))
+
+    def test_unchanged_book_produces_no_transactions(self):
+        base, computed = self._mixed()
+        target = dict(base["current_investable_weights"])
+        trades = compute_trades(base, target, computed)
+        self.assertEqual(trades["trades"], [])
+        self.assertEqual(trades["status"], "no_action")
+
+    def test_minimum_cash_does_not_reallocate_equities(self):
+        # A 5% minimum cash requirement must not silently move another 5% anywhere; with current cash
+        # already 10% the equity budget is unchanged (the floor is not a target).
+        base, _ = self._mixed()
+        result = optimize_portfolio(base, [], covariance=None, constraints={"min_consolidated_cash": 0.05})
+        self.assertAlmostEqual(result["budget"], base["current_investable_share_of_nav"], places=6)
+        self.assertEqual(result["methods"]["current"]["turnover_vs_current"], 0.0)
+
+    def test_restricted_cannot_finance_purchases(self):
+        base, computed = self._mixed()
+        trades = compute_trades(base, {"issuer:EQ1": 0.40, "issuer:EQ2": 0.0}, computed)
+        self.assertTrue(all(t["asset_id"] != "issuer:REST1" for t in trades["trades"]))
+
+    def test_property_random_portfolios_zero_turnover(self):
+        import random  # pylint: disable=import-outside-toplevel
+
+        rng = random.Random(7)
+        for _ in range(25):
+            n_eq = rng.randint(1, 6)
+            eq = [{"symbol": f"E{i}", "quantity": rng.randint(1, 500), "price": round(rng.uniform(5, 400), 2), "asset_class": "equity"} for i in range(n_eq)]
+            extras = [{"symbol": f"F{i}", "quantity": rng.randint(1, 200), "price": round(rng.uniform(5, 400), 2), "asset_class": "fund"} for i in range(rng.randint(0, 3))]
+            cash = rng.uniform(0, 50000)
+            computed = _computed(eq + extras, cash=cash)
+            assessments = [build_security_assessment({"issuer_id": r["symbol"], "ticker": r["symbol"]}, _analysis(base_value=r["price"], price=r["price"]), None) for r in eq]
+            base = build_investable_base(computed, assessments)
+            # Accounting reconciliation always holds.
+            self.assertAlmostEqual(sum(base["weights"].values()) + base["cash_weight"], 1.0, places=6)
+            self.assertTrue(base["nav_decomposition"]["reconciles"])
+            result = optimize_portfolio(base, [], covariance=None)
+            self.assertEqual(result["methods"]["current"]["turnover_vs_current"], 0.0, msg=f"non-zero current turnover for {base['nav_decomposition']}")
+
+
 class OptimizerTests(unittest.TestCase):
     def _base(self, holdings, *, cash=1000.0):
         computed = _computed(holdings, cash=cash)

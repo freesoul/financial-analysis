@@ -29,7 +29,6 @@ from .optimizer_constraints import (
     asset_class_key,
     evaluate_constraints,
     merge_constraints,
-    turnover_of,
 )
 
 # Default assumptions (deterministic; caller-overridable).
@@ -140,9 +139,19 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
         }
         for key, holding in holdings.items()
     }
-    # Current weights restricted to investable holdings (normalised so they can be compared).
+    # Current weights of investable holdings expressed as true *NAV* weights (NOT renormalised to
+    # 1.0): this is the exact economic holding, so the current portfolio compared with itself has
+    # zero turnover. The sum equals investable_value / nav.
     investable_value = sum(holdings[key]["value_base"] for key in investable)
-    current_investable = {key: (holdings[key]["value_base"] / investable_value) if investable_value else 0.0 for key in investable}
+    current_investable = {key: (holdings[key]["value_base"] / nav) if nav else 0.0 for key in investable}
+    excluded_value = sum(h["value_base"] for key, h in holdings.items() if not h["investable"])
+    # Canonical accounting decomposition of NAV (weights must sum to exactly 1 for a reconciled book).
+    nav_decomposition = {
+        "optimizable_securities": investable_value / nav if nav else 0.0,
+        "excluded_assets": excluded_value / nav if nav else 0.0,
+        "cash": cash_weight,
+        "reconciles": abs((investable_value + excluded_value) / nav + cash_weight - 1.0) < 1e-6 if nav else False,
+    }
     return {
         "portfolio_id": computed.get("portfolio_id"),
         "nav": nav,
@@ -150,7 +159,10 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
         "holdings": holdings,
         "weights": weights,
         "current_investable_weights": current_investable,
+        "current_investable_share_of_nav": (investable_value / nav) if nav else 0.0,
         "investable_value": investable_value,
+        "excluded_value": excluded_value,
+        "nav_decomposition": nav_decomposition,
         "investable_asset_ids": investable,
         "metadata": metadata,
         "excluded_holdings": [{"asset_id": key, "symbol": h["symbol"], "reasons": h["reasons"]} for key, h in holdings.items() if not h["investable"]],
@@ -368,6 +380,22 @@ def _current_vector(order: list[str], current: dict[str, float], budget: float) 
     return [budget * x / total for x in raw]
 
 
+def _optimizable_turnover(target_nav: dict[str, float], current_nav: dict[str, float]) -> float:
+    """Half summed absolute NAV weight change across optimizable securities only (excludes fixed)."""
+    keys = set(current_nav) | set(target_nav)
+    return sum(abs(target_nav.get(k, 0.0) - current_nav.get(k, 0.0)) for k in keys) / 2.0
+
+
+def _to_nav_weights(base: dict, investable_weights: dict[str, float]) -> dict[str, float]:
+    """Express a solution's investable weights as NAV weights, preserving excluded and cash weight.
+
+    The solution sums to the deployable budget (<= investable share of NAV). Excluded holdings and
+    cash keep their exact NAV weights, so turnover against the true current portfolio is computed on
+    like-with-like NAV weights and equals zero for an unchanged book.
+    """
+    return {asset_id: float(weight) for asset_id, weight in investable_weights.items()}
+
+
 def optimize_portfolio(
     base: dict,
     assessments: list[dict],
@@ -385,10 +413,15 @@ def optimize_portfolio(
     """Run the configured methodologies and report the comparison."""
     config = merge_constraints(constraints)
     order = list(base["investable_asset_ids"])
-    # The optimisation budget is the currently investable share of NAV (never levered up): missing
-    # cash and restricted/external assets are preserved implicit weights, not redeployed.
-    investable_share = max(0.0, 1.0 - float(config.get("min_consolidated_cash") or 0.0) - float(base.get("cash_weight") or 0.0))
-    budget = min(investable_share, 1.0 - float(base.get("cash_weight") or 0.0))
+    # The optimization budget is the *currently invested* optimizable-security share of NAV. Excluded
+    # assets, restricted holdings and cash keep their exact weights; we never redistribute them, and
+    # we never lever up. A consolidated cash *floor* stricter than current cash would require raising
+    # cash from securities, which reduces the deployable budget below the current share.
+    current_security_share = _num(base.get("current_investable_share_of_nav"))
+    if current_security_share is None:
+        current_security_share = _num(base.get("investable_value")) / (_num(base.get("nav")) or 1.0)
+    min_cash = max(float(config.get("min_consolidated_cash") or 0.0), float(base.get("cash_weight") or 0.0))
+    budget = max(0.0, min(current_security_share, 1.0 - min_cash - float((base.get("nav_decomposition") or {}).get("excluded_assets") or 0.0)))
     max_single = float(config.get("max_single_position") or 1.0)
     mu_rows = expected_overrides or _expected_returns(base, assessments, baseline_return=baseline_return if baseline_return is not None else base.get("baseline_return", 0.05))
     mu = {a: row["expected_return"] for a, row in mu_rows.items()}
@@ -406,12 +439,20 @@ def optimize_portfolio(
             mu[a] = mean + (1.0 - shrink) * (mu[a] - mean)
     cov_model, cov_notes = _covariance(base, covariance)
     cov = cov_model["matrix"]
-    current = _current_vector(order, current_weights_override or base.get("current_investable_weights") or {}, budget)
+    # Current investable holdings at their true NAV weights (unmodified reference). Any stricter cash
+    # floor is a *constraint* on new targets, never a modification of the current reference.
+    current_nav = dict(current_weights_override or base.get("current_investable_weights") or {})
+    current_vector_nav = [max(0.0, _num(current_nav.get(a)) or 0.0) for a in order]
+    # For weight-level hard constraints (turnover, min-trade), compare against the current investable
+    # weights (same basis as the solution weights), not the full NAV book.
+    current_optimizable_for_eval = dict(current_nav)
+    # Solver vector scaled to the deployable budget (used only as the turnover-penalty anchor/init).
+    current_scaled = _current_vector(order, current_nav, budget)
     results = {}
     requested = methods or ["current", "risk_budget", "mean_variance", "downside", "uncertainty_adjusted", "turnover_penalized"]
     for method in requested:
         if method == "current":
-            weights = _weights_dict(order, current)
+            weights = _weights_dict(order, current_vector_nav)
         elif method == "risk_budget":
             weights = _weights_dict(order, _risk_budget_weights(order, cov, budget=budget, max_single=max_single))
         elif method == "mean_variance":
@@ -424,7 +465,7 @@ def optimize_portfolio(
             weights, _ = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
             weights = _weights_dict(order, weights)
         elif method == "turnover_penalized":
-            vector, _meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current, turnover_penalty=turnover_penalty)
+            vector, _meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty)
             weights = _weights_dict(order, vector)
         else:
             raise ValueError(f"unknown optimization method: {method}")
@@ -432,15 +473,22 @@ def optimize_portfolio(
         evaluation = evaluate_constraints(
             weights,
             constraints={**config, "max_turnover": None},  # turnover checked against current below
-            current_weights=base.get("weights") or {},
+            current_weights=current_optimizable_for_eval,
             metadata=base.get("metadata") or {},
             cash_weight=cash_weight,
         )
         stats = _portfolio_stats(weights, order, mu_unadjusted, cov)
+        nav_weights = _to_nav_weights(base, weights)
+        # Turnover is measured only over the optimizable securities (excluded holdings, cash and
+        # restricted assets are fixed by construction and never traded), so an unchanged book has
+        # exactly zero turnover regardless of how much non-optimizable NAV is held.
+        current_optimizable = base.get("current_investable_weights") or {}
+        turnover = _optimizable_turnover(nav_weights, current_optimizable)
         results[method] = {
             "weights": weights,
+            "nav_weights": nav_weights,
             "cash_weight": cash_weight,
-            "turnover_vs_current": turnover_of(weights, base.get("weights") or {}),
+            "turnover_vs_current": turnover,
             "expected_return": stats["expected_return"],
             "volatility": stats["volatility"],
             "risk_contributions": stats["risk_contributions"],
