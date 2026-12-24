@@ -26,6 +26,7 @@ from html.parser import HTMLParser
 from ..data.http import CachedHttpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient, SecFiling
 from ..errors import ValidationError
+from .control_disclosure import classify_disclosure, dominant_category
 
 ANNUAL_FORMS = ("10-K", "20-F")
 QUARTERLY_FORMS = ("10-Q", "6-K")
@@ -474,12 +475,42 @@ def _parse_material_weaknesses(text: str, filing: SecFiling, evidence: dict) -> 
             continue
         if re.search(r"\b(could|may|might|would|if)\b", sentence, re.IGNORECASE) and not re.search(r"\b(identified|concluded|determined|reported|disclosed)\b", sentence, re.IGNORECASE):
             continue
+        # Risk-factor narrative ("even if quickly remediated", "For a discussion of the risks ...")
+        # describes a possibility, not a management finding of an actual weakness in this filing.
+        if re.search(r"\beven if\b|\bfor a discussion of the risks\b|\bcould require us\b|\bmay cause investors\b", sentence, re.IGNORECASE):
+            continue
         seen.add(sentence)
         ref = _add_evidence(evidence, filing, kind="material_weakness", section="Item 9A", quote=sentence)
-        entries.append({"summary": sentence, "form": filing.form, "accession": filing.accession, "filed": _filing_date(filing), "evidence": [ref], "evidence_ids": [ref["evidence_id"]]})
+        from .control_disclosure import classify_disclosure  # pylint: disable=import-outside-toplevel
+
+        category = classify_disclosure(sentence) or (
+            "non_reliance_internal_control" if re.search(r"internal control over financial reporting|\bicfr\b", sentence, re.IGNORECASE) else "material_weakness_no_misstatement"
+        )
+        if category not in ("material_weakness_no_misstatement", "non_reliance_internal_control", "auditor_opinion_internal_control"):
+            category = "material_weakness_no_misstatement"
+        entries.append(
+            {
+                "summary": sentence,
+                "category": category,
+                "form": filing.form,
+                "accession": filing.accession,
+                "filed": filing.filing_date.isoformat(),
+                "evidence": [ref],
+                "evidence_ids": [ref["evidence_id"]],
+            }
+        )
         if len(entries) >= 6:
             break
-    return entries
+    # One entry per (filing, category): related control weaknesses in one filing are one concern.
+    collapsed: dict[tuple[str, str], dict] = {}
+    for entry in entries:
+        key = (entry.get("accession"), entry.get("category"))
+        if key in collapsed:
+            collapsed[key].setdefault("evidence", []).extend(entry.get("evidence") or [])
+            collapsed[key].setdefault("evidence_ids", []).extend(entry.get("evidence_ids") or [])
+        else:
+            collapsed[key] = entry
+    return list(collapsed.values())
 
 
 def _explicit_no_material_weakness(text: str) -> bool:
@@ -492,15 +523,27 @@ def _enrich_remediation_lifecycle(governance: dict, snapshot, cutoff, limitation
         available = snapshot.filings_as_of(cutoff)
     except Exception:  # pylint: disable=broad-except
         return
-    amendment_dates = sorted(f.filing_date.isoformat() for f in available if f.form in ("10-K/A", "10-Q/A", "20-F/A", "NT 10-K", "NT 10-Q"))
+    # Only genuine *amendments* (10-K/A etc.) are corrective filings; a late-filing notice (NT 10-K/
+    # NT 10-Q) is not a correction and must never mark an issue remediated.
+    amendment_dates = sorted(f.filing_date.isoformat() for f in available if f.form in ("10-K/A", "10-Q/A", "20-F/A"))
+    # Completed-remediation phrasing only ("was remediated", "remediated as of ...", "no longer exists",
+    # "concluded ... effective"); a *plan* ("intend to implement remediation", "remediation measures")
+    # does not count.
+    completed_remediation = re.compile(
+        r"\b(?:has been (?:fully )?remediated|were (?:fully )?remediated|remediated as of|remediation (?:is|was) complete|"
+        r"no longer (?:exists?|present)|concluded (?:that )?(?:the )?(?:material weaknesses?|internal controls?|icfr)[^.]{0,40}effective)\b",
+        re.IGNORECASE,
+    )
     for collection in ("restatements", "internal_control_weaknesses"):
         for entry in governance.get(collection) or []:
             filed = str(entry.get("filed") or "")[:10]
+            # A corrective amendment must post-date the issue AND be within a reasonable window; an
+            # enormous gap or a generic later amendment is not evidence this specific issue is fixed.
             corrective = [d for d in amendment_dates if filed and str(d)[:10] > filed]
-            if corrective:
+            if corrective and collection == "restatements":
                 entry["remediated"] = True
                 entry["corrective_filing"] = f"amendment filed {str(corrective[0])[:10]}"
-            if re.search(r"\b(remediat\w*|no longer (?:exists|present)|was remediated)\b", str(entry.get("summary") or ""), re.IGNORECASE):
+            if completed_remediation.search(str(entry.get("summary") or "")):
                 entry["remediated"] = True
     _ = limitations
 
@@ -549,8 +592,13 @@ def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[di
             re.IGNORECASE,
         ):
             continue
+        # Classify the concrete category from the fragment (financial-statement restatement vs
+        # ICFR non-reliance vs auditor opinion vs weakness-without-misstatement vs investigation).
+        category = classify_disclosure(sentence) or classify_disclosure(window)
+        if category is None:
+            continue
         seen.add(sentence)
-        material = bool(re.search(r"\bmaterial\b|non-reliance|should no longer be relied upon|item\s+4\.02", window, re.IGNORECASE))
+        material = category in ("confirmed_accounting_misstatement", "financial_statement_restatement", "non_reliance_financial_statements")
         # Prefer a summary that names the financial statements / ICFR conclusion rather than an
         # arbitrary bullet fragment of a long list.
         summary = sentence
@@ -568,6 +616,7 @@ def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[di
             {
                 "summary": summary,
                 "material": material,
+                "category": category,
                 "form": filing.form,
                 "accession": filing.accession,
                 "filed": filing.filing_date.isoformat(),
@@ -577,7 +626,20 @@ def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[di
         )
         if len(entries) >= 6:
             break
-    return entries
+    # Collapse multiple fragments of the same filing+category-family into one event, choosing the
+    # dominant category, so related control weaknesses/reports are not counted as separate risks.
+    collapsed: dict[str, dict] = {}
+    for entry in entries:
+        key = f"{entry.get('accession')}|{entry.get('filed')}"
+        prior = collapsed.get(key)
+        if prior is None:
+            collapsed[key] = entry
+        else:
+            prior["category"] = dominant_category([prior.get("category"), entry.get("category")])
+            prior["material"] = prior["material"] or entry["material"]
+            prior.setdefault("evidence", []).extend(entry.get("evidence") or [])
+            prior.setdefault("evidence_ids", []).extend(entry.get("evidence_ids") or [])
+    return list(collapsed.values())
 
 
 def _parse_related_party(text: str, filing: SecFiling, evidence: dict) -> tuple[list[dict], bool]:
