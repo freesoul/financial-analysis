@@ -24,7 +24,6 @@ so a rate-limited provider cannot block analysis through the independent SEC sou
 from __future__ import annotations
 
 import json
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -60,127 +59,29 @@ def _save_json(path: Path, data: dict) -> None:
 
 
 # --------------------------------------------------------------------------------------------
-# identifier resolution (verified, cached, negative-cached, resumable)
+# issuer resolution — delegates to the classified service (single source of truth)
 # --------------------------------------------------------------------------------------------
-_STOP_TOKENS = frozenset({"inc", "corp", "corporation", "plc", "nv", "sa", "ag", "se", "ltd", "limited", "company", "group", "holdings", "spa", "co", "the", "systems", "system", "de"})
-
-
-def _normalise_name(name: str) -> str:
-    text = re.sub(r"[^a-z0-9 ]+", " ", str(name or "").lower())
-    return " ".join(tok for tok in text.split() if tok not in _STOP_TOKENS)
-
-
-def _sec_registry(http) -> dict[str, list[dict]]:
-    from invest.config import load_dotenv
-    from invest.dependencies.cold_start import fetch_sec_ticker_registry
-
-    load_dotenv()
-    registry, _ = fetch_sec_ticker_registry(http)
-    return registry
-
-
+# Kept as a thin adapter so acquisition callers keep their ``resolve(...) -> dict`` shape while all
+# outcome classification, TTL caching and provider routing live in ``issuer_resolution``.
 class IssuerResolver:
-    """Resolve a broker issuer (symbol/name/isin) to a verified SEC filer, with caching.
-
-    Positive and negative results are cached so a rate-limited or slow path is not retried
-    repeatedly; progress is persisted for resumable acquisition.
-    """
-
     def __init__(self, *, http, cache_path: str | Path | None = None, external_resolver=None) -> None:
-        self.http = http
-        self.cache_path = Path(cache_path) if cache_path else RESOLUTION_CACHE
-        self._cache = _load_json(self.cache_path) or {}
-        self._by_name: dict[str, list[dict]] | None = None
+        from .issuer_resolution import IssuerResolutionService
+        from .resolution_outcomes import ResolutionCache
+
         self._external = external_resolver
-
-    def _name_index(self) -> dict[str, list[dict]]:
-        if self._by_name is None:
-            registry = _sec_registry(self.http) if self.http is not None else {}
-            index: dict[str, list[dict]] = {}
-            for ticker, row in registry.items():
-                index.setdefault(_normalise_name(row.get("company_name")), []).append({"ticker": ticker, "cik": str(row.get("cik") or "") or None, "name": row.get("company_name")})
-            self._by_name = index
-        return self._by_name
-
-    def _cik_for_ticker(self, ticker: str) -> tuple[str, str, str] | None:
-        found = _sec_cik_for_ticker(ticker, self._name_index())
-        if not found:
-            return None
-        # find the company name from the index
-        for hits in self._name_index().values():
-            for hit in hits:
-                if hit["ticker"].upper() == str(ticker).upper() and hit.get("cik"):
-                    return hit["ticker"], hit["cik"], hit["name"]
-        return None
+        cache = ResolutionCache(verified_path=cache_path) if cache_path else None
+        self._service = IssuerResolutionService(http=http, cache=cache)
 
     def resolve(self, key: str, *, name: str | None = None, symbol: str | None = None, isin: str | None = None) -> dict:
-        """Return ``{"ticker","cik","name","resolved","source"}`` for an issuer, cached."""
-        cache_key = str(key or symbol or name or "").strip()
-        if cache_key in self._cache:
-            return self._cache[cache_key]
-        outcome = {"ticker": None, "cik": None, "name": name, "resolved": False, "source": None}
-        # 1. direct N: name match against the SEC registry (deterministic, unambiguous only).
-        for candidate in (name, symbol):
-            normalised = _normalise_name(candidate or "")
-            if not normalised:
-                continue
-            hits = self._name_index().get(normalised) or []
-            ciks = {hit["cik"] for hit in hits if hit.get("cik")}
-            if len(ciks) == 1:
-                hit = min(hits, key=lambda h: len(h["ticker"]))
-                outcome = {"ticker": hit["ticker"], "cik": hit["cik"], "name": hit["name"], "resolved": True, "source": "sec_name_match"}
-                break
-        # 2. reuse a previously persisted canonical symbol map (issuer_resolution cache) so a
-        #    rate-limited provider is never re-queried for an identifier we already resolved.
-        if not outcome["resolved"]:
-            cached = _symbol_map_lookup(str(key or symbol or name or ""))
-            if cached and cached.get("ticker"):
-                # map the persisted ticker to a CIK through the SEC registry name index
-                mapped = self._cik_for_ticker(cached["ticker"])
-                if mapped:
-                    return _record(self, cache_key, {"ticker": mapped[0], "cik": mapped[1], "name": mapped[2], "resolved": True, "source": "issuer_resolution_cache"})
-        # 3. optional external resolver (FMP/EODHD), only when provided and not rate-limited.
-        if not outcome["resolved"] and self._external is not None:
-            try:
-                external = self._external(symbol or key)
-            except Exception:  # pylint: disable=broad-except
-                external = None
-            if external:
-                cik = _sec_cik_for_ticker(external, self._name_index())
-                if cik:
-                    outcome = {"ticker": external, "cik": cik[0], "name": cik[1], "resolved": True, "source": "external->sec"}
-        self._cache[cache_key] = outcome
-        _save_json(self.cache_path, self._cache)
-        return outcome
-
-
-_SYMBOL_MAP_PATH = Path(".cache/redflags/issuer_tickers.json")
-
-
-def _symbol_map_lookup(symbol: str) -> dict | None:
-    data = _load_json(_SYMBOL_MAP_PATH) or {}
-    entry = data.get(str(symbol).strip())
-    if entry and entry.get("resolved") and entry.get("ticker"):
-        # The symbol map stores a ticker; resolve it to a CIK via the SEC registry lazily.
-        cik = entry.get("cik")
-        if cik:
-            return entry
-        return {"ticker": entry["ticker"], "name": entry.get("name")}
-    return None
-
-
-def _record(resolver, cache_key: str, outcome: dict) -> dict:
-    resolver._cache[cache_key] = outcome  # pylint: disable=protected-access
-    _save_json(resolver.cache_path, resolver._cache)  # pylint: disable=protected-access
-    return outcome
-
-
-def _sec_cik_for_ticker(ticker: str, name_index: dict[str, list[dict]]) -> tuple[str, str] | None:
-    for hits in name_index.values():
-        for hit in hits:
-            if hit["ticker"].upper() == str(ticker).upper() and hit.get("cik"):
-                return hit["cik"], hit["name"]
-    return None
+        outcome = self._service.resolve(key=str(key or symbol or name or ""), symbol=symbol or key, name=name, isin=isin)
+        return {
+            "ticker": outcome.ticker,
+            "cik": outcome.cik,
+            "name": outcome.name or name,
+            "resolved": outcome.resolved,
+            "source": outcome.basis or outcome.status,
+            "status": outcome.status,
+        }
 
 
 # --------------------------------------------------------------------------------------------

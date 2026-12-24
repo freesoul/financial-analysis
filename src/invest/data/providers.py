@@ -588,6 +588,22 @@ class FmpClient:
             "http_status": response.status,
         }
 
+    def search_symbol(self, query: str, *, limit: int = 10) -> dict:
+        """Search FMP symbols/companies by exact symbol or name (stable ``search-symbol``)."""
+        result = self._stable_list("search-symbol", {"query": query, "limit": limit}, f"search {query}")
+        rows = []
+        for item in result["rows"][:limit]:
+            rows.append(
+                {
+                    "symbol": item.get("symbol"),
+                    "name": item.get("name"),
+                    "currency": item.get("currency"),
+                    "exchange": item.get("exchangeFullName") or item.get("exchange"),
+                    "exchange_short": item.get("exchange"),
+                }
+            )
+        return {**result, "results": rows, "query": query}
+
     def income_statement(self, symbol: str, *, limit: int = 5, period: str = "annual") -> dict:
         """Fetch normalized annual or quarterly income statements."""
         params = {"symbol": symbol, "limit": limit}

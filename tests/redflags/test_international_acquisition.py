@@ -7,55 +7,26 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from invest.redflags.international_acquisition import IssuerResolver, _normalise_name, acquire_statements_only
+from invest.redflags.international_acquisition import IssuerResolver, acquire_statements_only
+from invest.redflags.resolution_outcomes import normalise_name
 
 
-class ResolverTests(unittest.TestCase):
-    def test_name_match_resolves_unambiguous_sec_filer(self):
-        registry = {
-            "ASML": {"company_name": "ASML HOLDING NV", "cik": "937966"},
-            "ASMLF": {"company_name": "ASML HOLDING NV", "cik": "937966"},
-            "KO": {"company_name": "COCA COLA CO", "cik": "21344"},
-        }
-        with patch("invest.redflags.international_acquisition._sec_registry", return_value=registry), TemporaryDirectory() as d:
-            resolver = IssuerResolver(http=object(), cache_path=Path(d) / "ids.json")
-            out = resolver.resolve("ASML", name="ASML Holding NV")
+class AdapterResolverTests(unittest.TestCase):
+    def test_adapter_delegates_to_classified_service(self):
+        registry = {"ASML": {"company_name": "ASML HOLDING NV", "cik": "937966"}}
+        with TemporaryDirectory() as d:
+            resolver = IssuerResolver(http=None, cache_path=Path(d) / "ids.json")
+            with patch.object(resolver._service.clients, "sec_registry", return_value=registry), patch.object(resolver._service.clients, "_name_index", None):
+                out = resolver.resolve("ASML", name="ASML Holding NV", symbol="ASML")
             self.assertTrue(out["resolved"])
             self.assertEqual(out["cik"], "937966")
-            # ambiguous names are refused, not guessed
-            ko = resolver.resolve("KO", name="Coca-Cola", symbol="KO")
-            self.assertTrue(ko["resolved"])  # single CIK -> resolved
-            self.assertEqual(ko["cik"], "21344")
-
-    def test_ambiguous_name_is_not_resolved(self):
-        registry = {
-            "AAA": {"company_name": "ACME CORP", "cik": "1"},
-            "AAB": {"company_name": "ACME CORP", "cik": "2"},
-        }
-        with patch("invest.redflags.international_acquisition._sec_registry", return_value=registry), TemporaryDirectory() as d:
-            resolver = IssuerResolver(http=object(), cache_path=Path(d) / "ids.json")
-            out = resolver.resolve("ACME", name="Acme Corp")
-            self.assertFalse(out["resolved"])
-
-    def test_resolution_is_cached_and_negative_cached(self):
-        registry = {"AAPL": {"company_name": "APPLE INC", "cik": "320193"}}
-        with patch("invest.redflags.international_acquisition._sec_registry", return_value=registry), TemporaryDirectory() as d:
-            cache = Path(d) / "ids.json"
-            resolver = IssuerResolver(http=object(), cache_path=cache)
-            resolver.resolve("AAPL", name="Apple Inc.")
-            resolver.resolve("ZZZZ", name="Nobody Ltd")
-            # new resolver instances read the persisted cache without re-fetching the registry for
-            # already-resolved keys
-            self.assertTrue(cache.is_file())
-            resolver2 = IssuerResolver(http=object(), cache_path=cache)
-            self.assertEqual(resolver2.resolve("AAPL", name="Apple Inc.")["cik"], "320193")
-            self.assertFalse(resolver2.resolve("ZZZZ", name="Nobody Ltd")["resolved"])
+            self.assertEqual(out["ticker"], "ASML")
 
 
 class NormaliseTests(unittest.TestCase):
     def test_normalise_strips_suffixes_and_punctuation(self):
-        self.assertEqual(_normalise_name("Coca-Cola Co."), "coca cola")
-        self.assertEqual(_normalise_name("ASML HOLDING NV"), "asml holding")
+        self.assertEqual(normalise_name("Coca-Cola Co."), "coca cola")
+        self.assertEqual(normalise_name("ASML HOLDING NV"), "asml holding")
 
 
 class StatementsOnlyTests(unittest.TestCase):
@@ -110,19 +81,5 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class SymbolMapReuseTests(unittest.TestCase):
-    def test_reuses_persisted_symbol_map_without_registry_name_match(self):
-        registry = {"NVDA": {"company_name": "NVIDIA CORPORATION", "cik": "1045810"}}
-        with (
-            patch("invest.redflags.international_acquisition._sec_registry", return_value=registry),
-            patch(
-                "invest.redflags.international_acquisition._symbol_map_lookup",
-                return_value={"ticker": "NVDA", "resolved": True},
-            ),
-            TemporaryDirectory() as d,
-        ):
-            resolver = IssuerResolver(http=object(), cache_path=Path(d) / "ids.json")
-            out = resolver.resolve("NVD", name="NVD", symbol="NVD")
-            self.assertTrue(out["resolved"])
-            self.assertEqual(out["cik"], "1045810")
-            self.assertEqual(out["source"], "issuer_resolution_cache")
+if __name__ == "__main__":
+    unittest.main()
