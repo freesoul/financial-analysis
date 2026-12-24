@@ -182,6 +182,18 @@ python3 -m invest portfolio management --latest --offline
 # and fund/ETF holdings are acquired for economic look-through. Classified outcomes reserve
 # negative caching to temporary failures only, so a transient 429 cannot poison resolution.
 python3 -m invest portfolio guidance-history --latest
+
+# Milestone 7.3 — individual security optimization and actionable rebalancing (read-only)
+# Conditional expected returns (1/3/5/10y convergence scenarios), security-level optimization,
+# broker/tax-lot/cost-aware rebalancing and a decision report. Private reports (balances, tax lots)
+# are written under .cache/rebuild/portfolio/; only aggregated numbers reach the console. No orders
+# are placed. Missing evidence is "insufficient evidence", never a forced sale or fabricated buy.
+python3 -m invest portfolio security-assessment --market-data .cache/reports/market_data.json
+python3 -m invest portfolio opportunities-existing --format markdown
+python3 -m invest portfolio optimize --latest
+python3 -m invest portfolio rebalance --latest --what-if --jurisdiction LU
+python3 -m invest portfolio actions --latest --high-confidence-only
+python3 -m invest portfolio decision-report --latest --contributions-only --output-format markdown
 ```
 
 Note: broker synchronization is done through `brokers sync` or `portfolio refresh`

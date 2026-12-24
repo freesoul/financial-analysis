@@ -1,0 +1,414 @@
+# pylint: disable=cell-var-from-loop,consider-using-enumerate,expression-not-assigned,import-outside-toplevel,line-too-long,missing-function-docstring,redefined-outer-name,too-many-arguments,too-many-branches,too-many-locals,too-many-return-statements,too-many-statements,unused-argument,use-maxsplit-arg
+"""Milestone 7.3A-1 — unified security assessment model.
+
+Combines the existing M3-M7 services into one reusable, coverage-honest assessment per issuer and
+listing.  It reuses the company analysis (M4 research + M6 valuation + M5 dependencies) and the
+red-flag assessment; it never re-runs valuation or research.  Each component carries an availability
+state so a missing input is visible rather than being interpreted as a clean, healthy or zero-cash
+result.
+
+The output is designed to be reused by expected returns (7.3A-2), eligibility (7.3A-3), hidden
+concentration (7.3B-7) and the decision engine (7.3D-12).
+"""
+
+from __future__ import annotations
+
+from .expected_returns import (
+    bounded_expected_return,
+    cost_of_capital_gap,
+    investment_return_scenarios,
+    market_baseline_fallback,
+)
+
+AVAILABLE = "available"
+PARTIAL = "partial"
+UNAVAILABLE = "unavailable"
+NOT_APPLICABLE = "not_applicable"
+
+
+def _num(value):
+    try:
+        if value is None:
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _component(state: str, **payload) -> dict:
+    return {"state": state, **payload}
+
+
+def _claims_quality(valuation: dict) -> dict:
+    claims = valuation.get("claims") or {}
+    statuses = claims.get("claim_statuses") or {}
+    unresolved = list(claims.get("unresolved_claims") or valuation.get("unresolved_claims") or [])
+    verified = sum(1 for status in statuses.values() if str(status).startswith("verified"))
+    total = len(statuses)
+    assumed_zero = [key for key, status in statuses.items() if "unavailable" in str(status) or "assumed_zero" in str(status)]
+    if not statuses:
+        return _component(UNAVAILABLE, reason="no claim bridge present")
+    state = AVAILABLE if not unresolved and not assumed_zero else PARTIAL
+    return _component(
+        state,
+        verified_claims=verified,
+        total_claims=total or None,
+        unresolved_claims=unresolved,
+        assumed_zero_claims=assumed_zero,
+        conditional=bool(valuation.get("claim_bridge_conditional")),
+    )
+
+
+def _method_dispersion(valuation: dict) -> dict:
+    methods = valuation.get("methods") or []
+    values = []
+    for method in methods:
+        if not method.get("applicable", True):
+            continue
+        value = _num((method.get("outputs") or {}).get("value_per_share"))
+        if value is not None and value > 0:
+            values.append({"template": method.get("template_id"), "value": value})
+    if len(values) < 2:
+        return _component(UNAVAILABLE, reason="fewer than two applicable methods", methods=values)
+    dcf_values = [row["value"] for row in values if "dcf" in str(row.get("template"))]
+    lo = min(values, key=lambda row: row["value"])
+    hi = max(values, key=lambda row: row["value"])
+    dispersion = (hi["value"] - lo["value"]) / lo["value"] if lo["value"] else None
+    return _component(
+        AVAILABLE,
+        methods=values,
+        dcf_methods=[row for row in values if "dcf" in str(row.get("template"))],
+        relative_methods=[row for row in values if "dcf" not in str(row.get("template"))],
+        low=lo,
+        high=hi,
+        dispersion_pct=dispersion,
+        note=(None if dcf_values else "no DCF-based method; relative multiples alone are not an intrinsic value"),
+    )
+
+
+def _management_component(analysis: dict, redflag_item: dict | None) -> dict:
+    research = analysis.get("research") or {}
+    mgmt = research.get("management_and_governance") or {}
+    guidance = research.get("management_guidance_and_accuracy") or {}
+    ledger = (redflag_item or {}).get("ledger") or {}
+    gov_findings = [row for row in ((redflag_item or {}).get("findings") or []) if str(row.get("rule_id") or "").startswith("GOV_")]
+    serious = [row for row in gov_findings if str(row.get("status") or "") in {"serious", "critical"}]
+    evidence = bool(mgmt.get("claims")) or bool(guidance.get("guidance_evidence_count"))
+    if not evidence and not ledger:
+        return _component(UNAVAILABLE, reason="no management evidence acquired", gov_findings=len(gov_findings))
+    hit_rate = ledger.get("hit_rate")
+    return _component(
+        AVAILABLE if not serious else PARTIAL,
+        competence_note="Measured from capital allocation, guidance accuracy and execution evidence in M4; integrity is assessed separately from performance.",
+        guidance_commitments=int(ledger.get("counts", {}).get("total") or 0) if isinstance(ledger.get("counts"), dict) else 0,
+        guidance_hit_rate=hit_rate,
+        gov_findings=len(gov_findings),
+        serious_governance_findings=len(serious),
+        integrity_flags=[row.get("rule_id") for row in serious],
+    )
+
+
+def _capital_allocation_component(analysis: dict, redflag_item: dict | None) -> dict:
+    research = analysis.get("research") or {}
+    findings = [row for row in ((redflag_item or {}).get("findings") or []) if str(row.get("rule_id") or "").startswith("CAP_")]
+    if not findings:
+        return _component(UNAVAILABLE, reason="no capital-allocation diagnostics")
+    actionable = [row for row in findings if str(row.get("status") or "") in {"warning", "serious", "critical"}]
+    roic_findings = [row for row in findings if row.get("rule_id") in {"CAP_INCREMENTAL_ROIC", "CAP_ROIC_WACC"}]
+    return _component(
+        AVAILABLE,
+        findings=len(findings),
+        actionable_findings=len(actionable),
+        roic_evidence=[row.get("statement") for row in roic_findings],
+        distribution_evidence=research.get("financial_position") is not None,
+        note="Dividends and net buybacks are assessed via capital-allocation diagnostics; per-share distribution cash flow is not separately available.",
+    )
+
+
+def _competitive_component(analysis: dict, redflag_item: dict | None) -> dict:
+    research = analysis.get("research") or {}
+    biz = research.get("business_model") or {}
+    findings = [row for row in ((redflag_item or {}).get("findings") or []) if str(row.get("rule_id") or "").startswith("BUS_") or str(row.get("rule_id") or "").startswith("IND_")]
+    if not biz.get("claims") and not findings:
+        return _component(UNAVAILABLE, reason="no business/competitive evidence")
+    deterioration = [
+        row
+        for row in findings
+        if str(row.get("rule_id") or "") in {"BUS_STRUCTURAL_DECLINE", "BUS_MARKET_SHARE", "BUS_PRICING_POWER"} and str(row.get("status") or "") in {"warning", "serious", "critical"}
+    ]
+    return _component(
+        AVAILABLE,
+        classification=(biz.get("classification") if isinstance(biz, dict) else None),
+        tags=(biz.get("tags") if isinstance(biz, dict) else None),
+        findings=len(findings),
+        deterioration_signals=[row.get("rule_id") for row in deterioration],
+    )
+
+
+def _conditions_component(analysis: dict) -> dict:
+    conditions = analysis.get("conditions_report") or {}
+    if not conditions:
+        return _component(UNAVAILABLE, reason="no sector/cycle conditions")
+    return _component(
+        AVAILABLE,
+        as_of=conditions.get("as_of"),
+        sector=((analysis.get("market") or {}).get("industry")),
+        note="Sector and cycle context is shared across companies and does not alter intrinsic value.",
+    )
+
+
+def _dependency_component(analysis: dict) -> dict:
+    summary = analysis.get("dependency_summary") or {}
+    if not summary:
+        return _component(UNAVAILABLE, reason="no dependency summary")
+    return _component(
+        AVAILABLE,
+        quantitative_edges=int(summary.get("compiled_active_quantitative_dependencies") or 0),
+        qualitative_edges=int(summary.get("qualitative_edges") or 0),
+        accepted_edges=int(summary.get("accepted_edges") or 0),
+        note="Recursive economic dependencies: quantitative sensitivities are distinguished from qualitative dependencies.",
+        qualitative_weight="qualitative" if int(summary.get("qualitative_edges") or 0) else "quantitative_only",
+    )
+
+
+def _analyst_component(analysis: dict) -> dict:
+    external = analysis.get("external_analyst_comparison") or {}
+    raw = external.get("raw") or {}
+    targets = raw.get("analyst_targets") or {}
+    if not targets.get("targetConsensus"):
+        return _component(UNAVAILABLE, reason="no independent analyst consensus")
+    price = _num((analysis.get("market") or {}).get("price"))
+    consensus = _num(targets.get("targetConsensus"))
+    return _component(
+        AVAILABLE,
+        consensus_target=consensus,
+        target_low=_num(targets.get("targetLow")),
+        target_high=_num(targets.get("targetHigh")),
+        consensus_vs_price=((consensus / price - 1.0) if consensus and price else None),
+        grades_consensus=((raw.get("grades_consensus") or {}).get("consensus")),
+        note="External analyst views are an independent cross-check, never a valuation substitute.",
+    )
+
+
+def _liquidity_component(position: dict | None) -> dict:
+    if not position:
+        return _component(NOT_APPLICABLE, reason="no listing position")
+    if position.get("nontradable"):
+        return _component(UNAVAILABLE, reason="listing is restricted/non-tradable", tradable=False)
+    # Transaction-cost estimates are provided by the rebalancing cost model (7.3C).
+    return _component(PARTIAL, tradable=True, note="Liquidity/transaction-cost detail is completed by the cost model (7.3C-10).", bid_ask_bps=None)
+
+
+def _redflag_component(redflag_item: dict | None) -> dict:
+    if not redflag_item:
+        return _component(UNAVAILABLE, reason="no red-flag assessment")
+    assessment = redflag_item.get("assessment") or {}
+    coverage = redflag_item.get("coverage") or {}
+    if assessment.get("unassessed"):
+        return _component(UNAVAILABLE, reason="issuer unassessed (not healthy)", purchase_eligibility=assessment.get("purchase_eligibility"))
+    return _component(
+        AVAILABLE if coverage.get("overall") == "fully_assessed" else PARTIAL,
+        highest_severity=assessment.get("highest_severity"),
+        purchase_eligibility=assessment.get("purchase_eligibility"),
+        coverage_overall=coverage.get("overall"),
+        actionable_count=assessment.get("actionable_count"),
+        coverage_gaps=redflag_item.get("coverage_gaps"),
+    )
+
+
+def _thesis_component(redflag_item: dict | None) -> dict:
+    thesis = (redflag_item or {}).get("thesis") or {}
+    if not thesis:
+        return _component(UNAVAILABLE, reason="no thesis record")
+    assessment = thesis.get("assessment") if isinstance(thesis.get("assessment"), dict) else {}
+    return _component(
+        AVAILABLE,
+        thesis_status=assessment.get("status") or thesis.get("status"),
+        thesis_state=thesis.get("state"),
+    )
+
+
+def build_security_assessment(
+    issuer: dict,
+    analysis: dict | None,
+    redflag_item: dict | None = None,
+    positions: list[dict] | None = None,
+    *,
+    portfolio_id: str | None = None,
+    inflation: float | None = None,
+    base_currency: str = "EUR",
+) -> dict:
+    """Assemble the unified security assessment for one issuer across its listings."""
+    analysis = analysis or {}
+    valuation = analysis.get("valuation") or {}
+    market = analysis.get("market") or {}
+    eligibility = analysis.get("eligibility") or {}
+    confidence = analysis.get("confidence") or {}
+    listing_positions = positions or []
+    scenarios = investment_return_scenarios(analysis, inflation=inflation) if analysis else {"status": "insufficient_evidence", "refusal_reason": "no_analysis", "confidence": "low"}
+    expected = bounded_expected_return(scenarios)
+
+    # ``eligibility`` is authoritative for the current analysis; fall back to the valuation block
+    # itself for statements-only or conditional records that omit an eligibility section.
+    valuation_available = bool(eligibility.get("valuation_available")) or valuation.get("base_value_per_share") is not None
+    components = {
+        "listing_price": _component(
+            AVAILABLE if market.get("price") is not None else UNAVAILABLE,
+            price=market.get("price"),
+            currency=market.get("price_currency"),
+            as_of=analysis.get("as_of"),
+            source="company_research_market_price" if market.get("price") is not None else None,
+        ),
+        "intrinsic_valuation": _component(
+            AVAILABLE if valuation_available and valuation.get("base_value_per_share") is not None else UNAVAILABLE,
+            base_value_per_share=valuation.get("base_value_per_share"),
+            conditional=bool(eligibility.get("conditional_valuation")),
+            valuation_status=valuation.get("valuation_status"),
+            unresolved_claims=valuation.get("unresolved_claims"),
+            missing_information=(analysis.get("valuation", {}) or {}).get("missing_information"),
+        ),
+        "valuation_uncertainty": _component(
+            AVAILABLE if valuation else UNAVAILABLE,
+            confidence_label=confidence.get("confidence_label"),
+            confidence_score=confidence.get("overall_score_0_100"),
+            method_dispersion=(valuation.get("confidence") or {}).get("method_dispersion_pct"),
+            uncertainty_band=scenarios.get("uncertainty_band"),
+            cost_of_capital_gap=cost_of_capital_gap({"wacc": (valuation.get("cost_of_capital") or {}).get("wacc"), "terminal_growth": (valuation.get("cost_of_capital") or {}).get("terminal_growth")}),
+        ),
+        "reverse_dcf": _component(
+            AVAILABLE if valuation.get("reverse_dcf") else UNAVAILABLE,
+            market_implied=(valuation.get("market_implied_expectations") or {}),
+            break_even=(valuation.get("break_even") or {}),
+        ),
+        "financial_performance": _component(
+            AVAILABLE if ((analysis.get("research") or {}).get("financial_position") or {}).get("metrics") else UNAVAILABLE,
+            metrics=(((analysis.get("research") or {}).get("financial_position")) or {}).get("metrics"),
+        ),
+        "forward_financials": _component(
+            AVAILABLE if ((valuation.get("base_forecast") or {}).get("rows")) else UNAVAILABLE,
+            revenue_growth_cagr=scenarios.get("revenue_growth_forecast_cagr"),
+            shareholder_yield_proxy=scenarios.get("fundamental_fcf_yield"),
+        ),
+        "dividends_and_buybacks": _component(
+            UNAVAILABLE if scenarios.get("distributions_available") is False else PARTIAL,
+            reason=scenarios.get("distributions_gap_note"),
+            distributions_available=scenarios.get("distributions_available"),
+            buybacks_available=scenarios.get("buybacks_available"),
+        ),
+        "management_integrity": _management_component(analysis, redflag_item),
+        "capital_allocation": _capital_allocation_component(analysis, redflag_item),
+        "competitive_position": _competitive_component(analysis, redflag_item),
+        "guidance_credibility": _component(
+            AVAILABLE if (redflag_item or {}).get("ledger") else UNAVAILABLE,
+            hit_rate=((redflag_item or {}).get("ledger") or {}).get("hit_rate"),
+            directional_accuracy=((redflag_item or {}).get("ledger") or {}).get("directional_accuracy"),
+        ),
+        "industry_cycle": _conditions_component(analysis),
+        "economic_exposure": _dependency_component(analysis),
+        "red_flags": _redflag_component(redflag_item),
+        "thesis": _thesis_component(redflag_item),
+        "analyst_comparison": _analyst_component(analysis),
+        "liquidity_costs": _liquidity_component(listing_positions[0] if listing_positions else None),
+        "method_dispersion": _method_dispersion(valuation),
+    }
+    available = sum(1 for row in components.values() if row.get("state") == AVAILABLE)
+    partial = sum(1 for row in components.values() if row.get("state") == PARTIAL)
+    unavailable = sum(1 for row in components.values() if row.get("state") == UNAVAILABLE)
+    applicable = available + partial + unavailable
+
+    listings = []
+    for position in listing_positions:
+        price = _num(position.get("market_price"))
+        base_value = _num(valuation.get("base_value_per_share"))
+        listings.append(
+            {
+                "lot_id": position.get("lot_id"),
+                "listing_id": position.get("listing_id"),
+                "symbol": position.get("symbol"),
+                "exchange": position.get("exchange"),
+                "currency": position.get("currency"),
+                "market_price": price,
+                "price_date": position.get("price_date"),
+                "price_source": position.get("price_source"),
+                "quantity": position.get("quantity"),
+                "market_value_base": position.get("market_value_base"),
+                "nontradable": position.get("nontradable"),
+                "adr_ratio": position.get("adr_ratio"),
+                "valuation_currency": valuation.get("valuation_currency"),
+                "price_vs_intrinsic_pct": ((base_value / price - 1.0) if base_value and price else None),
+                "note": "Listing-specific price/currency/adr ratio preserved; issuer research reused.",
+            }
+        )
+    return {
+        "portfolio_id": portfolio_id,
+        "issuer_id": issuer.get("issuer_id") if issuer else issuer,
+        "ticker": issuer.get("ticker") if issuer else None,
+        "issuer_name": issuer.get("name") if issuer else None,
+        "analysis_ticker": analysis.get("ticker"),
+        "as_of": analysis.get("as_of"),
+        "base_currency": base_currency,
+        "valuation_currency": valuation.get("valuation_currency"),
+        "price_currency": market.get("price_currency"),
+        "components": components,
+        "coverage": {
+            "available": available,
+            "partial": partial,
+            "unavailable": unavailable,
+            "applicable": applicable,
+            "ratio": round((available + 0.5 * partial) / applicable, 4) if applicable else None,
+        },
+        "expected_returns": scenarios,
+        "expected_return_bounded": expected,
+        "eligibility": {
+            "valuation_available": valuation_available,
+            "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
+            "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
+            "manual_review_required": eligibility.get("manual_review_required"),
+            "flags": eligibility.get("flags"),
+        },
+        "listings": listings,
+        "note": "Reusable per-issuer assessment; a missing component is reported as unavailable, never as a healthy or neutral result.",
+    }
+
+
+def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, baseline_return: float, base_currency: str, reason: str) -> dict:
+    """Assessment for an issuer with no company analysis: explicit insufficiency, not fabrication."""
+    fallback = market_baseline_fallback(baseline_return)
+    return {
+        "issuer_id": issuer.get("issuer_id") if issuer else issuer,
+        "ticker": issuer.get("ticker") if issuer else None,
+        "issuer_name": issuer.get("name") if issuer else None,
+        "base_currency": base_currency,
+        "status": "insufficient_evidence",
+        "reason": reason,
+        "components": {
+            "intrinsic_valuation": _component(UNAVAILABLE, reason=reason),
+            "listing_price": _component(AVAILABLE if positions else UNAVAILABLE, price=(positions[0].get("market_price") if positions else None)),
+        },
+        "expected_returns": {"status": "insufficient_evidence", "refusal_reason": reason, "confidence": "low", "fallback_basis": "market_baseline"},
+        "expected_return_bounded": fallback,
+        "eligibility": {"valuation_available": False, "manual_review_required": True, "flags": ["no_company_analysis"]},
+        "listings": [
+            {
+                "lot_id": p.get("lot_id"),
+                "listing_id": p.get("listing_id"),
+                "symbol": p.get("symbol"),
+                "currency": p.get("currency"),
+                "market_price": p.get("market_price"),
+                "market_value_base": p.get("market_value_base"),
+                "nontradable": p.get("nontradable"),
+            }
+            for p in positions or []
+        ],
+        "note": "No company analysis is available; the holding is assessed as insufficient evidence and keeps its current weight. It is not a fabricated opportunity and is never auto-liquidated.",
+    }
+
+
+__all__ = [
+    "AVAILABLE",
+    "NOT_APPLICABLE",
+    "PARTIAL",
+    "UNAVAILABLE",
+    "build_security_assessment",
+    "market_baseline_assessment",
+]

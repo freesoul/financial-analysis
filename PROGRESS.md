@@ -4,6 +4,36 @@ Last updated: 2026-12-24
 
 ## Current status
 
+- **Milestone 7.3: implemented (A–D), read-only; acceptance run complete.** Individual security optimization,
+  portfolio construction and actionable rebalancing. Spec: `docs/19_security_optimization_and_rebalancing_spec.md`
+  (from `docs/02_development_plan/milestone_7.3.md`); sanitised audit: `docs/audit/m7_3_implementation_audit.md`.
+  New modules under `src/invest/portfolio/`: `expected_returns` (1/3/5/10y convergence scenarios with an explicit
+  convergence fraction, fundamental FCF-yield component, no double counting, refusals not fabricated forecasts),
+  `security_assessment` (coverage-honest per-issuer components), `eligibility` (action-specific permissions + red-flag
+  calibration without lowering thresholds), `research_plan` (value-of-information prioritisation; unresolved holdings
+  stay in risk), `research_decisions` (dated, evidence-linked, expiring analyst decisions; AI cannot self-clear),
+  `optimizer` (investable base, projected-gradient mean-variance, equal-risk, downside, uncertainty-adjusted,
+  turnover-penalised; capped/shrunk inputs; current always a candidate), `optimizer_constraints` (hard/soft limits),
+  `security_covariance` (shrunk security covariance, PSD), `concentration` (gross/net overlapping economic factors,
+  marginal impacts), `multiaccount` (broker/listing funding, no cross-broker funding, pending orders, no leverage),
+  `costs`/`costs_defaults` (transaction costs; versioned conditional Luxembourg tax lots, FIFO/AVCO),
+  `decisions`, `counterfactuals` (do-nothing valid; infeasible alternatives excluded), `ai_review` (advisory, public
+  facts only) and `decision_engine` (orchestration + CLI/Markdown/JSON/Excel, private under `.cache/rebuild/portfolio`).
+  CLI: `portfolio security-assessment|opportunities-existing|optimize|rebalance|actions|decision-report`.
+  35 deterministic tests (`tests/portfolio/test_security_optimization.py`) cover expected-return decomposition,
+  refusals, eligibility/permission invariants, optimizer feasibility, locked assets, PSD covariance, costs, FIFO lots,
+  conditional/unknown LU tax, multi-broker funding (positive sell proceeds, no cross-broker funding, purchase-permission
+  enforcement), pending orders, insufficient-evidence decisions, do-nothing and the adverse/concentration case. An
+  independent review found and we fixed: signed sell proceeds, base-vs-local currency sizing, broker-by-account, purchase
+  permissions gated before trades, optimizer budget from actual investable NAV (no leverage), no fabricated feasibility,
+  projection `<= budget`, hard broker/factor constraints evaluated, fundamental-component expected returns, unknown
+  holding period not treated as tax-exempt, validated review decisions, target-row scaling and constraint-aware
+  counterfactuals. Ruff and unfiltered Pylint clean (10.00) on the new modules. Real-portfolio acceptance: 69 issuers
+  assessed; covariance limited (13 monthly observations); turnover-penalised is the only feasible optimiser improvement;
+  rebalance `no_action` because the optimiser's buys fall on issuers without purchase permission (capital stays with
+  analysed issuers); counterfactual recommendation do-nothing; tax-lot coverage ~66% disclosed. No broker mutations, no trade execution,
+  no new subscriptions, no live AI spend, Milestone 8 not started. Private absolute balances omitted (privacy).
+
 - **7.2F free-acquisition strategy (in progress): identifier semantics + autonomous international identification (WP1–WP2).** New `redflags/identifiers.py` keeps every identifier type separate (conid, instrument id, exchange trading symbol, WKN, ISIN, FIGI, MIC, venue, CIK, issuer, share class, ADR) with per-value verification; a trading symbol is never accepted as a WKN (6-char format enforced; `A14Y6H`/`909800` valid, `ABEC`/`TSFA` rejected). The issuer resolver is now a deterministic-before-AI, free-before-paid chain: broker CIK → verified ISIN/OpenFIGI → SEC registry name → SEC ticker → verified WKN/FIGI/OpenFIGI → **Finnhub global `/search`** (primary free identifier for German trading symbols and EU/Asia) → FMP last resort. Finnhub results are bounced onto the SEC registry by ticker and by token-overlap fuzzy name (truncated ADR descriptions), with fund/ETF names, leveraged ETPs and unrelated same-symbol shells explicitly refused. Live identification lifts the real portfolio from 0 to **49/64 research-eligible issuers SEC-reachable** (60/64 identified), with verified mappings persisted for cross-broker reuse and transient 429s cached briefly (never poisoning).
 
 - **Milestones 0–7.1.1: complete and verified.** The engine covers evidence acquisition and identity, global statements, shared conditions, company intelligence, recursive economic dependencies, deterministic valuation, generic research, read-only portfolio accounting, portfolio risk/stress analysis, and numerical validation.

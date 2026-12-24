@@ -1,0 +1,170 @@
+{
+  "as_of": "2026-12-24",
+  "total_issuers_assessed": 67,
+  "decision_classifications": {
+    "increase": 0,
+    "maintain": 0,
+    "reduce": 0,
+    "exit": 0,
+    "monitor": 0,
+    "investigate": 0,
+    "restricted": 0,
+    "insufficient evidence": 69
+  },
+  "research_coverage_fractions": {
+    "company_diagnostics": 0.0746,
+    "independent_valuation": 0.0746,
+    "expected_returns": 0.9254,
+    "management_assessment": 0.0746,
+    "economic_dependencies": 0.0746,
+    "investment_eligibility": 0.0746,
+    "implementable_rebalance_decisions": 0.0,
+    "blocked_decision_count": 201
+  },
+  "research_coverage_issuers": 67,
+  "blocked_decision_count": 201,
+  "covariance": {
+    "status": "limited",
+    "n_observations": 13,
+    "securities_in_matrix": 40,
+    "missing": 5
+  },
+  "optimizer": {
+    "actionable": true,
+    "recommended_method": "turnover_penalized",
+    "convergence": {
+      "status": "constraint_violations"
+    },
+    "methods": {
+      "current": {
+        "expected_return": 0.0461,
+        "volatility": 0.0354,
+        "cash_weight": 0.0778,
+        "turnover": 0.2417,
+        "feasible": false,
+        "binding": [
+          "max_single_position"
+        ]
+      },
+      "risk_budget": {
+        "expected_return": 0.0461,
+        "volatility": 0.0219,
+        "cash_weight": 0.0778,
+        "turnover": 0.4388,
+        "feasible": false,
+        "binding": [
+          "max_turnover"
+        ]
+      },
+      "mean_variance": {
+        "expected_return": 0.0461,
+        "volatility": 0.0219,
+        "cash_weight": 0.0778,
+        "turnover": 0.4388,
+        "feasible": false,
+        "binding": [
+          "max_turnover"
+        ]
+      },
+      "downside": {
+        "expected_return": 0.0461,
+        "volatility": 0.0219,
+        "cash_weight": 0.0778,
+        "turnover": 0.4388,
+        "feasible": false,
+        "binding": [
+          "max_turnover"
+        ]
+      },
+      "uncertainty_adjusted": {
+        "expected_return": 0.0461,
+        "volatility": 0.0219,
+        "cash_weight": 0.0778,
+        "turnover": 0.4388,
+        "feasible": false,
+        "binding": [
+          "max_turnover"
+        ]
+      },
+      "turnover_penalized": {
+        "expected_return": 0.0461,
+        "volatility": 0.0324,
+        "cash_weight": 0.0778,
+        "turnover": 0.2417,
+        "feasible": true,
+        "binding": []
+      }
+    }
+  },
+  "rebalance_status": "no_action",
+  "trades_count": 0,
+  "unfunded_buys": 0,
+  "cash_conservation_ok": true,
+  "tax_statuses": [],
+  "counterfactual_recommendation": "do_nothing",
+  "counterfactual_alternatives": {
+    "do_nothing": {
+      "expected_return": 0.0,
+      "volatility": 0.0283,
+      "hhi": 0.0356,
+      "cost": 0.0,
+      "feasible": true
+    },
+    "apply": {
+      "expected_return": 0.0,
+      "volatility": 0.0324,
+      "hhi": 0.0468,
+      "cost": null,
+      "feasible": true
+    },
+    "cash_only": {
+      "expected_return": 0.0,
+      "volatility": 0.03,
+      "hhi": 0.0401,
+      "cost": null,
+      "feasible": true
+    },
+    "wait": {
+      "expected_return": 0.0,
+      "volatility": 0.0283,
+      "hhi": 0.0356,
+      "cost": 0.0,
+      "feasible": true
+    },
+    "high_confidence": {
+      "expected_return": 0.0,
+      "volatility": 0.0283,
+      "hhi": 0.0356,
+      "cost": null,
+      "feasible": true
+    },
+    "lower_turnover": {
+      "expected_return": 0.0,
+      "volatility": 0.0299,
+      "hhi": 0.0396,
+      "cost": null,
+      "feasible": true
+    }
+  },
+  "concentration_factors_mapped": 5,
+  "disclosures": {
+    "stale_sessions": 0,
+    "stale_prices": 0,
+    "lot_coverage": 0.6639344262295082
+  },
+  "ai_review_status": "unavailable",
+  "calibration_frequent_rules": [
+    "ACC_MARGINS",
+    "ACC_RECEIVABLES",
+    "ACC_FCF_CONVERSION",
+    "CAP_INCREMENTAL_ROIC",
+    "ACC_ACCRUALS",
+    "ACC_AUDITOR_CHANGE",
+    "ACC_CASH_CONVERSION",
+    "ACC_CASH_CYCLE",
+    "ACC_GOODWILL",
+    "ACC_INTEREST_COVERAGE",
+    "ACC_LEVERAGE",
+    "ACC_MATERIAL_WEAKNESS"
+  ]
+}

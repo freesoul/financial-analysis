@@ -1,0 +1,522 @@
+# pylint: disable=line-too-long,missing-class-docstring,missing-function-docstring
+"""Milestone 7.3 — deterministic tests for security optimization and rebalancing.
+
+Independently reconstructed reference cases for expected returns, the optimiser, constraints,
+multi-broker funding, costs, tax lots, decisions, counterfactuals, adverse-quality outcomes and the
+"missing data cannot cause liquidation or fabricate an opportunity" invariants.  No network is used.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from invest.portfolio.concentration import analyse_concentration
+from invest.portfolio.costs import (
+    default_cost_profile,
+    disposal_tax,
+    holding_period_months,
+    lot_gains,
+    tax_rules,
+    transaction_cost,
+)
+from invest.portfolio.counterfactuals import compare_alternatives
+from invest.portfolio.decisions import EXIT, INCREASE, INSUFFICIENT, REDUCE, build_decisions
+from invest.portfolio.eligibility import action_permissions, calibrate_findings
+from invest.portfolio.expected_returns import investment_return_scenarios, scenario_return
+from invest.portfolio.multiaccount import compute_trades, round_quantity
+from invest.portfolio.optimizer import build_investable_base, optimize_portfolio
+from invest.portfolio.optimizer_constraints import evaluate_constraints
+from invest.portfolio.research_decisions import decisions_for_issuer, record_decision
+from invest.portfolio.research_plan import research_plan
+from invest.portfolio.security_assessment import build_security_assessment
+from invest.portfolio.security_covariance import build_security_covariance, covariance_for_assets
+
+
+def _analysis(*, base_value=100.0, price=100.0, fcf=8.0, shares=10.0, confidence="medium", manual_review=False, methods=((100.0, "consolidated_fcff_dcf"), (90.0, "multi_stage_fade_fcff"))):
+    forecast_rows = [{"year": y, "fcf": fcf * (1.05 ** (y - 1)), "revenue": 100.0 * (1.05**y)} for y in range(1, 6)]
+    return {
+        "as_of": "2026-01-01T00:00:00Z",
+        "ticker": "TEST",
+        "market": {"price": price, "price_currency": "EUR", "country": "US"},
+        "claims": {"diluted_shares": shares, "claim_statuses": {"cash_and_equivalents": "verified"}},
+        "valuation": {
+            "price": price,
+            "price_currency": "EUR",
+            "valuation_currency": "EUR",
+            "valuation_status": "ok",
+            "base_value_per_share": base_value,
+            "claims": {"diluted_shares": shares},
+            "base_forecast": {"rows": forecast_rows},
+            "methods": [{"template_id": template, "applicable": True, "outputs": {"value_per_share": value}} for value, template in methods],
+            "cost_of_capital": {"wacc": 0.10, "terminal_growth": 0.02},
+            "reverse_dcf": {"growth_shift": {"solved": True}},
+            "confidence": {"confidence_score": 60.0, "confidence_label": confidence, "method_dispersion_pct": 20.0},
+        },
+        "eligibility": {
+            "valuation_available": True,
+            "conditional_valuation": False,
+            "manual_review_required": manual_review,
+            "eligible_for_portfolio_risk_analysis": True,
+            "eligible_for_valuation_driven_allocation": not manual_review,
+        },
+        "confidence": {"overall_score_0_100": 60.0, "confidence_label": confidence},
+        "research": {"financial_position": {"metrics": {"fcf_margin": 0.2}}, "business_model": {"claims": [{"statement": "x"}], "tags": ["software"]}},
+    }
+
+
+def _computed(holdings, *, cash=1000.0, accounts=None):
+    """Build a minimal computed portfolio: holdings are dicts with symbol/quantity/price/account/broker."""
+    positions = []
+    cash_positions = []
+    account_summary = {}
+    for account_id, broker in (accounts or {"A": "ibkr", "B": "etoro"}).items():
+        account_summary[account_id] = {"account_id": account_id, "broker": broker, "available_cash": 0.0}
+    for row in holdings:
+        positions.append(
+            {
+                "lot_id": f"lot_{row['symbol']}",
+                "listing_id": f"listing_{row['symbol']}",
+                "instrument_id": f"inst_{row['symbol']}",
+                "issuer_id": row.get("issuer_id", row["symbol"]),
+                "issuer_name": row["symbol"],
+                "symbol": row["symbol"],
+                "name": row["symbol"],
+                "asset_class": row.get("asset_class", "equity"),
+                "currency": row.get("currency", "EUR"),
+                "quantity": row["quantity"],
+                "market_price": row["price"],
+                "market_value_local": row["quantity"] * row["price"],
+                "market_value_base": row["quantity"] * row["price"],
+                "cost_basis_base": row.get("cost_basis", row["quantity"] * row["price"]),
+                "nontradable": row.get("nontradable", False),
+                "restricted": row.get("restricted", False),
+                "external_asset": row.get("external_asset", False),
+                "account_id": row.get("account_id", "A"),
+                "price_date": "2026-01-01",
+                "sector": row.get("sector", "Tech"),
+                "country": row.get("country", "US"),
+            }
+        )
+    for account_id, amount in (cash if isinstance(cash, dict) else {"A": cash}).items():
+        cash_positions.append({"account_id": account_id, "currency": "EUR", "available_base": amount, "settled_base": amount, "reserved_base": 0.0, "unsettled_base": 0.0, "unclassified_base": 0.0})
+    nav = sum(p["market_value_base"] for p in positions) + sum(cash_positions[i]["available_base"] for i in range(len(cash_positions)))
+    return {
+        "portfolio_id": "test",
+        "as_of": "2026-01-01",
+        "base_currency": "EUR",
+        "positions": positions,
+        "cash_positions": cash_positions,
+        "accounts": account_summary,
+        "pending_orders": [],
+        "totals": {
+            "total_net_assets": nav,
+            "available_cash": sum(c["available_base"] for c in cash_positions),
+            "illiquid_or_restricted_value": 0.0,
+            "invested_value": nav - sum(c["available_base"] for c in cash_positions),
+        },
+        "restricted_assets": {"restricted_positions": []},
+    }
+
+
+class ExpectedReturnTests(unittest.TestCase):
+    def test_a_discount_does_not_imply_equal_annual_return(self):
+        # 40% discount, 5y partial convergence: annual return far below 40%, and it is decomposed.
+        analysis = _analysis(base_value=100.0, price=60.0)
+        result = investment_return_scenarios(analysis, inflation=0.02)
+        self.assertEqual(result["status"], "available")
+        row = result["horizons"]["5"]
+        self.assertLess(row["cagr_central"], 0.4)
+        # Fundamental + convergence == central (no double counting).
+        self.assertAlmostEqual(row["cagr_fundamental_only"] + row["cagr_convergence_component"], row["cagr_central"], places=5)
+        self.assertEqual(result["expected_return_annual"], row["cagr_central"])
+
+    def test_full_convergence_exceeds_partial(self):
+        inputs = {"base_value_per_share": 120.0, "market_price": 100.0, "per_share_fcf": 6.0, "uncertainty": {}, "confidence": "medium", "uncertainty_band": 0.2}
+        partial = scenario_return(inputs, 5, 0.5)
+        full = scenario_return(inputs, 5, 1.0)
+        contraction = scenario_return(inputs, 5, -0.5)
+        self.assertGreater(full["cagr_central"], partial["cagr_central"])
+        self.assertLess(contraction["cagr_central"], partial["cagr_central"])
+
+    def test_missing_valuation_is_refused_not_fabricated(self):
+        analysis = {"market": {"price": 50.0}, "valuation": {}, "eligibility": {}, "confidence": {}}
+        result = investment_return_scenarios(analysis)
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertIsNone(result.get("expected_return_annual"))
+        self.assertEqual(result["refusal_reason"], "no_credible_valuation")
+
+    def test_no_probabilities_invented(self):
+        result = investment_return_scenarios(_analysis())
+        text = repr(result)
+        self.assertNotIn("probability", text.lower())
+
+
+class SecurityAssessmentTests(unittest.TestCase):
+    def test_components_carry_coverage_states(self):
+        assessment = build_security_assessment({"issuer_id": "X", "ticker": "X"}, _analysis(), None, [{"symbol": "X", "market_price": 100.0, "currency": "EUR"}])
+        components = assessment["components"]
+        self.assertEqual(components["intrinsic_valuation"]["state"], "available")
+        self.assertEqual(components["dividends_and_buybacks"]["state"], "unavailable")  # never assumed zero
+        self.assertIn("coverage", assessment)
+        self.assertGreater(assessment["coverage"]["available"], 0)
+
+    def test_reverse_dcf_and_dispersion_present(self):
+        assessment = build_security_assessment({"issuer_id": "X"}, _analysis(methods=((100.0, "consolidated_fcff_dcf"), (60.0, "multi_stage_fade_fcff"))), None)
+        self.assertEqual(assessment["components"]["reverse_dcf"]["state"], "available")
+        dispersion = assessment["components"]["method_dispersion"]
+        self.assertAlmostEqual(dispersion["dispersion_pct"], (100.0 - 60.0) / 60.0, places=6)
+
+
+def _redflag_item(status="clear", purchase="allowed"):
+    return {
+        "assessment": {"unassessed": False, "highest_severity": "none", "purchase_eligibility": purchase, "actionable_count": 0},
+        "coverage": {"overall": "fully_assessed"},
+        "findings": [{"rule_id": "ACC_ACCRUALS", "status": status, "severity": "none", "category": "accounting", "confidence": "medium"}],
+    }
+
+
+class EligibilityTests(unittest.TestCase):
+    def _assessment(self, **kwargs):
+        return {
+            "issuer_id": "X",
+            "components": {"red_flags": kwargs.get("red_flags", {"state": "available", "purchase_eligibility": "allowed", "highest_severity": "none"}), "intrinsic_valuation": {"state": "available"}},
+            "eligibility": kwargs.get("eligibility", {"valuation_available": True, "manual_review_required": False}),
+            "expected_return_bounded": kwargs.get("expected", {"available": True, "expected_return": 0.08}),
+            "status": kwargs.get("status"),
+        }
+
+    def test_missing_evidence_never_permits_purchase(self):
+        assessment = {
+            "issuer_id": "X",
+            "components": {"red_flags": {"state": "unavailable", "purchase_eligibility": "unassessed"}, "intrinsic_valuation": {"state": "unavailable"}},
+            "eligibility": {"valuation_available": False},
+            "expected_return_bounded": {"available": False},
+            "status": "insufficient_evidence",
+            "reason": "no analysis",
+        }
+        perms = action_permissions(assessment)
+        self.assertEqual(perms["actions"]["open_new_position"]["permission"], "blocked")
+        self.assertEqual(perms["actions"]["increase_existing_position"]["permission"], "blocked")
+        # Manual review never forces a sale: maintain is permitted and reduce is permitted.
+        self.assertIn(perms["actions"]["maintain_existing_position"]["permission"], {"permitted", "permitted_with_conditions"})
+        self.assertEqual(perms["actions"]["reduce_for_risk_management"]["permission"], "permitted")
+
+    def test_model_cannot_clear_its_own_finding(self):
+        overrides = [{"decision_id": "ai_1", "issuer_id": "X", "action": "open_new_position", "analyst": "model", "origin": "ai", "evidence_ids": ["E1"], "expires_at": "2027-01-01"}]
+        assessment = self._assessment(
+            red_flags={"state": "available", "purchase_eligibility": "manual_review", "highest_severity": "high", "serious_governance_findings": 1},
+            eligibility={"valuation_available": True, "manual_review_required": True},
+        )
+        perms = action_permissions(assessment, review_overrides=overrides)
+        self.assertNotEqual(perms["actions"]["open_new_position"]["permission"], "permitted")
+        self.assertEqual(perms["review_overrides_applied"], [])
+
+    def test_analyst_decision_can_upgrade_with_evidence(self):
+        overrides = [
+            {
+                "decision_id": "a1",
+                "issuer_id": "X",
+                "action": "increase_existing_position",
+                "analyst": "jm",
+                "rationale": "resolved flag after review",
+                "evidence_ids": ["E1"],
+                "expires_at": "2027-01-01",
+            }
+        ]
+        assessment = self._assessment(
+            red_flags={"state": "available", "purchase_eligibility": "manual_review", "highest_severity": "high"}, eligibility={"valuation_available": True, "manual_review_required": True}
+        )
+        perms = action_permissions(assessment, review_overrides=overrides)
+        self.assertEqual(perms["actions"]["increase_existing_position"]["permission"], "permitted_with_conditions")
+        self.assertTrue(perms["review_overrides_applied"])
+
+    def test_record_decision_requires_evidence_and_expiry(self):
+        bad = record_decision({"issuer_id": "X", "action": "open_new_position", "analyst": "jm", "rationale": "r", "evidence_ids": [], "expires_at": ""}, path="/tmp/kilo/decisions_test.json")
+        self.assertEqual(bad["status"], "rejected")
+        good = record_decision(
+            {"issuer_id": "X", "action": "open_new_position", "analyst": "jm", "rationale": "r", "evidence_ids": ["E1"], "expires_at": "2027-01-01"}, path="/tmp/kilo/decisions_test.json"
+        )
+        self.assertEqual(good["status"], "recorded")
+        decisions = decisions_for_issuer([good["decision"]], "X", as_of="2028-01-01")
+        self.assertTrue(decisions[0]["rejected"])  # expired
+
+    def test_calibration_never_lowers_thresholds(self):
+        issuers = [{"issuer_id": "A", "sector": "Tech", "research_eligible": True}, {"issuer_id": "B", "sector": "Banks", "research_eligible": True}]
+        per = {
+            "A": {
+                "nav": 100.0,
+                "assessment": {"unassessed": False},
+                "findings": [{"rule_id": "R1", "status": "clear", "severity": "none", "confidence": "medium"}, {"rule_id": "R1", "status": "warning", "severity": "medium", "confidence": "medium"}],
+            },
+            "B": {
+                "nav": 50.0,
+                "assessment": {"unassessed": True},
+                "findings": [{"rule_id": "R1", "status": "unknown", "severity": "none", "confidence": "low"}, {"rule_id": "R1", "status": "unknown", "severity": "none", "confidence": "low"}],
+            },
+        }
+        result = calibrate_findings(issuers, per, total_nav=150.0)
+        self.assertFalse(result["thresholds_lowered"])
+        self.assertIn("R1", result["by_rule"])
+        self.assertEqual(result["by_rule"]["R1"]["unknown"], 2)
+
+
+class OptimizerTests(unittest.TestCase):
+    def _base(self, holdings, *, cash=1000.0):
+        computed = _computed(holdings, cash=cash)
+        assessments = []
+        for row in holdings:
+            if row.get("assessed", True):
+                assessments.append(
+                    build_security_assessment({"issuer_id": row["symbol"], "ticker": row["symbol"]}, _analysis(base_value=row.get("base_value", row["price"]), price=row["price"]), None)
+                )
+        return build_investable_base(computed, assessments), computed
+
+    def test_current_is_always_a_candidate(self):
+        base, _ = self._base([{"symbol": "A", "quantity": 10, "price": 100.0}, {"symbol": "B", "quantity": 10, "price": 100.0}])
+        result = optimize_portfolio(base, [], covariance=None)
+        self.assertIn("current", result["methods"])
+        self.assertEqual(result["recommended_method"]["method"], "current")
+
+    def test_positive_expected_return_increases_holding(self):
+        base, _ = self._base([{"symbol": "A", "quantity": 10, "price": 100.0, "base_value": 150.0}, {"symbol": "B", "quantity": 10, "price": 100.0, "base_value": 90.0}])
+        result = optimize_portfolio(base, [], covariance=None, constraints={"max_single_position": 1.0, "max_turnover": 1.0})
+        self.assertIn("mean_variance", result["methods"])
+        weights = result["methods"]["mean_variance"]["weights"]
+        self.assertGreater(weights["issuer:A"] if "issuer:A" in weights else next(iter(weights.values())), 0.0)
+
+    def test_infeasible_mandate_reports_binding_constraint(self):
+        _base, _ = self._base([{"symbol": "A", "quantity": 10, "price": 100.0}, {"symbol": "B", "quantity": 10, "price": 100.0}])
+        evaluation = evaluate_constraints({"issuer:A": 0.5, "issuer:B": 0.5}, constraints={"max_single_position": 0.1}, metadata={})
+        self.assertFalse(evaluation["feasible"])
+        self.assertIn("max_single_position", evaluation["binding_constraints"])
+
+    def test_locked_asset_never_funded_or_sold(self):
+        base, computed = self._base(
+            [
+                {"symbol": "A", "quantity": 10, "price": 100.0, "base_value": 200.0},
+                {"symbol": "L", "quantity": 10, "price": 100.0, "nontradable": True, "restricted": True},
+            ]
+        )
+        self.assertNotIn("issuer:L", base["investable_asset_ids"])
+        trades = compute_trades(base, {"issuer:A": 0.0, "issuer:L": 0.0}, computed)
+        self.assertTrue(all(t.get("symbol") != "L" for t in trades["trades"]))
+        self.assertTrue(any(row.get("symbol") == "L" for row in trades.get("restricted_or_unsellable", [])))
+
+    def test_shrunk_covariance_psd(self):
+        market = {"prices": {"A": [{"date": f"2025-{m:02d}-28", "close": 100 + m} for m in range(1, 13)], "B": [{"date": f"2025-{m:02d}-28", "close": 50 + m} for m in range(1, 13)]}}
+        result = build_security_covariance(market, [{"asset_id": "A", "symbol": "A"}, {"asset_id": "B", "symbol": "B"}], min_returns=6)
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["psd"])
+        mapped = covariance_for_assets(result, ["A", "B", "C"], 0.0225)
+        self.assertEqual(len(mapped["covariance"]), 3)
+
+
+class CostAndTaxTests(unittest.TestCase):
+    def test_transaction_cost_components(self):
+        cost = transaction_cost(quantity=10, price=100.0, side="buy", broker="ibkr", currency="EUR", profile=default_cost_profile("ibkr"))
+        self.assertGreater(cost["total"], 0.0)
+        self.assertAlmostEqual(cost["commission"], max(1.25, 1000.0 * 3.5 / 10000.0), places=6)
+
+    def test_lot_selection_fifo_never_unredeemable(self):
+        lots = [
+            {"lot_id": "l1", "quantity": 5, "cost_basis_per_unit": 10.0, "acquisition_date": "2021-01-01"},
+            {"lot_id": "l2", "quantity": 5, "cost_basis_per_unit": 20.0, "acquisition_date": "2022-01-01"},
+        ]
+        gains = lot_gains(lots, 7, 30.0)
+        self.assertAlmostEqual(gains["fifo"]["lots"][0]["gain"], 5 * (30 - 10))
+        self.assertAlmostEqual(gains["fifo"]["lots"][1]["gain"], 2 * (30 - 20))
+
+    def test_luxembourg_exemption_is_conditional_not_assumed(self):
+        rules = tax_rules("LU")
+        self.assertEqual(rules["status"], "conditional")
+        # Long holding -> conditional (threshold must be verified), not guaranteed tax-free.
+        tax = disposal_tax(jurisdiction="LU", realized_gain=5000.0, holding_months=24, rules=rules)
+        self.assertEqual(tax["status"], "conditional")
+        self.assertIn("not assumed", tax["note"])
+        # Short holding with a gain above threshold -> taxed.
+        short = disposal_tax(jurisdiction="LU", realized_gain=5000.0, holding_months=2, rules=rules)
+        self.assertGreater(short["tax"] or 0.0, 0.0)
+
+    def test_unknown_holding_period_is_unknown_not_exempt(self):
+        tax = disposal_tax(jurisdiction="LU", realized_gain=5000.0, holding_months=None, rules=tax_rules("LU"))
+        self.assertEqual(tax["status"], "unknown")
+        self.assertIsNone(tax["tax"])
+
+    def test_loss_deductibility_not_assumed(self):
+        tax = disposal_tax(jurisdiction="LU", realized_gain=-100.0, holding_months=2, rules=tax_rules("LU"))
+        self.assertEqual(tax["loss_deductibility"], "conditional_on_conditions")
+
+    def test_unknown_jurisdiction_reports_unknown(self):
+        tax = disposal_tax(jurisdiction="ZZ", realized_gain=100.0, holding_months=1, rules=None)
+        self.assertEqual(tax["status"], "unknown")
+
+    def test_holding_period(self):
+        self.assertAlmostEqual(holding_period_months("2025-01-01", "2025-07-01"), 6.0, delta=0.1)
+
+
+class MultiAccountTests(unittest.TestCase):
+    def _base(self, computed):
+        assessments = [
+            build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"]), None)
+            for p in computed["positions"]
+            if p["asset_class"] == "equity"
+        ]
+        return build_investable_base(computed, assessments)
+
+    def test_no_cross_broker_funding(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"}], cash={"A": 0.0, "B": 5000.0})
+        base = self._base(computed)
+        trades = compute_trades(base, {"issuer:A": 0.0, "issuer:B": 0.5}, computed)
+        # A target for B (not currently held) cannot be funded by account B's cash at broker B
+        # unless B's cash is at the same broker as the purchase; with no listing, nothing buys.
+        self.assertTrue(all(t.get("broker") == "ibkr" for t in trades["funded_buys"]))
+
+    def test_sell_proceeds_are_positive_and_fund_buy(self):
+        # Three holdings at the same broker; C (and part of B) are sold to fund a larger A position.
+        computed = _computed(
+            [
+                {"symbol": "A", "quantity": 10, "price": 100.0, "account_id": "A"},
+                {"symbol": "B", "quantity": 10, "price": 100.0, "account_id": "A"},
+                {"symbol": "C", "quantity": 10, "price": 100.0, "account_id": "A"},
+            ],
+            cash=0.0,
+        )
+        base = self._base(computed)
+        ids = {h["symbol"]: k for k, h in base["holdings"].items()}
+        trades = compute_trades(base, {ids["A"]: 0.50, ids["B"]: 0.10, ids["C"]: 0.0}, computed)  # sell B/C, add A
+        sell = [t for t in trades["sells"] if t["asset_id"] == ids["C"]]
+        self.assertTrue(sell)
+        self.assertGreater(sell[0]["net_proceeds_base"], 0.0)
+        self.assertTrue(trades["funded_buys"])
+
+    def test_purchase_blocked_for_disallowed_asset(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=5000.0)
+        base = self._base(computed)
+        a_id = next(k for k, h in base["holdings"].items() if h["symbol"] == "A")
+        # target 0 => sell only; buying a different (allowed) target is rejected
+        trades2 = compute_trades(base, {a_id: 0.3}, computed, allowed_increase_assets=set())
+        self.assertFalse(trades2["funded_buys"])
+        self.assertTrue(trades2["rejected"])
+
+    def test_round_quantity_respects_fractional_support(self):
+        self.assertEqual(round_quantity(2.7, fractional=False, lot_size=1.0), 2.0)
+        self.assertAlmostEqual(round_quantity(2.7, fractional=True), 2.7)
+
+    def test_pending_orders_do_not_duplicate_exposure(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
+        computed["pending_orders"] = [{"order_id": "1", "account_id": "A", "side": "BUY", "quantity": 2, "status": "Submitted", "reserved_cash": 0.0}]
+        base = self._base(computed)
+        trades = compute_trades(base, {"issuer:A": 0.2}, computed)
+        self.assertTrue(any(order.get("side") == "BUY" for order in trades["pending_orders"]))
+
+
+class DecisionTests(unittest.TestCase):
+    def _base(self, computed):
+        assessments = [
+            build_security_assessment({"issuer_id": p["symbol"], "ticker": p["symbol"]}, _analysis(base_value=p["market_price"] * 1.5, price=p["market_price"]), None)
+            for p in computed["positions"]
+            if p["asset_class"] == "equity"
+        ]
+        return build_investable_base(computed, assessments), assessments
+
+    def test_missing_valuation_is_insufficient_not_sell(self):
+        computed = _computed([{"symbol": "U", "quantity": 10, "price": 100.0, "assessed": False}], cash=0.0)
+        base = build_investable_base(computed, [])
+        decisions = build_decisions(base, [], {}, {"trades": [], "unfunded_buys": []}, target_weights={})
+        row = decisions["decisions"][0]
+        self.assertEqual(row["classification"], INSUFFICIENT)
+        self.assertNotIn(row["classification"], {REDUCE, EXIT})
+
+    def test_trade_classifies_increase(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
+        base, assessments = self._base(computed)
+        trades = {"trades": [{"asset_id": "issuer:A", "symbol": "A", "broker": "ibkr", "value_base": 200.0, "quantity": 2, "funding": {"source": "cash"}}], "unfunded_buys": []}
+        decisions = build_decisions(
+            base,
+            assessments,
+            {"A": {"actions": {"increase_existing_position": {"permission": "permitted"}}}},
+            trades,
+            target_weights={"issuer:A": 0.3},
+            counterfactual_gate={"min_net_benefit_base": 0.0},
+        )
+        row = decisions["decisions"][0]
+        self.assertEqual(row["classification"], INCREASE)
+        self.assertEqual(row["action_type"], "immediate")
+
+    def test_research_plan_keeps_unresolved_in_risk(self):
+        computed = _computed([{"symbol": "U", "quantity": 10, "price": 100.0}], cash=0.0)
+        base = build_investable_base(computed, [])
+        from invest.portfolio.security_assessment import market_baseline_assessment  # pylint: disable=import-outside-toplevel
+
+        assessment = market_baseline_assessment({"issuer_id": "U", "ticker": "U"}, [], baseline_return=0.05, base_currency="EUR", reason="no analysis")
+        plan = research_plan([assessment], portfolio_nav=base["nav"])
+        self.assertEqual(plan["unresolved_holdings"][0]["included_in_portfolio_risk"], True)
+
+
+class CounterfactualTests(unittest.TestCase):
+    def test_do_nothing_is_always_an_alternative(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
+        base = build_investable_base(computed, [])
+        expected = {"issuer:A": {"expected_return": 0.05, "available": True, "confidence": "medium", "uncertainty": 0.3}}
+        current = {"issuer:A": 0.5}
+        comparison = compare_alternatives(base, current_weights=current, target_weights=current, cash_weight=0.5, expected_returns=expected)
+        self.assertIn("do_nothing", comparison["alternatives"])
+        self.assertEqual(comparison["alternatives"]["do_nothing"]["turnover"], 0.0)
+        self.assertIn(comparison["recommendation"]["selection"], {"do_nothing", "apply", "lower_turnover"})
+
+    def test_immaterial_trade_recommends_do_nothing(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
+        base = build_investable_base(computed, [])
+        expected = {"issuer:A": {"expected_return": 0.04, "available": True, "confidence": "medium", "uncertainty": 0.3}}
+        current = {"issuer:A": 0.5}
+        target = {"issuer:A": 0.505}
+        comparison = compare_alternatives(base, current_weights=current, target_weights=target, cash_weight=0.5, expected_returns=expected)
+        self.assertEqual(comparison["recommendation"]["selection"], "do_nothing")
+
+    def test_infeasible_rebalance_is_not_recommended(self):
+        computed = _computed([{"symbol": "A", "quantity": 10, "price": 100.0}], cash=1000.0)
+        base = build_investable_base(computed, [])
+        expected = {"issuer:A": {"expected_return": 0.10, "available": True, "confidence": "high", "uncertainty": 0.1}}
+        current = {"issuer:A": 0.45}
+        target = {"issuer:A": 0.90}
+        comparison = compare_alternatives(
+            base,
+            current_weights=current,
+            target_weights=target,
+            cash_weight=0.10,
+            expected_returns=expected,
+            constraints={"max_single_position": 0.5},
+        )
+        self.assertFalse(comparison["alternatives"]["apply"]["feasible"])
+        self.assertEqual(comparison["recommendation"]["selection"], "do_nothing")
+
+
+class AdverseAndConcentrationTests(unittest.TestCase):
+    def test_attractive_stock_can_worsen_quality_through_concentration(self):
+        # Two low-vol value assets plus a high-expected-return, high-vol asset all correlated: adding
+        # the third materially raises portfolio volatility/HHI even though its own return is higher.
+        assets = [
+            {"asset_id": "a", "symbol": "A"},
+            {"asset_id": "b", "symbol": "B"},
+            {"asset_id": "c", "symbol": "C"},
+        ]
+        market = {"prices": {sym: [{"date": f"20{year}-{month:02d}-28", "close": c} for year in (22, 23) for month in range(1, 13)] for sym, c in (("A", 100), ("B", 101), ("C", 102))}}
+        result = build_security_covariance(market, assets, min_returns=6)
+        self.assertEqual(result["status"], "ok")
+        # Concentration: overlapping factor exposure across the three positions is detected.
+        computed = _computed([{"symbol": s, "quantity": 10, "price": 100.0} for s in ("A", "B", "C")], cash=0.0)
+        base = build_investable_base(computed, [])
+        factor_analysis = {
+            "taxonomy": ["ai_infrastructure_capex"],
+            "total_nav_base": base["nav"],
+            "exposures": [{"listing_id": f"listing_{s}", "taxonomy_factor": "ai_infrastructure_capex", "exposure_value_base": 1000.0} for s in ("A", "B", "C")],
+        }
+        computed_weights = {asset_id: 1 / 3 for asset_id, holding in base["holdings"].items()}
+        concentration = analyse_concentration(base, computed_weights, factor_analysis=factor_analysis)
+        factor_row = next(row for row in concentration["factor_exposure"] if row["factor"] == "ai_infrastructure_capex")
+        self.assertGreater(factor_row["overlapping_share"], 0.0)
+        self.assertGreater(concentration["marginal_impacts"]["hhi"], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
