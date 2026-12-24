@@ -6,9 +6,14 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+import re
 import tempfile
-from datetime import UTC, datetime
+import urllib.parse
+import xml.etree.ElementTree as ET
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from ..artifacts import iso_utc
@@ -394,30 +399,117 @@ def _news_items_from_evidence(evidence: list[dict], company_id: str) -> list[dic
     return items
 
 
-def _run_r9_research_loop(*, depth: str, state: dict, as_of) -> dict:
-    """Run the deterministic R9 research loop over a stage-gap registry.
+def _news_date(value) -> datetime | None:
+    try:
+        try:
+            date = datetime.fromisoformat(str(value))
+        except ValueError:
+            date = parsedate_to_datetime(str(value))
+        return date.astimezone(UTC) if date.tzinfo else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
-    Adapters are offline: they never perform live re-acquisition in the default pipeline, so the artifact
-    honestly records which material gaps remain open/refused (routes_unavailable) rather than fabricating
-    resolution. Depth selects the policy objectives/thresholds, so quick/standard/deep differ by stopping
-    criteria, not merely by round count.
-    """
+
+def _acquire_news_rss(*, http, identity: dict, market: dict, evidence: list[dict], as_of: datetime, depth: str, budget: dict, max_items: int = 15) -> dict:
+    """Acquire one bounded RSS result set; undated and post-cutoff items are excluded."""
+    result = {"evidence": [], "new_usable_evidence_count": 0, "requests": 0, "cost_eur": 0.0, "error": None}
+    if depth not in {"standard", "deep"} or http is None:
+        return result
+    if any(
+        row.get("kind") == "news_headline" and (date := _news_date((row.get("metadata") or {}).get("published") or row.get("published"))) and as_of - timedelta(days=90) <= date <= as_of
+        for row in evidence
+    ):
+        return result
+    if budget["remaining_http_requests"] < 1 or budget["remaining_document_bytes"] < 1:
+        result["error"] = "news_rss: budget exhausted"
+        return result
+    terms = [str(market.get(key) or "").strip() for key in ("industry", "sector")]
+    query = " ".join([identity.get("name") or identity.get("ticker") or "", *[term for term in terms if term][:2]])
+    url = "https://news.google.com/rss/search?" + urllib.parse.urlencode({"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"})
+    result["requests"] = 1
+    try:
+        response = http.get(url, provider="news_rss")
+        if response.status != 200:
+            raise ValueError(f"HTTP {response.status}")
+        root = ET.fromstring(response.body)
+        remaining = budget["remaining_document_bytes"]
+        for item in root.findall(".//item")[:max_items]:
+            title = re.sub(r"\s+", " ", item.findtext("title") or "").strip()
+            published = _news_date(item.findtext("pubDate"))
+            if not title or not published or published > as_of:
+                continue
+            link = (item.findtext("link") or "").strip()
+            snippet = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", item.findtext("description") or "")).strip()[:1000]
+            text = f"{title}. {snippet}"[:1200]
+            size = len(text.encode("utf-8"))
+            if size > remaining:
+                break
+            remaining -= size
+            digest = hashlib.sha256(f"{title}:{link}".encode()).hexdigest()[:10]
+            result["evidence"].append(
+                {
+                    "evidence_id": f"RES_NEWS_{identity.get('ticker') or identity.get('company_id')}_{digest}",
+                    "company_id": identity.get("company_id"),
+                    "kind": "news_headline",
+                    "provider": "Public RSS (Google News)",
+                    "publisher": item.findtext("source") or "news publisher",
+                    "title": title,
+                    "text": text,
+                    "url": link or url,
+                    "available_at": published.isoformat(),
+                    "numeric_use_allowed": False,
+                    "metadata": {"published": published.isoformat(), "query": query, "numeric_use_allowed": False},
+                }
+            )
+        result["new_usable_evidence_count"] = len(result["evidence"])
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        result["error"] = f"news_rss {url}: {type(exc).__name__}: {exc}"
+    return result
+
+
+def _run_r9_research_loop(*, depth: str, state: dict, as_of, acquisition=None, http=None, identity=None, market=None, financial_package=None, geo_segments=None, conditions=None) -> dict:
+    """Execute bounded live news and deterministic re-extraction adapters."""
     policy = research_policy_for_depth(depth)
-    adapters: dict = {}
+    acquisition = acquisition if acquisition is not None else state
+    identity, market, financial_package = identity or {}, market or {}, financial_package or {}
+    evidence = acquisition.setdefault("evidence", [])
+    attempted_news = False
 
-    def _no_live_adapter(gap, _state, _budget):  # pragma: no cover - exercised via loop semantics
-        return {
-            "evidence": [],
-            "new_usable_evidence_count": 0,
-            "requests": 0,
-            "cost_eur": 0.0,
-            "error": None,
-            "state_updates": {},
-        }
+    def news_adapter(_gap, _state, budget):
+        nonlocal attempted_news
+        if attempted_news:
+            return {"error": "news_rss already attempted", "requests": 0}
+        attempted_news = True
+        result = _acquire_news_rss(http=http, identity=identity, market=market, evidence=evidence, as_of=as_of, depth=depth, budget=budget)
+        assessment = assess_news_evidence(items=_news_items_from_evidence([*evidence, *result["evidence"]], identity.get("company_id")), identity=identity, as_of=as_of)
+        if result["error"]:
+            assessment["limitations"].append(result["error"])
+        events = [event for event in assessment["events"] if event.get("verdict") not in {"irrelevant", "stale"}]
+        result.update({"resolved": bool(events), "state_updates": {"news": {**assessment, "items": events}}})
+        return result
 
-    for stage in policy.objectives:
-        adapters[stage] = _no_live_adapter
-    artifact = run_research_loop(state=state, acquisition=state, policy=policy, adapters=adapters, as_of=as_of)
+    def guidance_adapter(_gap, _state, _budget):
+        guidance = build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"))
+        return {"state_updates": {"guidance": guidance}, "resolved": bool(guidance.get("available")), "requests": 0, "cost_eur": 0.0}
+
+    def classification_adapter(_gap, _state, _budget):
+        candidate = classify_company(None, evidence, market).to_dict()
+        # A deterministic candidate cannot adjudicate a previously conflicting classification on its own.
+        return {"state_updates": {"classification_candidate": candidate}, "resolved": False, "requests": 0, "cost_eur": 0.0}
+
+    def geo_adapter(gap, _state, _budget):
+        assessment = investigate_geopolitical_exposure(
+            identity=identity, classification=state.get("classification") or {}, segments=geo_segments or {}, evidence=evidence, conditions=conditions or {}, as_of=as_of
+        )
+        risks = (assessment.get("narrative_links") or {}).get("risk_evidence") or []
+        updates = {"geopolitical": {"assessment": assessment, "risk_evidence": risks}}
+        return {"state_updates": updates, "resolved": gap.stage == "geopolitical" and bool(risks), "requests": 0, "cost_eur": 0.0}
+
+    def dependency_adapter(_gap, _state, budget):
+        return {"requests": 0, "cost_eur": 0.0, "error": f"dependency acquisition deferred: no additional AI rounds; remaining budget {budget}"}
+
+    adapters = {"news": news_adapter, "guidance": guidance_adapter, "classification": classification_adapter, "geopolitical": geo_adapter, "segments": geo_adapter, "dependencies": dependency_adapter}
+    artifact = run_research_loop(state=state, acquisition=acquisition, policy=policy, adapters=adapters, as_of=as_of)
     artifact["gaps_collected"] = [gap.to_dict() for gap in collect_research_gaps(state, as_of=as_of)]
     return artifact
 
@@ -895,6 +987,51 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         profile["require_specialized"] = True
         profile["specialized_inputs"] = _acquire_specialized_inputs(archetype, profile, financial_package)
         interventions.append(f"specialized_routing:{archetype}")
+    # Acquire within the loop before company research consumes the evidence.
+    loop_identity = {**identity, "company_id": company_id, "ticker": ticker}
+    geo_segments = {
+        "segments": classification.to_dict().get("segment_classifications") or [],
+        "period": _geo_period(financial_package),
+        "consolidated_revenue": financial_package["company_inputs"]["actuals"].get("revenue"),
+        "total_assets": financial_package["company_inputs"]["actuals"].get("total_assets"),
+    }
+    initial_geo = investigate_geopolitical_exposure(
+        identity=loop_identity, classification=classification.to_dict(), segments=geo_segments, evidence=evidence, conditions=acquisition["conditions_report"], as_of=as_of
+    )
+    recent_news = [
+        row
+        for row in evidence
+        if row.get("kind") == "news_headline" and (published := _news_date((row.get("metadata") or {}).get("published") or row.get("published"))) and as_of - timedelta(days=90) <= published <= as_of
+    ]
+    initial_news = assess_news_evidence(items=_news_items_from_evidence(recent_news, company_id), identity=loop_identity, as_of=as_of)
+    loop_state = {
+        "company_id": company_id,
+        "classification": classification.to_dict(),
+        "guidance": build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency")),
+        "peers": peers,
+        "dependencies": dependencies,
+        "operating_drivers": extract_operating_drivers(classification=classification.to_dict(), segment_financials=profile.get("segment_financials") or {}, evidence=evidence, as_of=as_of),
+        "segmentation": segmentation,
+        "geopolitical": {
+            "assessment": initial_geo,
+            "risk_evidence": (initial_geo.get("narrative_links") or {}).get("risk_evidence") or [],
+            "decision_blocker": bool(initial_geo.get("exposures")) or not (initial_geo.get("coverage") or {}).get("revenue_geography_known"),
+        },
+        "news": {**initial_news, "items": [event for event in initial_news["events"] if event.get("verdict") not in {"irrelevant", "stale"}]},
+    }
+    research_loop_artifact = _run_r9_research_loop(
+        depth=depth,
+        state=loop_state,
+        as_of=as_of,
+        acquisition=acquisition,
+        http=http,
+        identity=loop_identity,
+        market=market,
+        financial_package=financial_package,
+        geo_segments=geo_segments,
+        conditions=acquisition["conditions_report"],
+    )
+    evidence_by_id = {record["evidence_id"]: record for record in evidence}
     # 7. Company research using M4 roles and deterministic helpers.
     research = build_company_research(
         profile=profile,
@@ -935,40 +1072,19 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     profile["geopolitical_exposure"] = geopolitical_exposure
     research["geopolitical_exposure_assessment"] = geopolitical_exposure
     news_assessment = assess_news_evidence(
-        items=research.get("news_and_material_developments", {}).get("items") or _news_items_from_evidence(evidence, company_id),
+        items=_news_items_from_evidence(evidence, company_id),
         identity={**identity, "company_id": company_id, "ticker": ticker},
         as_of=as_of,
     )
+    for limitation in (loop_state.get("news") or {}).get("limitations") or []:
+        if limitation not in news_assessment["limitations"]:
+            news_assessment["limitations"].append(limitation)
     if isinstance(research.get("news_and_material_developments"), dict):
         research["news_and_material_developments"]["evidence_assessment"] = news_assessment
     operating_drivers = extract_operating_drivers(
         classification=classification.to_dict(),
         segment_financials=profile.get("segment_financials") or {},
         evidence=evidence,
-        as_of=as_of,
-    )
-    # R9 autonomous research loop: gap registry + VOI-based material stopping criteria. The adapters are
-    # deterministic and offline (no live re-acquisition by default) so the loop is reproducible and honest
-    # about which gaps remain open/refused; live acquisition enrichment is provided by the depth policy in
-    # deep mode only through existing planner plumbing when an AI client is present.
-    research_loop_artifact = _run_r9_research_loop(
-        depth=depth,
-        state={
-            "classification": {**classification.to_dict(), "confidence": getattr(classification, "confidence", 0.0)},
-            "guidance": {"available": bool(research.get("management_guidance_and_accuracy"))},
-            "peers": peers,
-            "dependencies": dependencies,
-            "operating_drivers": operating_drivers,
-            "segmentation": segmentation,
-            "accounting_bridge": accounting_bridge,
-            "geopolitical": {
-                "available": geopolitical_exposure.get("available"),
-                "material_exposure": bool(geopolitical_exposure.get("exposures")),
-                "decision_blocker": bool(geopolitical_exposure.get("exposures")) or not (geopolitical_exposure.get("coverage") or {}).get("revenue_geography_known"),
-                "assessment": geopolitical_exposure,
-            },
-            "news": news_assessment,
-        },
         as_of=as_of,
     )
     profile["operating_drivers"] = {
