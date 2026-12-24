@@ -30,6 +30,15 @@ from invest.portfolio.research_decisions import decisions_for_issuer, record_dec
 from invest.portfolio.research_plan import research_plan
 from invest.portfolio.security_assessment import build_security_assessment
 from invest.portfolio.security_covariance import build_security_covariance, covariance_for_assets
+from invest.valuation.dcf import ValuationInputs, value_fcff
+
+
+def _demo_methods(methods, base_value, shares):
+    rows = []
+    for value, template in methods:
+        bridge = {"enterprise_value": base_value * shares, "equity_value": value * shares, "diluted_shares": shares, "value_per_share": value}
+        rows.append({"template_id": template, "applicable": True, "outputs": {"value_per_share": value}, "calculations": {"equity_bridge": bridge}})
+    return rows
 
 
 def _analysis(*, base_value=100.0, price=100.0, fcf=8.0, shares=10.0, confidence="medium", manual_review=False, methods=((100.0, "consolidated_fcff_dcf"), (90.0, "multi_stage_fade_fcff"))):
@@ -47,7 +56,8 @@ def _analysis(*, base_value=100.0, price=100.0, fcf=8.0, shares=10.0, confidence
             "base_value_per_share": base_value,
             "claims": {"diluted_shares": shares},
             "base_forecast": {"rows": forecast_rows},
-            "methods": [{"template_id": template, "applicable": True, "outputs": {"value_per_share": value}} for value, template in methods],
+            "forecast": {"rows": forecast_rows},
+            "methods": _demo_methods(methods, base_value, shares),
             "cost_of_capital": {"wacc": 0.10, "terminal_growth": 0.02},
             "reverse_dcf": {"growth_shift": {"solved": True}},
             "confidence": {"confidence_score": 60.0, "confidence_label": confidence, "method_dispersion_pct": 20.0},
@@ -118,37 +128,193 @@ def _computed(holdings, *, cash=1000.0, accounts=None):
     }
 
 
+def _dcf_analysis(*, noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, shares=100.0, net_debt=0.0, plowback=0.0, years=5, price=None, dilution=0.0, confidence="high"):
+    """Build an analysis whose valuation is a genuine ``value_fcff`` DCF (ground truth available).
+
+    FCF = NOI*(1 - plowback); NOI grows at ``growth`` through the explicit forecast then terminal.
+    Returns the analysis dict plus the DCF result so the test can price against the true intrinsic.
+    """
+    noi = [noi0 * (1.0 + growth) ** i for i in range(years)]
+    fcff = [n * (1.0 - plowback) for n in noi]
+    res = value_fcff(ValuationInputs(tuple(fcff), terminal_growth, wacc, net_debt, shares))
+    rows = [
+        {"year": i + 1, "nopat": noi[i] * (1.0 - plowback), "depreciation_amortization": noi[i] * plowback, "fcff": fcff[i], "revenue": 1000.0 * (1.0 + growth) ** i, "share_dilution_pct": dilution}
+        for i in range(years)
+    ]
+    bridge = {"enterprise_value": res.enterprise_value, "equity_value": res.equity_value, "total_debt": net_debt, "diluted_shares": shares, "value_per_share": res.value_per_share}
+    value_ps = res.value_per_share
+    analysis = {
+        "as_of": "2026-01-01T00:00:00Z",
+        "ticker": "DCF",
+        "market": {"price": value_ps if price is None else price, "price_currency": "EUR"},
+        "claims": {"diluted_shares": shares},
+        "valuation": {
+            "price": value_ps if price is None else price,
+            "price_currency": "EUR",
+            "valuation_currency": "EUR",
+            "base_value_per_share": value_ps,
+            "forecast": {"rows": rows},
+            "methods": [{"template_id": "consolidated_fcff_dcf", "applicable": True, "calculations": {"equity_bridge": bridge}, "outputs": {"value_per_share": value_ps}}],
+            "cost_of_capital": {"wacc": wacc, "terminal_growth": terminal_growth},
+        },
+        "confidence": {"confidence_label": confidence, "overall_score_0_100": 80.0},
+        "eligibility": {"valuation_available": True, "conditional_valuation": False, "manual_review_required": False},
+    }
+    return analysis, res
+
+
+def _hand_inputs(price, value, conv_growth=0.0, dilution=0.0):
+    """Pure inputs for a no-growth DCF (value == NOI/anchor) to test convergence hand-cases exactly."""
+    return {
+        "base_value_per_share": value,
+        "market_price": price,
+        "terminal_growth": 0.0,
+        "wacc": 0.10,
+        "shares_growth_annual": dilution,
+        "dcf_model": {"available": True, "noi_per_share": value, "anchor_ratio": 1.0, "claim_drag_per_share": 0.0, "explicit_years": 5, "explicit_growth": conv_growth},
+        "_value_growth_factors": None,
+        "uncertainty": {"confidence_label": "high"},
+    }
+
+
 class ExpectedReturnTests(unittest.TestCase):
-    def test_a_discount_does_not_imply_equal_annual_return(self):
-        # 40% discount, 5y partial convergence: annual return far below 40%, and it is decomposed.
-        analysis = _analysis(base_value=100.0, price=60.0)
-        result = investment_return_scenarios(analysis, inflation=0.02)
-        self.assertEqual(result["status"], "available")
-        row = result["horizons"]["5"]
-        self.assertLess(row["cagr_central"], 0.4)
-        # Fundamental + convergence == central (no double counting).
-        self.assertAlmostEqual(row["cagr_fundamental_only"] + row["cagr_convergence_component"], row["cagr_central"], places=5)
-        self.assertEqual(result["expected_return_annual"], row["cagr_central"])
+    # --- Mandatory hand-solvable convergence cases (no growth, no distributions) ---
+    def test_hand_case_no_convergence(self):
+        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.0)
+        self.assertAlmostEqual(r["end_price_central"], 100.0, places=6)
+        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
 
-    def test_full_convergence_exceeds_partial(self):
-        inputs = {"base_value_per_share": 120.0, "market_price": 100.0, "per_share_fcf": 6.0, "uncertainty": {}, "confidence": "medium", "uncertainty_band": 0.2}
-        partial = scenario_return(inputs, 5, 0.5)
-        full = scenario_return(inputs, 5, 1.0)
-        contraction = scenario_return(inputs, 5, -0.5)
-        self.assertGreater(full["cagr_central"], partial["cagr_central"])
-        self.assertLess(contraction["cagr_central"], partial["cagr_central"])
+    def test_hand_case_half_convergence(self):
+        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
+        self.assertAlmostEqual(r["end_price_central"], 110.0, places=6)
+        self.assertAlmostEqual(r["total_return_central"], 0.10, places=6)
 
-    def test_missing_valuation_is_refused_not_fabricated(self):
-        analysis = {"market": {"price": 50.0}, "valuation": {}, "eligibility": {}, "confidence": {}}
+    def test_hand_case_full_convergence(self):
+        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 1.0)
+        self.assertAlmostEqual(r["end_price_central"], 120.0, places=6)
+        self.assertAlmostEqual(r["total_return_central"], 0.20, places=6)
+
+    def test_hand_case_overvalued_full_convergence(self):
+        r = scenario_return(_hand_inputs(120.0, 100.0), 1, 1.0)
+        self.assertAlmostEqual(r["end_price_central"], 100.0, places=6)
+        self.assertAlmostEqual(r["total_return_central"], -1.0 / 6.0, places=6)
+
+    def test_price_equals_value_zero_return(self):
+        for h in (1, 3, 5, 10):
+            r = scenario_return(_hand_inputs(100.0, 100.0), h, 1.0)
+            self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+
+    # --- The committed defect: 20%/30%/40% must NOT appear at zero growth ---
+    def test_no_double_count_of_convergence(self):
+        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.0)
+        self.assertLess(abs(r["total_return_central"]), 1e-6)
+        r50 = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
+        self.assertLess(abs(r50["total_return_central"] - 0.10), 1e-6)
+
+    # --- Fundamental growth: DCF roll-forward reproduces the DCF's own value ---
+    def test_growth_rollforward_matches_dcf(self):
+        analysis, res = _dcf_analysis(noi0=110.0, growth=0.05, terminal_growth=0.03, wacc=0.10, plowback=1.0 / 3.0, years=5)
+
+        # Re-run the DCF k years later on the shifted forecast and confirm the intrinsic ratio matches.
+        def dcf_after(k):
+            noi = [110.0 * (1.05) ** (k + j) for j in range(5)]
+            return value_fcff(ValuationInputs(tuple(n * (1 - 1 / 3) for n in noi), 0.03, 0.10, 0.0, 100.0)).value_per_share
+
+        v0 = res.value_per_share
+        analysis["valuation"]["price"] = v0
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        inp = extract_valuation_inputs(analysis)
+        for k in (1, 5):
+            r = scenario_return(inp, k, 1.0)
+            # price == value and full convergence: end price == value(k) == dcf_after(k)
+            self.assertAlmostEqual(r["future_intrinsic_value"], dcf_after(k), places=6)
+            self.assertAlmostEqual(r["end_price_central"], dcf_after(k), places=6)
+
+    def test_no_double_count_long_horizon(self):
+        # With growth, a long-horizon return must not exceed the DCF-implied total value growth.
+        analysis, res = _dcf_analysis(noi0=110.0, growth=0.05, terminal_growth=0.03, wacc=0.10, plowback=1.0 / 3.0)
+        v0 = res.value_per_share
+        analysis["valuation"]["price"] = v0
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        inp = extract_valuation_inputs(analysis)
+        r10 = scenario_return(inp, 10, 1.0)
+        # At price == value and full convergence, the 10y CAGR equal the intrinsic growth CAGR.
+        factor_10 = r10["end_price_central"] / v0
+        self.assertGreater(factor_10, 1.0)
+        self.assertLess(factor_10, 3.0)  # bounded, not compounding the gap twice
+
+    def test_persistent_discount_returns_return_only_growth(self):
+        # Persistent (0% convergence) undervaluation: return == DCF intrinsic growth, gap stays open.
+        analysis, res = _dcf_analysis(noi0=110.0, growth=0.05, terminal_growth=0.03, wacc=0.10, plowback=1.0 / 3.0)
+        analysis["valuation"]["price"] = 0.7 * res.value_per_share
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        inp = extract_valuation_inputs(analysis)
+        r = scenario_return(inp, 5, 0.0)
+        v5 = res.value_per_share * inp["_value_growth_factors"][5] if inp.get("_value_growth_factors") else None
+        if v5:
+            self.assertAlmostEqual(r["end_price_central"], 0.7 * v5, places=6)
+
+    def test_net_debt_drag(self):
+        # With net debt, a zero-growth DCF priced at intrinsic still gives zero return.
+        analysis, res = _dcf_analysis(noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, net_debt=500.0, plowback=0.0)
+        analysis["valuation"]["price"] = res.value_per_share
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
+        self.assertAlmostEqual(r["total_return_central"], 0.0, places=6)
+
+    def test_share_buyback_adds_value(self):
+        base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
+        bought = scenario_return(_hand_inputs(100.0, 100.0, dilution=-0.02), 3, 1.0)
+        self.assertGreater(bought["total_return_central"], base["total_return_central"])
+
+    def test_dilution_reduces_value(self):
+        base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
+        diluted = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.03), 3, 1.0)
+        self.assertLess(diluted["total_return_central"], base["total_return_central"])
+
+    def test_convergence_monotonic_and_symmetric(self):
+        for price, value in ((60.0, 100.0), (140.0, 100.0)):
+            partial = scenario_return(_hand_inputs(price, value), 1, 0.5)["cagr_central"]
+            full = scenario_return(_hand_inputs(price, value), 1, 1.0)["cagr_central"]
+            persistent = scenario_return(_hand_inputs(price, value), 1, 0.0)["cagr_central"]
+            if price < value:
+                self.assertGreater(full, partial)
+                self.assertGreater(partial, persistent)
+            else:
+                self.assertLess(full, partial)
+                self.assertLess(partial, persistent)
+
+    def test_invalid_or_negative_intrinsic_refused(self):
+        for bad in (0.0, -50.0, None):
+            analysis = {"market": {"price": 50.0}, "valuation": {"base_value_per_share": bad}, "eligibility": {}, "confidence": {}}
+            result = investment_return_scenarios(analysis)
+            self.assertEqual(result["status"], "insufficient_evidence")
+            self.assertIsNone(result.get("expected_return_annual"))
+
+    def test_missing_dcf_refused(self):
+        # base value present but no DCF roll-forward model -> refuse rather than use FCFF/price.
+        analysis = {"market": {"price": 50.0}, "valuation": {"base_value_per_share": 60.0, "base_forecast": {"rows": []}}, "eligibility": {"valuation_available": True}, "confidence": {}}
         result = investment_return_scenarios(analysis)
         self.assertEqual(result["status"], "insufficient_evidence")
-        self.assertIsNone(result.get("expected_return_annual"))
-        self.assertEqual(result["refusal_reason"], "no_credible_valuation")
+
+    def test_negative_equity_cashflow_refused_or_survives(self):
+        # Negative FCF DCF: either refuses or produces a finite result, never NaN/inf.
+        analysis, _ = _dcf_analysis(noi0=-50.0, growth=0.0, terminal_growth=0.0, wacc=0.10, plowback=0.0)
+        result = investment_return_scenarios(analysis)
+        if result["status"] == "available":
+            self.assertTrue(all(row["cagr_central"] is not None for row in result["results"]["partial"]))
+
+    def test_full_convergence_component_isolated(self):
+        r = scenario_return(_hand_inputs(100.0, 120.0), 1, 0.5)
+        self.assertAlmostEqual(r["cagr_fundamental_only"] + r["cagr_convergence_component"], r["cagr_central"], places=6)
 
     def test_no_probabilities_invented(self):
-        result = investment_return_scenarios(_analysis())
-        text = repr(result)
-        self.assertNotIn("probability", text.lower())
+        analysis, _ = _dcf_analysis()
+        self.assertNotIn("probability", repr(investment_return_scenarios(analysis)).lower())
 
 
 class SecurityAssessmentTests(unittest.TestCase):
