@@ -184,10 +184,7 @@ def _fetch_yahoo_chart(http: CachedHttpClient, symbol: str, *, interval: str, pe
     attempts = []
     last: dict = {"status": "error", "dates": [], "adj_close": [], "close": []}
     for host in _YAHOO_CHART_HOSTS:
-        url = (
-            f"https://{host}.finance.yahoo.com/v8/finance/chart/{encoded}"
-            f"?period1={period1}&period2={period2}&interval={interval}&events=div%2Csplit"
-        )
+        url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{encoded}?period1={period1}&period2={period2}&interval={interval}&events=div%2Csplit"
         try:
             response = http.get(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
         except (ProviderError, ValueError, KeyError, OSError) as exc:
@@ -511,7 +508,7 @@ def _status_from_message(exc: BaseException) -> int | None:
     if idx < 0:
         return None
     digits = ""
-    for char in text[idx + len(marker):]:
+    for char in text[idx + len(marker) :]:
         if char.isdigit():
             digits += char
         else:
@@ -552,11 +549,7 @@ def fetch_listing_price(
         attempt = _PRICE_ROUTES[provider](http, ticker, exchange, as_of)
         attempts.append(attempt)
         if attempt["ok"] and attempt.get("price") is not None:
-            diagnostics = [
-                _diagnostic(row["outcome"], None, f"{row['provider']}: {row.get('diagnostic') or row['outcome']}")
-                for row in attempts
-                if not row["ok"] and row["outcome"] != "unavailable"
-            ]
+            diagnostics = [_diagnostic(row["outcome"], None, f"{row['provider']}: {row.get('diagnostic') or row['outcome']}") for row in attempts if not row["ok"] and row["outcome"] != "unavailable"]
             return {
                 "ticker": str(ticker).upper(),
                 "price": attempt["price"],
@@ -575,11 +568,9 @@ def fetch_listing_price(
                 "quote_state": "ok",
                 "fallback_used": attempt["provider"] != order[0],
             }
-    diagnostics = [
-        _diagnostic(row["outcome"], None, f"{row['provider']}: {row.get('diagnostic') or row['outcome']}")
-        for row in attempts
-        if row["outcome"] != "unavailable"
-    ] or ["no market-data provider produced a listing price"]
+    diagnostics = [_diagnostic(row["outcome"], None, f"{row['provider']}: {row.get('diagnostic') or row['outcome']}") for row in attempts if row["outcome"] != "unavailable"] or [
+        "no market-data provider produced a listing price"
+    ]
     return {
         "ticker": str(ticker).upper(),
         "price": None,
@@ -689,9 +680,7 @@ def fetch_daily_history(
         yahoo_reason = f"{type(exc).__name__}: {exc}"
     if env("EODHD_API_KEY") and "eodhd" not in _RUNTIME_AVAILABILITY:
         try:
-            payload = EodhdClient(http, env("EODHD_API_KEY")).eod(
-                _eodhd_symbol(ticker, exchange), (as_of.date() - timedelta(days=lookback_days)).isoformat(), as_of.date().isoformat(), limit_rows=400
-            )
+            payload = EodhdClient(http, env("EODHD_API_KEY")).eod(_eodhd_symbol(ticker, exchange), (as_of.date() - timedelta(days=lookback_days)).isoformat(), as_of.date().isoformat(), limit_rows=400)
             closes = {}
             for row in payload.get("rows", []):
                 raw = row.get("adjusted_close") if row.get("adjusted_close") is not None else row.get("close")

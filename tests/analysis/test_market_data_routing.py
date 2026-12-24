@@ -257,6 +257,7 @@ class CompletePriceUnavailabilityTests(unittest.TestCase):
     def test_robust_beta_does_not_raise_when_history_unavailable(self):
         def handler(m, u):
             return _route(m, u, yahoo_ok=False, yahoo_status=502, fmp_status=402, eodhd_status=402)
+
         client = _client(handler)
         with _EnvVars(EODHD_API_KEY="test-key", FMP_API_KEY="test-key"):
             beta = estimate_robust_beta("NFLX", peers=None, http=client, as_of=AS_OF, market={"beta": None})
