@@ -291,36 +291,79 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
     # Scenarios
     scenario_results = {}
     scenario_audit = {}
+
+    def _value_from(sc_rows, schedule, scenario_id):
+        fc = build_fcff_forecast(profile["actuals"], sc_rows, horizon=horizon, scenario=scenario_id, dependency_schedule=schedule, evidence_by_id=evidence_by_id)
+        override = normalized_terminal_fcff(fc["rows"], terminal_growth, terminal_margin=terminal_margin_value, terminal_roi=terminal_roi, tax_rate=assumption_map_first_tax(base_assumptions))
+        val = consolidated_fcff_dcf(fc, wacc=cost_cap["wacc"], terminal_growth=terminal_growth, claims=claims, currency=profile["valuation_currency"], terminal_fcff_override=override)
+        return fc, val
+
+    _base_terminal = normalized_terminal_fcff(
+        base_forecast["rows"], terminal_growth, terminal_margin=terminal_margin_value, terminal_roi=terminal_roi, tax_rate=assumption_map_first_tax(base_assumptions)
+    )
+    _base_value = consolidated_fcff_dcf(
+        base_forecast, wacc=cost_cap["wacc"], terminal_growth=terminal_growth, claims=claims, currency=profile["valuation_currency"], terminal_fcff_override=_base_terminal
+    )["outputs"]["value_per_share"]
     for scenario_id, scenario in valuation_assumptions_all["scenarios"].items():
-        generic_applied = False
-        schedule = None
-        if scenario_id == "base":
-            sc_forecast, sc_overrides = base_forecast, []
-        else:
-            generic_applied = False
-            sc_rows = copy.deepcopy(base_assumptions)
-            if dependency_schedule_provider is not None:
-                schedule, schedule_audit = dependency_schedule_provider(cid, scenario_id, horizon)
-            else:
-                schedule, schedule_audit = None, {"source": "no_dependency_schedule_provider"}
-            sc_overrides = []
-            # Apply the shared-macro generic overlay for every non-base scenario in addition to any
-            # dependency schedule. Previously the overlay was skipped whenever a dependency schedule
-            # existed, so a scenario with a negligible dependency sensitivity produced an essentially
-            # unchanged value (observed: NFLX contraction/base/growth all ~$41.31). The two channels are
-            # additive: the overlay shifts the operating assumptions, the schedule shifts FCFF lines.
-            if scenario.get("generic_overlay"):
-                sc_rows, sc_overrides = _with_generic_overlay(sc_rows, scenario["generic_overlay"], scenario_id, scenario.get("description", ""), horizon)
-                generic_applied = True
-            sc_forecast = build_fcff_forecast(profile["actuals"], sc_rows, horizon=horizon, scenario=scenario_id, dependency_schedule=schedule, evidence_by_id=evidence_by_id)
-            scenario_audit[scenario_id] = {"dependency_schedule": schedule_audit, "generic_overlay_applied": generic_applied, "assumption_overrides": sc_overrides, "schedule": schedule}
         try:
-            sc_override = normalized_terminal_fcff(
-                sc_forecast["rows"], terminal_growth, terminal_margin=terminal_margin_value, terminal_roi=terminal_roi, tax_rate=assumption_map_first_tax(base_assumptions)
-            )
-            sc_val = consolidated_fcff_dcf(
-                sc_forecast, wacc=cost_cap["wacc"], terminal_growth=terminal_growth, claims=claims, currency=profile["valuation_currency"], terminal_fcff_override=sc_override
-            )
+            sc_overrides = []
+            reconciliation = None
+            schedule = None
+            generic_applied = False
+            overlay = (scenario.get("generic_overlay") or {}) if scenario_id != "base" else {}
+            if scenario_id == "base":
+                sc_forecast = base_forecast
+                sc_val = base_method
+            else:
+                if dependency_schedule_provider is not None:
+                    schedule, schedule_audit = dependency_schedule_provider(cid, scenario_id, horizon)
+                else:
+                    schedule, schedule_audit = None, {"source": "no_dependency_schedule_provider"}
+                sc_rows = copy.deepcopy(base_assumptions)
+                if overlay:
+                    sc_rows, sc_overrides = _with_generic_overlay(sc_rows, overlay, scenario_id, scenario.get("description", ""), horizon)
+                    generic_applied = True
+                scenario_audit[scenario_id] = {"dependency_schedule": schedule_audit, "generic_overlay_applied": generic_applied, "assumption_overrides": sc_overrides, "schedule": schedule}
+                if overlay:
+                    # Economic-channel reconciliation: base / overlay-only / dependency-only / combined.
+                    # The researched dependency schedule is authoritative for lines it materially affects;
+                    # the generic overlay (a labeled assumption) then contributes only where the dependency
+                    # is negligible, so a mechanism is never counted twice.
+                    overlay_fc, overlay_val = _value_from(copy.deepcopy(sc_rows), None, scenario_id)
+                    dep_fc, dep_val = _value_from(copy.deepcopy(base_assumptions), schedule, scenario_id)
+                    _combined_fc, combined_val = _value_from(sc_rows, schedule, scenario_id)
+                    base_v = float(_base_value)
+                    overlay_effect = float(overlay_val["outputs"]["value_per_share"]) - base_v
+                    dep_effect = float(dep_val["outputs"]["value_per_share"]) - base_v
+                    combined_effect = float(combined_val["outputs"]["value_per_share"]) - base_v
+                    dep_material = schedule is not None and abs(dep_effect) >= max(0.005 * abs(base_v), 0.01)
+                    if dep_material:
+                        reconciled_effect = dep_effect
+                        overlap = "dependency_schedule_authoritative; overlay double-count suppressed on researched channels"
+                        sc_forecast, sc_val = dep_fc, dep_val
+                    else:
+                        reconciled_effect = overlay_effect
+                        overlap = "overlay_only; researched dependency negligible" if abs(dep_effect) < 1e-9 else "overlay_primary + negligible dependency residual"
+                        sc_forecast, sc_val = overlay_fc, overlay_val
+                    reconciliation = {
+                        "base_value_per_share": base_v,
+                        "overlay_only_value_per_share": float(overlay_val["outputs"]["value_per_share"]),
+                        "dependency_only_value_per_share": float(dep_val["outputs"]["value_per_share"]),
+                        "combined_value_per_share": float(combined_val["outputs"]["value_per_share"]),
+                        "overlay_effect_per_share": overlay_effect,
+                        "dependency_effect_per_share": dep_effect,
+                        "combined_additive_or_interaction_effect_per_share": combined_effect,
+                        "reconciled_effect_per_share": reconciled_effect,
+                        "double_count_eliminated_per_share": (overlay_effect + dep_effect) - reconciled_effect,
+                        "overlap_resolution": overlap,
+                        "dependency_material": dep_material,
+                        "dependency_channels": list((schedule or {}).get("applied_lines", [])),
+                        "overlay_channels": [item.get("metric") for item in sc_overrides],
+                        "note": "Overlay is a labeled macro assumption, not demonstrated company-specific transmission; the researched dependency schedule is the transmission channel.",
+                    }
+                    scenario_audit[scenario_id]["reconciliation"] = reconciliation
+                else:
+                    sc_forecast, sc_val = _value_from(copy.deepcopy(base_assumptions), schedule, scenario_id)
             if scenario_id == "base":
                 scenario_type = "base"
             elif generic_applied and schedule is not None:
@@ -349,10 +392,11 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                     "Base case."
                     if scenario_id == "base"
                     else (
-                        "Named factor-shock scenario from M5.1 dependency schedule; it is not a comprehensive integrated bear/bull path "
-                        "and may invert relative to base when the mapped factor is economically favorable."
+                        "Shared macro / factor scenario reconciled across researched dependency transmission and labeled macro overlay; "
+                        "not a comprehensive integrated bear/bull path and may invert relative to base when the mapped factor is economically favorable."
                     )
                 ),
+                "channel_reconciliation": reconciliation,
                 "financial_estimates": {
                     "revenue": {"year1": sc_forecast["rows"][0]["adjusted_revenue"], "year5": sc_forecast["rows"][-1]["adjusted_revenue"]},
                     "ebit": {"year1": sc_forecast["rows"][0]["ebit"], "year5": sc_forecast["rows"][-1]["ebit"]},
@@ -361,6 +405,7 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
                 "qualitative_dependencies": sc_forecast.get("qualitative_dependencies", []),
                 "extrapolation_events": sc_forecast.get("extrapolation_events", []),
             }
+
         except (ModelValidationError, ValidationError) as exc:
             scenario_results[scenario_id] = {"applicable": False, "refusal_reasons": [str(exc)]}
     scenario_summary = scenario_valuation_summary(

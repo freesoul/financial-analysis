@@ -107,14 +107,20 @@ class ScenarioTransmissionMaterialityTests(unittest.TestCase):
         self.assertAlmostEqual(by["ebit_margin"]["values"][0], 0.185)
         self.assertEqual(len(applied), 2)
 
-    def test_overlay_not_skipped_when_schedule_present(self):
-        # The engine must apply the generic overlay alongside a dependency schedule; the old guard
-        # skipped the overlay whenever schedule was not None, flattening scenarios to ~$41.31.
+    def test_overlay_reconciled_with_schedule_not_skipped(self):
+        # The engine must reconcile the generic overlay with a dependency schedule (not skip it when a
+        # schedule exists, which flattened scenarios to ~$41.31), producing explicit channel decompositions.
         import inspect
 
         from invest.valuation import engine
 
         src = inspect.getsource(engine.run_operating_valuation)
-        # The overlay application must not be gated on `schedule is None`.
-        self.assertNotIn("if schedule is None and scenario.get", src)
-        self.assertIn('if scenario.get("generic_overlay"):', src)
+        self.assertNotIn("if schedule is None and scenario.get", src)  # old skip guard gone
+        for key in (
+            "overlay_only_value_per_share",
+            "dependency_only_value_per_share",
+            "combined_value_per_share",
+            "double_count_eliminated_per_share",
+            "overlap_resolution",
+        ):
+            self.assertIn(key, src, f"reconciliation must expose {key}")
