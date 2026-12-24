@@ -72,8 +72,8 @@ class IssuerResolver:
         cache = ResolutionCache(verified_path=cache_path) if cache_path else None
         self._service = IssuerResolutionService(http=http, cache=cache)
 
-    def resolve(self, key: str, *, name: str | None = None, symbol: str | None = None, isin: str | None = None) -> dict:
-        outcome = self._service.resolve(key=str(key or symbol or name or ""), symbol=symbol or key, name=name, isin=isin)
+    def resolve(self, key: str, *, name: str | None = None, symbol: str | None = None, isin: str | None = None, exchange: str | None = None, wkn: str | None = None) -> dict:
+        outcome = self._service.resolve(key=str(key or symbol or name or ""), symbol=symbol or key, name=name, isin=isin, exchange=exchange, wkn=wkn)
         return {
             "ticker": outcome.ticker,
             "cik": outcome.cik,
@@ -81,6 +81,9 @@ class IssuerResolver:
             "resolved": outcome.resolved,
             "source": outcome.basis or outcome.status,
             "status": outcome.status,
+            "exchange": outcome.exchange,
+            "identifiers": outcome.identifiers,
+            "evidence": outcome.evidence,
         }
 
 

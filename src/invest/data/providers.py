@@ -5,6 +5,7 @@ import io
 import statistics
 import urllib.parse
 from datetime import UTC, datetime
+from typing import ClassVar
 
 from ..errors import ProviderError
 from .http import CachedHttpClient, HttpResponse, sanitize_url
@@ -143,12 +144,33 @@ class OpenFigiClient:
         self.http = http
         self.api_key = api_key
 
+    _OPENFIGI_ID_TYPES: ClassVar[dict[str, str]] = {
+        "isin": "ID_ISIN",
+        "figi": "ID_BB_GLOBAL",
+        "composite_figi": "ID_BB_GLOBAL_COMPOSITE",
+        "wkn": "ID_WERTPAPIER",
+        "cusip": "ID_CUSIP",
+        "ticker": "TICKER",
+    }
+
     def map_isin(self, isin: str) -> tuple[dict, HttpResponse]:
         """Map an ISIN to instrument candidates using OpenFIGI."""
+        return self.map_id("isin", isin)
+
+    def map_id(self, id_type: str, value: str) -> tuple[dict, HttpResponse]:
+        """Map a verified identifier (ISIN/FIGI/WKN/CUSIP/ticker) to instrument candidates.
+
+        OpenFIGI accepts a WKN only via ``ID_WERTPAPIER``; a trading symbol submitted here would
+        return unrelated or no results, which is exactly the conflation this project avoids.
+        Callers must pass a *verified* identifier — the WKN slot only holds a format-valid WKN.
+        """
+        openfigi_id_type = self._OPENFIGI_ID_TYPES.get(id_type)
+        if openfigi_id_type is None:
+            raise ProviderError(f"unsupported OpenFIGI id type: {id_type}")
         headers = {}
         if self.api_key:
             headers["X-OPENFIGI-APIKEY"] = self.api_key
-        payload = [{"idType": "ID_ISIN", "idValue": isin}]
+        payload = [{"idType": openfigi_id_type, "idValue": value}]
         response = self.http.post_json(OPENFIGI_MAPPING, payload, headers=headers)
         if response.status != 200:
             self.http.raise_for_status(response)
@@ -164,13 +186,15 @@ class OpenFigiClient:
                     "exch_code": row.get("exchCode"),
                     "security_type": row.get("securityType"),
                     "market_sector": row.get("marketSector"),
+                    "name": row.get("name"),
                     "figi": row.get("figi"),
                     "composite_figi": row.get("compositeFIGI"),
                     "share_class_figi": row.get("shareClassFIGI"),
                 }
             )
         result = {
-            "isin": isin,
+            "id_type": id_type,
+            "id_value": value,
             "result_count": len(rows),
             "candidates": candidates,
             "error": item.get("error") if isinstance(item, dict) else None,
@@ -457,10 +481,24 @@ class FinnhubClient:
         """Search Finnhub symbols restricted to one exchange."""
         key = self._require_key()
         url = f"{FINNHUB_BASE}/search?" + urllib.parse.urlencode({"token": key, "q": symbol, "exchange": exchange})
+        return self._search_payload(url, symbol, exchange=exchange)
+
+    def search(self, query: str, *, limit: int = 15) -> dict:
+        """Global Finnhub symbol search (any venue).
+
+        The free Finnhub tier grants US *prices* only, but ``/search`` returns instruments on every
+        venue (``ABEC.DE``, ``MC.PA``, ``7203.T``, ``005930.KS`` ...). This is the primary free
+        identifier for German exchange trading symbols that cannot be matched by name alone.
+        """
+        key = self._require_key()
+        url = f"{FINNHUB_BASE}/search?" + urllib.parse.urlencode({"token": key, "q": query})
+        return self._search_payload(url, query, exchange=None, limit=limit)
+
+    def _search_payload(self, url: str, query: str, *, exchange: str | None, limit: int = 15) -> dict:
         response = self.http.get(url, headers={"Accept": "application/json"})
         if response.status != 200:
             self.http.raise_for_status(response)
-            raise ProviderError(f"Finnhub HTTP {response.status} for search {symbol}")
+            raise ProviderError(f"Finnhub HTTP {response.status} for search {query}")
         payload = response.json()
         raw_items = payload.get("result", []) if isinstance(payload, dict) else []
         if not isinstance(raw_items, list):
@@ -472,12 +510,13 @@ class FinnhubClient:
                 "description": item.get("description"),
                 "type": item.get("type"),
             }
-            for item in raw_items
+            for item in raw_items[:limit]
             if isinstance(item, dict)
         ]
         return {
             "provider": "Finnhub",
-            "query": symbol,
+            "query": query,
+            "exchange": exchange,
             "items": items,
             "source_url": sanitize_url(response.url),
             "retrieved_at": _iso(response.retrieved_at),

@@ -457,6 +457,16 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only current cached analyses")
         sub.add_argument("--no-governance", dest="portfolio_governance", action="store_false", default=True, help="Skip governance/filing acquisition")
         sub.add_argument("--max-workers", type=int, default=4, help="Concurrency for company-analysis acquisition (default 4)")
+    p_identify = portfolio_sub.add_parser("identify", help="Resolve portfolio issuers to typed identifiers and validate potential SEC coverage issuer by issuer (free, 7.2F)")
+    p_identify.add_argument("--latest", action="store_true", default=True, help="Use the latest synchronized consolidated portfolio (default)")
+    p_identify.add_argument("--portfolio", default=None, help="Computed portfolio overview JSON (omit to consolidate the latest synchronized brokers)")
+    p_identify.add_argument("--portfolio-id", default="default", help="Broker portfolio id to consolidate with --latest (default: default)")
+    p_identify.add_argument("--as-of", default=None, help="Point-in-time cutoff (YYYY-MM-DD)")
+    p_identify.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only cached identifiers")
+    p_identify.add_argument("--validate", action="store_true", default=False, help="Confirm SEC reachability per issuer via SEC submissions (adds SEC calls)")
+    p_identify.add_argument("--cache-dir", default=None, help="Root cache directory for the identifier/response cache (default .cache/invest/analyze)")
+    p_identify.add_argument("--format", choices=("text", "json"), default="text", dest="portfolio_format")
+    p_identify.add_argument("--output", default=None, help="Optional output file")
     analyze = subparsers.add_parser(
         "analyze",
         help="Unified production generic research and valuation pipeline for arbitrary SEC-supported tickers",
@@ -1429,6 +1439,42 @@ def _portfolio_symbol_resolver(offline: bool):
     return make_resolver(allow_network=True)
 
 
+def _handle_portfolio_identify(args) -> None:  # pylint: disable=too-many-locals
+    """Resolve portfolio issuers to typed identifiers and validate potential SEC coverage (7.2F)."""
+    from .redflags.international_coverage import (  # pylint: disable=import-outside-toplevel
+        build_coverage_funnel,
+        identify_portfolio_issuers,
+        render_identification_text,
+        validate_sec_reachability,
+    )
+    from .redflags.issuer_resolution import IssuerResolutionService  # pylint: disable=import-outside-toplevel
+    from .redflags.portfolio_service import identification_http  # pylint: disable=import-outside-toplevel
+
+    portfolio = _portfolio_document_for_redflags(args)
+    cache_root = Path(getattr(args, "cache_dir", None) or ".cache/invest/analyze")
+    resolver = IssuerResolutionService(http=None, cache=None) if getattr(args, "portfolio_offline", False) else IssuerResolutionService(http=identification_http(cache_root))
+    identified = identify_portfolio_issuers(portfolio, resolver=resolver)
+    validation = None
+    if getattr(args, "validate", False) and not getattr(args, "portfolio_offline", False):
+        validation = validate_sec_reachability(identified, http=identification_http(cache_root), as_of=getattr(args, "as_of", None))
+    funnel = build_coverage_funnel(identified, validation)
+    payload = {"as_of": identified.get("as_of"), "funnel": funnel, "identified": identified, "validation": validation}
+    if getattr(args, "portfolio_format", "text") == "json":
+        text = report_to_json(payload)
+    else:
+        text = render_identification_text(identified, validation)
+        # Limitations: unresolved and non-SEC issuers, with values.
+        if identified.get("unresolved"):
+            text += "\nUnresolved (unassessed): " + ", ".join(f"{r.get('symbol')}" for r in identified.get("unresolved"))
+        if identified.get("non_sec_equity"):
+            text += "\nNon-SEC equity (local filing route): " + ", ".join(f"{r.get('symbol')}" for r in identified.get("non_sec_equity"))
+    if getattr(args, "output", None):
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+
+
 def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
     """Run the 7.2E portfolio red-flag, thesis, management or guidance report."""
     from .redflags.portfolio_service import (  # pylint: disable=import-outside-toplevel
@@ -1489,6 +1535,9 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     command = args.portfolio_command
     if command in {"red-flags", "thesis-changes", "management", "guidance-history"}:
         _handle_portfolio_redflags(args)
+        return
+    if command == "identify":
+        _handle_portfolio_identify(args)
         return
     if command == "asset":
         _handle_asset(args)

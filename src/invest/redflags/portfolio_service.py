@@ -570,6 +570,32 @@ def _issuer_http(cache_root: Path):
     return CachedHttpClient(cache_dir=target, user_agent=sec_user_agent(), min_interval_seconds=0.12)
 
 
+def identification_http(cache_root: Path):
+    """A resolver-specific HTTP client tuned for bulk identification.
+
+    Identification fans out one Finnhub ``/search`` per issuer; a short burst can return HTTP 429,
+    and the default circuit breaker opens after five failures and then rejects the rest of the
+    batch. This client raises the breaker threshold and paces Finnhub so a 429 on one issuer never
+    blocks the others (each issuer is independent and its negative/transient outcome is TTL-cached).
+    """
+    from dataclasses import replace
+
+    from ..config import load_dotenv, sec_user_agent
+    from ..data.http import CachedHttpClient
+    from ..data.policies import get_policy
+
+    load_dotenv()
+    target = Path(cache_root) / "_identity"
+    target.mkdir(parents=True, exist_ok=True)
+    overrides = {
+        "finnhub": replace(get_policy("finnhub"), circuit_failure_threshold=200, circuit_cooldown_seconds=5.0, min_interval_seconds=1.05, requests_per_minute=50, daily_quota=4800),
+        "openfigi": replace(get_policy("openfigi"), circuit_failure_threshold=200, min_interval_seconds=0.25),
+        "fmp": replace(get_policy("fmp"), circuit_failure_threshold=200),
+        "sec": replace(get_policy("sec"), min_interval_seconds=0.12),
+    }
+    return CachedHttpClient(cache_dir=target, user_agent=sec_user_agent(), policies=overrides, min_interval_seconds=None)
+
+
 def _acquire_one(
     issuer: dict,
     *,

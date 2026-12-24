@@ -85,6 +85,11 @@ class ResolutionOutcome:
     detail: str | None = None
     provider_status: int | None = None
     candidates: list[dict] = field(default_factory=list)
+    #: Typed identifiers kept distinct (symbol/WKN/ISIN/FIGI/MIC/CIK/venue/issuer/share_class/adr);
+    #: each entry is an ``Identifier.as_dict()`` record from :mod:`invest.redflags.identifiers`.
+    identifiers: dict = field(default_factory=dict)
+    #: Ordered evidence trail of the resolution chain (source, query, match, confidence).
+    evidence: list[dict] = field(default_factory=list)
 
     @property
     def resolved(self) -> bool:
