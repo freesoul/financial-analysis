@@ -556,6 +556,19 @@ def _governance_block(issuer: dict, analysis: dict, cache_root: Path, as_of_text
         return {"limitations": [f"governance acquisition unavailable: {type(exc).__name__}: {exc}"]}
 
 
+def _join_note(note: str, limitation: str | None) -> str:
+    return f"{note} {limitation}" if limitation else note
+
+
+def _issuer_http(cache_root: Path):
+    from ..config import sec_user_agent
+    from ..data.http import CachedHttpClient
+
+    target = Path(cache_root) / "_sec_acq"
+    target.mkdir(parents=True, exist_ok=True)
+    return CachedHttpClient(cache_dir=target, user_agent=sec_user_agent(), min_interval_seconds=0.12)
+
+
 def _acquire_one(
     issuer: dict,
     *,
@@ -568,6 +581,7 @@ def _acquire_one(
     budget_eur: float,
     skip_governance: bool,
     resolve_ticker=None,
+    issuer_resolver=None,
 ) -> dict:
     analysis, source = library.get(issuer)
     ticker = _text(issuer.get("ticker") or issuer.get("issuer_id") or issuer.get("name"))
@@ -592,6 +606,7 @@ def _acquire_one(
     if not _looks_like_ticker(ticker):
         note = f"no usable ticker for automatic company analysis (issuer {issuer.get('issuer_id')})."
         return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note}
+    # 1. Full unified analysis (needs an SEC ticker and completes valuation).
     try:
         from ..analysis.orchestrator import analyze_ticker
 
@@ -600,9 +615,29 @@ def _acquire_one(
         analysis = analyze_ticker(ticker.upper(), as_of=as_of_dt, cache_dir=target, ai_client=ai_client, budget_eur=float(budget_eur or 0.0))
         governance = _governance_block(issuer, analysis, cache_root, as_of_text, skip_governance, offline)
         return {"analysis": analysis, "source": "live_analysis", "auto_analyzed": True, "governance": governance, "limitation": limitation}
-    except Exception as exc:
-        note = f"automatic company analysis failed ({type(exc).__name__}: {exc}); issuer is unassessed, not healthy."
-        return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note}
+    except Exception as exc:  # pylint: disable=broad-except
+        first_error = f"{type(exc).__name__}: {exc}"
+    # 2. Statements-only fallback: acquire SEC 10-K/20-F statements (works for foreign private
+    #    issuers and requires no US ADR / valuation) and still run deterministic diagnostics.
+    if issuer_resolver is not None:
+        resolved = issuer_resolver.resolve(issuer.get("issuer_id") or ticker, name=issuer.get("name"), symbol=issuer.get("ticker") or ticker)
+        if resolved.get("resolved") and resolved.get("cik"):
+            from .international_acquisition import acquire_statements_only
+
+            acq = acquire_statements_only(
+                resolved["ticker"] or ticker,
+                cik=resolved["cik"],
+                identity_name=resolved.get("name") or issuer.get("name") or ticker,
+                http=_issuer_http(cache_root),
+                as_of=as_of_dt,
+                cache_root=Path(cache_root) / (resolved["ticker"] or ticker).casefold(),
+            )
+            if acq.get("analysis"):
+                note = f"partial reuse: statements-only acquisition ({resolved.get('source')}); valuation/peers/governance not acquired."
+                return {"analysis": acq["analysis"], "source": acq.get("source"), "auto_analyzed": True, "governance": None, "limitation": _join_note(note, limitation)}
+            first_error = f"{first_error}; statements-only: {acq.get('error')}"
+    note = f"automatic company analysis failed ({first_error}); issuer is unassessed, not healthy."
+    return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note}
 
 
 def _acquire_analyses(
@@ -617,6 +652,7 @@ def _acquire_analyses(
     skip_governance: bool,
     max_workers: int,
     resolve_ticker=None,
+    issuer_resolver=None,
 ) -> dict[str, dict]:
     library = _AnalysisLibrary(analyses_dir)
     as_of_dt = _as_datetime(as_of_text)
@@ -633,6 +669,7 @@ def _acquire_analyses(
             budget_eur=budget_eur,
             skip_governance=skip_governance,
             resolve_ticker=resolve_ticker,
+            issuer_resolver=issuer_resolver,
         )
 
     workers = max(1, int(max_workers or 1))
@@ -979,6 +1016,18 @@ def _merge_invalidated_theses(summary: dict, thesis_changes: list[dict]) -> None
                 }
             )
             known.add(row.get("issuer_id"))
+
+
+def _build_issuer_resolver(offline: bool, resolve_ticker=None):
+    """Create a shared, cached issuer resolver for statement acquisition (network unless offline)."""
+    if offline:
+        return None
+    try:
+        from .international_acquisition import IssuerResolver
+
+        return IssuerResolver(http=_issuer_http(DEFAULT_CACHE_DIR), external_resolver=resolve_ticker)
+    except Exception:  # pylint: disable=broad-except
+        return None
 
 
 def _reconcile_nav(stated_total, resolved_nav: float, portfolio: dict) -> tuple[float, dict]:
