@@ -23,6 +23,8 @@ from invest.analysis.classification import (
     classify_company,
     reconcile_economic_classification,
 )
+from invest.analysis.orchestrator import _analysis_status, _ensure_valuation_refusal
+from invest.valuation.engine import _run_specialized_if_applicable
 
 
 def _ev(text, eid="EV1"):
@@ -34,6 +36,47 @@ def _reconcile(market, evidence=None):
 
 
 GENERIC_PROVIDER = {"industry": "Services-Business Services, NEC"}
+
+
+class ValuationRefusalTests(unittest.TestCase):
+    def test_missing_insurer_inputs_propagate_refusal(self):
+        valuation = _run_specialized_if_applicable(
+            {"company_id": "synthetic", "shares": 100, "valuation_currency": "USD"},
+            {"insurer"},
+            {"cost_of_equity": 0.1},
+            {},
+            {},
+            {},
+            family="insurer",
+        )
+        _ensure_valuation_refusal(valuation)
+        self.assertIsNone(valuation["base_value_per_share"])
+        self.assertTrue(valuation["refused"])
+        self.assertIn("book_value_common_equity", valuation["refusal_reason"])
+        status = _analysis_status(
+            price_available=True,
+            valuation_refused=valuation["refused"],
+            point_estimate_justified=False,
+            research={},
+            financial_package={},
+            market={},
+            valuation_refusal_reason=valuation["refusal_reason"],
+        )
+        self.assertEqual(status["status"], "partial")
+        self.assertEqual(status["reason"], valuation["refusal_reason"])
+
+    def test_empty_valuation_gets_refusal_and_existing_reason_is_preserved(self):
+        for valuation, reason in (
+            ({"base_value_per_share": None}, "valuation_produced_no_base_value"),
+            ({"base_value_per_share": None, "refusal_reasons": ["missing price"]}, "missing price"),
+        ):
+            with self.subTest(reason=reason):
+                _ensure_valuation_refusal(valuation)
+                self.assertTrue(valuation["refused"])
+                self.assertEqual(valuation["refusal_reason"], reason)
+        valuation = {"base_value_per_share": 0}
+        _ensure_valuation_refusal(valuation)
+        self.assertNotIn("refused", valuation)
 
 
 class CustomerIndustryDiscriminationTests(unittest.TestCase):

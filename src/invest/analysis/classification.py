@@ -969,6 +969,8 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
 def _select_canonical(signals: dict[str, dict]) -> tuple[str, str]:
     for archetype in _CANONICAL_PRIORITY:
         if signals.get(archetype, {}).get("strong"):
+            if archetype == "commodity_producer" and signals.get("industrial_equipment", {}).get("strong"):
+                return "industrial_equipment", "strong"
             return archetype, "strong"
     for archetype in _CANONICAL_PRIORITY:
         if archetype in signals:
@@ -1078,6 +1080,28 @@ def canonical_business_archetype(
     elif segment_decision["diversified"]:
         deterministic, strength = "diversified", "strong"
 
+    segment_signals = [
+        _canonical_signals(tags=(), revenue_model_text=" ".join((row["name"], row["description"], row["business_model"])), provider_description="", industry="", business_text="")
+        for row in segment_decision["rows"]
+    ]
+    equipment_strong = signals.get("industrial_equipment", {}).get("strong") or any(row.get("industrial_equipment", {}).get("strong") for row in segment_signals)
+    commodity_strong = signals.get("commodity_producer", {}).get("strong") or any(row.get("commodity_producer", {}).get("strong") for row in segment_signals)
+    secondary = list(segment_decision["secondary"])
+    if equipment_strong and commodity_strong and deterministic in {"industrial_equipment", "commodity_producer"}:
+        deterministic, strength = "industrial_equipment", "strong"
+        conflicts = [conflict for conflict in conflicts if conflict.get("source") != "segment_revenue"]
+        secondary = [item for item in secondary if item != deterministic]
+        if "commodity_producer" not in secondary:
+            secondary.append("commodity_producer")
+        conflicts.append(
+            {
+                "source": "manufacturing_commodity_exposure",
+                "detail": "Manufacturing and commodity signals coexist; commodity exposure is secondary to equipment manufacturing.",
+                "kept_archetype": deterministic,
+                "rejected_archetype": "commodity_producer",
+            }
+        )
+
     ai_claims = _ai_claimed_archetypes(ai_payload)
     ai_used = False
     if ai_claims:
@@ -1128,7 +1152,7 @@ def canonical_business_archetype(
         "confidence": round(min(0.95, max(0.05, confidence)), 2),
         "evidence": evidence,
         "conflicts": conflicts,
-        "secondary_archetypes": segment_decision["secondary"],
+        "secondary_archetypes": secondary,
     }
 
 

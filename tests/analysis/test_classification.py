@@ -326,6 +326,43 @@ class CanonicalArchetypeTests(unittest.TestCase):
         self.assertEqual(result["archetype"], "industrial_equipment")
         self.assertNotEqual(result["archetype"], "commodity_producer")
 
+    def test_manufacturer_with_strong_commodity_exposure_is_industrial(self):
+        result = canonical_business_archetype(
+            tags={"manufacturing", "oil_gas"},
+            revenue_model_text="We manufacture aerospace systems and building equipment, including refining and natural gas processing technology.",
+            provider_description="Our revenues are derived from the sale of crude oil and natural gas produced from our properties.",
+            segments=[
+                {"name": "Aerospace", "revenue": 40, "description": "manufactures aircraft engines and systems"},
+                {"name": "Building technology", "revenue": 30, "description": "manufactures industrial equipment"},
+                {"name": "Energy", "revenue": 30, "description": "sale of crude oil and natural gas produced from our properties"},
+            ],
+        )
+        self.assertEqual(result["archetype"], "industrial_equipment")
+        self.assertIn("commodity_producer", result["secondary_archetypes"])
+        self.assertTrue(any(c["source"] == "manufacturing_commodity_exposure" for c in result["conflicts"]))
+
+    def test_strong_manufacturing_overrides_dominant_commodity_segment(self):
+        result = canonical_business_archetype(
+            tags=set(),
+            revenue_model_text="We manufacture industrial equipment and software.",
+            segments=[
+                {"name": "Production", "revenue": 80, "description": "sale of crude oil and natural gas produced from our properties"},
+                {"name": "Equipment", "revenue": 20, "description": "manufactures industrial equipment"},
+            ],
+        )
+        self.assertEqual(result["archetype"], "industrial_equipment")
+        self.assertIn("commodity_producer", result["secondary_archetypes"])
+        self.assertNotIn("industrial_equipment", result["secondary_archetypes"])
+
+    def test_pure_producers_and_pure_equipment_manufacturer(self):
+        for text, expected in (
+            ("Our revenues are derived from the sale of crude oil and natural gas produced from our properties.", "commodity_producer"),
+            ("We produce and sell crude oil and natural gas from our properties.", "commodity_producer"),
+            ("We manufacture and sell industrial machinery and equipment.", "industrial_equipment"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(canonical_business_archetype(tags=set(), revenue_model_text=text)["archetype"], expected)
+
     def test_pharmaceutical_bank_and_commodity_cases(self):
         cases = (
             ({"tags": {"pharmaceuticals"}, "revenue_model_text": "We develop drug products and a clinical pipeline of candidates."}, "pharmaceuticals"),

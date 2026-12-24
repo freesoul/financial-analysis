@@ -156,8 +156,23 @@ def _sensitivity_grid_values(sensitivity) -> list[float]:
     return values
 
 
+def _ensure_valuation_refusal(valuation: dict) -> None:
+    """Never return an empty valuation without an actionable refusal signal."""
+    if valuation.get("base_value_per_share") is None:
+        valuation["refused"] = True
+        valuation["refusal_reason"] = valuation.get("refusal_reason") or next((reason for reason in valuation.get("refusal_reasons") or [] if reason), None) or "valuation_produced_no_base_value"
+
+
 def _analysis_status(
-    *, price_available: bool, valuation_refused: bool, point_estimate_justified: bool, research: dict, financial_package: dict, market: dict, material_validation_failed: bool = False
+    *,
+    price_available: bool,
+    valuation_refused: bool,
+    point_estimate_justified: bool,
+    research: dict,
+    financial_package: dict,
+    market: dict,
+    material_validation_failed: bool = False,
+    valuation_refusal_reason: str | None = None,
 ) -> dict:
     """Classify the run as complete/partial/failed/refused (never an apparently successful empty report)."""
     research_sections = [key for key, value in (research or {}).items() if value]
@@ -176,7 +191,7 @@ def _analysis_status(
         return {
             "status": "conditional_valuation",
             "label": "Conditional valuation",
-            "reason": "the accepted forecast could not be reconstructed/re-validated; valuation published only conditionally (repair or refusal required)",
+            "reason": valuation_refusal_reason or "the accepted forecast could not be reconstructed/re-validated; valuation published only conditionally (repair or refusal required)",
             "sections_present": research_sections,
             "note": independence_note,
         }
@@ -192,7 +207,7 @@ def _analysis_status(
         return {
             "status": "partial",
             "label": "Partial",
-            "reason": "price acquired but valuation was refused or bounded; see refusal reasons",
+            "reason": valuation_refusal_reason or "price acquired but valuation was refused or bounded; see refusal reasons",
             "sections_present": research_sections,
             "note": independence_note,
         }
@@ -200,7 +215,7 @@ def _analysis_status(
         return {
             "status": "refused",
             "label": "Refused (valuation)",
-            "reason": "market price unavailable; valuation refused while independent research proceeded",
+            "reason": valuation_refusal_reason or "market price unavailable; valuation refused while independent research proceeded",
             "sections_present": research_sections,
             "note": independence_note,
         }
@@ -1317,11 +1332,11 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                     "methods_applicable": [],
                     "scenarios": {},
                 }
-                interventions.append(f"valuation_refused:{valuation['refusal_reason']}")
             else:
                 raise
         valuation["cost_of_capital"] = cost_cap
         valuation["profile"] = profile
+        _ensure_valuation_refusal(valuation)
         if valuation.get("refused"):
             interventions.append("valuation_refused:" + str(valuation.get("refusal_reason")))
         valuation_reliability = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
@@ -1354,6 +1369,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "profile": profile,
             "cost_of_capital": None,
         }
+        _ensure_valuation_refusal(valuation)
         valuation_reliability = {
             "status": "refused",
             "central_estimate_refused": True,
@@ -1534,8 +1550,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             if url
         }
     )
-    point_estimate_justified = not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused")
+    point_estimate_justified = not valuation.get("refused") and not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused")
     point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
+    if valuation.get("refused") and valuation.get("refusal_reason") and valuation["refusal_reason"] not in point_estimate_refusal_reasons:
+        point_estimate_refusal_reasons.append(valuation["refusal_reason"])
     # R3: compare structured guidance against the internal model after valuation so absolute capex/revenue
     # levels are available; disagreements are surfaced (agree/differ/incomparable) and never force the model.
     guidance_comparison = compare_guidance_to_forecast(
@@ -1565,6 +1583,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         financial_package=financial_package,
         market=market,
         material_validation_failed=bool(economic_validation.get("material_validation_failures")),
+        valuation_refusal_reason=valuation.get("refusal_reason") if valuation.get("refused") else None,
     )
     result = {
         "milestone": "Generic Research Integration and Valuation Reliability",
