@@ -1250,15 +1250,15 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         skip_fmp=not bool(market.get("fmp_available", True)),
     )
     external_for_compare = external_raw
-    _frozen_has_value = bool(
-        frozen.get("value_per_share") is not None
-        or (frozen.get("payload") or {}).get("base_value_per_share") is not None
-    )
+    _frozen_has_value = bool(frozen.get("value_per_share") is not None or (frozen.get("payload") or {}).get("base_value_per_share") is not None)
     try:
         external_comparison = (
             compare_frozen_to_external(frozen_valuation=frozen, external=external_for_compare)
             if price_available and not frozen.get("refused") and _frozen_has_value
-            else {"difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")}, "note": "internal valuation refused or conditional without a published base; comparison withheld"}
+            else {
+                "difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")},
+                "note": "internal valuation refused or conditional without a published base; comparison withheld",
+            }
         )
     except (ValidationError, ValueError, KeyError, ProviderError) as exc:
         external_comparison = {"error": f"{type(exc).__name__}: {exc}", "difference": {"external_target_consensus": None}}

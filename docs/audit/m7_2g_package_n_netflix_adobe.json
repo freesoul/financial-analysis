@@ -1,0 +1,823 @@
+{
+  "mode": "package_n_acceptance_runner",
+  "milestone": "7.2G",
+  "run_status": "complete",
+  "generated_at": "2026-12-24T19:44:14.660402Z",
+  "as_of": "2026-12-20T00:00:00Z",
+  "cache_dir": ".cache/invest/analyze",
+  "tickers": [
+    "NFLX",
+    "ADBE"
+  ],
+  "depths": [
+    "quick",
+    "standard",
+    "deep"
+  ],
+  "runs": [
+    {
+      "ticker": "NFLX",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 0,
+      "analysis_status": "complete",
+      "base_value_per_share": 35.307423199967545,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Communication Services",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "e various economic models underlying these channels include subscription, which may be bundled with other services, transactional, a"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "applies_to_forecast": false,
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 2,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 31.84238527588794,
+          "base": 35.307423199967545,
+          "high": 36.42895220041305
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 55.2,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:42:32.874100Z"
+      }
+    },
+    {
+      "ticker": "NFLX",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 1,
+      "analysis_status": "complete",
+      "base_value_per_share": 35.307423199967545,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Communication Services",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "cts earnings. In Q3, revenue growth was driven primarily by subscription revenue, reflecting increases in memberships and pricing, g"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 6,
+        "stale": 0,
+        "unknown": 1
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "applies_to_forecast": false,
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 2,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 31.84238527588794,
+          "base": 35.307423199967545,
+          "high": 36.42895220041305
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 55.2,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:42:32.874100Z"
+      }
+    },
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 2,
+      "analysis_status": "complete",
+      "base_value_per_share": 35.307423199967545,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Communication Services",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "our members. In Q3, revenue growth was driven primarily by subscription revenue, reflecting increases in memberships and pricing, g"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 6,
+        "stale": 0,
+        "unknown": 1
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "applies_to_forecast": false,
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "action_count": 2
+      },
+      "dependencies": {
+        "quantified_edges": 4,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 31.84238527588794,
+          "base": 35.307423199967545,
+          "high": 36.42895220041305
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 55.2,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:42:32.874100Z"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.012418,
+      "order": 3,
+      "analysis_status": "complete",
+      "base_value_per_share": 295.79923995264215,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "low.” Update on Metrics Beginning in FY2027, we will report subscription revenue across: Creativity, Productivity and CXO. We offer"
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 2,
+        "stale": 0,
+        "unknown": 0
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "applies_to_forecast": false,
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3077
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 2,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 292.65250377687795,
+          "base": 295.79923995264215,
+          "high": 400.3253179968682
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 58.6,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:42:51.228365Z"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.011666,
+      "order": 4,
+      "analysis_status": "complete",
+      "base_value_per_share": 306.9561531879837,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "ior period results. We generally recognize revenue from our subscription solutions ratably over the terms of their subscription agre"
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 6,
+        "stale": 0,
+        "unknown": 1
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "applies_to_forecast": false,
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3077
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 2,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 303.6917879386795,
+          "base": 306.9561531879837,
+          "high": 405.07348238671517
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 58.7,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:42:51.228365Z"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.010892,
+      "order": 5,
+      "analysis_status": "complete",
+      "base_value_per_share": 309.8255408187692,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "customers. If any of our assumptions about revenue from our subscription-based solutions prove incorrect, our actual results may suf"
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 9,
+        "stale": 0,
+        "unknown": 1
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "applies_to_forecast": false,
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3077
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 2,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 306.4336171708999,
+          "base": 309.8255408187692,
+          "high": 405.07348238671517
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 63.7,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:42:51.228365Z"
+      }
+    }
+  ],
+  "unattempted_runs": [],
+  "depth_comparison": [
+    {
+      "ticker": "NFLX",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": 35.307423199967545,
+        "standard": 35.307423199967545,
+        "deep": 35.307423199967545
+      },
+      "confidence": {
+        "quick": {
+          "label": "medium",
+          "overall": 55.2
+        },
+        "standard": {
+          "label": "medium",
+          "overall": 55.2
+        },
+        "deep": {
+          "label": "medium",
+          "overall": 55.2
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": 35.307423199967545,
+          "base_value_to": 35.307423199967545,
+          "base_value_delta": 0.0,
+          "base_value_delta_pct": 0.0,
+          "additional_information": [],
+          "lower_uncertainty_bearer": "tie",
+          "uncertainty_change": "unchanged"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": 35.307423199967545,
+          "base_value_to": 35.307423199967545,
+          "base_value_delta": 0.0,
+          "base_value_delta_pct": 0.0,
+          "additional_information": [
+            "research_loop:+1 resolved gaps",
+            "research_loop:-1 unresolved blockers",
+            "quantified_dependency_edges:+3"
+          ],
+          "lower_uncertainty_bearer": "tie",
+          "uncertainty_change": "unchanged"
+        }
+      ],
+      "lower_uncertainty_depth": "quick"
+    },
+    {
+      "ticker": "ADBE",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": 295.79923995264215,
+        "standard": 306.9561531879837,
+        "deep": 309.8255408187692
+      },
+      "confidence": {
+        "quick": {
+          "label": "medium",
+          "overall": 58.6
+        },
+        "standard": {
+          "label": "medium",
+          "overall": 58.7
+        },
+        "deep": {
+          "label": "medium",
+          "overall": 63.7
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": 295.79923995264215,
+          "base_value_to": 306.9561531879837,
+          "base_value_delta": 11.156913235341563,
+          "base_value_delta_pct": 3.7717856330962176,
+          "additional_information": [],
+          "lower_uncertainty_bearer": "standard",
+          "uncertainty_change": "improved"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": 306.9561531879837,
+          "base_value_to": 309.8255408187692,
+          "base_value_delta": 2.869387630785468,
+          "base_value_delta_pct": 0.9347874610052921,
+          "additional_information": [],
+          "lower_uncertainty_bearer": "deep",
+          "uncertainty_change": "improved"
+        }
+      ],
+      "lower_uncertainty_depth": "deep"
+    }
+  ],
+  "attribution": [
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": 35.307423199967545,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": 309.8255408187692,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    }
+  ],
+  "acceptance": [
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "pass",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      }
+    }
+  ],
+  "acceptance_check_rules": {
+    "financial_freshness": "pass: current_within_anchor or newer_earnings_release_incorporated_preliminary; partial: another recorded status or anchor_may_understate; refused: no freshness status.",
+    "guidance_utilization": "pass: guidance available and >=1 comparable (agree/differ) comparison; partial: available but no comparable comparison; refused: guidance unavailable.",
+    "management_quality": "pass: high; partial: medium; refused: low or unknown (insufficient evidence).",
+    "economic_dependencies": "pass: >=1 quantitative dependency edge; partial: only qualitative edges; refused: none recorded.",
+    "quantitative_transmission": "pass: >=1 dependency confirmed affecting valuation; partial: quantified edges but none confirmed in valuation; refused: no quantified edge.",
+    "source_relevance": "pass: >=1 verified news event and no conflicting evidence; partial: single-source/conflicting/discovery-only evidence; refused: no relevant evidence.",
+    "industry_specific_accounting": "n/a: general archetype (no bridge needed); pass: bridge applies to forecast and counterfactual verification passed; refused: verification_failed; partial: specialized bridge not applied or not verified.",
+    "valuation_uncertainty": "refused: no base value; pass: justified point estimate and confidence score >= 50; partial: conditional/unjustified estimate or justified estimate with score < 50.",
+    "red_flag_coverage": "n/a: not_applicable; pass: fully_assessed or assessed fraction >= 0.75; partial: partially_assessed or >= 0.50; refused: unassessed/insufficient evidence.",
+    "generalization": "pass: run ok and base value produced; partial: run ok but explicitly refused a value; refused: run failed or not executed."
+  },
+  "classification_scope": [
+    {
+      "ticker": "NFLX",
+      "scope": "known"
+    },
+    {
+      "ticker": "ADBE",
+      "scope": "known"
+    }
+  ],
+  "cost_summary": {
+    "run_count": 6,
+    "ok_runs": 6,
+    "error_runs": 0,
+    "budget_exhausted_runs": 0,
+    "run_costs_eur": 0.034976,
+    "prior_spend_eur": 0.0,
+    "cumulative_spend_eur": 0.034976,
+    "budget_exhausted": false,
+    "total_budget_eur": 1.2,
+    "remaining_budget_eur": 1.165024,
+    "within_budget": true
+  },
+  "budget": {
+    "total_budget_eur": 1.2,
+    "budget_per_run_eur": 0.4,
+    "spent_eur": 0.034976,
+    "remaining_eur": 1.165024
+  }
+}

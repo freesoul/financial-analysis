@@ -1,0 +1,929 @@
+{
+  "mode": "package_n_acceptance_runner",
+  "milestone": "7.2G",
+  "run_status": "complete",
+  "generated_at": "2026-12-24T19:45:34.206986Z",
+  "as_of": "2026-12-20T00:00:00Z",
+  "cache_dir": ".cache/invest/analyze",
+  "tickers": [
+    "JPM",
+    "CNQ",
+    "KO",
+    "LLY",
+    "MCD",
+    "MELI"
+  ],
+  "depths": [
+    "standard"
+  ],
+  "runs": [
+    {
+      "ticker": "JPM",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 0,
+      "analysis_status": "partial",
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "bank",
+        "sector": "Financial Services",
+        "confidence": 0.5,
+        "ambiguity_status": "material_conflict",
+        "secondary_archetypes": [],
+        "primary_activity": "ient coverage segment (a) Global Corporate Banking & Global Investment Banking $ 7,549 $ 6,544 15 % $ 22,611 $ 18,792 20 % Commercial Bank"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 1,
+        "stale": 0,
+        "unknown": 0
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "applies_to_forecast": false,
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2571
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 3,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 61.5,
+      "confidence_label": "medium",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-23T16:50:10.412808Z"
+      }
+    },
+    {
+      "ticker": "CNQ",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.023146,
+      "order": 1,
+      "analysis_status": "complete",
+      "base_value_per_share": 72.22956062129795,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "Oil and natural gas company",
+        "sector": "Energy",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "unknown"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "applies_to_forecast": false,
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.1579
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "action_count": 2
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 48.76876667933414,
+          "base": 72.22956062129795,
+          "high": 98.42227398559741
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 45.1,
+      "confidence_label": "low",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:44:50.597940Z"
+      }
+    },
+    {
+      "ticker": "KO",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 2,
+      "analysis_status": "complete",
+      "base_value_per_share": 59.376987538590456,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Industrials",
+        "confidence": 0.5,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "olicy, governance and scaling global initiatives, and (2) a platform services organization supporting the operating units, globa"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 2,
+        "stale": 0,
+        "unknown": 4
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "applies_to_forecast": false,
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2571
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "action_count": 2
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 47.13999627649739,
+          "base": 59.376987538590456,
+          "high": 61.46096348183545
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 52.2,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T18:54:52.790771Z"
+      }
+    },
+    {
+      "ticker": "LLY",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 3,
+      "analysis_status": "complete",
+      "base_value_per_share": 1200.754575516226,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Healthcare",
+        "confidence": 0.5,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "ive and increasingly fast-paced global environment, we must deliver innovative, cost-effective products through internal innovation or business development that me"
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 3,
+        "stale": 0,
+        "unknown": 3
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "applies_to_forecast": false,
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2051
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "action_count": 2
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 825.3554921801185,
+          "base": 1200.754575516226,
+          "high": 1231.1590174991572
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 39.0,
+      "confidence_label": "low",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:06:27.554170Z"
+      }
+    },
+    {
+      "ticker": "MCD",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 4,
+      "analysis_status": "conditional_valuation",
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "Global restaurant franchisor and operator",
+        "sector": "Consumer restaurants",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "nit expansion. The Company intends to deploy new, universal software that all McDonald’s restaurants will run on, enabling resta"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": true,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 2
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 4,
+        "stale": 0,
+        "unknown": 0
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "applies_to_forecast": false,
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2286
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "action_count": 2
+      },
+      "dependencies": {
+        "quantified_edges": 4,
+        "qualitative_count": 1,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 56.3,
+      "confidence_label": "medium",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:18:25.977048Z"
+      }
+    },
+    {
+      "ticker": "MELI",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 5,
+      "analysis_status": "complete",
+      "base_value_per_share": 1548.0800259707498,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "classification": {
+        "archetype": "operating company",
+        "sector": "Technology",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "es, including maintaining inventories of third parties that sell products through our platform. Within each of our segments, the services we provide and t"
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "pair_count": 0,
+        "coverage_complete": false
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 4,
+        "stale": 0,
+        "unknown": 0
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "applies_to_forecast": false,
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2857
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "voi_below_materiality"
+        ],
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 2,
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 1357.902044820645,
+          "base": 1548.0800259707498,
+          "high": 2064.24268031667
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 53.3,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T19:36:22.085662Z"
+      }
+    }
+  ],
+  "unattempted_runs": [],
+  "depth_comparison": [
+    {
+      "ticker": "JPM",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": null
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 61.5
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "CNQ",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 72.22956062129795
+      },
+      "confidence": {
+        "standard": {
+          "label": "low",
+          "overall": 45.1
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "KO",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 59.376987538590456
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 52.2
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "LLY",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 1200.754575516226
+      },
+      "confidence": {
+        "standard": {
+          "label": "low",
+          "overall": 39.0
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "MCD",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": null
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 56.3
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    },
+    {
+      "ticker": "MELI",
+      "depths": [
+        "standard"
+      ],
+      "base_values": {
+        "standard": 1548.0800259707498
+      },
+      "confidence": {
+        "standard": {
+          "label": "medium",
+          "overall": 53.3
+        }
+      },
+      "transitions": [],
+      "lower_uncertainty_depth": "standard"
+    }
+  ],
+  "attribution": [
+    {
+      "ticker": "JPM",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "CNQ",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 72.22956062129795,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "KO",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 59.376987538590456,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "LLY",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 1200.754575516226,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "MCD",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "MELI",
+      "depth": "standard",
+      "baseline_value": null,
+      "current_value": 1548.0800259707498,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "candidate_causes": [],
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    }
+  ],
+  "acceptance": [
+    {
+      "ticker": "JPM",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "partial",
+        "generalization": "partial"
+      }
+    },
+    {
+      "ticker": "CNQ",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "pass",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "partial",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      }
+    },
+    {
+      "ticker": "KO",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      }
+    },
+    {
+      "ticker": "LLY",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "partial",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      }
+    },
+    {
+      "ticker": "MCD",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "partial",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "partial",
+        "generalization": "partial"
+      }
+    },
+    {
+      "ticker": "MELI",
+      "depth": "standard",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      }
+    }
+  ],
+  "acceptance_check_rules": {
+    "financial_freshness": "pass: current_within_anchor or newer_earnings_release_incorporated_preliminary; partial: another recorded status or anchor_may_understate; refused: no freshness status.",
+    "guidance_utilization": "pass: guidance available and >=1 comparable (agree/differ) comparison; partial: available but no comparable comparison; refused: guidance unavailable.",
+    "management_quality": "pass: high; partial: medium; refused: low or unknown (insufficient evidence).",
+    "economic_dependencies": "pass: >=1 quantitative dependency edge; partial: only qualitative edges; refused: none recorded.",
+    "quantitative_transmission": "pass: >=1 dependency confirmed affecting valuation; partial: quantified edges but none confirmed in valuation; refused: no quantified edge.",
+    "source_relevance": "pass: >=1 verified news event and no conflicting evidence; partial: single-source/conflicting/discovery-only evidence; refused: no relevant evidence.",
+    "industry_specific_accounting": "n/a: general archetype (no bridge needed); pass: bridge applies to forecast and counterfactual verification passed; refused: verification_failed; partial: specialized bridge not applied or not verified.",
+    "valuation_uncertainty": "refused: no base value; pass: justified point estimate and confidence score >= 50; partial: conditional/unjustified estimate or justified estimate with score < 50.",
+    "red_flag_coverage": "n/a: not_applicable; pass: fully_assessed or assessed fraction >= 0.75; partial: partially_assessed or >= 0.50; refused: unassessed/insufficient evidence.",
+    "generalization": "pass: run ok and base value produced; partial: run ok but explicitly refused a value; refused: run failed or not executed."
+  },
+  "classification_scope": [
+    {
+      "ticker": "JPM",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "CNQ",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "KO",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "LLY",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "MCD",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "MELI",
+      "scope": "unseen"
+    }
+  ],
+  "cost_summary": {
+    "run_count": 6,
+    "ok_runs": 6,
+    "error_runs": 0,
+    "budget_exhausted_runs": 0,
+    "run_costs_eur": 0.023146,
+    "prior_spend_eur": 0.0,
+    "cumulative_spend_eur": 0.023146,
+    "budget_exhausted": false,
+    "total_budget_eur": 1.4,
+    "remaining_budget_eur": 1.376854,
+    "within_budget": true
+  },
+  "budget": {
+    "total_budget_eur": 1.4,
+    "budget_per_run_eur": 0.4,
+    "spent_eur": 0.023146,
+    "remaining_eur": 1.376854
+  }
+}
