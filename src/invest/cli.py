@@ -465,6 +465,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     p_identify.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only cached identifiers")
     p_identify.add_argument("--validate", action="store_true", default=False, help="Confirm SEC reachability per issuer via SEC submissions (adds SEC calls)")
     p_identify.add_argument("--esef", action="store_true", default=False, help="Attempt ESEF/IFRS acquisition for non-SEC EU/UK issuers (GLEIF + filings.xbrl.org)")
+    p_identify.add_argument("--funds", action="store_true", default=False, help="Attempt official fund-holdings download for held funds (writes fund_holdings.json for look-through)")
     p_identify.add_argument("--cache-dir", default=None, help="Root cache directory for the identifier/response cache (default .cache/invest/analyze)")
     p_identify.add_argument("--format", choices=("text", "json"), default="text", dest="portfolio_format")
     p_identify.add_argument("--output", default=None, help="Optional output file")
@@ -1468,6 +1469,11 @@ def _handle_portfolio_identify(args) -> None:  # pylint: disable=too-many-locals
         identified["esef"] = acquire_non_sec_statements(identified, http=identification_http(cache_root), as_of=as_of_dt)
         if validation is not None:
             validation["esef"] = identified["esef"]
+    if getattr(args, "funds", False) and not getattr(args, "portfolio_offline", False):
+        from .portfolio.fund_holdings import acquire_fund_holdings  # pylint: disable=import-outside-toplevel
+
+        fund_tickers = [{"ticker": r.get("symbol")} for r in identified.get("funds") or []]
+        identified["funds_acquisition"] = acquire_fund_holdings(funds=fund_tickers, http=identification_http(cache_root), cache_dir=Path(cache_root))
     funnel = build_coverage_funnel(identified, validation)
     payload = {"as_of": identified.get("as_of"), "funnel": funnel, "identified": identified, "validation": validation}
     if getattr(args, "portfolio_format", "text") == "json":
