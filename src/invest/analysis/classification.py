@@ -823,6 +823,21 @@ def reconcile_economic_classification(market: dict | None, *, evidence: list[dic
             confidence += 0.05
         for label, value in (("provider_description", description_archetype), ("provider", provider_archetype), ("sic", sic_archetype)):
             note_conflict("primary_activity", archetype, label, value)
+        # Corroboration guard: a specialized archetype inferred only from narrative must be corroborated by at
+        # least one independent source (provider description, provider industry, SIC or segment revenue). If the
+        # provider metadata affirmatively indicates a generic operating business and nothing corroborates the
+        # specialized label, the narrative mention is incidental (e.g. an e-commerce/fintech describing
+        # insurance/credit products, a software firm mentioning banks) — downgrade to operating company rather
+        # than force an unsupported specialized classification, and record the conflict for adjudication.
+        if archetype != "operating company" and not primary["hard_operating"]:
+            corroborating = [value for value in (description_archetype, provider_archetype, sic_archetype) if value == archetype] + list(secondary)
+            operating_signal = "operating company" in {description_archetype, provider_archetype, sic_archetype}
+            if not corroborating and operating_signal:
+                note_conflict("primary_activity", archetype, "provider", "operating company")
+                ambiguity = _ambiguity("material_conflict", _ordered_archetypes([archetype, "operating company"]), segment_rows, primary, provider_archetype, sic_archetype)
+                archetype = "operating company"
+                chosen_source = "primary_activity_downgraded_to_operating"
+                confidence = 0.4
     elif description_archetype:
         archetype = description_archetype
         chosen_source = "provider_description"

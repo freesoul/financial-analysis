@@ -1181,6 +1181,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 "refused": True,
                 "refusal_reason": f"specialized_archetype_inputs_missing:{exc}",
                 "base_value_per_share": None,
+                "base_equity_value": None,
+                "base_upside_downside_pct": None,
                 "methods": [],
                 "methods_applicable": [],
                 "scenarios": {},

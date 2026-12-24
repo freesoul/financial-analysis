@@ -826,7 +826,7 @@ def build_frozen_valuation_payload(profile: dict, valuation: dict, as_of, *, inc
         "base_value_per_share": valuation["base_value_per_share"],
         "base_equity_value": valuation.get("base_equity_value"),
         "market_price": profile["price"],
-        "base_upside_downside_pct": valuation["base_upside_downside_pct"],
+        "base_upside_downside_pct": valuation.get("base_upside_downside_pct"),
         "scenario_values": {sid: row.get("value_per_share") for sid, row in valuation.get("scenarios", {}).items() if row.get("value_per_share") is not None},
         "method_values": [{"template_id": method["template_id"], "value_per_share": (method.get("outputs") or {}).get("value_per_share")} for method in methods],
         "as_of": iso_utc(as_of),
