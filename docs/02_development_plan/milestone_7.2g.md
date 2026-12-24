@@ -263,3 +263,21 @@ are reported as outstanding, with all deterministic implementation/testing compl
 | L red flags | **in progress** | fixes #15 (coverage-aware business risk: insufficient coverage never 'low'); #7 exercised via period consistency. Legacy-vs-7.2E consolidation open. |
 | M report | **in progress** | fixes #18 (readable status/coverage header; no raw dict/tuple dumps in prose). Full 13-section redesign + charts open. |
 | N validation | not started | baseline regen + metamorphic |
+
+## 6. Post-review acceptance requirements (independent review through 5f50f5e)
+
+The following are additional acceptance requirements layered on the milestone, tracked here.
+
+| # | Requirement | Status |
+|---|---|---|
+| R1 | Reconcile generic macro overlay vs dependency schedule per scenario (channels, overlap, no double-count); provide base/dependency-only/overlay-only/combined decompositions; reconcile orchestrator dependency lifecycle that skipped generic-overlay scenarios; investigate original negligible dependency sensitivities (units/annualization/timing); regression tests for overlapping/independent/partial overlap. | **not started** (c9fdfcd overlay fix needs economic reconciliation) |
+| R2 | Production macro/sector acquisition (replace fixture case report). | **DONE** — conditions/production.py live FRED+ETF; explicit unavailable/labeled fallback. |
+| R3 | Structured guidance extraction + 7.2E promise-ledger integration reaching all roles with agree/differ/incomparable vs guidance. | **partial** — guidance routing guaranteed (#4/#5); structured ledger integration open. |
+| R4 | Financial freshness must update the analytical baseline (preliminary/unaudited reconciliation), not just disclose. | **partial** — disclosure done (#6); reconciliation open. |
+| R5 | Report the reconciled uncertainty ranges (operating scenario, method, sensitivity, claim, combined) in the Markdown exec summary; include claim-bound endpoints; not presented as statistical CI. | **partial** — plausible_range computed; report surfacing open. |
+| R6 | Make 7.2E red-flag service authoritative; retire/migrate legacy `_red_flags` consumption; no competing conclusions; consistent periods/severity/coverage/eligibility. | **partial** — coverage-aware business risk done (#15); legacy consolidation open. |
+| R7 | Forecast validation distinguishes recoverable warnings from material failures → repair/conditional/refusal (not silent success). | **partial** — rebuild uses full registry (#8); material-failure status semantics open. |
+| R8 | Verify classify_company propagation (sector, conditions, model, red-flag scopes, peers, dependencies, drivers, template, forecast); make classify_company & classify_business consistent, not competing; remove evidence.py first-sector fallback. | **partial** — sector fallback fixed in research; classify_company propagation audit + evidence.py fallback open. |
+| R9 | Preserve remaining objectives (research loop, operating drivers, content/software accounting, peer discovery, geopolitics, news, quick/std/deep, unseen generalization) — demonstrate via real end-to-end results. | **in progress** — ROI/content honesty done; rest open. |
+
+Post-review landing: R2 (production conditions) committed. Others tracked above.
