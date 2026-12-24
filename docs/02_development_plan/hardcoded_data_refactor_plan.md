@@ -623,3 +623,34 @@ id / AI-usage / retrieval timestamps. Full suite: 108 test modules OK.
   `main`, resolve only overlapping edits to `analysis/orchestrator.py` and
   `valuation/inputs.py`, then rerun the full combined suite and the
   `valuation-case` golden diff.
+
+### Independent review pass (post-implementation)
+An independent code review of the full changeset requested changes, all addressed
+with regression tests:
+- **FX direction (critical):** `_resolve_fx` now stores `reporting_per_valuation`
+  as the reciprocal of the service's valuation-per-reporting rate, and the
+  `build_profile` reference fallback likewise; added direction tests.
+- **Triangulation cache:** synthetic triangulated ids are no longer written to the
+  direct-series cache (legs remain cached); repeat requests are stable.
+- **Specialized fallthrough:** a single `valuation/archetypes.canonical_family`
+  resolver is shared by orchestrator and engine; when `require_specialized` is set
+  and no handler fits, the engine returns an explicit refusal envelope (with
+  `base_value_per_share=None`, `methods`, `method_combination`) instead of an
+  operating DCF. Explicitly-opted-out callers (valuation-case demo) keep DCF with
+  disclosure.
+- **Routing grounding:** an AI archetype that differs from the deterministic
+  baseline requires `archetype_evidence_ids`; otherwise it reverts to the baseline.
+- **Reference series:** AI-proposed FX requires both currency codes; proposals are
+  not cached (orientation-safe); EUR sovereign aggregate is labelled a
+  sovereign-yield proxy with an embedded-spread warning.
+- **Mixed-currency beta:** missing FX for a cross-currency pair returns empty
+  series (candidate unusable) rather than a mixed-currency beta.
+- **Template compatibility:** negation-aware, stopword-filtered, canonical-family
+  matching; "operating company" and "not a bank" no longer match the bank template.
+- **REIT:** `reported_affo` missing now computes AFFO from sourced FFO less capex
+  (never a silent zero); the residual is labelled `unexplained_reconciliation_adjustment`.
+- Insurer/utility templates keep their registry `experimental` status (not upgraded
+  to production).
+
+Result: lint clean on all new/changed modules; `valuation-case` golden unchanged;
+108 test modules OK.
