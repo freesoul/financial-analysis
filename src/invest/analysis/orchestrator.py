@@ -102,6 +102,23 @@ def _integrate_redflags(result: dict) -> None:
     (result.get("valuation_model") or {}).setdefault("redflag_scenario_references", references)
 
 
+def _measured_horizon(history_cagr, actuals: dict) -> int:
+    """Choose a forecast horizon from business economics (growth durability and reinvestment).
+
+    Deliberately independent of research depth so quick/standard/deep comparisons differ in research
+    breadth, not in forecast length. Bounded to a small, defensible range.
+    """
+    growth = float(history_cagr) if isinstance(history_cagr, (int, float)) else 0.0
+    revenue = float(actuals.get("revenue") or 0.0)
+    capex = float(actuals.get("capex") or 0.0)
+    reinvest = capex / revenue if revenue else 0.0
+    if growth >= 0.15 and reinvest >= 0.03:
+        return 7
+    if growth >= 0.08:
+        return 6
+    return 5
+
+
 def _sensitivity_grid_values(sensitivity) -> list[float]:
     """Collect numeric value-per-share outcomes from deterministic sensitivity grids."""
     values: list[float] = []
@@ -125,12 +142,15 @@ def _analysis_status(*, price_available: bool, valuation_refused: bool, point_es
     research_sections = [key for key, value in (research or {}).items() if value]
     has_research = len(research_sections) >= 3
     has_financials = bool((financial_package.get("company_inputs") or {}).get("actuals"))
-    independence_note = (
-        "Statement, fundamental and research analysis proceeds independently of market price; "
-        "valuation is explicitly refused when price-derived inputs are unavailable."
-    )
+    independence_note = "Statement, fundamental and research analysis proceeds independently of market price; valuation is explicitly refused when price-derived inputs are unavailable."
     if not has_financials and not has_research and not price_available:
-        return {"status": "failed", "label": "Failed", "reason": "no market price and no financial statement research could be acquired", "sections_present": research_sections, "note": independence_note}
+        return {
+            "status": "failed",
+            "label": "Failed",
+            "reason": "no market price and no financial statement research could be acquired",
+            "sections_present": research_sections,
+            "note": independence_note,
+        }
     if price_available and not valuation_refused and point_estimate_justified:
         return {
             "status": "complete",
@@ -459,7 +479,11 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     depth = (research_depth or "standard").lower()
     if depth not in DEPTH_HORIZONS:
         raise ValidationError("research_depth must be quick, standard or deep")
-    horizon = int(horizon or DEPTH_HORIZONS[depth])
+    # Research depth must not mechanically set the forecast horizon (spec 7.2G §E3). The horizon is a
+    # function of the business's reinvestment/growth durability, established after financials load;
+    # an explicit override is honoured; otherwise a depth-independent base is used until then.
+    horizon_override = bool(horizon)
+    horizon = int(horizon) if horizon else 5
     fixtures = fixtures or fixtures_dir()
     cache_root = Path(cache_dir) if cache_dir else Path(tempfile.mkdtemp(prefix=f"invest_analyze_{ticker.lower()}_"))
     if refresh:
@@ -479,7 +503,9 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if exchange:
         market["requested_exchange"] = exchange
     if (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited":
-        interventions.append("beta_fallback_warning: daily short-window beta used because a provider beta/monthly regression was unavailable; beta is lower-confidence and should be sensitivity-tested")
+        interventions.append(
+            "beta_fallback_warning: daily short-window beta used because a provider beta/monthly regression was unavailable; beta is lower-confidence and should be sensitivity-tested"
+        )
     if market["price_currency"] != str(reporting_currency or market["price_currency"]):
         # reporting_currency is an override for SEC facts, not market price; keep listing currency for valuation.
         pass
@@ -525,6 +551,12 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     if len(revs) >= 2 and revs[0][0] > 0:
         years = max(1, int(revs[-1][1][:4]) - int(revs[0][1][:4]))
         financial_package["financial_data_quality"]["history_cagr"] = (revs[-1][0] / revs[0][0]) ** (1 / years) - 1
+    if not horizon_override:
+        horizon = _measured_horizon(
+            financial_package["financial_data_quality"].get("history_cagr"),
+            financial_package["company_inputs"].get("actuals") or {},
+        )
+        interventions.append(f"horizon_from_business_economics:{horizon}y (independent of research depth)")
     # 3. Automatic peer discovery (independent of multiples).
     sec = SecEdgarClient(http)
     submissions, _ = sec.fetch_submissions(identity["cik"])
@@ -882,7 +914,11 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     external_for_compare = external_raw
     try:
-        external_comparison = compare_frozen_to_external(frozen_valuation=frozen, external=external_for_compare) if price_available and not frozen.get("refused") else {"difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")}, "note": "internal valuation refused; comparison withheld"}
+        external_comparison = (
+            compare_frozen_to_external(frozen_valuation=frozen, external=external_for_compare)
+            if price_available and not frozen.get("refused")
+            else {"difference": {"external_target_consensus": (external_raw.get("analyst_targets") or {}).get("targetConsensus")}, "note": "internal valuation refused; comparison withheld"}
+        )
     except (ValidationError, ValueError, KeyError) as exc:
         external_comparison = {"error": f"{type(exc).__name__}: {exc}", "difference": {"external_target_consensus": None}}
     # 15. Optional repeated AI forecast stability for this company (separate budget).

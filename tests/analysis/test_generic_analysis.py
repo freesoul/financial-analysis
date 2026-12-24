@@ -572,3 +572,16 @@ class BusinessRiskCoverageTests(unittest.TestCase):
         br = result["category_assessment"]["company_business_risk"]
         self.assertEqual(br["label"], "low")
         self.assertEqual(br["risk_coverage"], "assessed")
+
+
+class ResearchDepthHorizonTests(unittest.TestCase):
+    """Forecast horizon derives from business economics, not research depth (7.2G #19)."""
+
+    def test_horizon_from_growth_and_reinvestment(self):
+        from invest.analysis.orchestrator import _measured_horizon
+
+        self.assertEqual(_measured_horizon(0.25, {"revenue": 100, "capex": 8}), 7)  # high growth + reinvestment
+        self.assertEqual(_measured_horizon(0.10, {"revenue": 100, "capex": 5}), 6)  # mid growth
+        self.assertEqual(_measured_horizon(0.03, {"revenue": 100, "capex": 5}), 5)  # mature
+        self.assertEqual(_measured_horizon(None, {}), 5)  # unknown -> baseline
+        self.assertEqual(_measured_horizon(0.30, {"revenue": 100, "capex": 1}), 6)  # high growth, light capex
