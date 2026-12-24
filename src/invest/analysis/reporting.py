@@ -432,15 +432,36 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         lines.append(f"- External-data warnings: {external['raw']['warnings']}")
     lines.append("")
 
-    # Economic validation and red flags
+    # Economic validation and red flags (7.2E service is authoritative)
     lines.append("## Economic validation, financial and management red flags")
     lines.append(
         f"- Economic validation: material departures {len(economic.get('material_departures') or [])}; revisions {len(economic.get('revisions') or [])}; peer medians {economic.get('peer_medians')}; guidance evidence {economic.get('guidance_evidence_count')}, capacity evidence {economic.get('capacity_evidence_count')}, pricing {economic.get('pricing_evidence_count')}, competitive {economic.get('competitive_evidence_count')}."
     )
     lines.append(f"- Forecast checks: {economic.get('forecast_checks')}; macro/sector checks: {economic.get('macro_sector_checks')}")
+    _redflag = result.get("redflag_consequences") or {}
+    _by_cause = _redflag.get("by_cause") or {}
+    _cov = _redflag.get("coverage") or {}
+    if _cov:
+        lines.append(
+            f"- 7.2E red-flag coverage: overall **{_cov.get('overall')}** (assessed {_pct((_cov.get('assessed_fraction') or 0) * 100 if _cov.get('assessed_fraction') is not None else None)}; "
+            f"{_cov.get('applicable_rules')} applicable rules; counts {_cov.get('counts')})."
+        )
+    if isinstance(_by_cause, dict) and _by_cause:
+        lines.append("- Authoritative 7.2E findings by cause (financial-data-quality, business-durability, management/governance, model-uncertainty):")
+        for cause, row in _by_cause.items():
+            lines.append(
+                f"  - **{cause}**: findings {row.get('finding_count')}, actionable {row.get('actionable_count')}, max severity {row.get('max_severity')}/{row.get('max_materiality')}; "
+                f"representative {row.get('representative_rule')}: {str(row.get('representative_statement') or '')[:160]}"
+            )
     lines.extend(_ai_claims(research, "red_flags", 4))
-    for flag in (research.get("red_flags") or [])[:12]:
-        lines.append(f"- [{flag.get('status')}/{flag.get('severity')}] {flag.get('name')}: {flag.get('statement')} → {flag.get('consequence')}")
+    _legacy_flags = research.get("red_flags") or []
+    if _legacy_flags:
+        # Legacy heuristics are retained only as supplementary context; they are not authoritative and must
+        # not compete with the service above. Shown compactly, not as competing conclusions.
+        lines.append(
+            "- Supplementary legacy heuristic diagnostics (non-authoritative; superseded by 7.2E where both apply): "
+            + _list_text([f"{flag.get('name')}={flag.get('status')}" for flag in _legacy_flags[:8]])
+        )
     lines.append("")
 
     # Confidence/uncertainty
