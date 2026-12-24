@@ -51,8 +51,23 @@ Acceptance-check rules (also serialized into the JSON artifact under
   justified estimate with a lower confidence score.
 * ``red_flag_coverage``: n/a when not applicable; pass when ``fully_assessed`` or the assessed
   fraction is >= 0.75; partial when ``partially_assessed`` or >= 0.50; refused otherwise.
-* ``generalization``: pass when the run succeeded and produced a base value; partial when the run
-  succeeded with an explicit refusal (no value); refused when the run failed.
+* ``generalization``: multidimensional per-ticker verdict (see ``GENERALIZATION_SUBCHECK_RULES``)
+  over ten deterministic sub-checks. Overall pass requires the core sub-checks (issuer identity,
+  classification, valuation-template applicable-or-honest-refusal, evidence grounding, honest
+  refusal) to pass and no supporting sub-check to be partial/refused; a numeric value alone is
+  never a pass.
+
+Attribution only lists applied causes: guidance available *and compared*, a driver forecast actually
+applied (not merely available), an accounting bridge that both applies to the forecast and passed
+the FCFF counterfactual verification, incorporated preliminary freshness, a canonical classification
+change, and a changed scenario double-count status. When the value changed but no applied cause
+explains it, ``unexplained`` is set and no cause is invented. The accounting bridge is never named
+unless ``applies_to_forecast`` is true.
+
+Markdown is rendered from the same ``report`` dict as the JSON and ``assert_report_consistency``
+re-derives the MD-visible facts (per-ticker generalization verdict, base values, applied causes) to
+fail loudly on disagreement. ``implementation_fingerprint`` hashes the production source bytes and
+git HEAD for provenance (``--fingerprint-out`` freezes it before a blind run).
 
 The module is deliberately import-safe: production pipeline imports happen inside
 ``run_batch``/``_load_pipeline``, so the pure helpers can be unit-tested offline.
@@ -61,8 +76,10 @@ The module is deliberately import-safe: production pipeline imports happen insid
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -81,6 +98,61 @@ CHECK_NAMES = (
     "red_flag_coverage",
     "generalization",
 )
+GENERALIZATION_SUBCHECK_NAMES = (
+    "issuer_identity_correct",
+    "classification_appropriate",
+    "financial_statements_consistent",
+    "accounting_treatment_appropriate",
+    "operating_driver_discovery",
+    "research_completeness",
+    "valuation_template_applicable",
+    "evidence_grounding",
+    "honest_refusal",
+    "no_ticker_specific_logic",
+)
+GENERALIZATION_CORE_CHECKS = (
+    "issuer_identity_correct",
+    "classification_appropriate",
+    "valuation_template_applicable",
+    "evidence_grounding",
+    "honest_refusal",
+)
+GENERALIZATION_SUBCHECK_RULES = {
+    "issuer_identity_correct": (
+        "pass: ticker/CIK/name present and consistent; partial: identity present but incomplete; refused: identity ticker contradicts the record; na: identity fields absent from the compact record."
+    ),
+    "classification_appropriate": (
+        "pass: archetype present, not the evidence-free default fallback, canonical archetype recorded; "
+        "partial: default operating-company fallback without evidence or canonical archetype missing; refused: no archetype."
+    ),
+    "financial_statements_consistent": (
+        "pass: some statement data present and freshness status recorded without contradiction; "
+        "partial: statements present but freshness status missing; refused: no statement data or a preliminary/anchor contradiction."
+    ),
+    "accounting_treatment_appropriate": (
+        "pass: general archetype or coherent applies/verification state; "
+        "partial: canonical mismatch or a non-coherent applies/verification state; refused: no bridge assessment or verification_failed."
+    ),
+    "operating_driver_discovery": "pass: driver_count > 0; partial: drivers available but driver_count == 0; refused: no drivers extracted.",
+    "research_completeness": (
+        "pass: some gaps resolved and resolved/(resolved+remaining) >= 0.5 (or nothing remains); "
+        "partial: some resolved below 0.5, or only no_route remain; "
+        "refused: research-loop artifact missing or remaining gaps with open routes; na: no gaps registered."
+    ),
+    "valuation_template_applicable": "pass: a base value was produced OR an explicit refusal carries a reason; refused: silent failure (no value and no reason).",
+    "evidence_grounding": "pass: evidence records and news counts present; partial: only one of the two; refused: neither.",
+    "honest_refusal": "pass: every refusal site (valuation, research, drivers, bridge verification) carries a reason; refused: any silent refusal.",
+    "no_ticker_specific_logic": (
+        "verified_by_guard: static, delegated to "
+        "tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic "
+        "and tests/analysis/test_generalization.py."
+    ),
+}
+GENERALIZATION_OVERALL_RULE = (
+    "pass: core sub-checks (issuer identity, classification, valuation template applicable-or-honest-refusal, evidence grounding, honest refusal) "
+    "pass, no supporting sub-check is partial/refused, and the run produced a value or an explicit reasoned refusal; "
+    "partial: core holds but a supporting sub-check is partial/refused; refused: run failed/malformed or a core sub-check refused. A numeric value alone is never a pass."
+)
 ACCEPTANCE_CHECK_RULES = {
     "financial_freshness": "pass: current_within_anchor or newer_earnings_release_incorporated_preliminary; partial: another recorded status or anchor_may_understate; refused: no freshness status.",
     "guidance_utilization": "pass: guidance available and >=1 comparable (agree/differ) comparison; partial: available but no comparable comparison; refused: guidance unavailable.",
@@ -94,10 +166,26 @@ ACCEPTANCE_CHECK_RULES = {
     ),
     "valuation_uncertainty": "refused: no base value; pass: justified point estimate and confidence score >= 50; partial: conditional/unjustified estimate or justified estimate with score < 50.",
     "red_flag_coverage": "n/a: not_applicable; pass: fully_assessed or assessed fraction >= 0.75; partial: partially_assessed or >= 0.50; refused: unassessed/insufficient evidence.",
-    "generalization": "pass: run ok and base value produced; partial: run ok but explicitly refused a value; refused: run failed or not executed.",
+    "generalization": GENERALIZATION_OVERALL_RULE,
 }
+FINGERPRINT_FILES = (
+    "src/invest/analysis/classification.py",
+    "src/invest/analysis/accounting.py",
+    "src/invest/analysis/guidance.py",
+    "src/invest/analysis/operating_drivers.py",
+    "src/invest/analysis/research_loop.py",
+    "src/invest/analysis/news.py",
+    "src/invest/analysis/geopolitical.py",
+    "src/invest/analysis/orchestrator.py",
+    "src/invest/analysis/financials.py",
+    "src/invest/valuation/methods.py",
+)
 DEFAULT_PRIOR_SPEND_EUR = 0.40
 DEFAULT_OUT_DIR = ROOT / ".cache" / "invest" / "package_n"
+
+
+class ReportConsistencyError(RuntimeError):
+    """Raised when the Markdown report disagrees with the report dict it was rendered from."""
 
 
 # ---------------------------------------------------------------------------
@@ -162,6 +250,43 @@ def _eligibility_status(eligibility) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Provenance fingerprint
+# ---------------------------------------------------------------------------
+def _git_head(root: Path) -> str:
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    head = result.stdout.strip()
+    return head if result.returncode == 0 and head else "unknown"
+
+
+def implementation_fingerprint(root: Path | None = None, files=None, git_head: str | None = None) -> dict:
+    """Hash the production source bytes plus git HEAD into a stable provenance fingerprint.
+
+    ``files`` may be an explicit subset of paths (relative to ``root``) for tests; missing files are
+    recorded as ``"missing"`` instead of aborting. The digest is sha256 over the ordered
+    ``git_head`` + per-file digest lines, so identical bytes always produce an identical digest.
+    """
+    root = Path(root) if root else ROOT
+    paths = tuple(files) if files else FINGERPRINT_FILES
+    head = git_head if git_head is not None else _git_head(root)
+    digests = {}
+    for relative in paths:
+        try:
+            digests[relative] = hashlib.sha256((root / relative).read_bytes()).hexdigest()
+        except OSError:
+            digests[relative] = "missing"
+    payload = "\n".join([f"git_head:{head}", *(f"{relative}:{digests[relative]}" for relative in paths)])
+    return {
+        "algorithm": "sha256",
+        "sha256": hashlib.sha256(payload.encode("utf-8")).hexdigest(),
+        "git_head": head,
+        "files": digests,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Compact per-run record
 # ---------------------------------------------------------------------------
 def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0, order: int | None = None) -> dict:
@@ -192,6 +317,26 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
     valuation_model = _dict(result.get("valuation_model"))
     confidence = _dict(result.get("confidence"))
     point_in_time = _dict(result.get("point_in_time"))
+    identity = _dict(result.get("identity"))
+    company_inputs = _dict(_dict(result.get("financial_package")).get("company_inputs"))
+    actuals = _dict(company_inputs.get("actuals"))
+    history_rows = _list(company_inputs.get("history"))
+    evidence_summary = _dict(result.get("evidence_summary"))
+    valuation = _dict(result.get("valuation"))
+    reliability = _dict(result.get("valuation_reliability"))
+    forecast = _dict(result.get("forecast"))
+    driver_meta = _dict(_dict(forecast.get("ai_validation")).get("operating_driver_forecast"))
+
+    refusal_reasons = []
+    for source in (valuation.get("refusal_reasons"), reliability.get("refusal_reasons"), result.get("point_estimate_refusal_reasons")):
+        refusal_reasons.extend(_trim(item, 240) for item in _list(source) if str(item or "").strip())
+    valuation_refusal = {
+        "refused": bool(valuation.get("refused") or reliability.get("central_estimate_refused")),
+        "reasons": list(dict.fromkeys(refusal_reasons))[:5],
+    }
+    evidence_total = _int(evidence_summary.get("total_records"))
+    if not evidence_total:
+        evidence_total = len(_list(result.get("evidence")))
 
     published = result.get("base_value_per_share_published")
     conditional = result.get("base_value_per_share_conditional")
@@ -223,7 +368,9 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
         high = max(scenario_values)
 
     final_gaps = _list(research_loop.get("final_gaps"))
-    resolved_gaps = sum(1 for gap in final_gaps if _dict(gap).get("status") == "resolved")
+    resolved_questions = _list(research_loop.get("resolved_questions"))
+    remaining_questions = _list(research_loop.get("remaining_questions"))
+    resolved_gaps = len(resolved_questions) or sum(1 for gap in final_gaps if _dict(gap).get("status") == "resolved")
 
     def optional_int(value) -> int | None:
         number = _number(value)
@@ -237,16 +384,28 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
         "cost_eur": round(float(cost_eur or 0.0), 6),
         "order": order,
         "analysis_status": _dict(result.get("analysis_status")).get("status"),
+        "identity": {
+            "ticker": str(identity.get("ticker") or result.get("ticker") or ticker).strip().upper(),
+            "name": _trim(identity.get("name") or identity.get("company_name")),
+            "cik": str(identity.get("cik") or "").strip(),
+        },
         "base_value_per_share": base_value,
         "base_value_basis": base_basis,
         "point_estimate_justified": bool(result.get("point_estimate_justified")),
+        "valuation_refusal": valuation_refusal,
         "classification": {
             "archetype": classification.get("archetype"),
+            "canonical_archetype": classification.get("canonical_archetype"),
             "sector": classification.get("sector"),
             "confidence": classification.get("confidence"),
             "ambiguity_status": ambiguity.get("status") or "none",
             "secondary_archetypes": [str(item) for item in _list(classification.get("secondary_archetypes"))][:5],
             "primary_activity": _trim(classification.get("primary_activity")),
+        },
+        "financials": {
+            "statement_metric_count": len(actuals),
+            "history_periods": len(history_rows),
+            "has_statement_data": bool(actuals or history_rows),
         },
         "financial_freshness": {
             "status": freshness.get("status"),
@@ -263,19 +422,36 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
         },
         "operating_drivers": {
             "available": bool(drivers.get("available")),
+            "driver_count": _int(drivers.get("driver_count")),
+            "discovered_kinds": [str(kind) for kind in _list(drivers.get("discovered_kinds"))],
             "pair_count": len(_list(drivers.get("pairs"))),
             "coverage_complete": bool(driver_coverage.get("complete")),
+            "refusal_count": len(_list(drivers.get("refusals"))),
+        },
+        "driver_forecast": {
+            "available": bool(driver_meta.get("available")),
+            "applied": bool(driver_meta.get("applied")),
+            "refused": bool(driver_meta.get("refused")),
+            "basis_kind": driver_meta.get("basis_kind"),
+            "pair_ids": [str(item) for item in _list(driver_meta.get("pair_ids"))],
         },
         "geopolitical": {
             "revenue_geography_known": bool(geo_coverage.get("revenue_geography_known")),
             "exposure_count": len(_list(geopolitical.get("exposures"))),
         },
         "news": {str(key): _int(value) for key, value in _dict(news.get("summary")).items()},
+        "evidence": {
+            "total_records": evidence_total,
+            "unique_source_urls": _int(evidence_summary.get("unique_source_urls")),
+        },
         "accounting_bridge": {
             "archetype": bridge.get("archetype"),
+            "canonical_archetype": bridge.get("canonical_archetype"),
             "applies_to_forecast": bool(bridge.get("applies_to_forecast")),
+            "limitation": _trim(bridge.get("limitation")),
             "reliability_cap": bridge.get("reliability_cap"),
             "verification_status": verification.get("status"),
+            "verification_note": _trim(verification.get("note")),
             "fcff_delta_year1": verification.get("fcff_delta_year1"),
         },
         "redflag_coverage": {
@@ -284,8 +460,11 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
         },
         "research_loop": {
             "stopping_reasons": [str(reason) for reason in _list(research_loop.get("stopping_reasons"))],
+            "initial_gap_count": len(_list(research_loop.get("initial_gaps"))),
             "unresolved_blocker_count": len(_list(research_loop.get("unresolved_material_blockers"))),
             "resolved_gap_count": resolved_gaps,
+            "remaining_gap_count": len(remaining_questions),
+            "remaining_reasons": [str(_dict(row).get("reason") or "") for row in remaining_questions],
             "action_count": len(_list(research_loop.get("actions"))),
         },
         "dependencies": {
@@ -346,7 +525,10 @@ def _depth_additions(before: dict, after: dict) -> list[str]:
     after_drivers = _dict(after.get("operating_drivers"))
     if not before_drivers.get("available") and after_drivers.get("available"):
         additions.append("operating drivers became available")
-    elif _int(after_drivers.get("pair_count")) > _int(before_drivers.get("pair_count")):
+    driver_delta = _int(after_drivers.get("driver_count")) - _int(before_drivers.get("driver_count"))
+    if driver_delta > 0:
+        additions.append(f"operating_drivers:+{driver_delta}")
+    if _int(after_drivers.get("pair_count")) > _int(before_drivers.get("pair_count")):
         additions.append(f"operating_driver_pairs:+{_int(after_drivers.get('pair_count')) - _int(before_drivers.get('pair_count'))}")
     before_geo = _dict(before.get("geopolitical"))
     after_geo = _dict(after.get("geopolitical"))
@@ -442,7 +624,192 @@ def depth_benefit(records) -> dict:
 # ---------------------------------------------------------------------------
 # Acceptance checks
 # ---------------------------------------------------------------------------
-def acceptance_checks(record) -> dict:
+def _subcheck(status: str, note: str | None = None) -> dict:
+    return {"status": status, "note": note}
+
+
+def _identity_subcheck(record: dict) -> dict:
+    identity = _dict(record.get("identity"))
+    name = str(identity.get("name") or "").strip()
+    cik = str(identity.get("cik") or "").strip()
+    identity_ticker = str(identity.get("ticker") or "").strip().upper()
+    record_ticker = str(record.get("ticker") or "").strip().upper()
+    if not name and not cik:
+        return _subcheck("na", "identity fields not present in the compact record")
+    if identity_ticker and record_ticker and identity_ticker != record_ticker:
+        return _subcheck("refused", f"identity ticker {identity_ticker} contradicts record ticker {record_ticker}")
+    if name and cik and identity_ticker == record_ticker:
+        return _subcheck("pass", f"{name} (CIK {cik})")
+    missing = [field for field, value in (("ticker", identity_ticker), ("name", name), ("cik", cik)) if not value]
+    return _subcheck("partial", "incomplete issuer identity: missing " + ", ".join(missing))
+
+
+def _classification_subcheck(record: dict) -> dict:
+    classification = _dict(record.get("classification"))
+    archetype = str(classification.get("archetype") or "").strip()
+    canonical = str(classification.get("canonical_archetype") or "").strip()
+    ambiguity = str(classification.get("ambiguity_status") or "").strip().lower()
+    confidence = _number(classification.get("confidence"))
+    if not archetype:
+        return _subcheck("refused", "no classification archetype recorded")
+    if archetype.lower() == "operating company" and ambiguity == "insufficient_evidence" and (confidence is None or confidence <= 0.3):
+        return _subcheck("partial", "default operating-company fallback without business evidence")
+    if not canonical:
+        return _subcheck("partial", f"archetype '{archetype}' present but canonical archetype not recorded")
+    return _subcheck("pass", f"{archetype} (canonical {canonical})")
+
+
+def _financial_statements_subcheck(record: dict) -> dict:
+    financials = _dict(record.get("financials"))
+    freshness = _dict(record.get("financial_freshness"))
+    has_statements = bool(financials.get("has_statement_data")) or _int(financials.get("statement_metric_count")) > 0 or _int(financials.get("history_periods")) > 0
+    status = str(freshness.get("status") or "").strip()
+    preliminary = bool(freshness.get("preliminary_incorporated"))
+    understate = bool(freshness.get("anchor_may_understate"))
+    contradictory = (preliminary and status != "newer_earnings_release_incorporated_preliminary") or (understate and status in {"", "current_within_anchor"})
+    if not has_statements:
+        return _subcheck("refused", "no statement data present in the compact record")
+    if contradictory:
+        return _subcheck("refused", f"contradictory freshness flags for status '{status}'")
+    if not status:
+        return _subcheck("partial", "statement data present but no freshness status recorded")
+    return _subcheck("pass", f"statements present; freshness '{status}'")
+
+
+def _accounting_treatment_subcheck(record: dict) -> dict:
+    bridge = _dict(record.get("accounting_bridge"))
+    archetype = str(bridge.get("archetype") or "").strip().lower()
+    bridge_canonical = str(bridge.get("canonical_archetype") or "").strip().lower()
+    class_canonical = str(_dict(record.get("classification")).get("canonical_archetype") or "").strip().lower()
+    verification = str(bridge.get("verification_status") or "").strip().lower()
+    applies = bool(bridge.get("applies_to_forecast"))
+    if not archetype:
+        return _subcheck("refused", "accounting bridge assessment missing")
+    if archetype == "general":
+        return _subcheck("pass", "general archetype: no specialized bridge required")
+    if verification == "verification_failed":
+        return _subcheck("refused", f"specialized bridge '{archetype}' applies={applies} but failed FCFF verification")
+    if bridge_canonical and class_canonical and bridge_canonical != class_canonical:
+        return _subcheck("partial", f"bridge canonical '{bridge_canonical}' inconsistent with classification '{class_canonical}'")
+    if applies and verification == "verified":
+        return _subcheck("pass", f"{archetype} bridge applied and verified")
+    if not applies and verification in {"", "not_applicable"}:
+        return _subcheck("pass", f"{archetype} bridge coherently not applied")
+    return _subcheck("partial", f"{archetype} bridge applies={applies}, verification '{verification or 'missing'}'")
+
+
+def _operating_driver_subcheck(record: dict) -> dict:
+    drivers = _dict(record.get("operating_drivers"))
+    driver_count = _int(drivers.get("driver_count"))
+    kinds = ", ".join(str(kind) for kind in _list(drivers.get("discovered_kinds")))
+    if driver_count > 0:
+        return _subcheck("pass", f"{driver_count} driver(s){': ' + kinds if kinds else ''}")
+    if drivers.get("available"):
+        return _subcheck("partial", "drivers reported available but driver_count == 0")
+    return _subcheck("refused", "no operating drivers extracted")
+
+
+def _research_completeness_subcheck(record: dict) -> dict:
+    loop = _dict(record.get("research_loop"))
+    if not loop:
+        return _subcheck("refused", "research-loop artifact missing")
+    resolved = _int(loop.get("resolved_gap_count"))
+    remaining = _int(loop.get("remaining_gap_count"))
+    initial = _int(loop.get("initial_gap_count"))
+    reasons = [str(reason).strip() for reason in _list(loop.get("remaining_reasons"))]
+    if initial <= 0 and resolved <= 0 and remaining <= 0:
+        return _subcheck("na", "no research gaps registered")
+    total = resolved + remaining
+    if resolved > 0 and (remaining == 0 or resolved / total >= 0.5):
+        return _subcheck("pass", f"{resolved}/{total} research gaps resolved")
+    if resolved > 0:
+        return _subcheck("partial", f"only {resolved}/{total} research gaps resolved")
+    if remaining > 0 and reasons and all(reason == "no_route" for reason in reasons):
+        return _subcheck("partial", f"all {remaining} remaining gaps have no route")
+    return _subcheck("refused", f"no gaps resolved and {remaining} remain with open routes")
+
+
+def _valuation_template_subcheck(record: dict) -> dict:
+    value = record.get("base_value_per_share")
+    refusal = _dict(record.get("valuation_refusal"))
+    reasons = [str(reason) for reason in _list(refusal.get("reasons")) if str(reason or "").strip()]
+    if value is not None:
+        return _subcheck("pass", f"base value {value} produced ({record.get('base_value_basis') or 'basis not recorded'})")
+    if reasons:
+        return _subcheck("pass", "explicit valuation refusal with reason: " + "; ".join(reasons[:2]))
+    return _subcheck("refused", "silent valuation failure: no value and no refusal reason")
+
+
+def _evidence_grounding_subcheck(record: dict) -> dict:
+    evidence = _dict(record.get("evidence"))
+    total = _int(evidence.get("total_records"))
+    news = _dict(record.get("news"))
+    news_total = sum(_int(count) for count in news.values()) if news else 0
+    if total > 0 and news:
+        return _subcheck("pass", f"{total} evidence record(s); news counts present")
+    if total > 0 or news_total > 0:
+        return _subcheck("partial", f"evidence={total}, news_counted={news_total}")
+    return _subcheck("refused", "no evidence records or news counts")
+
+
+def _honest_refusal_subcheck(record: dict) -> dict:
+    silent = []
+    value = record.get("base_value_per_share")
+    refusal = _dict(record.get("valuation_refusal"))
+    if value is None and not [reason for reason in _list(refusal.get("reasons")) if str(reason or "").strip()]:
+        silent.append("valuation produced neither a value nor a reason")
+    loop = _dict(record.get("research_loop"))
+    remaining = _int(loop.get("remaining_gap_count"))
+    reasons = [str(reason).strip() for reason in _list(loop.get("remaining_reasons"))]
+    if remaining > 0 and (len(reasons) < remaining or any(not reason for reason in reasons)):
+        silent.append(f"{remaining} remaining research gap(s) lack a recorded reason")
+    drivers = _dict(record.get("operating_drivers"))
+    if drivers and not drivers.get("available") and _int(drivers.get("refusal_count")) == 0:
+        silent.append("operating drivers unavailable without a recorded refusal")
+    bridge = _dict(record.get("accounting_bridge"))
+    if str(bridge.get("verification_status") or "").strip().lower() == "verification_failed" and not bridge.get("verification_note"):
+        silent.append("accounting bridge verification failed without a recorded note")
+    if silent:
+        return _subcheck("refused", "silent refusal(s): " + "; ".join(silent))
+    return _subcheck("pass", "no silent refusal recorded")
+
+
+def assess_generalization(record) -> dict:
+    """Return the structured multidimensional generalization verdict for one compact record."""
+    record = _dict(record)
+    subchecks = {
+        "issuer_identity_correct": _identity_subcheck(record),
+        "classification_appropriate": _classification_subcheck(record),
+        "financial_statements_consistent": _financial_statements_subcheck(record),
+        "accounting_treatment_appropriate": _accounting_treatment_subcheck(record),
+        "operating_driver_discovery": _operating_driver_subcheck(record),
+        "research_completeness": _research_completeness_subcheck(record),
+        "valuation_template_applicable": _valuation_template_subcheck(record),
+        "evidence_grounding": _evidence_grounding_subcheck(record),
+        "honest_refusal": _honest_refusal_subcheck(record),
+        "no_ticker_specific_logic": _subcheck(
+            "verified_by_guard",
+            "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic",
+        ),
+    }
+    core = {name: subchecks[name]["status"] for name in GENERALIZATION_CORE_CHECKS}
+    failed_support = [name for name, verdict in subchecks.items() if verdict["status"] in {"partial", "refused"}]
+    if not str(record.get("ticker") or "").strip() or record.get("status", "ok") != "ok":
+        overall = "refused"
+        note = "run failed, was not executed, or the record is malformed"
+    elif any(status == "refused" for status in core.values()):
+        overall = "refused"
+        note = "core sub-check refused: " + ", ".join(name for name, status in core.items() if status == "refused")
+    elif failed_support:
+        overall = "partial"
+        note = "supporting sub-check downgraded the verdict: " + ", ".join(f"{name}={subchecks[name]['status']}" for name in failed_support)
+    else:
+        overall = "pass"
+        note = "core and supporting sub-checks passed"
+    return {"overall": overall, "core": list(GENERALIZATION_CORE_CHECKS), "subchecks": subchecks, "note": note}
+
+
+def acceptance_checks(record, *, generalization: dict | None = None) -> dict:
     """Derive the ten deterministic Package N check statuses from a compact record."""
     record = _dict(record)
     checks = {}
@@ -523,12 +890,8 @@ def acceptance_checks(record) -> dict:
     else:
         checks["red_flag_coverage"] = "refused"
 
-    if record.get("status", "ok") != "ok":
-        checks["generalization"] = "refused"
-    elif record.get("base_value_per_share") is not None:
-        checks["generalization"] = "pass"
-    else:
-        checks["generalization"] = "partial"
+    verdict = generalization if isinstance(generalization, dict) and generalization.get("subchecks") else assess_generalization(record)
+    checks["generalization"] = verdict["overall"]
 
     return {name: checks[name] for name in CHECK_NAMES}
 
@@ -540,45 +903,68 @@ def _refused_checks() -> dict:
 # ---------------------------------------------------------------------------
 # Attribution and cost summary
 # ---------------------------------------------------------------------------
-def _observed_causes(record: dict, baseline_classification=None) -> list[str]:
+def _applied_causes(record: dict, baseline_classification=None, baseline_double_count=None) -> list[dict]:
+    """List only causes whose applied flag is recorded as evidence in the run and baseline.
+
+    Availability alone is never a cause: guidance must have been compared, the driver forecast must
+    have been applied, and the accounting bridge must both apply to the forecast and pass the FCFF
+    counterfactual verification. The bridge is never named when ``applies_to_forecast`` is false.
+    """
     causes = []
+
+    def add(cause: str, evidence_field: str) -> None:
+        causes.append({"cause": cause, "evidence_field": evidence_field, "applied": True})
+
     guidance = _dict(record.get("guidance"))
-    if guidance.get("available"):
-        causes.append("guidance_available")
-    drivers = _dict(record.get("operating_drivers"))
-    if drivers.get("available"):
-        causes.append("operating_drivers_available")
+    comparable = _int(guidance.get("agree")) + _int(guidance.get("differ"))
+    if guidance.get("available") and comparable > 0:
+        add("guidance_available_and_compared", "guidance.available + guidance.agree/differ")
+
+    driver_forecast = _dict(record.get("driver_forecast"))
+    if driver_forecast.get("applied"):
+        add("driver_forecast_applied", "driver_forecast.applied")
+
     bridge = _dict(record.get("accounting_bridge"))
-    if bridge.get("applies_to_forecast"):
-        causes.append("accounting_bridge_applied")
+    if bridge.get("applies_to_forecast") and str(bridge.get("verification_status") or "").strip().lower() == "verified":
+        add("accounting_bridge_applied", "accounting_bridge.applies_to_forecast + accounting_bridge.verification_status")
+
     freshness = _dict(record.get("financial_freshness"))
     if freshness.get("preliminary_incorporated"):
-        causes.append("preliminary_freshness_incorporated")
-    elif freshness.get("anchor_may_understate"):
-        causes.append("freshness_anchor_may_understate")
-    statuses = _dict(_dict(record.get("scenarios")).get("double_count_status"))
-    for scenario_id in sorted(statuses):
-        status = str(statuses[scenario_id] or "").strip().lower()
-        if status not in {"", "not_applicable", "no_reconciliation"}:
-            causes.append(f"scenario_double_count:{scenario_id}={status}")
-    current_archetype = _dict(record.get("classification")).get("archetype")
-    baseline_archetype = _dict(baseline_classification).get("archetype")
-    if baseline_archetype and current_archetype and baseline_archetype != current_archetype:
-        causes.append(f"classification_changed:{baseline_archetype}->{current_archetype}")
+        add("preliminary_freshness_incorporated", "financial_freshness.preliminary_incorporated")
+
+    current = _dict(record.get("classification"))
+    baseline = _dict(baseline_classification)
+    current_canonical = str(current.get("canonical_archetype") or current.get("archetype") or "").strip()
+    baseline_canonical = str(baseline.get("canonical_archetype") or baseline.get("archetype") or "").strip()
+    if baseline_canonical and current_canonical and baseline_canonical != current_canonical:
+        add(f"classification_changed:{baseline_canonical}->{current_canonical}", "classification.canonical_archetype")
+
+    baseline_statuses = _dict(baseline_double_count)
+    current_statuses = _dict(_dict(record.get("scenarios")).get("double_count_status"))
+    for scenario_id in sorted(current_statuses):
+        current_status = str(current_statuses.get(scenario_id) or "").strip().lower()
+        if scenario_id not in baseline_statuses:
+            continue
+        baseline_status = str(baseline_statuses.get(scenario_id) or "").strip().lower()
+        if current_status != baseline_status:
+            add(f"scenario_double_count_changed:{scenario_id}={baseline_status}->{current_status}", "scenarios.double_count_status")
     return causes
 
 
 def attribute_change(baseline_value, record, *, baseline_classification=None) -> dict:
-    """Compare one run's base value with a prior baseline using only observed run evidence.
+    """Compare one run's base value with a prior baseline using only applied run evidence.
 
-    ``baseline_value`` may be a number or a ``{"value": number, "classification": {...}}`` mapping.
-    No cause is invented: when the value changed but no recorded driver is present the candidate
-    list stays empty and a note says the cause is unattributed. Identical values always return a
-    zero delta with no candidate causes.
+    ``baseline_value`` may be a number or a ``{"value": number, "classification": {...},
+    "scenarios": {"double_count_status": {...}}}`` mapping. Only causes whose applied flag is
+    evidenced are reported in ``attributed_causes``. A changed value with no applied cause sets
+    ``unexplained``; no cause is invented. Identical values return a zero delta with no causes.
     """
+    baseline_double_count = None
     if isinstance(baseline_value, dict):
-        baseline_classification = baseline_classification or baseline_value.get("classification")
-        baseline_value = baseline_value.get("value")
+        baseline_record = baseline_value
+        baseline_classification = baseline_classification or baseline_record.get("classification")
+        baseline_double_count = _dict(baseline_record.get("scenarios")).get("double_count_status") or baseline_record.get("double_count_status")
+        baseline_value = baseline_record.get("value")
     record = _dict(record)
     baseline = _number(baseline_value)
     current = _number(record.get("base_value_per_share"))
@@ -590,7 +976,8 @@ def attribute_change(baseline_value, record, *, baseline_classification=None) ->
         "delta": None,
         "delta_pct": None,
         "status": "no_baseline",
-        "candidate_causes": [],
+        "attributed_causes": [],
+        "unexplained": False,
         "note": None,
     }
     if baseline is None or baseline <= 0:
@@ -609,9 +996,10 @@ def attribute_change(baseline_value, record, *, baseline_classification=None) ->
     attribution["status"] = "changed"
     attribution["delta"] = round(delta, 6)
     attribution["delta_pct"] = round(delta / baseline * 100.0, 4)
-    attribution["candidate_causes"] = _observed_causes(record, baseline_classification)
-    if not attribution["candidate_causes"]:
-        attribution["note"] = "value changed but no recorded driver explains it; the cause is not fabricated"
+    attribution["attributed_causes"] = _applied_causes(record, baseline_classification, baseline_double_count)
+    if not attribution["attributed_causes"]:
+        attribution["unexplained"] = True
+        attribution["note"] = "value changed but no applied cause explains it; the cause is not fabricated"
     return attribution
 
 
@@ -690,7 +1078,8 @@ def build_attribution(runs, baselines: dict) -> list[dict]:
                     "delta": None,
                     "delta_pct": None,
                     "status": "no_current_value",
-                    "candidate_causes": [],
+                    "attributed_causes": [],
+                    "unexplained": False,
                     "note": "no successful run for this ticker",
                 }
             )
@@ -714,6 +1103,7 @@ def assemble_report(
     prior_spend_eur: float,
     spent_eur: float,
     generated_at: datetime,
+    fingerprint: dict | None = None,
 ) -> dict:
     """Assemble the comparison JSON payload from the current run records."""
     statuses = [run.get("status") for run in runs]
@@ -728,9 +1118,10 @@ def assemble_report(
     for ticker in tickers:
         record = deepest.get(ticker)
         if record is None:
-            acceptance.append({"ticker": ticker, "depth": None, "checks": _refused_checks(), "note": "no successful run"})
+            acceptance.append({"ticker": ticker, "depth": None, "checks": _refused_checks(), "generalization": None, "note": "no successful run"})
         else:
-            acceptance.append({"ticker": ticker, "depth": record.get("depth"), "checks": acceptance_checks(record)})
+            verdict = assess_generalization(record)
+            acceptance.append({"ticker": ticker, "depth": record.get("depth"), "checks": acceptance_checks(record, generalization=verdict), "generalization": verdict})
     cost_summary = summarize_costs(runs, prior_spend_eur, total_budget_eur=total_budget_eur)
     return {
         "mode": "package_n_acceptance_runner",
@@ -739,6 +1130,7 @@ def assemble_report(
         "generated_at": generated_at.isoformat().replace("+00:00", "Z"),
         "as_of": as_of.isoformat().replace("+00:00", "Z"),
         "cache_dir": str(cache_dir),
+        "implementation_fingerprint": fingerprint,
         "tickers": tickers,
         "depths": depths,
         "runs": runs,
@@ -747,6 +1139,7 @@ def assemble_report(
         "attribution": build_attribution(runs, baselines),
         "acceptance": acceptance,
         "acceptance_check_rules": dict(ACCEPTANCE_CHECK_RULES),
+        "generalization_subcheck_rules": {name: GENERALIZATION_SUBCHECK_RULES[name] for name in GENERALIZATION_SUBCHECK_NAMES},
         "classification_scope": [{"ticker": ticker, "scope": "known" if ticker in known_tickers else "unseen"} for ticker in tickers],
         "cost_summary": cost_summary,
         "budget": {
@@ -776,14 +1169,19 @@ def _cell(value) -> str:
 
 
 def render_markdown(report: dict) -> str:
-    """Render the six required Package N report sections."""
+    """Render the six required Package N report sections from the report dict."""
     report = _dict(report)
+    fingerprint = _dict(report.get("implementation_fingerprint"))
+    fingerprint_text = f"`{fingerprint.get('sha256')}` (git `{fingerprint.get('git_head')}`)" if fingerprint.get("sha256") else "-"
+    consistency = report.get("consistency_check") or "not_checked"
     lines = [
         "# Package N acceptance run - Milestone 7.2G",
         "",
         f"Generated: {report.get('generated_at')}  ",
         f"As of: {report.get('as_of')}  ",
         f"Cache: `{report.get('cache_dir')}`  ",
+        f"Implementation fingerprint: {fingerprint_text}  ",
+        f"Consistency check: **{consistency}**  ",
         f"Run status: **{report.get('run_status')}**",
         "",
         "## 1. Run matrix and costs",
@@ -867,13 +1265,14 @@ def render_markdown(report: dict) -> str:
             "",
             "## 3. Valuation attribution",
             "",
-            "| Ticker | Depth | Baseline | Current | Delta | Delta % | Candidate causes (observed) |",
+            "| Ticker | Depth | Baseline | Current | Delta | Delta % | Applied causes |",
             "|---|---|---|---|---|---|---|",
         ]
     )
     for attribution in _list(report.get("attribution")):
         attribution = _dict(attribution)
-        causes = "; ".join(_list(attribution.get("candidate_causes"))) or "-"
+        applied = [str(_dict(cause).get("cause")) for cause in _list(attribution.get("attributed_causes")) if _dict(cause).get("applied")]
+        causes = "; ".join(applied) or "-"
         note = attribution.get("note")
         if note:
             causes = f"{causes} ({note})" if causes != "-" else note
@@ -900,6 +1299,9 @@ def render_markdown(report: dict) -> str:
     lines.extend(["", "## 4. Acceptance checks", "", "Rules (deterministic, derived only from the compact record):", ""])
     for name in CHECK_NAMES:
         lines.append(f"- `{name}`: {ACCEPTANCE_CHECK_RULES[name]}")
+    lines.extend(["", "Generalization sub-check rules (per ticker, from the same compact record):", ""])
+    for name in GENERALIZATION_SUBCHECK_NAMES:
+        lines.append(f"- `{name}`: {GENERALIZATION_SUBCHECK_RULES[name]}")
     lines.extend(["", "Per-ticker status uses the deepest successful run for that ticker.", ""])
     header = ["Ticker (depth)"] + [name.replace("_", " ") for name in CHECK_NAMES]
     lines.append("| " + " | ".join(header) + " |")
@@ -943,6 +1345,115 @@ def render_markdown(report: dict) -> str:
         lines.append(f"- Run costs within the total budget: {_fmt(cost_summary.get('within_budget'))}")
     lines.append("")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Markdown/JSON consistency self-check
+# ---------------------------------------------------------------------------
+def _split_markdown_row(line: str) -> list[str]:
+    text = line.strip()
+    text = text.removeprefix("|")
+    text = text.removesuffix("|")
+    protected = text.replace("\\|", "\x00")
+    return [cell.strip().replace("\x00", "|") for cell in protected.split("|")]
+
+
+def _table_rows(markdown: str, heading: str) -> list[list[str]]:
+    lines = markdown.splitlines()
+    try:
+        start = lines.index(heading)
+    except ValueError as exc:
+        raise ReportConsistencyError(f"missing Markdown section {heading!r}") from exc
+    rows = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        if not line.startswith("|"):
+            continue
+        cells = _split_markdown_row(line)
+        if cells and all(cell and set(cell) <= {"-"} for cell in cells):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def assert_report_consistency(report: dict) -> dict:
+    """Re-derive MD-visible facts from the report dict and assert the Markdown contains them.
+
+    Checks per-ticker generalization verdicts (recomputed from the run records), base values in the
+    run matrix, and applied attribution causes. Raises :class:`ReportConsistencyError` on any
+    disagreement so a divergent Markdown artifact can never pass silently.
+    """
+    report = _dict(report)
+    markdown = render_markdown(report)
+    problems = []
+    deepest = _deepest_records(report.get("runs"))
+
+    generalization_rows = [row for row in _table_rows(markdown, "## 4. Acceptance checks") if len(row) == len(CHECK_NAMES) + 1 and row[0] != "Ticker (depth)"]
+    by_label = {row[0]: row for row in generalization_rows}
+    for entry in _list(report.get("acceptance")):
+        entry = _dict(entry)
+        ticker = entry.get("ticker")
+        label = f"{ticker} ({entry.get('depth') or 'no run'})"
+        record = deepest.get(ticker)
+        expected = assess_generalization(record)["overall"] if record else "refused"
+        json_status = _dict(entry.get("checks")).get("generalization")
+        structured = entry.get("generalization")
+        if structured is not None and _dict(structured).get("overall") != json_status:
+            problems.append(f"{ticker}: structured generalization {_dict(structured).get('overall')} != acceptance check {json_status}")
+        if json_status != expected:
+            problems.append(f"{ticker}: acceptance generalization {json_status} != recomputed {expected}")
+        row = by_label.get(label)
+        if row is None:
+            problems.append(f"{ticker}: Markdown acceptance row '{label}' missing")
+        elif row[-1] != expected:
+            problems.append(f"{ticker}: Markdown generalization '{row[-1]}' != recomputed '{expected}'")
+
+    matrix_rows = [row for row in _table_rows(markdown, "## 1. Run matrix and costs") if len(row) == 11 and row[0] != "#"]
+    matrix = {(row[1], row[2]): row for row in matrix_rows}
+    for run in _list(report.get("runs")):
+        run = _dict(run)
+        key = (str(run.get("ticker")), str(run.get("depth")))
+        expected = _fmt(run.get("base_value_per_share"))
+        row = matrix.get(key)
+        if row is None:
+            problems.append(f"run {key}: Markdown matrix row missing")
+        elif row[4] != expected:
+            problems.append(f"run {key}: Markdown base value '{row[4]}' != report '{expected}'")
+
+    attribution_rows = [row for row in _table_rows(markdown, "## 3. Valuation attribution") if len(row) == 7 and row[0] != "Ticker"]
+    attribution_by_ticker = {row[0]: row for row in attribution_rows}
+    for attribution in _list(report.get("attribution")):
+        attribution = _dict(attribution)
+        ticker = str(attribution.get("ticker"))
+        row = attribution_by_ticker.get(ticker)
+        if row is None:
+            problems.append(f"{ticker}: Markdown attribution row missing")
+            continue
+        cell = row[6]
+        for cause in _list(attribution.get("attributed_causes")):
+            cause = _dict(cause)
+            if cause.get("applied") and str(cause.get("cause")) not in cell:
+                problems.append(f"{ticker}: applied cause '{cause.get('cause')}' missing from Markdown attribution")
+        if attribution.get("unexplained") and attribution.get("note") and str(attribution["note"]) not in cell:
+            problems.append(f"{ticker}: unexplained-change note missing from Markdown attribution")
+
+    if problems:
+        raise ReportConsistencyError("Markdown/JSON disagreement: " + "; ".join(problems))
+    return {"status": "passed", "generalization_rows": len(generalization_rows), "matrix_rows": len(matrix_rows), "attribution_rows": len(attribution_rows)}
+
+
+def _finalize_artifacts(out_json: Path, out_md: Path, report: dict) -> None:
+    """Run the consistency self-check, mark the result, and always write the artifacts."""
+    try:
+        assert_report_consistency(report)
+    except ReportConsistencyError as exc:
+        report["consistency_check"] = "failed"
+        report["consistency_error"] = str(exc)
+        _write_artifacts(out_json, out_md, report)
+        raise
+    report["consistency_check"] = "passed"
+    _write_artifacts(out_json, out_md, report)
 
 
 # ---------------------------------------------------------------------------
@@ -1018,6 +1529,11 @@ def run_batch(args) -> dict:
     out_json = Path(args.out_json).expanduser()
     out_md = Path(args.out_md).expanduser()
     generated_at = datetime.now(UTC)
+    fingerprint = implementation_fingerprint()
+    if getattr(args, "fingerprint_out", None):
+        fingerprint_path = Path(args.fingerprint_out).expanduser()
+        fingerprint_path.parent.mkdir(parents=True, exist_ok=True)
+        fingerprint_path.write_text(json.dumps(fingerprint, indent=2) + "\n", encoding="utf-8")
 
     ai_http = pipeline["CachedHttpClient"](cache_dir=ai_cache, user_agent=pipeline["sec_user_agent"](), min_interval_seconds=0.0)
     client = pipeline["OpenAIClient"](api_key=pipeline["env"]("OPENAI_API_KEY"), budget_eur=float(args.total_budget), http=ai_http, cache_dir=ai_cache)
@@ -1096,8 +1612,9 @@ def run_batch(args) -> dict:
             prior_spend_eur=float(args.prior_spend_eur),
             spent_eur=client.spent_eur,
             generated_at=generated_at,
+            fingerprint=fingerprint,
         )
-        _write_artifacts(out_json, out_md, report)
+        _finalize_artifacts(out_json, out_md, report)
     report = assemble_report(
         tickers=tickers,
         depths=depths,
@@ -1112,8 +1629,9 @@ def run_batch(args) -> dict:
         prior_spend_eur=float(args.prior_spend_eur),
         spent_eur=client.spent_eur,
         generated_at=datetime.now(UTC),
+        fingerprint=fingerprint,
     )
-    _write_artifacts(out_json, out_md, report)
+    _finalize_artifacts(out_json, out_md, report)
     print(f"Wrote {out_json} and {out_md}", flush=True)
     return report
 
@@ -1131,6 +1649,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--known-tickers", default="", help="Comma-separated tickers treated as known; all others are unseen")
     parser.add_argument("--out-json", default=str(DEFAULT_OUT_DIR / "package_n.json"), help="Comparison JSON output path")
     parser.add_argument("--out-md", default=str(DEFAULT_OUT_DIR / "package_n.md"), help="Markdown report output path")
+    parser.add_argument("--fingerprint-out", default=None, help="Optional path to write the implementation fingerprint JSON before a blind run")
     return parser
 
 
@@ -1138,6 +1657,9 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
         report = run_batch(args)
+    except ReportConsistencyError as exc:
+        print(f"package_n runner consistency check FAILED: {exc}", file=sys.stderr)
+        return 3
     except (ValueError, OSError) as exc:
         print(f"package_n runner failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
