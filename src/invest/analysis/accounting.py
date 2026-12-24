@@ -23,15 +23,57 @@ reliability cap that the caller must apply to valuation confidence — it never 
 
 from __future__ import annotations
 
-STREAMING_ARCHETYPE_TAGS = ("streaming", "media", "content")
-SOFTWARE_ARCHETYPE_TAGS = ("software", "subscription", "saas", "platform")
+from .classification import CANONICAL_BUSINESS_ARCHETYPES, canonical_business_archetype
+
+# Canonical archetype -> accounting bridge. Only two bridges are defined; every other
+# canonical archetype uses the general bridge. Keeping this map keyed on the canonical
+# taxonomy (not free text) makes the bridge stable across research depths (7.2G.1).
+CANONICAL_ARCHETYPE_BRIDGE = {
+    "media_streaming": "streaming",
+    "software_saas": "software",
+}
 
 
-def assess_accounting_bridge(profile: dict, classification: dict | None = None) -> dict:
+def _bridge_canonical_archetype(profile: dict, classification: dict, canonical_archetype: str | None) -> tuple[str, dict]:
+    """Resolve the canonical archetype, falling back to the shared deterministic resolver.
+
+    Precedence: explicit argument > classification canonical > the company classification already
+    stored on the profile (``profile["classification"]``) > deterministic recomputation. The bridge
+    therefore consumes the canonical archetype computed once by the analysis pipeline instead of
+    re-deriving an identity from a volatile free-text label.
+    """
+    explicit = str(canonical_archetype or "").strip().lower()
+    if explicit in CANONICAL_BUSINESS_ARCHETYPES:
+        return explicit, classification.get("canonical_evidence") or {}
+    stored = str(classification.get("canonical_archetype") or "").strip().lower()
+    if stored in CANONICAL_BUSINESS_ARCHETYPES:
+        return stored, classification.get("canonical_evidence") or {}
+    profile_classification = (profile or {}).get("classification")
+    if isinstance(profile_classification, dict):
+        profile_canonical = str(profile_classification.get("canonical_archetype") or "").strip().lower()
+        if profile_canonical in CANONICAL_BUSINESS_ARCHETYPES and (profile_canonical != "other" or not classification):
+            return profile_canonical, profile_classification.get("canonical_evidence") or {}
+    label = str(classification.get("classification") or "")
+    tags = classification.get("tags") or []
+    text = " ".join(part for part in (label, " ".join(str(tag) for tag in tags), str((profile or {}).get("industry") or "")) if part)
+    derived = canonical_business_archetype(
+        tags=tags,
+        revenue_model_text=text,
+        industry=str((profile or {}).get("industry") or ""),
+        provider_description=str((profile or {}).get("description") or ""),
+        business_text=text,
+    )
+    return derived["archetype"], derived
+
+
+def assess_accounting_bridge(profile: dict, classification: dict | None = None, canonical_archetype: str | None = None) -> dict:
     """Return the industry accounting bridge and its forecast propagation / limitation.
 
-    Result keys:
+    The bridge archetype is derived from the canonical business archetype (passed explicitly,
+    stored on the classification, or computed deterministically from the same signals), never
+    from a raw free-text label. Result keys:
       - ``archetype``: ``streaming`` | ``software`` | ``general``
+      - ``canonical_archetype``: the canonical taxonomy entry that produced the bridge
       - ``content_investment_m``: incremental content cash investment added to the FCFF capex base (or None)
       - ``applies_to_forecast``: whether a numeric adjustment is applied
       - ``limitation``: human-readable limitation when the adjustment could not be reconstructed
@@ -40,14 +82,8 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None) 
     """
     actuals = (profile or {}).get("actuals") or {}
     classification = classification or {}
-    tag_text = " ".join(
-        [
-            str(classification.get("classification") or ""),
-            " ".join(str(tag) for tag in (classification.get("tags") or [])),
-            str((profile or {}).get("industry") or ""),
-            str((profile or {}).get("archetype") or ""),
-        ]
-    ).lower()
+    canonical, canonical_evidence = _bridge_canonical_archetype(profile, classification, canonical_archetype)
+    bridge_archetype = CANONICAL_ARCHETYPE_BRIDGE.get(canonical, "general")
 
     revenue = _num(actuals.get("revenue"))
     da = _num(actuals.get("depreciation_amortization")) or 0.0
@@ -56,14 +92,12 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None) 
     capex_tangible = _num(actuals.get("capex_tangible")) if actuals.get("capex_tangible") is not None else _num(actuals.get("capex"))
     capex_intangible = _num(actuals.get("capex_intangible")) or 0.0
 
-    is_streaming = any(tag in tag_text for tag in STREAMING_ARCHETYPE_TAGS)
-    is_software = (not is_streaming) and any(tag in tag_text for tag in SOFTWARE_ARCHETYPE_TAGS)
-
-    if is_streaming:
+    if bridge_archetype == "streaming":
         if content_prod is not None and content_amort is not None:
             incremental = max(0.0, content_prod - content_amort)
             return {
                 "archetype": "streaming",
+                "canonical_archetype": canonical,
                 "content_investment_m": incremental,
                 "applies_to_forecast": incremental > 0,
                 "limitation": None,
@@ -73,20 +107,22 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None) 
                     "content_amortization_m": content_amort,
                     "tangible_capex_m": capex_tangible,
                     "depreciation_amortization_m": da,
+                    "canonical_evidence": canonical_evidence,
                     "note": "Content amortization is inside D&A; only incremental content cash investment (production - amortization) is added to the FCFF capex base to avoid double counting.",
                 },
             }
         return {
             "archetype": "streaming",
+            "canonical_archetype": canonical,
             "content_investment_m": None,
             "applies_to_forecast": False,
             "limitation": "Content additions / amortization could not be acquired from the filings; incremental content investment is not in the "
             "FCFF base, so reinvestment and intrinsic value may be overstated for a growth-phase content business.",
             "reliability_cap": "partial",
-            "detail": {"content_production_m": content_prod, "content_amortization_m": content_amort},
+            "detail": {"content_production_m": content_prod, "content_amortization_m": content_amort, "canonical_evidence": canonical_evidence},
         }
 
-    if is_software:
+    if bridge_archetype == "software":
         intangible_intensity = (capex_intangible / revenue) if (revenue and capex_intangible) else None
         # Negative-reinvestment plausibility: tangible+intangible capex vs D&A.
         total_invest = (capex_tangible or 0.0) + capex_intangible
@@ -99,6 +135,7 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None) 
             cap = "partial"
         return {
             "archetype": "software",
+            "canonical_archetype": canonical,
             "content_investment_m": None,
             "applies_to_forecast": False,
             "limitation": limitation,
@@ -109,11 +146,20 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None) 
                 "depreciation_amortization_m": da,
                 "intangible_intensity": intangible_intensity,
                 "reinvestment_gap_m": reinvest_gap,
+                "canonical_evidence": canonical_evidence,
                 "note": "Capitalized software and acquired intangibles already flow into capex; the gap versus D&A indicates whether negative reinvestment is economically plausible.",
             },
         }
 
-    return {"archetype": "general", "content_investment_m": None, "applies_to_forecast": False, "limitation": None, "reliability_cap": None, "detail": {}}
+    return {
+        "archetype": "general",
+        "canonical_archetype": canonical,
+        "content_investment_m": None,
+        "applies_to_forecast": False,
+        "limitation": None,
+        "reliability_cap": None,
+        "detail": {"canonical_evidence": canonical_evidence},
+    }
 
 
 def apply_accounting_bridge_to_actuals(actuals: dict, bridge: dict) -> dict:
@@ -191,4 +237,4 @@ def _num(value):
         return None
 
 
-__all__ = ["apply_accounting_bridge_to_actuals", "assess_accounting_bridge", "verify_accounting_bridge_effect"]
+__all__ = ["CANONICAL_ARCHETYPE_BRIDGE", "apply_accounting_bridge_to_actuals", "assess_accounting_bridge", "verify_accounting_bridge_effect"]

@@ -13,8 +13,10 @@ from __future__ import annotations
 import unittest
 
 from invest.analysis.classification import (
+    CANONICAL_BUSINESS_ARCHETYPES,
     business_descriptive_evidence,
     business_scopes_from_facts,
+    canonical_business_archetype,
     classify_business,
     classify_company,
     revenue_model_text,
@@ -78,6 +80,8 @@ class ClassificationScopingTests(unittest.TestCase):
         # Adobe is subscription software, not media.
         self.assertNotIn("media", adbe.classification)
         self.assertIn("subscription", adbe.classification)
+        self.assertEqual(nflx.canonical_archetype, "media_streaming")
+        self.assertEqual(adbe.canonical_archetype, "software_saas")
 
     def test_generic_strategy_tags_do_not_drive_the_model(self):
         # "AI" appears in Adobe's strategy statement; it must not become the business model.
@@ -280,6 +284,112 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(scopes["reit_affo"]["affo_ps"], 1.75)
         bank = business_scopes_from_facts("bank", {"cet1_ratio": 0.12})
         self.assertEqual(bank["bank_capital"]["cet1_ratio"], 0.12)
+
+
+class CanonicalArchetypeTests(unittest.TestCase):
+    """Milestone 7.2G.1 item 2: one canonical, depth-stable business archetype."""
+
+    def test_streaming_subscription_rejects_ai_consumer_goods_override(self):
+        evidence = [
+            _ev(
+                "filing_excerpt",
+                "BUSINESS SEGMENTS Our revenues are primarily derived from monthly membership fees for services related to streaming content to our members.",
+                "NFLX_BIZ",
+            )
+        ]
+        ai_payload = {"claims": [{"statement": "The company is a consumer goods business.", "evidence_ids": ["NFLX_BIZ"]}]}
+        without_ai = classify_business(evidence)
+        with_ai = classify_business(evidence, ai_business_payload=ai_payload)
+        self.assertEqual(without_ai.canonical_archetype, "media_streaming")
+        self.assertEqual(with_ai.canonical_archetype, "media_streaming")
+        self.assertIn("media", with_ai.classification)
+        self.assertNotIn("consumer goods", with_ai.classification)
+        self.assertNotIn("consumer_goods", with_ai.tags)
+        conflicts = with_ai.canonical_evidence["conflicts"]
+        self.assertTrue(any(c["source"] == "ai_payload" and c["rejected_archetype"] == "consumer_staples" for c in conflicts))
+        self.assertEqual(without_ai.canonical_evidence["conflicts"], [])
+
+    def test_subscription_software_is_software_saas(self):
+        result = canonical_business_archetype(
+            tags={"software", "subscription"},
+            revenue_model_text="Software subscription licenses generate annual recurring revenue (ARR).",
+            industry="Software - Application",
+        )
+        self.assertEqual(result["archetype"], "software_saas")
+
+    def test_equipment_sold_to_commodity_producers_is_industrial_equipment(self):
+        result = canonical_business_archetype(
+            tags={"manufacturing", "oil_gas"},
+            revenue_model_text="We manufacture and sell machinery and equipment to oil and gas companies and mining customers.",
+            industry="Farm & Heavy Construction Machinery",
+        )
+        self.assertEqual(result["archetype"], "industrial_equipment")
+        self.assertNotEqual(result["archetype"], "commodity_producer")
+
+    def test_pharmaceutical_bank_and_commodity_cases(self):
+        cases = (
+            ({"tags": {"pharmaceuticals"}, "revenue_model_text": "We develop drug products and a clinical pipeline of candidates."}, "pharmaceuticals"),
+            ({"tags": {"banking"}, "revenue_model_text": "We accept deposits and earn net interest income on loans."}, "bank"),
+            ({"tags": {"oil_gas"}, "revenue_model_text": "Revenues are derived from the sale of crude oil and natural gas produced from our properties."}, "commodity_producer"),
+        )
+        for kwargs, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(canonical_business_archetype(**kwargs)["archetype"], expected)
+
+    def test_restaurant_chain_is_consumer_services_restaurant(self):
+        result = canonical_business_archetype(
+            tags={"hospitality", "food_beverage"},
+            revenue_model_text="We franchise and operate restaurants and earn sales from company-operated restaurants.",
+            industry="Restaurants",
+        )
+        self.assertEqual(result["archetype"], "consumer_services_restaurant")
+
+    def test_multi_segment_records_dominant_and_material_secondary(self):
+        result = canonical_business_archetype(
+            tags=set(),
+            segments=[
+                {"name": "Streaming", "revenue": 700.0, "revenue_share": 0.7},
+                {"name": "Software", "revenue": 300.0, "revenue_share": 0.3},
+            ],
+        )
+        self.assertEqual(result["archetype"], "media_streaming")
+        self.assertEqual(result["secondary_archetypes"], ["software_saas"])
+
+    def test_identical_evidence_is_depth_and_ai_payload_invariant(self):
+        kwargs = {
+            "tags": {"media", "subscription"},
+            "revenue_model_text": "Monthly membership fees for streaming content.",
+            "industry": "Entertainment",
+        }
+        baseline = canonical_business_archetype(**kwargs)
+        incompatible = canonical_business_archetype(
+            **kwargs,
+            ai_payload={"claims": [{"statement": "The company is a consumer goods business.", "evidence_ids": ["E"]}]},
+        )
+        repeated = canonical_business_archetype(**kwargs)
+        self.assertEqual({baseline["archetype"], incompatible["archetype"], repeated["archetype"]}, {"media_streaming"})
+
+    def test_ai_cannot_fabricate_an_archetype_without_deterministic_support(self):
+        result = canonical_business_archetype(
+            tags=set(),
+            ai_payload={"claims": [{"statement": "The company is a software business.", "evidence_ids": ["E"]}]},
+        )
+        self.assertEqual(result["archetype"], "other")
+
+    def test_compatible_ai_confirmation_is_recorded_without_conflict(self):
+        kwargs = {"tags": {"software", "subscription"}, "revenue_model_text": "Subscription software licenses and annual recurring revenue."}
+        baseline = canonical_business_archetype(**kwargs)
+        confirmed = canonical_business_archetype(
+            **kwargs,
+            ai_payload={"claims": [{"statement": "The company is a software business.", "evidence_ids": ["E"]}]},
+        )
+        self.assertEqual(confirmed["archetype"], "software_saas")
+        self.assertEqual(confirmed["conflicts"], [])
+        self.assertGreater(confirmed["confidence"], baseline["confidence"])
+
+    def test_canonical_taxonomy_is_closed(self):
+        result = canonical_business_archetype(tags=set())
+        self.assertIn(result["archetype"], CANONICAL_BUSINESS_ARCHETYPES)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from __future__ import annotations
 import unittest
 
 from invest.analysis.accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge, verify_accounting_bridge_effect
+from invest.analysis.classification import classify_business
 
 
 class AccountingBridgeTests(unittest.TestCase):
@@ -136,6 +137,109 @@ class VerifyAccountingBridgeEffectTests(unittest.TestCase):
         self.assertEqual(small["status"], "verified")
         self.assertEqual(large["status"], "verified")
         self.assertLess(large["fcff_delta_year1"], small["fcff_delta_year1"])
+
+
+class CanonicalArchetypeBridgeTests(unittest.TestCase):
+    """The bridge is keyed on the canonical archetype, not depth-dependent free text."""
+
+    @staticmethod
+    def _profile(**overrides):
+        actuals = {
+            "revenue": 10000.0,
+            "depreciation_amortization": 900.0,
+            "content_production": 2500.0,
+            "content_amortization": 2000.0,
+            "capex": 300.0,
+            "capex_tangible": 300.0,
+            "capex_intangible": 100.0,
+        }
+        actuals.update(overrides)
+        return {"actuals": actuals}
+
+    def test_media_streaming_canonical_maps_to_streaming_regardless_of_free_text(self):
+        classification = {"classification": "consumer goods business", "tags": ["consumer_goods"], "canonical_archetype": "media_streaming"}
+        bridge = assess_accounting_bridge(self._profile(), classification)
+        self.assertEqual(bridge["canonical_archetype"], "media_streaming")
+        self.assertEqual(bridge["archetype"], "streaming")
+        self.assertTrue(bridge["applies_to_forecast"])
+        self.assertEqual(bridge["content_investment_m"], 500.0)
+
+    def test_explicit_canonical_archetype_argument_wins(self):
+        bridge = assess_accounting_bridge(self._profile(), {"classification": "port logistics", "tags": []}, canonical_archetype="media_streaming")
+        self.assertEqual(bridge["archetype"], "streaming")
+        self.assertEqual(bridge["canonical_archetype"], "media_streaming")
+
+    def test_software_and_industrial_canonical_mappings(self):
+        software = assess_accounting_bridge(self._profile(), {"classification": "subscription software", "tags": ["software"], "canonical_archetype": "software_saas"})
+        self.assertEqual(software["archetype"], "software")
+        self.assertEqual(software["canonical_archetype"], "software_saas")
+        industrial = assess_accounting_bridge(self._profile(), {"classification": "industrial equipment", "tags": ["manufacturing"], "canonical_archetype": "industrial_equipment"})
+        self.assertEqual(industrial["archetype"], "general")
+        self.assertEqual(industrial["canonical_archetype"], "industrial_equipment")
+
+    def test_fallback_computation_from_deterministic_label_and_tags(self):
+        streaming = assess_accounting_bridge(self._profile(), {"classification": "media and content business", "tags": ["media"]})
+        self.assertEqual(streaming["archetype"], "streaming")
+        software = assess_accounting_bridge({"actuals": {}}, {"classification": "subscription software", "tags": ["software", "subscription"]})
+        self.assertEqual(software["archetype"], "software")
+        general = assess_accounting_bridge({"actuals": {}}, {"classification": "port logistics", "tags": []})
+        self.assertEqual(general["archetype"], "general")
+
+    def test_profile_classification_canonical_is_used_before_free_text(self):
+        # Production wiring: research.business_model carries the descriptive label, while the
+        # company classification stored on the profile carries the canonical archetype.
+        profile = self._profile()
+        profile["classification"] = {"archetype": "operating company", "canonical_archetype": "software_saas", "canonical_evidence": {}}
+        bridge = assess_accounting_bridge(profile, {"classification": "subscription-based recurring revenue business", "tags": ["subscription"]})
+        self.assertEqual(bridge["canonical_archetype"], "software_saas")
+        self.assertEqual(bridge["archetype"], "software")
+        profile["classification"]["canonical_archetype"] = "media_streaming"
+        bridge = assess_accounting_bridge(profile, {"classification": "consumer goods business", "tags": ["consumer_goods"]})
+        self.assertEqual(bridge["canonical_archetype"], "media_streaming")
+        self.assertEqual(bridge["archetype"], "streaming")
+
+    def test_ambiguous_subscription_label_without_profile_classification_is_software(self):
+        bridge = assess_accounting_bridge(self._profile(), {"classification": "subscription-based recurring revenue business", "tags": ["subscription"]})
+        self.assertEqual(bridge["archetype"], "software")
+        self.assertEqual(bridge["canonical_archetype"], "software_saas")
+
+    def test_classification_to_bridge_end_to_end_is_stable(self):
+        streaming_evidence = [
+            {
+                "kind": "filing_excerpt",
+                "evidence_id": "E1",
+                "text": "BUSINESS Our revenues are primarily derived from monthly membership fees for streaming content to our members.",
+            }
+        ]
+        streaming_ai = {"claims": [{"statement": "The company is a consumer goods business.", "evidence_ids": ["E1"]}]}
+        streaming = classify_business(streaming_evidence, ai_business_payload=streaming_ai)
+        self.assertEqual(streaming.canonical_archetype, "media_streaming")
+        self.assertEqual(assess_accounting_bridge(self._profile(), streaming.as_dict())["archetype"], "streaming")
+
+        software_evidence = [
+            {
+                "kind": "filing_excerpt",
+                "evidence_id": "E2",
+                "text": "OPERATIONS We license our products to customers and subscription revenue is recurring.",
+            }
+        ]
+        software = classify_business(software_evidence)
+        self.assertEqual(software.canonical_archetype, "software_saas")
+        self.assertEqual(assess_accounting_bridge(self._profile(), software.as_dict())["archetype"], "software")
+
+    def test_bridge_is_stable_across_repeated_calls_and_labels(self):
+        profile = self._profile()
+        variants = (
+            {"classification": "media and content business", "tags": ["media"], "canonical_archetype": "media_streaming"},
+            {"classification": "streaming entertainment", "tags": ["streaming"], "canonical_archetype": "media_streaming"},
+            {"classification": "consumer goods business", "tags": ["consumer_goods"], "canonical_archetype": "media_streaming"},
+        )
+        results = [assess_accounting_bridge(profile, variant) for variant in variants]
+        self.assertEqual({result["canonical_archetype"] for result in results}, {"media_streaming"})
+        self.assertEqual({result["archetype"] for result in results}, {"streaming"})
+        self.assertEqual({result["applies_to_forecast"] for result in results}, {True})
+        self.assertEqual({result["content_investment_m"] for result in results}, {500.0})
+        self.assertEqual(assess_accounting_bridge(profile, variants[0]), results[0])
 
 
 if __name__ == "__main__":

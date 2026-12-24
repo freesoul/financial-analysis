@@ -19,6 +19,7 @@ import unittest
 
 from invest.analysis.classification import (
     baseline_classification,
+    check_business_archetype_consistency,
     classify_company,
     reconcile_economic_classification,
 )
@@ -338,6 +339,85 @@ class AIAdjudicationTests(unittest.TestCase):
         self.assertTrue(any("archetype_uncited_reverted" in warning for warning in result.warnings))
 
 
+class CanonicalArchetypeConsistencyTests(unittest.TestCase):
+    """Milestone 7.2G.1 item 2: canonical, open-vocabulary and template labels must agree."""
+
+    def test_streaming_media_is_not_a_consumer_goods_business(self):
+        result = check_business_archetype_consistency("media_streaming", open_archetype="consumer goods business")
+        self.assertFalse(result["compatible"])
+        self.assertTrue(any("business_incompatible" in reason for reason in result["reasons"]))
+        self.assertTrue(check_business_archetype_consistency("media_streaming", open_archetype="media and content business")["compatible"])
+
+    def test_software_is_not_media(self):
+        self.assertFalse(check_business_archetype_consistency("software_saas", open_archetype="media and content business")["compatible"])
+        self.assertTrue(check_business_archetype_consistency("software_saas", open_archetype="subscription enterprise cloud software platform")["compatible"])
+
+    def test_specialized_archetype_labels(self):
+        cases = (
+            ("bank", "bank", True),
+            ("bank", "operating company", False),
+            ("insurer", "insurance company", True),
+            ("reit", "real estate investment trust", True),
+            ("utility", "regulated electric utility", True),
+            ("commodity_producer", "oil and gas production, refining or services business", True),
+            ("commodity_producer", "operating company", False),
+        )
+        for canonical, label, expected in cases:
+            with self.subTest(canonical=canonical, label=label):
+                self.assertEqual(check_business_archetype_consistency(canonical, open_archetype=label)["compatible"], expected)
+
+    def test_operating_archetype_labels(self):
+        cases = (
+            ("consumer_services_restaurant", "food and beverage business", True),
+            ("consumer_services_restaurant", "consumer goods business", False),
+            ("pharmaceuticals", "pharmaceutical manufacturer", True),
+            ("industrial_equipment", "industrial manufacturer", True),
+            ("industrial_equipment", "oil and gas production, refining or services business", False),
+            ("consumer_staples", "packaged foods and beverages", True),
+        )
+        for canonical, label, expected in cases:
+            with self.subTest(canonical=canonical, label=label):
+                self.assertEqual(check_business_archetype_consistency(canonical, open_archetype=label)["compatible"], expected)
+
+    def test_valuation_template_compatibility(self):
+        self.assertTrue(check_business_archetype_consistency("bank", valuation_template="bank_residual_income")["compatible"])
+        self.assertFalse(check_business_archetype_consistency("bank", valuation_template="consolidated_fcff_dcf")["compatible"])
+        self.assertTrue(check_business_archetype_consistency("media_streaming", valuation_template="consolidated_fcff_dcf")["compatible"])
+        self.assertFalse(check_business_archetype_consistency("media_streaming", valuation_template="bank_residual_income")["compatible"])
+        self.assertTrue(check_business_archetype_consistency("commodity_producer", valuation_template="commodity_normalized_cycle")["compatible"])
+
+    def test_baseline_exposes_the_canonical_archetype(self):
+        bank = baseline_classification({"industry": "Banks - Diversified", "sector": "Financial Services"})
+        self.assertEqual(bank.canonical_archetype, "bank")
+        self.assertEqual(bank.to_dict()["canonical_archetype"], "bank")
+        media = baseline_classification(
+            {"industry": "Entertainment", "sector": "Communication Services"},
+            evidence=[_ev("Our revenues are primarily derived from monthly membership fees for streaming content.")],
+        )
+        self.assertEqual(media.canonical_archetype, "media_streaming")
+        self.assertFalse(any("archetype_consistency" in warning for warning in media.warnings))
+
+    def test_ai_open_vocabulary_archetype_cannot_hide_canonical_inconsistency(self):
+        class _Client:
+            @staticmethod
+            def chat_json(role, system, user, *, max_output_tokens=700):
+                return {
+                    "archetype": "bank",
+                    "archetype_evidence_ids": ["E1"],
+                    "sector": "Financials",
+                    "claims": [{"statement": "bank", "evidence_ids": ["E1"], "category": "fact"}],
+                }
+
+        result = classify_company(
+            _Client(),
+            [_ev("Our revenues are primarily derived from monthly membership fees for streaming content.", "E1")],
+            {"industry": "Entertainment", "sector": "Communication Services"},
+        )
+        self.assertEqual(result.canonical_archetype, "media_streaming")
+        self.assertEqual(result.archetype, "bank")
+        self.assertTrue(any("archetype_consistency" in warning for warning in result.warnings))
+
+
 class SerializationTests(unittest.TestCase):
     def test_company_classification_serializes_reconciliation_fields(self):
         result = baseline_classification({"industry": "Banks - Diversified", "sector": "Financial Services"})
@@ -356,9 +436,12 @@ class SerializationTests(unittest.TestCase):
             "segment_classifications",
             "supporting_evidence",
             "conflicts",
+            "canonical_archetype",
+            "canonical_evidence",
         ):
             self.assertIn(key, payload)
         self.assertEqual(payload["archetype"], "bank")
+        self.assertEqual(payload["canonical_archetype"], "bank")
         self.assertEqual(payload["ambiguity"]["status"], "insufficient_evidence")
 
 

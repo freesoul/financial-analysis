@@ -57,11 +57,13 @@ class ClassificationResult:
 
     classification: str
     tags: list[str]
-    source: str  # "ai_evidence_grounded" | "scoped_deterministic" | "offline_heuristic"
+    source: str  # "ai_evidence_grounded" | "revenue_model_deterministic" | "scoped_deterministic" | "offline_heuristic"
     evidence_ids: list[str] = field(default_factory=list)
     business_excerpt_count: int = 0
     scoping_enabled: bool = True
     note: str = ""
+    canonical_archetype: str = "other"
+    canonical_evidence: dict = field(default_factory=dict)
 
     def as_dict(self) -> dict:
         return {
@@ -72,6 +74,8 @@ class ClassificationResult:
             "business_excerpt_count": self.business_excerpt_count,
             "scoping_enabled": self.scoping_enabled,
             "note": self.note,
+            "canonical_archetype": self.canonical_archetype,
+            "canonical_evidence": copy.deepcopy(self.canonical_evidence),
         }
 
 
@@ -164,23 +168,25 @@ def classify_business(
 ) -> ClassificationResult:
     """Classify the issuer's business model from evidence scoped to its own activity.
 
-    Precedence: an evidence-grounded AI proposal (if it carries cited claims) > scoped deterministic
-    keyword taxonomy > unscoped legacy heuristic (only when no scoped business evidence exists).
+    The scoped deterministic keyword taxonomy produces the descriptive label and the canonical
+    business archetype. A cited AI proposal is advisory only: it may confirm the canonical
+    archetype or refine an otherwise-unknown result to a *compatible*, evidence-supported one,
+    and an incompatible AI claim is recorded as a conflict instead of rewriting the label
+    (Milestone 7.2G.1). This keeps classification stable across research depths.
     """
     scoped = business_descriptive_evidence(evidence)
     profile = profile or {}
     ai_cited = False
-    ai_text = ""
     if ai_business_payload:
         ai_cited = any(claim.get("evidence_ids") for claim in (ai_business_payload.get("claims") or []))
-        ai_text = " ".join(str(c.get("statement") or "") for c in (ai_business_payload.get("claims") or []) if c.get("evidence_ids"))
 
-    # Highest-precision corpus: revenue-recognition sentences + AI-cited business claims + provider
-    # description. Falls back to the broader scoped corpus, then the legacy full corpus.
+    # Highest-precision deterministic corpus: revenue-recognition sentences + provider
+    # description/industry. AI free text is deliberately NOT part of the corpus: it must
+    # not add tags that the deterministic evidence does not support.
     revenue_text = revenue_model_text(evidence)
     market_desc = str(profile.get("description") or "")
     market_industry = str(profile.get("industry") or "")
-    precision_parts = [revenue_text, ai_text]
+    precision_parts = [revenue_text]
     if market_desc and not market_desc.lower().startswith("sec sic"):
         precision_parts.append(market_desc)
     if market_industry and market_industry.lower() != "unknown":
@@ -200,6 +206,13 @@ def classify_business(
         # still be produced offline, but mark it explicitly.
         full_text = " ".join(str(record.get("text") or "") for record in evidence)
         tags = _tag_text(full_text)
+        canonical = canonical_business_archetype(
+            tags=tags,
+            revenue_model_text="",
+            industry=market_industry,
+            ai_payload=ai_business_payload,
+            provider_description=market_desc,
+        )
         return ClassificationResult(
             classification=_classify_business_model(tags),
             tags=sorted(tags),
@@ -208,6 +221,8 @@ def classify_business(
             business_excerpt_count=0,
             scoping_enabled=False,
             note="no business-descriptive evidence found; classification used the full evidence corpus",
+            canonical_archetype=canonical["archetype"],
+            canonical_evidence=canonical,
         )
 
     tags = _tag_text(corpus)
@@ -216,14 +231,43 @@ def classify_business(
     # revenue mechanism (subscription, licensing, media, manufacturing, banking, reit...) is present.
     generic_tags = {"ai", "technology", "internet", "manufacturing", "industrial"}
     model_tags = (tags - generic_tags) or tags
+    canonical = canonical_business_archetype(
+        tags=tags,
+        revenue_model_text=revenue_text,
+        industry=market_industry,
+        ai_payload=ai_business_payload,
+        provider_description=market_desc,
+        business_text=scoped_text,
+        segments=profile.get("segment_financials"),
+    )
+    classification_label = _classify_business_model(model_tags)
+    label_consistency = check_business_archetype_consistency(canonical["archetype"], business_model=classification_label)
+    if label_consistency["reasons"]:
+        canonical["conflicts"].append(
+            {
+                "source": "classification_label",
+                "detail": f"open-vocabulary label '{classification_label}' is economically incompatible with canonical '{canonical['archetype']}'",
+                "kept_archetype": canonical["archetype"],
+                "reasons": label_consistency["reasons"],
+            }
+        )
+    ai_used = bool(canonical["evidence"]["ai"]["used"])
+    ai_conflict = any(conflict.get("source") == "ai_payload" for conflict in canonical["conflicts"])
+    if source == "ai_evidence_grounded" and not ai_used:
+        source = "revenue_model_deterministic"
+    note = "classification derived from revenue-recognition / business-descriptive evidence only"
+    if ai_conflict:
+        note += "; incompatible AI proposals were rejected and recorded as conflicts"
     return ClassificationResult(
-        classification=_classify_business_model(model_tags),
+        classification=classification_label,
         tags=sorted(tags),
         source=source,
         evidence_ids=sorted({str(r.get("evidence_id")) for r in scoped if r.get("evidence_id")}),
         business_excerpt_count=len(scoped),
         scoping_enabled=True,
-        note="classification derived from revenue-recognition / business-descriptive evidence only",
+        note=note,
+        canonical_archetype=canonical["archetype"],
+        canonical_evidence=canonical,
     )
 
 
@@ -291,6 +335,8 @@ class CompanyClassification:
     segment_classifications: list = field(default_factory=list)
     supporting_evidence: dict = field(default_factory=dict)
     conflicts: list = field(default_factory=list)
+    canonical_archetype: str = "other"
+    canonical_evidence: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -312,6 +358,8 @@ class CompanyClassification:
             "segment_classifications": copy.deepcopy(self.segment_classifications),
             "supporting_evidence": copy.deepcopy(self.supporting_evidence),
             "conflicts": copy.deepcopy(self.conflicts),
+            "canonical_archetype": self.canonical_archetype,
+            "canonical_evidence": copy.deepcopy(self.canonical_evidence),
         }
 
 
@@ -722,6 +770,586 @@ def _segment_classifications(raw) -> list[dict]:
     return rows
 
 
+# ---------------------------------------------------------------------------
+# Canonical business archetype (Milestone 7.2G.1 item 2)
+# ---------------------------------------------------------------------------
+# The open-vocabulary classification label is descriptive only. Accounting bridges and
+# valuation routing need one *closed* archetype that cannot be flipped by depth-dependent
+# AI free text. The canonical names below are stable; deterministic evidence decides the
+# archetype, and an AI proposal may only confirm it or refine an otherwise-unknown result
+# to a compatible, evidence-supported archetype. An incompatible AI claim is recorded as a
+# conflict, never applied.
+CANONICAL_BUSINESS_ARCHETYPES = (
+    "media_streaming",
+    "software_saas",
+    "consumer_staples",
+    "consumer_services_restaurant",
+    "pharmaceuticals",
+    "industrial_equipment",
+    "commodity_producer",
+    "bank",
+    "insurer",
+    "reit",
+    "utility",
+    "diversified",
+    "other",
+)
+
+# Fixed precedence when several mechanisms are present. Specialized financial/real-asset
+# mechanisms first, then recurring-revenue models, then product/consumer models.
+_CANONICAL_PRIORITY = (
+    "bank",
+    "insurer",
+    "reit",
+    "utility",
+    "commodity_producer",
+    "media_streaming",
+    "software_saas",
+    "pharmaceuticals",
+    "consumer_services_restaurant",
+    "industrial_equipment",
+    "consumer_staples",
+)
+
+_RECONCILE_TO_CANONICAL = {
+    "bank": "bank",
+    "insurer": "insurer",
+    "equity REIT": "reit",
+    "regulated utility": "utility",
+    "commodity producer": "commodity_producer",
+}
+
+_STREAMING_MEDIA_RE = re.compile(
+    r"\b(?:streaming (?:content|service|services|platform|video|entertainment|subscribers?)|"
+    r"media and content|membership fees?|monthly membership|subscribers?|subscriber growth|"
+    r"content (?:production|investment|spend|amortization)|"
+    r"film and television|television series|movies and series|media and entertainment)\b",
+    re.IGNORECASE,
+)
+_MEDIA_INDUSTRY_RE = re.compile(r"\b(?:media|entertainment|broadcast(?:ing)?|streaming|film|television|publishing)\b", re.IGNORECASE)
+
+_SOFTWARE_RE = re.compile(
+    r"\b(?:software|saas|software[\s-]+as[\s-]+a[\s-]+service|cloud (?:platform|software|services|computing)|"
+    r"subscription licen[cs]es?|perpetual licen[cs]e|annual recurring revenue|enterprise software|application software|"
+    r"licen[cs]e (?:our|its) (?:products?|software)|licen[cs]ing (?:our|its) (?:products?|software))\b",
+    re.IGNORECASE,
+)
+_SOFTWARE_INDUSTRY_RE = re.compile(r"\b(?:software|saas|cloud|application software|systems software|information technology services)\b", re.IGNORECASE)
+
+_PHARMA_RE = re.compile(
+    r"\b(?:drug (?:products?|candidates?|pipeline|development)|pharmaceuticals?|biopharmaceuticals?|"
+    r"prescription (?:drugs?|medicines?)|clinical (?:trials?|programs?|development)|pipeline of (?:drugs?|candidates?|therapies?)|"
+    r"fda[\s-]+approved|vaccines?|therapies|medicines)\b",
+    re.IGNORECASE,
+)
+_PHARMA_INDUSTRY_RE = re.compile(r"\b(?:pharmaceuticals?|drug manufacturers?|biotechnology|biopharmaceutical|life sciences)\b", re.IGNORECASE)
+
+_RESTAURANT_RE = re.compile(r"\b(?:restaurants?|fast[\s-]+food|quick[\s-]+service|food service|coffee shops?|company[\s-]+operated restaurants?|franchise(?:d)? restaurants?|dining)\b", re.IGNORECASE)
+_RESTAURANT_INDUSTRY_RE = re.compile(r"\b(?:restaurants?|fast food|food service|dining)\b", re.IGNORECASE)
+
+_CONSUMER_STAPLES_RE = re.compile(
+    r"\b(?:consumer (?:packaged )?goods|packaged foods?|food and beverages?|beverages?|household products?|"
+    r"personal care products?|grocery|supermarkets?|tobacco|snack foods?|dairy|branded (?:foods?|beverages?|consumer products?))\b",
+    re.IGNORECASE,
+)
+_CONSUMER_STAPLES_INDUSTRY_RE = re.compile(r"\b(?:packaged foods?|beverages?|household products?|personal products?|consumer staples|food distribution|tobacco|confectioners?)\b", re.IGNORECASE)
+
+_EQUIPMENT_MECHANISM_RE = re.compile(
+    r"\b(?:manufactur(?:e|es|ed|ing)|assembl(?:e|es|ed|ing)|fabricat(?:e|es|ed|ing)|design(?:s|ed|ing)?|produc(?:e|es|ed|ing)|"
+    r"sell(?:s|ing)?|sold|suppl(?:y|ies|ying)|distribut(?:e|es|ing))\b[^.;]{0,90}?"
+    r"\b(?:equipment|machinery|machine tools?|components?|systems?|devices?|instruments?|tools?|vehicles?|engines?|turbines?|pumps?|valves?|robots?|automation)\b",
+    re.IGNORECASE,
+)
+_EQUIPMENT_INDUSTRY_RE = re.compile(
+    r"\b(?:machinery|equipment|industrial|manufacturing|machine tools?|farm & heavy construction|electrical equipment|automation|engines?|turbines?|pumps?|valves?|vehicles?|components?|tools?)\b",
+    re.IGNORECASE,
+)
+
+_AI_ARCHETYPE_PATTERNS = (
+    ("bank", _phrase_pattern("bank", "banking", "lender", "deposit-taking", "depositary")),
+    ("insurer", _phrase_pattern("insurer", "insurance", "underwriter", "reinsurance")),
+    ("reit", _phrase_pattern("reit", "real estate investment trust")),
+    ("utility", _phrase_pattern("utility", "regulated utility", "electric utility", "gas utility")),
+    ("commodity_producer", _phrase_pattern("commodity producer", "oil and gas producer", "oil and gas production", "mining company", "upstream oil")),
+    ("media_streaming", _phrase_pattern("streaming", "media", "entertainment", "content business", "content production")),
+    ("software_saas", _phrase_pattern("software", "saas", "cloud")),
+    ("pharmaceuticals", _phrase_pattern("pharmaceutical", "pharma", "biotech", "drug")),
+    ("consumer_services_restaurant", _phrase_pattern("restaurant", "fast food", "food service")),
+    ("industrial_equipment", _phrase_pattern("equipment", "machinery", "industrial manufacturer")),
+    ("consumer_staples", _phrase_pattern("consumer goods", "consumer staples", "packaged food", "beverage")),
+    ("diversified", _phrase_pattern("diversified", "conglomerate")),
+)
+
+
+def _pattern_excerpt(pattern: re.Pattern, text: str) -> str:
+    match = pattern.search(text)
+    return _excerpt(text, match.start(), match.end()) if match else text[:160].strip()
+
+
+def _canonical_signals(*, tags, revenue_model_text: str, provider_description: str, industry: str, business_text: str) -> dict[str, dict]:
+    """Extract deterministic archetype signals with their evidence and strength."""
+    tag_set = {str(tag).strip().lower() for tag in (tags or ()) if str(tag).strip()}
+    revenue = " ".join(str(revenue_model_text or "").split())
+    business = " ".join(str(business_text or "").split())
+    description = " ".join(str(provider_description or "").split())
+    industry_text = " ".join(str(industry or "").split())
+    narrative = " ".join(part for part in (revenue, business, description) if part)
+    label_text = " ".join(part for part in (industry_text, description) if part)
+    signals: dict[str, dict] = {}
+
+    def add(archetype: str, evidence: str, *, strong: bool) -> None:
+        row = signals.setdefault(archetype, {"strong": False, "evidence": []})
+        row["strong"] = row["strong"] or strong
+        excerpt = str(evidence or "").strip()
+        if excerpt and excerpt not in row["evidence"]:
+            row["evidence"].append(excerpt[:240])
+
+    # Recurring media / software mechanisms.
+    if _STREAMING_MEDIA_RE.search(narrative):
+        add("media_streaming", _pattern_excerpt(_STREAMING_MEDIA_RE, narrative), strong=True)
+    elif "media" in tag_set and ("subscription" in tag_set or _MEDIA_INDUSTRY_RE.search(label_text)):
+        add("media_streaming", "media + subscription/membership tags", strong="subscription" in tag_set)
+    elif "media" in tag_set or _MEDIA_INDUSTRY_RE.search(industry_text):
+        add("media_streaming", _pattern_excerpt(_MEDIA_INDUSTRY_RE, label_text) if label_text else "media tag", strong=False)
+
+    if _SOFTWARE_RE.search(narrative) or ({"software", "cloud"} & tag_set and "subscription" in tag_set):
+        add("software_saas", _pattern_excerpt(_SOFTWARE_RE, narrative), strong=True)
+    elif (
+        {"software", "cloud"} & tag_set
+        or _SOFTWARE_INDUSTRY_RE.search(label_text)
+        or ("subscription" in tag_set and re.search(r"\b(?:recurring|licen[cs]e|platform|enterprise|digital)\b", narrative, re.IGNORECASE))
+    ):
+        add("software_saas", _pattern_excerpt(_SOFTWARE_INDUSTRY_RE, label_text) if label_text else "software subscription/recurring-revenue tags", strong=False)
+
+    if _PHARMA_RE.search(narrative):
+        add("pharmaceuticals", _pattern_excerpt(_PHARMA_RE, narrative), strong=True)
+    elif {"pharmaceuticals", "biotechnology"} & tag_set or _PHARMA_INDUSTRY_RE.search(label_text):
+        add("pharmaceuticals", _pattern_excerpt(_PHARMA_INDUSTRY_RE, label_text) if label_text else "pharmaceutical tags", strong=False)
+
+    if _RESTAURANT_RE.search(narrative):
+        add("consumer_services_restaurant", _pattern_excerpt(_RESTAURANT_RE, narrative), strong=True)
+    elif _RESTAURANT_INDUSTRY_RE.search(label_text) or ({"hospitality"} & tag_set and _RESTAURANT_RE.search(narrative)):
+        add("consumer_services_restaurant", _pattern_excerpt(_RESTAURANT_INDUSTRY_RE, label_text) if label_text else "hospitality tag", strong=False)
+
+    if _CONSUMER_STAPLES_RE.search(narrative):
+        add("consumer_staples", _pattern_excerpt(_CONSUMER_STAPLES_RE, narrative), strong=True)
+    elif {"consumer_goods", "food_beverage"} & tag_set or _CONSUMER_STAPLES_INDUSTRY_RE.search(label_text):
+        add("consumer_staples", _pattern_excerpt(_CONSUMER_STAPLES_INDUSTRY_RE, label_text) if label_text else "consumer tags", strong=False)
+
+    equipment = _EQUIPMENT_MECHANISM_RE.search(narrative)
+    if equipment:
+        add("industrial_equipment", _excerpt(narrative, equipment.start(), equipment.end()), strong=True)
+    elif "manufacturing" in tag_set or _EQUIPMENT_INDUSTRY_RE.search(label_text):
+        add("industrial_equipment", _pattern_excerpt(_EQUIPMENT_INDUSTRY_RE, label_text) if label_text else "manufacturing tag", strong=False)
+
+    # Specialized economic mechanisms (bank/insurer/REIT/utility/commodity) reuse the
+    # customer/supplier-aware activity detector: a machinery maker selling to oil and gas
+    # producers must not become a commodity producer.
+    for source_name, text, noun_phrases in (
+        ("revenue_model", revenue, False),
+        ("business_text", business, False),
+        ("provider_description", description, False),
+        ("industry", industry_text, True),
+    ):
+        if not text:
+            continue
+        activity = _activity_evidence(text, noun_phrases=noun_phrases)
+        canonical_name = _RECONCILE_TO_CANONICAL.get(activity["archetype"])
+        if canonical_name is None:
+            continue
+        excerpts = activity["matches"].get(activity["archetype"]) or []
+        add(
+            canonical_name,
+            excerpts[0] if excerpts else text[:160],
+            strong=activity["archetype"] in activity["strong"] and source_name != "industry",
+        )
+    return signals
+
+
+def _select_canonical(signals: dict[str, dict]) -> tuple[str, str]:
+    for archetype in _CANONICAL_PRIORITY:
+        if signals.get(archetype, {}).get("strong"):
+            return archetype, "strong"
+    for archetype in _CANONICAL_PRIORITY:
+        if archetype in signals:
+            return archetype, "weak"
+    return "other", "none"
+
+
+def _canonical_segment_decision(segments) -> dict:
+    """Map sourced segment revenue to the canonical taxonomy; expose material secondaries."""
+    rows = _normalise_segments(segments)
+    if not rows:
+        return {"dominant": None, "secondary": [], "diversified": False, "rows": [], "coverage": 0.0}
+    total_revenue = sum(row["revenue"] for row in rows if row["revenue"] is not None and row["revenue"] > 0)
+    for row in rows:
+        if row["revenue_share"] is None and total_revenue > 0 and row["revenue"] is not None:
+            row["revenue_share"] = round(row["revenue"] / total_revenue, 6)
+        text = " ".join(part for part in (row["name"], row["description"], row["business_model"]) if part)
+        row["canonical_archetype"] = _select_canonical(_canonical_signals(tags=(), revenue_model_text=text, provider_description="", industry=text, business_text=""))[0]
+    shared = [row for row in rows if row["revenue_share"] is not None]
+    coverage = sum(float(row["revenue_share"]) for row in shared)
+    if not shared or coverage < 0.9:
+        return {"dominant": None, "secondary": [], "diversified": False, "rows": rows, "coverage": coverage}
+    ranked = sorted(shared, key=lambda row: (-float(row["revenue_share"]), -row["ebitda"] if row.get("ebitda") is not None else float("inf"), str(row["name"])))
+    largest = ranked[0]
+    secondary = list(dict.fromkeys(row["canonical_archetype"] for row in ranked[1:] if row["revenue_share"] >= 0.25 and row["canonical_archetype"] not in {"other", largest["canonical_archetype"]}))
+    if largest["canonical_archetype"] == "other":
+        return {"dominant": None, "secondary": secondary, "diversified": bool(secondary), "rows": rows, "coverage": coverage}
+    return {"dominant": largest, "secondary": secondary, "diversified": False, "rows": rows, "coverage": coverage}
+
+
+def _ai_claimed_archetypes(ai_payload: dict | None) -> dict[str, dict]:
+    """Map AI business-model free text to canonical archetype claims (advisory only)."""
+    claimed: dict[str, dict] = {}
+    if not isinstance(ai_payload, dict):
+        return claimed
+    statements: list[tuple[str, bool]] = []
+    for key in ("claims", "key_findings", "understanding"):
+        for item in ai_payload.get(key) or []:
+            if isinstance(item, dict):
+                text = str(item.get("statement") or item.get("text") or "").strip()
+                if text:
+                    statements.append((text, bool(item.get("evidence_ids"))))
+            elif isinstance(item, str):
+                statements.append((item, False))
+    if ai_payload.get("classification"):
+        statements.append((str(ai_payload["classification"]), False))
+    for text, cited in statements:
+        lowered = text.lower()
+        if re.search(r"\b(?:not|rather than|instead of)\b", lowered):
+            continue
+        for archetype, pattern in _AI_ARCHETYPE_PATTERNS:
+            if pattern.search(text):
+                row = claimed.setdefault(archetype, {"statement": text[:240], "cited": cited})
+                row["cited"] = row["cited"] or cited
+    return claimed
+
+
+def _canonical_compatible(left: str, right: str) -> bool:
+    """Compatibility for AI refinement: same archetype or an explicitly unknown one."""
+    return left == right or "other" in {left, right} or "diversified" in {left, right}
+
+
+def canonical_business_archetype(
+    *,
+    tags,
+    revenue_model_text: str = "",
+    industry: str = "",
+    ai_payload: dict | None = None,
+    provider_description: str = "",
+    business_text: str = "",
+    segments=None,
+) -> dict:
+    """Return the canonical, depth-stable business archetype with evidence and conflicts.
+
+    Deterministic signals (revenue-model text, scoped business text, tags, provider
+    industry/description, sourced segment revenue) decide the archetype. An AI payload may
+    only refine an otherwise-unknown result to a compatible, evidence-supported archetype;
+    an AI claim that contradicts a deterministic archetype is recorded under ``conflicts``
+    and never applied. The function has no depth parameter by design: identical evidence
+    yields an identical archetype.
+    """
+    signals = _canonical_signals(
+        tags=tags,
+        revenue_model_text=revenue_model_text,
+        provider_description=provider_description,
+        industry=industry,
+        business_text=business_text,
+    )
+    deterministic, strength = _select_canonical(signals)
+    text_archetype = deterministic
+    conflicts: list[dict] = []
+
+    segment_decision = _canonical_segment_decision(segments)
+    dominant = segment_decision["dominant"]
+    if dominant is not None:
+        segment_archetype = dominant["canonical_archetype"]
+        if text_archetype not in {"other", segment_archetype}:
+            conflicts.append(
+                {
+                    "source": "segment_revenue",
+                    "detail": f"segment revenue implies '{segment_archetype}' but business evidence implies '{text_archetype}'",
+                    "kept_archetype": segment_archetype,
+                    "rejected_archetype": text_archetype,
+                }
+            )
+        deterministic, strength = segment_archetype, "strong"
+    elif segment_decision["diversified"]:
+        deterministic, strength = "diversified", "strong"
+
+    ai_claims = _ai_claimed_archetypes(ai_payload)
+    ai_used = False
+    if ai_claims:
+        if deterministic == "other":
+            supported = [archetype for archetype in ai_claims if archetype in signals and ai_claims[archetype]["cited"]]
+            if len(supported) == 1:
+                deterministic, strength, ai_used = supported[0], "weak", True
+        elif deterministic != "diversified":
+            for archetype, claim in ai_claims.items():
+                if archetype != deterministic and not _canonical_compatible(deterministic, archetype):
+                    conflicts.append(
+                        {
+                            "source": "ai_payload",
+                            "detail": f"AI claimed '{archetype}' but deterministic evidence implies '{deterministic}'; claim rejected",
+                            "kept_archetype": deterministic,
+                            "rejected_archetype": archetype,
+                            "statement": claim["statement"],
+                            "cited": claim["cited"],
+                        }
+                    )
+
+    confidence = {"strong": 0.8, "weak": 0.5, "none": 0.2}[strength]
+    if dominant is not None:
+        confidence = max(confidence, min(0.9, 0.6 + 0.3 * float(dominant["revenue_share"])))
+    if ai_used:
+        confidence = 0.45
+    elif deterministic in ai_claims:
+        confidence = min(0.95, confidence + 0.05)
+    if conflicts:
+        confidence = max(0.2, confidence - 0.05)
+    evidence = {
+        "deterministic_archetype": text_archetype,
+        "strength": strength if not ai_used else "ai_refined",
+        "signals": {archetype: signals[archetype] for archetype in _CANONICAL_PRIORITY if archetype in signals},
+        "segments": {
+            "coverage": segment_decision["coverage"],
+            "dominant": dominant["canonical_archetype"] if dominant is not None else None,
+            "rows": [{"name": row["name"], "revenue_share": row["revenue_share"], "canonical_archetype": row["canonical_archetype"]} for row in segment_decision["rows"]],
+            "secondary_archetypes": segment_decision["secondary"],
+        },
+        "ai": {
+            "claimed": {archetype: claim["statement"] for archetype, claim in ai_claims.items()},
+            "used": ai_used,
+        },
+    }
+    return {
+        "archetype": deterministic,
+        "confidence": round(min(0.95, max(0.05, confidence)), 2),
+        "evidence": evidence,
+        "conflicts": conflicts,
+        "secondary_archetypes": segment_decision["secondary"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Archetype consistency (canonical / open-vocabulary / valuation template)
+# ---------------------------------------------------------------------------
+_CANONICAL_VALUATION_FAMILY = {
+    "bank": "bank",
+    "insurer": "insurer",
+    "reit": "reit",
+    "utility": "utility",
+    "commodity_producer": "commodity",
+}
+
+_TEMPLATE_VALUATION_FAMILY = {
+    "bank_residual_income": "bank",
+    "insurer_valuation": "insurer",
+    "reit_nav_affo": "reit",
+    "regulated_utility_valuation": "utility",
+    "commodity_normalized_cycle": "commodity",
+    "finite_resource_valuation": "commodity",
+}
+
+_SPECIALIZED_OPEN_TOKENS = {
+    "bank": {"bank", "banks", "banking", "lender", "lending", "depository", "deposits", "financial"},
+    "insurer": {"insurer", "insurers", "insurance", "underwriting", "underwriter", "reinsurance", "policyholder"},
+    "reit": {"reit", "reits", "rental", "real estate", "property", "properties"},
+    "utility": {"utility", "utilities", "regulated", "rate base", "power", "electric", "electricity", "water", "gas distribution"},
+    "commodity_producer": {"commodity", "commodities", "oil", "gas", "mining", "miner", "miners", "extraction", "upstream", "e&p", "metals", "energy", "production"},
+}
+
+_GENERIC_OPERATING_LABELS = {"operating company", "high-growth company", "diversified company", "diversified", "conglomerate", "other", "unknown"}
+
+# canonical -> (compatible label tokens, conflicting label phrases)
+_OPERATING_OPEN_TOKENS = {
+    "media_streaming": (
+        {"media", "streaming", "entertainment", "content", "broadcast", "broadcasting", "film", "television", "publishing", "subscription", "advertising"},
+        (
+            "consumer goods",
+            "consumer staples",
+            "retail",
+            "bank",
+            "banking",
+            "software",
+            "saas",
+            "cloud",
+            "pharmaceutical",
+            "pharma",
+            "restaurant",
+            "commodity",
+            "oil and gas",
+            "mining",
+            "reit",
+            "utility",
+            "insurance",
+            "equipment",
+            "machinery",
+        ),
+    ),
+    "software_saas": (
+        {"software", "saas", "cloud", "platform", "subscription", "technology", "internet", "enterprise", "digital"},
+        (
+            "media",
+            "streaming",
+            "entertainment",
+            "film",
+            "television",
+            "consumer goods",
+            "consumer staples",
+            "retail",
+            "bank",
+            "pharmaceutical",
+            "restaurant",
+            "commodity",
+            "oil and gas",
+            "mining",
+            "reit",
+            "utility",
+            "insurance",
+        ),
+    ),
+    "pharmaceuticals": (
+        {
+            "pharmaceutical",
+            "pharmaceuticals",
+            "pharma",
+            "biotech",
+            "biotechnology",
+            "drug",
+            "drugs",
+            "medicine",
+            "medicines",
+            "healthcare",
+            "health",
+            "life sciences",
+            "pipeline",
+            "vaccine",
+            "vaccines",
+        },
+        (
+            "media",
+            "streaming",
+            "software",
+            "consumer goods",
+            "consumer staples",
+            "retail",
+            "bank",
+            "restaurant",
+            "commodity",
+            "oil and gas",
+            "mining",
+            "reit",
+            "utility",
+            "insurance",
+            "equipment",
+            "machinery",
+        ),
+    ),
+    "consumer_services_restaurant": (
+        {"restaurant", "restaurants", "food", "beverage", "beverages", "food service", "fast food", "hospitality", "dining", "consumer services", "franchise"},
+        (
+            "consumer goods",
+            "consumer staples",
+            "media",
+            "software",
+            "bank",
+            "pharmaceutical",
+            "commodity",
+            "oil and gas",
+            "mining",
+            "reit",
+            "utility",
+            "insurance",
+            "equipment",
+            "machinery",
+        ),
+    ),
+    "industrial_equipment": (
+        {"industrial", "equipment", "machinery", "manufacturing", "manufacturer", "components", "systems", "automation", "tools", "engines", "turbines", "vehicles", "machines"},
+        ("media", "software", "bank", "insurance", "reit", "utility", "pharmaceutical", "restaurant", "consumer goods", "consumer staples"),
+    ),
+    "consumer_staples": (
+        {"consumer", "consumer goods", "consumer staples", "food", "foods", "beverage", "beverages", "household", "personal care", "retail", "brand", "branded", "grocery", "supermarket", "tobacco"},
+        ("media", "streaming", "software", "bank", "insurance", "reit", "utility", "pharmaceutical", "restaurant", "commodity", "oil and gas", "mining", "equipment", "machinery"),
+    ),
+}
+
+
+def _label_contains(label: str, token: str) -> bool:
+    lowered = label.lower()
+    if " " in token:
+        return token in lowered
+    return token in set(re.split(r"[^a-z0-9&]+", lowered))
+
+
+def _operating_label_reason(canonical: str, label: str) -> str | None:
+    compatible, conflicts = _OPERATING_OPEN_TOKENS[canonical]
+    lowered = label.lower()
+    if any(phrase in lowered for phrase in conflicts):
+        return f"business_incompatible:{label}"
+    if lowered in _GENERIC_OPERATING_LABELS:
+        return None
+    if not any(_label_contains(lowered, token) for token in compatible):
+        return f"business_incompatible:{label}"
+    return None
+
+
+def _specialized_label_reason(canonical: str, label: str) -> str | None:
+    compatible = _SPECIALIZED_OPEN_TOKENS[canonical]
+    if any(_label_contains(label, token) for token in compatible):
+        return None
+    return f"business_incompatible:{label}"
+
+
+def check_business_archetype_consistency(
+    canonical_archetype: str,
+    *,
+    open_archetype: str | None = None,
+    business_model: str | None = None,
+    valuation_template: str | None = None,
+) -> dict:
+    """Flag economic incompatibility between canonical, open-vocabulary and template labels.
+
+    Returns every reason the labels disagree so callers can surface (not silently apply)
+    a contradiction such as a streaming-media canonical archetype carrying a
+    "consumer goods business" label, a bank routed to an operating-company template, or
+    an equipment maker relabelled as a commodity producer.
+    """
+    canonical = str(canonical_archetype or "other").strip().lower()
+    result = {
+        "compatible": True,
+        "canonical_archetype": canonical,
+        "valuation_family": _CANONICAL_VALUATION_FAMILY.get(canonical, "operating"),
+        "reasons": [],
+    }
+    if canonical not in CANONICAL_BUSINESS_ARCHETYPES:
+        result["compatible"] = False
+        result["reasons"].append(f"unknown_canonical_archetype:{canonical}")
+        return result
+    if canonical not in {"other", "diversified"}:
+        for field_name, label in (("open_archetype", open_archetype), ("business_model", business_model)):
+            text = str(label or "").strip()
+            if not text:
+                continue
+            reason = _specialized_label_reason(canonical, text) if canonical in _SPECIALIZED_OPEN_TOKENS else _operating_label_reason(canonical, text)
+            if reason:
+                result["reasons"].append(f"{field_name}:{reason}")
+    if valuation_template:
+        template = str(valuation_template)
+        template_family = _TEMPLATE_VALUATION_FAMILY.get(template, "operating")
+        required = {result["valuation_family"]}
+        if required == {"commodity"}:
+            required = {"commodity", "operating"}
+        elif required == {"utility"}:
+            required = {"utility", "operating"}
+        if template_family not in required:
+            result["reasons"].append(f"template_family_incompatible:{template}:{template_family}")
+    result["compatible"] = not result["reasons"]
+    return result
+
+
 def _ordered_archetypes(items) -> list[str]:
     unique = list(dict.fromkeys(str(item) for item in items if item))
     return sorted(unique, key=lambda item: (_ACTIVITY_ARCHETYPE_ORDER.index(item) if item in _ACTIVITY_ARCHETYPE_ORDER else len(_ACTIVITY_ARCHETYPE_ORDER), item))
@@ -968,11 +1596,26 @@ def baseline_classification(market: dict, *, sector_fallback: str | None = None,
 
     Reconciles provider/SIC metadata with the issuer's own activity evidence and any sourced
     segment revenue; the reconciliation decides the archetype and reports confidence/ambiguity.
+    The canonical accounting archetype is computed from the same deterministic signals and is
+    checked for economic consistency with the open-vocabulary archetype.
     """
     industry = str(market.get("industry") or "").strip() or "unknown"
     sector = str(market.get("sector") or sector_fallback or "unknown").strip() or "unknown"
     reconciliation = reconcile_economic_classification(market, evidence=evidence, segments=segments)
-    warnings = ["offline_heuristic: AI classification not available; archetype derived from keyword/SIC baseline", *reconciliation["warnings"]]
+    primary_text = _primary_activity_text(evidence or [])
+    canonical = canonical_business_archetype(
+        tags=_tag_text(primary_text) if primary_text else (),
+        revenue_model_text=primary_text,
+        industry=str(market.get("industry") or ""),
+        provider_description=str(market.get("description") or ""),
+        segments=segments if segments is not None else market.get("segment_financials"),
+    )
+    consistency = check_business_archetype_consistency(canonical["archetype"], open_archetype=reconciliation["archetype"])
+    warnings = [
+        "offline_heuristic: AI classification not available; archetype derived from keyword/SIC baseline",
+        *reconciliation["warnings"],
+        *(f"archetype_consistency:{reason}" for reason in consistency["reasons"]),
+    ]
     return CompanyClassification(
         archetype=reconciliation["archetype"],
         sector=sector,
@@ -988,6 +1631,8 @@ def baseline_classification(market: dict, *, sector_fallback: str | None = None,
         segment_classifications=reconciliation["segment_classifications"],
         supporting_evidence=reconciliation["supporting_evidence"],
         conflicts=reconciliation["conflicts"],
+        canonical_archetype=canonical["archetype"],
+        canonical_evidence=canonical,
     )
 
 
@@ -1074,6 +1719,8 @@ def classify_company(
                 segment_classifications=baseline.segment_classifications,
                 supporting_evidence=baseline.supporting_evidence,
                 conflicts=baseline.conflicts,
+                canonical_archetype=baseline.canonical_archetype,
+                canonical_evidence=baseline.canonical_evidence,
             )
     result = _coerce_classification(payload, baseline, available_templates or list(KNOWN_ARCHETYPES), source, allowed)
     return result
@@ -1126,6 +1773,13 @@ def _coerce_classification(payload: dict, baseline: CompanyClassification, avail
     payload_secondary = [str(item).strip() for item in (payload.get("secondary_archetypes") or []) if str(item).strip()]
     if payload_secondary:
         secondary = payload_secondary
+    canonical_archetype = baseline.canonical_archetype
+    canonical_evidence = copy.deepcopy(baseline.canonical_evidence)
+    consistency = check_business_archetype_consistency(canonical_archetype, open_archetype=archetype)
+    warnings.extend(f"archetype_consistency:{reason}" for reason in consistency["reasons"])
+    for candidate in candidates:
+        template_consistency = check_business_archetype_consistency(canonical_archetype, valuation_template=candidate["template_id"])
+        warnings.extend(f"template_consistency:{candidate['template_id']}:{reason}" for reason in template_consistency["reasons"])
     return CompanyClassification(
         archetype=archetype,
         sector=sector,
@@ -1145,6 +1799,8 @@ def _coerce_classification(payload: dict, baseline: CompanyClassification, avail
         segment_classifications=baseline.segment_classifications,
         supporting_evidence=supporting,
         conflicts=baseline.conflicts,
+        canonical_archetype=canonical_archetype,
+        canonical_evidence=canonical_evidence,
     )
 
 
@@ -1179,6 +1835,7 @@ def business_scopes_from_facts(archetype: str, facts: dict) -> dict:
 
 
 __all__ = [
+    "CANONICAL_BUSINESS_ARCHETYPES",
     "CANONICAL_CONCEPTS",
     "KNOWN_ARCHETYPES",
     "ClassificationResult",
@@ -1186,6 +1843,8 @@ __all__ = [
     "baseline_classification",
     "business_descriptive_evidence",
     "business_scopes_from_facts",
+    "canonical_business_archetype",
+    "check_business_archetype_consistency",
     "classify_business",
     "classify_company",
     "is_boilerplate_or_cover",
