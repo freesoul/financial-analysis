@@ -10,7 +10,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..cases.conditions_case import build_conditions_case_report
 from ..config import env, fixtures_dir
 from ..data.http import CachedHttpClient
 from ..dependencies.agent import plan_research
@@ -410,11 +409,19 @@ def _catalog(company_id: str, identity: dict, peers: dict) -> dict:
 
 
 def _production_conditions(http: CachedHttpClient, as_of: datetime, market: dict, fixtures: Path) -> dict:
-    """Acquire shared conditions from live dated data, labeling the source.
+    """Acquire shared production conditions from dated observations only.
 
-    Production uses the live acquisition service; the fixture case report is used only when live macro
-    is genuinely unavailable, and is labeled ``conditions_source='offline_fixture_fallback'`` so it is
-    never mistaken for current production data.
+    Fallback hierarchy (never case-study fixtures in production):
+      1. Fresh validated production cache — served by the CachedHttpClient (a cached FRED observation is
+         returned without a live call, so a successful build from cache is indistinguishable from live).
+      2. Live acquisition.
+      3. Alternative provider where available — handled inside build_production_conditions (FRED-only
+         regional fallback when companion providers are absent).
+      4. Previously acquired production observations within stale-data policy — surfaced as
+         ``ok_with_stale`` with ``stale_series``.
+      5. Unavailable — an explicit ``status='unavailable'`` payload (not neutral, not a fixture).
+
+    Demonstration/case-study fixtures are only ever used in explicit replay/test mode, never here.
     """
     try:
         from ..conditions.production import build_production_conditions  # local import to avoid cycle
@@ -426,12 +433,20 @@ def _production_conditions(http: CachedHttpClient, as_of: datetime, market: dict
         live_reason = report.get("reason")
     except (ProviderError, ValueError, KeyError, OSError) as exc:  # pragma: no cover - defensive
         live_reason = f"{type(exc).__name__}: {exc}"
-        report = None
-    fallback = build_conditions_case_report(as_of=as_of, fixtures=fixtures)
-    fallback["conditions_source"] = "offline_fixture_fallback"
-    fallback["conditions_unavailable_reason"] = live_reason
-    fallback["note"] = "Live production macro/sector conditions unavailable; using dated fixture replay as an explicitly labeled fallback."
-    return fallback
+    # Explicit unavailable payload: production must treat macro/sector as unknown, never neutral, and must
+    # never substitute demonstration fixtures for missing current data.
+    return {
+        "status": "unavailable",
+        "source": "production_live",
+        "conditions_source": "production_unavailable",
+        "as_of": as_of.isoformat(),
+        "regional_conditions": {},
+        "sector_conditions": {},
+        "event_duration": {},
+        "structured_inputs": {},
+        "conditions_unavailable_reason": live_reason,
+        "note": "Live production macro/sector conditions unavailable and no fresh cache; conditions are unknown (not neutral) and were NOT substituted with demonstration fixtures.",
+    }
 
 
 def run_initial_acquisition(

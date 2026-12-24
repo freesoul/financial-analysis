@@ -179,16 +179,40 @@ class ProductionConditionsTests(unittest.TestCase):
             )
         self.assertEqual(report["conditions_source"], "production_live")
 
-    def test_fixture_fallback_is_explicitly_labeled_when_live_unavailable(self):
+    def test_unavailable_when_live_fails_without_using_fixtures(self):
         from unittest.mock import patch
 
         from invest.analysis import evidence as ev
 
         unavailable = {"status": "unavailable", "reason": "FRED_API_KEY not configured", "regional_conditions": {}}
-        fake_fixture_report = {"title": "demo", "regional_conditions": {}, "sector_conditions": {}}
-        with patch("invest.conditions.production.build_production_conditions", return_value=unavailable), patch.object(ev, "build_conditions_case_report", return_value=fake_fixture_report):
+        with patch("invest.conditions.production.build_production_conditions", return_value=unavailable):
             report = ev._production_conditions(
                 http=None, as_of=__import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").UTC), market={}, fixtures=__import__("pathlib").Path("fixtures/real")
             )
-        self.assertEqual(report["conditions_source"], "offline_fixture_fallback")
+        # Production must never substitute demonstration fixtures; it reports explicit unavailability.
+        self.assertEqual(report["status"], "unavailable")
+        self.assertEqual(report["conditions_source"], "production_unavailable")
         self.assertIn("FRED_API_KEY", report["conditions_unavailable_reason"])
+        self.assertEqual(report["regional_conditions"], {})  # unknown, not neutral, not a fixture
+        self.assertFalse(hasattr(ev, "build_conditions_case_report"))  # case report not importable here
+
+
+class LiveConditionsPartialFailureTests(unittest.TestCase):
+    """Partial provider failures must preserve independently available macro panels (review #3)."""
+
+    def test_partial_fred_failure_preserves_available_series(self):
+        from unittest.mock import patch
+
+        from invest.conditions import production as prod
+        from invest.errors import ProviderError
+
+        def fake_observations(self, series_id, **kwargs):
+            if series_id == "UNRATE":
+                raise ProviderError("HTTP 500 from FRED")
+            return {"series_id": series_id, "observations": [{"date": "2026-06-01", "value": 3.0}, {"date": "2026-11-01", "value": 3.2}]}, {}
+
+        with patch.object(prod.FredClient, "observations", fake_observations):
+            doc = prod.build_live_fred_doc(http=None, as_of=__import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").UTC), api_key="k")
+        self.assertIn("CPIAUCSL", doc["series"])  # available retained
+        self.assertNotIn("UNRATE", doc["series"])  # failed series dropped
+        self.assertIn("UNRATE", doc["missing_series"])  # explicitly recorded
