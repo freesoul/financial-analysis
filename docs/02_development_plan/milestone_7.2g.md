@@ -251,12 +251,12 @@ are reported as outstanding, with all deterministic implementation/testing compl
 |---|---|---|
 | A research context | not started | |
 | B evidence propagation | **in progress** | fixes #8 (economic-validation rebuild uses full evidence registry); #4, #5, #17 open (routing/preprocessing) |
-| C financial correctness | **in progress** | fixes #7, #14-pending; TTM cash-flow bridging + `metric_periods` + mixed-period ratio refusal. Freshness (#6) and claim-bound zeros (#14) open. |
+| C financial correctness | **in progress** | fixes #7, #14, #6; TTM cash-flow bridging + metric_periods + mixed-period refusal; missing-peer->unbounded claim bounds; newer-earnings-release freshness disclosure. |
 | D classification | **in progress** | fixes #1, #3; evidence-scoped revenue-model classifier (`analysis/classification.py`), junk-tag suppression, provenance. AI-role proposal wiring deferred. |
-| E research depth | not started | fixes #19 |
+| E research depth | **in progress** | fixes #19; horizon from business economics, independent of depth. Controlled quick/std/deep comparison pending. |
 | F management/guidance | not started | fixes #4, #5 |
 | G dependencies | not started | fixes #9, #10, #11 |
-| H macro/sector/news | **in progress** | fixes #2 (sector): unresolved sector stays unresolved, canonical name→sector_id, no `sectors[0]` fallback. News quality (#17) open. |
+| H macro/sector/news | **in progress** | fixes #2 (sector) and #17 (cover-page/address/table news filter). Deeper news reliability ranking open. |
 | I accounting/valuation | not started | fixes #12, #13 |
 | J forecasts/uncertainty | **in progress** | fixes #16 (valuation range now reconciles with WACC/terminal sensitivity); scenario transmission (#10,#11) open. |
 | K peers | not started | fixes #11 |
