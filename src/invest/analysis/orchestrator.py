@@ -137,6 +137,34 @@ def _is_specialized_archetype(archetype: str) -> bool:
     return any(arch in tags or any(tag in arch for tag in tags) for tags in _SPECIALIZED_ARCHETYPE_TAGS.values())
 
 
+def _segment_decision(classification, profile: dict) -> dict:
+    """Decide SOTP vs consolidated for a possibly multi-business company.
+
+    Uses classification ``segment_hints`` and any sourced segment revenue already
+    on the profile (``profile['segment_financials']``). When segment revenue is not
+    sourced, returns a disclosed consolidated decision — segments are never
+    fabricated to force a SOTP.
+    """
+    from ..valuation.segments import Segment, SegmentPlan, assess_segmentation
+
+    hints = getattr(classification, "segment_hints", []) or []
+    sourced = profile.get("segment_financials") or {}
+    segments = []
+    for hint in hints:
+        name = str((hint or {}).get("name") or "").strip()
+        if not name:
+            continue
+        fin = sourced.get(name) or {}
+        segments.append(Segment(name=name, business_model=str((hint or {}).get("business_model") or "unknown"), revenue=fin.get("revenue"), ebitda=fin.get("ebitda")))
+    plan = SegmentPlan(
+        primary_archetype=str(profile.get("archetype") or "operating company"),
+        secondary_archetypes=[h.get("business_model") for h in hints if isinstance(h, dict) and h.get("business_model")],
+        segments=segments,
+    )
+    consolidated = {"revenue": (profile.get("actuals") or {}).get("revenue")}
+    return assess_segmentation(plan, consolidated)
+
+
 def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package: dict) -> dict:
     """Assemble specialized-template inputs from already-acquired evidence.
 
@@ -655,6 +683,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     cap_data = _load_cap_data(fixtures)
     profile = build_profile(company_for_profile, preliminary_fallback, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of)
     profile["classification"] = classification.to_dict()
+    segmentation = _segment_decision(classification, profile)
+    profile["segmentation"] = segmentation
+    if segmentation.get("approach") == "consolidated" and segmentation.get("reason") == "insufficient_segment_evidence":
+        interventions.append("segmentation_deconsolidated:multi_business_without_sourced_segment_revenue")
     if specialized_archetype:
         profile["require_specialized"] = True
         profile["specialized_inputs"] = _acquire_specialized_inputs(archetype, profile, financial_package)
