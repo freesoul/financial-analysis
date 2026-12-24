@@ -174,6 +174,13 @@ python3 -m invest portfolio refresh            # sync configured brokers, show c
 python3 -m invest portfolio red-flags --latest --format json
 python3 -m invest portfolio thesis-changes --latest --format markdown
 python3 -m invest portfolio management --latest --offline
+
+# International / non-SEC issuer identification and acquisition
+# Identifiers resolve via verified broker IDs -> OpenFIGI (ISIN/FIGI) -> SEC registry ->
+# free Finnhub global search -> FMP; a listing venue never implies the issuer's domicile.
+# Statements for non-SEC EU/UK issuers use ESEF (filings.xbrl.org) + GLEIF when reachable,
+# and fund/ETF holdings are acquired for economic look-through. Classified outcomes reserve
+# negative caching to temporary failures only, so a transient 429 cannot poison resolution.
 python3 -m invest portfolio guidance-history --latest
 ```
 

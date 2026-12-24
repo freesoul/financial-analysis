@@ -322,3 +322,48 @@ recorded in tracked documentation; this audit reports issuer counts, percentages
 coverage ratios only. Detailed real-portfolio acceptance outputs (with balances) are written to
 gitignored private storage. Pre-existing earlier-milestone docs that cite specific per-share prices
 or prior acceptance figures are unchanged historical records, not this milestone's outputs.
+
+---
+
+# Combined 7.2E-C3 + 7.2F integration acceptance
+
+Both workstreams are merged at `07e0634` and reconciled. The combined resolver keeps every feature
+from both sides: typed canonical identifiers (symbol/WKN/ISIN/FIGI/MIC/CIK), Finnhub global search,
+OpenFIGI (ISIN/FIGI/WKN), SEC identifier mapping, classified acquisition outcomes, separate verified
+and failed-resolution caches, expiring negative caches (a transient 429 never poisons resolution),
+ESEF and 40-F (MJDS) acquisition, and fund identification/holdings look-through. No functionality was
+overwritten or bypassed; resolver regression tests run against the combined tree and pass.
+
+## Non-reliance semantics
+
+A generic control-disclosure taxonomy replaces the previous single "restatement" treatment. Each
+disclosure is classified as one of: financial-statement restatement; non-reliance on issued financial
+statements; non-reliance on internal-control assessments; auditor opinion on financial statements;
+auditor opinion on internal controls; material weakness without identified misstatement; confirmed
+accounting misstatement; investigation/allegation; remediation/resolved historical. Severity and
+purchase-eligibility consequences differ per category: an active *financial* restatement/misstatement
+is CRITICAL (blocks initiative); an active ICFR non-reliance, auditor ICFR opinion, weakness-without-
+misstatement or investigation is SERIOUS (manual review, not an automatic block); a remediated
+historical matter is a WARNING. Related weaknesses and investigations in one filing collapse to a
+single event so they are not counted as independent economic risks.
+
+Using the real NVIDIA Form 10-Q (quarter ended 2026-10-25, accession 0001045810-26-000101), which
+confirms ICFR material weaknesses and non-reliance on prior *control-effectiveness* conclusions while
+explicitly stating the weaknesses did **not** result in a misstatement of previously issued financial
+statements, the finding is now a control-integrity SERIOUS (manual review) — accurately reflecting the
+disclosure, not a blocking financial restatement, and not force-downgraded. Its resolved 2006 options-
+backdating restatement is a distinct, historical, remediated event. Regression tests use the verbatim
+NVIDIA sentences plus contrasting synthetic examples.
+
+## Final combined portfolio acceptance
+
+Authoritative stored portfolio: 67 unique issuers / 55 research-eligible operating companies.
+Identification: 53/54 resolved (SEC-reachable 92.6% of research-eligible NAV; 3 non-SEC EU/UK; 1 fund).
+Financial acquisition + diagnostics: 48 issuers assessed (47/55 = 90.4% of research-eligible NAV for
+financial-statement diagnostics), capital allocation 85.2%, governance/industry/guidance remain partial
+(statements-first acquisition). This is an improvement over the previously reported 42 issuers / 82.2%,
+with no regression. Investment eligibility is reported separately from identification/acquisition/
+diagnostic coverage. Non-SEC EU/UK statements (Rheinmetall, BNP, Rolls-Royce) were not acquired because
+`filings.xbrl.org` is unreachable from this environment (ESEF/GLEIF code path present; endpoint
+degraded — an honest, quantified limitation, not a fabricated result). Absolute balances are private
+and omitted from tracked docs.

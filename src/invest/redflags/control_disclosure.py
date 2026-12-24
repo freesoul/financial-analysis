@@ -27,7 +27,7 @@ The classifier is deterministic and sentence-scoped; it never upgrades a control
 financial restatement or vice versa. Severity is assigned in the accounting rule based on the
 category, with explicit ordering.
 """
-# pylint: disable=missing-function-docstring, missing-return, import-outside-toplevel, too-few-public-methods, invalid-name, line-too-long
+# pylint: disable=missing-function-docstring, import-outside-toplevel, too-few-public-methods, invalid-name, line-too-long, too-many-return-statements
 
 from __future__ import annotations
 
