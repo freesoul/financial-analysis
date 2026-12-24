@@ -87,7 +87,15 @@ def verify_convergence() -> None:
             "base_value_per_share": value,
             "market_price": price,
             "terminal_growth": 0.0,
-            "dcf_model": {"available": True, "noi_per_share": value, "anchor_ratio": 1.0, "enterprise_value_per_share": value, "claim_drag_per_share": 0.0, "explicit_years": 5, "explicit_growth": 0.0},  # noqa: E501
+            "dcf_model": {
+                "available": True,
+                "noi_per_share": value,
+                "anchor_ratio": 1.0,
+                "enterprise_value_per_share": value,
+                "claim_drag_per_share": 0.0,
+                "explicit_years": 5,
+                "explicit_growth": 0.0,
+            },
             "_value_growth_factors": None,
             "uncertainty": {"confidence_label": "high"},
         }
@@ -118,7 +126,14 @@ def verify_dcf_growth() -> None:
     ]
     bridge = {"enterprise_value": value0 * shares, "equity_value": value0 * shares, "diluted_shares": shares, "value_per_share": value0}
     analysis = {
-        "valuation": {"price": value0, "base_value_per_share": value0, "forecast": {"rows": rows}, "methods": [{"template_id": "x", "calculations": {"equity_bridge": bridge}}], "cost_of_capital": {"wacc": wacc, "terminal_growth": terminal}, "valuation_currency": "EUR"},  # noqa: E501
+        "valuation": {
+            "price": value0,
+            "base_value_per_share": value0,
+            "forecast": {"rows": rows},
+            "methods": [{"template_id": "x", "calculations": {"equity_bridge": bridge}}],
+            "cost_of_capital": {"wacc": wacc, "terminal_growth": terminal},
+            "valuation_currency": "EUR",
+        },
         "confidence": {"confidence_label": "high"},
         "eligibility": {"valuation_available": True},
     }
@@ -211,11 +226,43 @@ def verify_wealth() -> None:
 def _synthetic_computed() -> dict:
     """A minimal two-equity one-cash portfolio (amounts are synthetic, not real balances)."""
     positions = [
-        {"lot_id": "l1", "listing_id": "listing_A", "issuer_id": "A", "issuer_name": "A", "symbol": "A", "name": "A", "asset_class": "equity", "currency": "EUR", "quantity": 10, "market_price": 100.0, "market_value_base": 1000.0, "cost_basis_base": 1000.0, "nontradable": False, "external_asset": False, "account_id": "X", "sector": "Tech", "country": "US"},  # noqa: E501
         {
-            "lot_id": "l2", "listing_id": "listing_B", "issuer_id": "B", "issuer_name": "B", "symbol": "B", "name": "B", "asset_class": "equity", "currency": "EUR",
-            "quantity": 10, "market_price": 100.0, "market_value_base": 1000.0, "cost_basis_base": 1000.0, "nontradable": False, "external_asset": False,
-            "account_id": "Y", "sector": "Tech", "country": "US",
+            "lot_id": "l1",
+            "listing_id": "listing_A",
+            "issuer_id": "A",
+            "issuer_name": "A",
+            "symbol": "A",
+            "name": "A",
+            "asset_class": "equity",
+            "currency": "EUR",
+            "quantity": 10,
+            "market_price": 100.0,
+            "market_value_base": 1000.0,
+            "cost_basis_base": 1000.0,
+            "nontradable": False,
+            "external_asset": False,
+            "account_id": "X",
+            "sector": "Tech",
+            "country": "US",
+        },
+        {
+            "lot_id": "l2",
+            "listing_id": "listing_B",
+            "issuer_id": "B",
+            "issuer_name": "B",
+            "symbol": "B",
+            "name": "B",
+            "asset_class": "equity",
+            "currency": "EUR",
+            "quantity": 10,
+            "market_price": 100.0,
+            "market_value_base": 1000.0,
+            "cost_basis_base": 1000.0,
+            "nontradable": False,
+            "external_asset": False,
+            "account_id": "Y",
+            "sector": "Tech",
+            "country": "US",
         },
     ]
     cash = [{"account_id": "X", "currency": "EUR", "available_base": 500.0, "settled_base": 500.0, "reserved_base": 0.0, "unsettled_base": 0.0}]

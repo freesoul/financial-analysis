@@ -93,13 +93,19 @@ def main(argv=None) -> int:
         ("7_lower_turnover", {"constraints": {"max_turnover": 0.05}}),
         ("8_standard_policy", {}),
         ("9_impossible_mandate", {"constraints": {"max_single_position": 0.001, "min_consolidated_cash": 0.99}}),
-        ("10_high_costs", {"cost_profile_overrides": {"ibkr": {"commission_bps": 50.0, "bid_ask_spread_bps": 80.0, "slippage_bps": 40.0}, "etoro": {"bid_ask_spread_bps": 150.0, "fx_conversion_bps": 100.0}}}),
+        (
+            "10_high_costs",
+            {"cost_profile_overrides": {"ibkr": {"commission_bps": 50.0, "bid_ask_spread_bps": 80.0, "slippage_bps": 40.0}, "etoro": {"bid_ask_spread_bps": 150.0, "fx_conversion_bps": 100.0}}},
+        ),
         ("11_reduced_confidence", {"constraints": {"max_single_position": 0.05}}),
         ("12_alt_covariance", {"covariance_override": {"status": "unavailable", "asset_order": [], "covariance": []}}),
         ("13_higher_correlation_stress", {}),
         ("14_alt_convergence", {"convergence_primary_case": "full"}),
         ("15_exclude_unreliable_valuation", {"high_confidence_only": True}),
-        ("16_strategic_integration", {"strategic_allocation": {"recommendation": {"weights": {"equities": 0.6}, "ranges": {"equities": {"lower": 0.5, "upper": 0.7}}}}, "mode": "implement_strategic_allocation"}),
+        (
+            "16_strategic_integration",
+            {"strategic_allocation": {"recommendation": {"weights": {"equities": 0.6}, "ranges": {"equities": {"lower": 0.5, "upper": 0.7}}}}, "mode": "implement_strategic_allocation"},
+        ),
         ("17_missing_or_stale_research", {}),
         ("18_pending_and_withdrawal", {"withdrawals": 1000.0}),
     ]
@@ -123,7 +129,9 @@ def main(argv=None) -> int:
         if "error" in row:
             print(f"[ERR ] {row['experiment']}: {row['error']}")
         else:
-            print(f"[ok  ] {row['experiment']}: rec={row['recommendation']} ret={row['expected_return_pct']}% vol={row['volatility_pct']}% trades={row['trades']} unfunded={row['unfunded_buys']} conserve={row['cash_conservation_ok']}")
+            print(
+                f"[ok  ] {row['experiment']}: rec={row['recommendation']} ret={row['expected_return_pct']}% vol={row['volatility_pct']}% trades={row['trades']} unfunded={row['unfunded_buys']} conserve={row['cash_conservation_ok']}"
+            )
     print(f"\nWrote sanitized summary to {os.path.relpath(args.out, ROOT)}")
     return 0
 
