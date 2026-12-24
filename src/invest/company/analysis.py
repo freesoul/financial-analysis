@@ -2136,8 +2136,8 @@ def _ai_prompt_context(company: dict, evidence: list[dict], facts: dict, metrics
                 "evidence_id": e["evidence_id"],
                 "kind": e["kind"],
                 "text": e["text"],
-                "locator": e["locator"],
-                "source_url": e["source_url"],
+                "locator": e.get("locator"),
+                "source_url": e.get("source_url") or e.get("url"),
             }
             for e in evidence
         ],

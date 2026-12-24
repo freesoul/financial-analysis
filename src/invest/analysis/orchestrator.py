@@ -456,6 +456,8 @@ def _acquire_news_rss(*, http, identity: dict, market: dict, evidence: list[dict
                     "title": title,
                     "text": text,
                     "url": link or url,
+                    "source_url": link or url,
+                    "locator": f"RSS query {query!r} published {published.isoformat()}",
                     "available_at": published.isoformat(),
                     "numeric_use_allowed": False,
                     "metadata": {"published": published.isoformat(), "query": query, "numeric_use_allowed": False},
