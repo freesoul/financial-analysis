@@ -20,7 +20,14 @@ def _ctx(**kw):
 
 class GovernanceTests(unittest.TestCase):
     def test_routine_departures_and_scheduled_sales_not_flagged(self):
-        ctx = _ctx(governance={"executive_turnover": [{"role": "CFO", "unexpected": False}], "insider_transactions": [{"type": "sale", "scheduled_10b5_1": True}] * 5, "turnover_covered": True, "insider_covered": True})
+        ctx = _ctx(
+            governance={
+                "executive_turnover": [{"role": "CFO", "unexpected": False}],
+                "insider_transactions": [{"type": "sale", "scheduled_10b5_1": True}] * 5,
+                "turnover_covered": True,
+                "insider_covered": True,
+            }
+        )
         fs = evaluate_all(ctx, REG)
         self.assertEqual(_find(fs, "GOV_EXEC_TURNOVER").status.value, "clear")
         self.assertEqual(_find(fs, "GOV_INSIDER_TXN").status.value, "clear")
