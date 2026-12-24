@@ -102,6 +102,24 @@ def _integrate_redflags(result: dict) -> None:
     (result.get("valuation_model") or {}).setdefault("redflag_scenario_references", references)
 
 
+def _sensitivity_grid_values(sensitivity) -> list[float]:
+    """Collect numeric value-per-share outcomes from deterministic sensitivity grids."""
+    values: list[float] = []
+    if not isinstance(sensitivity, dict):
+        return values
+    for grid in sensitivity.values():
+        if not isinstance(grid, dict):
+            continue
+        for row in grid.get("cells") or []:
+            for cell in (row or {}).get("cells") or []:
+                if isinstance(cell, dict) and cell.get("value") is not None and cell.get("error") is None:
+                    try:
+                        values.append(float(cell["value"]))
+                    except (TypeError, ValueError):
+                        continue
+    return values
+
+
 def _analysis_status(*, price_available: bool, valuation_refused: bool, point_estimate_justified: bool, research: dict, financial_package: dict, market: dict) -> dict:
     """Classify the run as complete/partial/failed/refused (never an apparently successful empty report)."""
     research_sections = [key for key, value in (research or {}).items() if value]
@@ -934,6 +952,19 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     ]
     range_low = min([*scenario_values, *method_values, claims_bounds.get("low_value_per_share", 0.0)]) if (scenario_values or method_values) else None
     range_high = max([*scenario_values, *method_values, claims_bounds.get("high_value_per_share", 0.0)]) if (scenario_values or method_values) else None
+    sensitivity_values = _sensitivity_grid_values(valuation.get("sensitivity"))
+    sensitivity_range = {
+        "low": min(sensitivity_values) if sensitivity_values else None,
+        "high": max(sensitivity_values) if sensitivity_values else None,
+        "count": len(sensitivity_values),
+        "basis": "min/max of discount-rate/terminal-growth and growth/margin sensitivity grid outcomes; deterministic one-at-a-time perturbations, not a confidence interval",
+    }
+    combined_values = [v for v in [*scenario_values, *method_values, *sensitivity_values] if v is not None]
+    plausible_low = min(combined_values) if combined_values else None
+    plausible_high = max(combined_values) if combined_values else None
+    includes_sensitivity = bool(
+        sensitivity_values and plausible_low is not None and ((range_low is not None and plausible_low < range_low - 1e-9) or (range_high is not None and plausible_high > range_high + 1e-9))
+    )
     valuation_range = {
         "low": range_low,
         "base": valuation.get("base_value_per_share"),
@@ -943,6 +974,18 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "claim_bound_high": claims_bounds.get("high_value_per_share"),
         "method_values": method_values,
         "scenario_values": scenario_values,
+        "sensitivity_range": sensitivity_range,
+        "plausible_range": {
+            "low": plausible_low,
+            "high": plausible_high,
+            "basis": "combined min/max across scenarios, methods, claim bounds and named sensitivity outcomes",
+            "includes_sensitivity_outcomes": includes_sensitivity,
+            "reconciliation": (
+                f"WACC/terminal/growth sensitivities span {sensitivity_range['low']:.2f}-{sensitivity_range['high']:.2f}, extending the scenario/method range; the published low/high excludes discount-rate sensitivity by design and is reconciled here."
+                if includes_sensitivity
+                else "sensitivity outcomes fall within the scenario/method range"
+            ),
+        },
     }
     # Dependency integrated valuation changes per shared scenario.
     dependency_value_impacts = {}

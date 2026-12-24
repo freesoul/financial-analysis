@@ -509,3 +509,27 @@ class GenericAnalysisSourceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ValuationRangeSensitivityTests(unittest.TestCase):
+    """The reported valuation range must reconcile with WACC/terminal sensitivity outcomes (7.2G #16)."""
+
+    def test_sensitivity_grid_values_extracted(self):
+        from invest.analysis.orchestrator import _sensitivity_grid_values
+
+        sensitivity = {
+            "wacc_terminal_growth": {
+                "cells": [
+                    {"row_value": 0.11, "cells": [{"value": 45.6, "error": None}, {"value": None, "error": "x"}]},
+                    {"row_value": 0.12, "cells": [{"value": 36.7, "error": None}, {"value": 41.3, "error": None}]},
+                ]
+            }
+        }
+        values = _sensitivity_grid_values(sensitivity)
+        self.assertEqual(sorted(values), [36.7, 41.3, 45.6])  # errored/None cells excluded
+
+    def test_sensitivity_grid_empty_when_absent(self):
+        from invest.analysis.orchestrator import _sensitivity_grid_values
+
+        self.assertEqual(_sensitivity_grid_values(None), [])
+        self.assertEqual(_sensitivity_grid_values({"x": {}}), [])
