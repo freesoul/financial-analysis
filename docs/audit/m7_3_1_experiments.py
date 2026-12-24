@@ -57,8 +57,8 @@ def _run(portfolio, md, *, label, **kwargs):
         "experiment": label,
         "recommendation": rec,
         "optimizer_method": (report["summary"].get("recommended_method")),
-        "expected_return_pct": round((chosen.get("expected_annual_return") or 0.0) * 100, 3),
-        "expected_wealth_per_100k": round(WEALTH_BASE * ((1 + (chosen.get("expected_annual_return") or 0.0)) ** 5), 2),
+        "expected_return_pct": round((chosen.get("expected_annual_return_on_covered") or 0.0) * 100, 3),
+        "expected_wealth_per_100k": round(WEALTH_BASE * ((1 + (chosen.get("expected_annual_return_on_covered") or 0.0)) ** 5), 2),
         "downside_wealth_per_100k": round(WEALTH_BASE * ((1 + (chosen.get("downside_annual_return") or 0.0)) ** 5), 2),
         "volatility_pct": round((chosen.get("volatility") or 0.0) * 100, 3),
         "hhi": round(((chosen.get("concentration") or {}).get("hhi") or 0.0), 4),
@@ -72,11 +72,14 @@ def _run(portfolio, md, *, label, **kwargs):
         "covariance_basis": cf.get("covariance_basis"),
         "estimated_cost_pct_of_nav": round(((chosen.get("estimated_cost_base") or 0.0) / (WEALTH_BASE)) * 100, 4) if chosen.get("estimated_cost_base") is not None else None,
         "coverage_company_specific_issuers": (report.get("research", {}).get("company_specific_expected_return") or {}).get("issuers"),
-        "net_wealth_multiplier": chosen.get("net_wealth_multiplier"),
-        "net_wealth_per_100k": round(WEALTH_BASE * chosen["net_wealth_multiplier"], 2) if chosen.get("net_wealth_multiplier") is not None else None,
+        "net_wealth_multiplier": chosen.get("wealth_after_known_taxes"),
+        "net_wealth_per_100k": round(WEALTH_BASE * chosen["wealth_after_known_taxes"], 2) if chosen.get("wealth_after_known_taxes") is not None else None,
+        "recommendation_eligible": chosen.get("recommendation_eligible"),
+        "unresolved_weight": chosen.get("unresolved_weight"),
         "executed_trades": chosen.get("executed_trades"),
         "all_alternatives": {
-            name: {"net": a.get("net_wealth_multiplier"), "ret": a.get("expected_annual_return"), "vol": a.get("volatility"), "trades": a.get("executed_trades")} for name, a in alt.items()
+            name: {"net": a.get("wealth_after_known_taxes"), "ret": a.get("expected_annual_return_on_covered"), "vol": a.get("volatility"), "trades": a.get("executed_trades")}
+            for name, a in alt.items()
         },
         "covariance_fingerprint": report["portfolio_construction"]["covariance"].get("fingerprint"),
     }
@@ -125,7 +128,7 @@ def _assert_invariants(results: list[dict]) -> list[str]:
     #    reported recommendation always has a net wealth value when actionable.
     for row in results:
         if row.get("recommendation") in {"apply", "lower_turnover", "high_confidence", "cash_only"} and row.get("net_wealth_multiplier") is None:
-            failures.append(f"{row.get('experiment')}: recommended {row['recommendation']} with no net wealth (unimplementable/unknown)")
+            failures.append(f"{row.get('experiment')}: recommended {row['recommendation']} with no known-tax net wealth (unimplementable/unknown)")
     return failures
 
 
@@ -180,6 +183,112 @@ def _controlled_actionable(*, cost_override=None):
     return compare_alternatives(base, current_weights=cur, target_weights=target, cash_weight=base.get("cash_weight") or 0.0, expected_returns=er, build_plan=build_plan, nav=base["nav"])
 
 
+def _controlled_multi(*, enable_tax=False, fund_broker="brokerA", extra_cash_broker="brokerB", high_costs=False):
+    """A labelled SYNTHETIC multi-account portfolio: one equity in broker A (funded), one in broker B
+    (no cash -> partial/unfunded), demonstrating account-level funding and partial fills; optionally
+    with unknown-tax sales and high costs."""
+    from invest.portfolio.counterfactuals import compare_alternatives
+    from invest.portfolio.multiaccount import compute_trades
+    from invest.portfolio.optimizer import build_investable_base
+
+    positions = [
+        {
+            "lot_id": "mA",
+            "listing_id": "listing_MA",
+            "issuer_id": "MA",
+            "issuer_name": "MA",
+            "symbol": "MA",
+            "name": "MA",
+            "asset_class": "equity",
+            "currency": "EUR",
+            "quantity": 100,
+            "market_price": 100.0,
+            "market_value_base": 10000.0,
+            "cost_basis_base": 10000.0,
+            "nontradable": False,
+            "external_asset": False,
+            "account_id": "ACCT_A",
+            "sector": "Tech",
+            "country": "US",
+        },
+        {
+            "lot_id": "mB",
+            "listing_id": "listing_MB",
+            "issuer_id": "MB",
+            "issuer_name": "MB",
+            "symbol": "MB",
+            "name": "MB",
+            "asset_class": "equity",
+            "currency": "EUR",
+            "quantity": 100,
+            "market_price": 100.0,
+            "market_value_base": 10000.0,
+            "cost_basis_base": 10000.0,
+            "nontradable": False,
+            "external_asset": False,
+            "account_id": "ACCT_B",
+            "sector": "Tech",
+            "country": "US",
+        },
+    ]
+    cash = {
+        "ACCT_A": [
+            {
+                "account_id": "ACCT_A",
+                "currency": "EUR",
+                "available_base": (20000.0 if fund_broker == "brokerA" else 0.0),
+                "settled_base": (20000.0 if fund_broker == "brokerA" else 0.0),
+                "reserved_base": 0.0,
+                "unsettled_base": 0.0,
+            }
+        ],
+        "ACCT_B": [
+            {
+                "account_id": "ACCT_B",
+                "currency": "EUR",
+                "available_base": (20000.0 if extra_cash_broker == "brokerB" else 0.0),
+                "settled_base": (20000.0 if extra_cash_broker == "brokerB" else 0.0),
+                "reserved_base": 0.0,
+                "unsettled_base": 0.0,
+            }
+        ],
+    }
+    cash_positions = [row for rows in cash.values() for row in rows]
+    computed = {
+        "positions": positions,
+        "cash_positions": cash_positions,
+        "accounts": {"ACCT_A": {"account_id": "ACCT_A", "broker": "brokerA"}, "ACCT_B": {"account_id": "ACCT_B", "broker": "brokerB"}},
+        "totals": {
+            "total_net_assets": sum(p["market_value_base"] for p in positions) + sum(c["available_base"] for c in cash_positions),
+            "available_cash": sum(c["available_base"] for c in cash_positions),
+        },
+        "restricted_assets": {"restricted_positions": []},
+    }
+    base = build_investable_base(computed, [{"issuer_id": "MA", "ticker": "MA"}, {"issuer_id": "MB", "ticker": "MB"}])
+    cur = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
+    # Move from MB to MA (a sale of MB funded into MA at broker A; broker B has no cash).
+    target = dict(cur)
+    target["issuer:MA"] = cur["issuer:MA"] + 0.25
+    target["issuer:MB"] = max(0.0, cur["issuer:MB"] - 0.25)
+    er = {"issuer:MA": {"expected_return": 0.45, "company_specific": True, "downside": 0.1}, "issuer:MB": {"expected_return": 0.0, "company_specific": True, "downside": -0.1}}
+    cost_profile = {"commission_bps": 8000, "bid_ask_spread_bps": 8000, "slippage_bps": 3000} if high_costs else None
+
+    def build_plan(weights):
+        return compute_trades(base, weights, computed, cost_profiles={"brokera": cost_profile, "brokerb": cost_profile} if cost_profile else None)
+
+    apply_tax = None
+    if enable_tax:
+
+        def apply_tax(plan):
+            for sell in plan.get("sells") or []:
+                sell["tax"] = {"estimate": {"status": "unknown", "tax": None}}
+            return plan
+
+    return compare_alternatives(
+        base, current_weights=cur, target_weights=target, cash_weight=base.get("cash_weight") or 0.0, expected_returns=er, build_plan=build_plan, nav=base["nav"], apply_tax=apply_tax
+    )
+
+
 def _controlled_result(label, comparison):
     rec = comparison["recommendation"]["selection"]
     chosen = comparison["alternatives"].get(rec) or comparison["alternatives"]["do_nothing"]
@@ -187,13 +296,15 @@ def _controlled_result(label, comparison):
         "experiment": label,
         "controlled": True,
         "recommendation": rec,
-        "expected_return_pct": round((chosen.get("expected_annual_return") or 0.0) * 100, 3),
-        "net_wealth_multiplier": chosen.get("net_wealth_multiplier"),
-        "net_wealth_per_100k": round(WEALTH_BASE * chosen["net_wealth_multiplier"], 2) if chosen.get("net_wealth_multiplier") is not None else None,
+        "expected_return_pct": round((chosen.get("expected_annual_return_on_covered") or 0.0) * 100, 3),
+        "net_wealth_multiplier": chosen.get("wealth_after_known_taxes"),
+        "net_wealth_per_100k": round(WEALTH_BASE * chosen["wealth_after_known_taxes"], 2) if chosen.get("wealth_after_known_taxes") is not None else None,
+        "recommendation_eligible": chosen.get("recommendation_eligible"),
+        "unresolved_weight": chosen.get("unresolved_weight"),
         "volatility_pct": round((chosen.get("volatility") or 0.0) * 100, 3),
         "executed_trades": chosen.get("executed_trades"),
         "estimated_cost_pct_of_nav": round((chosen.get("expected_cost_fraction_base") or 0.0) * 100, 4),
-        "all_alternatives": {name: {"net": a.get("net_wealth_multiplier"), "trades": a.get("executed_trades")} for name, a in comparison["alternatives"].items()},
+        "all_alternatives": {name: {"net": a.get("wealth_after_known_taxes"), "trades": a.get("executed_trades")} for name, a in comparison["alternatives"].items()},
     }
 
 
@@ -242,6 +353,9 @@ def main(argv=None) -> int:
     try:
         results.append(_controlled_result("19_controlled_actionable_low_cost", _controlled_actionable()))
         results.append(_controlled_result("20_controlled_actionable_high_cost", _controlled_actionable(cost_override={"commission_bps": 6000, "bid_ask_spread_bps": 6000, "slippage_bps": 2000})))
+        results.append(_controlled_result("21_controlled_multiaccount_partial", _controlled_multi()))
+        results.append(_controlled_result("22_controlled_unknown_tax", _controlled_multi(enable_tax=True)))
+        results.append(_controlled_result("23_controlled_conflicting_cost", _controlled_multi(high_costs=True)))
     except Exception as exc:  # pylint: disable=broad-except
         results.append({"experiment": "controlled", "error": f"{type(exc).__name__}: {exc}"[:300]})
     invariants = _assert_invariants(results)

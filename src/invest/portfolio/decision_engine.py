@@ -882,6 +882,7 @@ def _summary_block(*, computations: dict, redflags: dict, decisions: dict, count
         "research_eligible_nav": redflags.get("research_eligible_nav"),
         "recommended_method": (optimizer_result.get("recommended_method") or {}).get("method"),
         "counterfactual_selection": (counterfactual.get("recommendation") or {}).get("selection"),
+        "counterfactual_status": (counterfactual.get("recommendation") or {}).get("status"),
         "by_classification": by_class,
         "actionable_issuers": by_class.get("increase", 0) + by_class.get("reduce", 0) + by_class.get("exit", 0),
         "manual_review_issuers": by_class.get("investigate", 0),
@@ -987,15 +988,17 @@ def render_decision_markdown(report: dict, *, view: str = "decision-report") -> 
     counterfactual = report.get("counterfactuals") or {}
     lines.extend(
         _table(
-            ["Alternative", "Expected return", "Downside", "Volatility", "HHI", "Cost"],
+            ["Alternative", "Return(covered)", "Unresolved", "Wealth net", "Downside", "Vol", "HHI", "Eligible"],
             [
                 [
                     name,
-                    _cell(s.get("expected_annual_return")),
+                    _cell(s.get("expected_annual_return_on_covered")),
+                    _cell(s.get("unresolved_weight")),
+                    _cell(s.get("wealth_after_known_taxes") if s.get("recommendation_eligible", True) else s.get("conditional_net_wealth_low")),
                     _cell(s.get("downside_annual_return")),
                     _cell(s.get("volatility")),
                     _cell((s.get("concentration") or {}).get("hhi")),
-                    _cell(s.get("estimated_cost_base")),
+                    _cell(s.get("recommendation_eligible")),
                 ]
                 for name, s in (counterfactual.get("alternatives") or {}).items()
             ],

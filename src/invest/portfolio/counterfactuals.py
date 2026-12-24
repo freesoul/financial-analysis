@@ -1,19 +1,21 @@
 # pylint: disable=line-too-long,too-many-locals,too-many-branches,too-many-statements,too-many-arguments,too-many-return-statements,unused-argument
-"""Milestone 7.3.2 — implementable counterfactual comparison.
+"""Milestone 7.3.3 — implementable counterfactual comparison with layered wealth and policy selection.
 
-Each alternative independently performs the full pipeline: target construction → permission
-enforcement → transaction generation → quantity rounding → broker/account/currency funding →
-transaction-cost estimation → tax-lot selection and conditional tax → ACTUAL post-trade portfolio
-reconstruction → constraint revalidation → risk and expected-return calculation → NET wealth.
+Each alternative independently builds its own implementable transaction plan and is valued from the
+reconstructed post-trade portfolio. Wealth is reported in explicit layers and NET wealth is NEVER
+substituted with gross wealth:
 
-Terminal wealth is NET of transaction costs and estimated taxes (they reduce investable capital and
-therefore projected wealth); gross and net figures are both reported. When no trades occur and there
-are no external cash flows, the reconstructed holdings equal the unchanged portfolio and the
-projected outcomes are identical by construction.
+* ``gross_wealth_multiplier``        — portfolio compounded at expected return, before any costs.
+* ``wealth_after_costs``             — after KNOWN transaction costs (costs always applied).
+* ``wealth_after_known_taxes``       — after known transaction costs and KNOWN taxes.
+* ``conditional_net_wealth_low/high``— defensible bounds when some tax is unknown (tax ∈ [known, upper]).
+* ``unknown_tax_exposure_base``      — the base amount whose tax is unknown (drives the range).
+* ``recommendation_eligible``        — False when unknown tax is material and no bound can be defended.
 
-Missing expected returns are never silently zero: each asset's return is classified as
-company-specific, generic baseline, cash (0% by construction), or missing (excluded from the return
-with a disclosed coverage gap).
+Expected return is reported on *covered* capital with the unresolved NAV fraction exposed; an
+unconditional full-portfolio expected return is withheld when material exposure is missing. The
+recommendation policy is explicit and configurable, evaluated over ALL feasible alternatives on net
+wealth, downside, risk, liquidity, concentration and turnover — never forcing an active trade.
 """
 
 from __future__ import annotations
@@ -27,6 +29,24 @@ HORIZON_YEARS = 5
 INFLATION = 0.02
 
 ALTERNATIVES = ("do_nothing", "apply", "cash_only", "wait", "high_confidence", "lower_turnover")
+
+# Explicit, documented, configurable decision policy (replaces ad-hoc 2% / 0.5% thresholds).
+DEFAULT_POLICY = {
+    # NET-wealth improvement (fraction of NAV over the horizon) required before trading is worthwhile,
+    # expressed as a function of the estimate's uncertainty: min + k * annualised uncertainty of the
+    # portfolio expected return. Costs are already deducted from net wealth, so this is a margin above
+    # cost that reflects estimation error, not a second cost charge.
+    "min_improvement_base": 0.005,
+    "min_improvement_per_uncertainty": 0.5,
+    # Reject a candidate whose downside net wealth is materially worse than no-action.
+    "max_downside_deterioration": 0.10,
+    # Reject if concentration (HHI) rises above this when the candidate is not clearly better.
+    "max_hhi_increase": 0.05,
+    # A materially-unknown-tax candidate is not eligible for an unconditional recommendation.
+    "unknown_tax_materiality": 0.002,
+    # Preference ordering among near-tied candidates: prefer lower turnover.
+    "turnover_tiebreak": 0.01,
+}
 
 
 def _num(value):
@@ -43,7 +63,6 @@ def _scenario(name: str, **payload) -> dict:
 
 
 def _classify_return(row: dict | None) -> tuple[float | None, str]:
-    """Return (rate, classification). Never returns a silent 0 for a missing expected return."""
     if not row:
         return None, "missing"
     if row.get("basis") == "cash":
@@ -57,15 +76,17 @@ def _classify_return(row: dict | None) -> tuple[float | None, str]:
 
 
 def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, dict], *, horizon: int | None = HORIZON_YEARS, covariance: dict | None = None) -> dict:
-    """Portfolio expected return and covariance volatility with explicit missing-data handling.
+    """Portfolio expected return on COVERED capital with explicit unresolved exposure.
 
-    Missing expected returns are excluded from the numerator but their weight is reported, so a low
-    coverage is visible (``missing_weight``) rather than being treated as a 0% return.
+    Missing expected returns are excluded from the numerator; the unresolved NAV weight is exposed so
+    the caller never treats it as a 0% return. ``total_expected_return_available`` is True only when
+    covered weight is 1.0 (no material exposure missing); otherwise it is a conditional figure on the
+    covered book and ``unresolved_weight`` must be disclosed.
     """
-    expected = 0.0
-    downside = 0.0
+    covered_expected = 0.0
+    covered_downside = 0.0
+    covered_weight = 0.0
     missing_weight = 0.0
-    classified_weight = 0.0
     by_class = {"company_specific": 0.0, "baseline": 0.0, "cash": 0.0, "missing": 0.0}
     for asset_id, weight in weights.items():
         rate, cls = _classify_return(expected_returns.get(asset_id))
@@ -73,24 +94,29 @@ def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, di
         if rate is None:
             missing_weight += weight
             continue
-        classified_weight += weight
-        expected += weight * rate
+        covered_weight += weight
+        covered_expected += weight * rate
         down = _num((expected_returns.get(asset_id) or {}).get("downside"))
-        downside += weight * (rate if down is None else down)
+        covered_downside += weight * (rate if down is None else down)
     vol = _portfolio_volatility(weights, expected_returns, covariance)
-    lower = expected - 1.28 * vol
-    down_rate = min(downside, lower) if classified_weight > 0 else None
-    gross_wealth = (1.0 + expected) ** HORIZON_YEARS if classified_weight > 0 else None
+    # Expected return on covered capital (does NOT impute a return for the unresolved fraction).
+    expected_on_covered = (covered_expected / covered_weight) if covered_weight > 0 else None
+    downside_on_covered = (covered_downside / covered_weight) if covered_weight > 0 else None
+    unavailable_material = missing_weight > 1e-6
+    gross_wealth = (1.0 + covered_expected) ** HORIZON_YEARS if covered_weight > 0 and not unavailable_material else None
     return {
-        "expected_annual_return": expected if classified_weight > 0 else None,
-        "downside_annual_return": down_rate,
+        "expected_annual_return_on_covered": expected_on_covered,
+        "downside_annual_return_on_covered": downside_on_covered,
+        "covered_weight": covered_weight,
+        "unresolved_weight": missing_weight,
+        "total_expected_return_available": bool(covered_weight > 0 and not unavailable_material),
+        # Portfolio total expected return (all weights covered); None when material exposure is missing.
+        "expected_annual_return": ((covered_expected) if not unavailable_material else None),
+        "downside_annual_return": (min(covered_downside, covered_expected - 1.28 * vol) if covered_weight > 0 and not unavailable_material else None),
         "volatility": vol,
         "horizon_years": horizon,
-        "classified_weight": classified_weight,
-        "missing_weight": missing_weight,
         "return_classification_weight": {k: round(v, 6) for k, v in by_class.items()},
         "gross_wealth_multiplier": gross_wealth,
-        "downside_wealth_multiplier": (1.0 + down_rate) ** HORIZON_YEARS if down_rate is not None else None,
     }
 
 
@@ -138,7 +164,6 @@ def _liquidity(weights: dict[str, float], base: dict) -> float:
 
 
 def _target_for(mode: str, current: dict[str, float], target: dict[str, float], *, base: dict, cash_weight: float) -> dict[str, float] | None:
-    """Target weights (of NAV) for an alternative's own transaction plan."""
     if mode in {"do_nothing", "wait"}:
         return dict(current)
     if mode == "apply":
@@ -159,15 +184,9 @@ def _target_for(mode: str, current: dict[str, float], target: dict[str, float], 
 
 
 def _reconstruct_post_trade(base: dict, current_weights: dict[str, float], plan: dict, cash_weight: float, *, nav: float) -> tuple[dict[str, float], float, dict]:
-    """Reconstruct post-trade security weights and cash from the executed (funded) trades.
-
-    Only funded buys/sells are applied. Returns (weights, cash_weight, execution_detail). Unfilled /
-    unfunded buys are NOT applied (they cannot be implemented), so the reconstructed portfolio equals
-    what the plan can actually achieve.
-    """
     weights = dict(current_weights)
-    spent = 0.0  # base currency cost of funded buys incl. costs
-    raised = 0.0  # net proceeds from sells
+    spent = 0.0
+    raised = 0.0
     if nav <= 0:
         return weights, cash_weight, {"executed_trades": 0}
     executed = 0
@@ -175,8 +194,7 @@ def _reconstruct_post_trade(base: dict, current_weights: dict[str, float], plan:
         asset_id = sell.get("asset_id")
         value = abs(_num(sell.get("value_base")) or 0.0)
         cost = _num((sell.get("cost") or {}).get("total")) or 0.0
-        weights[asset_id] = _num(weights.get(asset_id)) or 0.0
-        weights[asset_id] = max(0.0, weights[asset_id] - value / nav)
+        weights[asset_id] = max(0.0, (_num(weights.get(asset_id)) or 0.0) - value / nav)
         raised += value - cost
         executed += 1
     for buy in plan.get("funded_buys") or []:
@@ -191,14 +209,19 @@ def _reconstruct_post_trade(base: dict, current_weights: dict[str, float], plan:
 
 
 def _plan_costs(plan: dict) -> dict:
-    """Transaction cost and estimated tax for a plan. ``tax_estimated`` is True only when the caller
-    attached tax-lot estimates; ``tax_known`` is False when a sale's tax is *estimated but unknown*
-    (conditional). When no tax estimator is supplied, tax is 0 and tax_estimated is False (the caller
-    did not model tax; net wealth is then reported without a tax drag, clearly labelled)."""
-    tx = sum((t.get("cost") or {}).get("total") or 0.0 for t in plan.get("trades") or [])
-    tax = 0.0
+    """Transaction cost and tax for a plan, with unknown-tax EXPOSURE quantified.
+
+    ``unknown_tax_base`` is the disposal base amount whose tax could not be established (so a
+    defensible upper bound is the full disposal value times a configurable max tax rate, and a lower
+    bound is the known tax). ``tax_known`` is False only when at least one sale's tax is estimated but
+    unknown; a plan with no sells, or no estimator, has positive-known-tax semantics.
+    """
+    tx = 0.0
+    tax_known_total = 0.0
+    unknown_base = 0.0
     tax_estimated = False
-    tax_known = True
+    for trade in plan.get("trades") or []:
+        tx += _num((trade.get("cost") or {}).get("total")) or 0.0
     for sell in plan.get("sells") or []:
         tax_block = sell.get("tax") or {}
         if not tax_block:
@@ -207,10 +230,57 @@ def _plan_costs(plan: dict) -> dict:
         estimate = tax_block.get("estimate") or {}
         value = _num(estimate.get("tax"))
         if value is None:
-            tax_known = False
+            unknown_base += abs(_num(sell.get("value_base")) or 0.0)
         else:
-            tax += value
-    return {"transaction_cost_base": tx, "tax_base": tax, "tax_estimated": tax_estimated, "tax_known": tax_known}
+            tax_known_total += value
+    return {
+        "transaction_cost_base": tx,
+        "known_tax_base": tax_known_total,
+        "unknown_tax_base": unknown_base,
+        "tax_estimated": tax_estimated,
+        "tax_known": unknown_base <= 1e-9,
+    }
+
+
+def _wealth_layers(*, gross: float | None, costs: dict, nav: float, policy: dict) -> dict:
+    """Construct the explicit wealth layers from a gross multiplier and plan costs."""
+    if gross is None or nav <= 0:
+        return {
+            "wealth_after_costs": None,
+            "wealth_after_known_taxes": None,
+            "conditional_net_wealth_low": None,
+            "conditional_net_wealth_high": None,
+            "unknown_tax_exposure_base": costs.get("unknown_tax_base"),
+            "unknown_tax_fraction_base": (costs.get("unknown_tax_base", 0.0) / nav) if nav > 0 else None,
+            "recommendation_eligible": False,
+            "tax_uncertainty_material": False,
+        }
+    tx_fraction = costs["transaction_cost_base"] / nav
+    known_tax_fraction = costs["known_tax_base"] / nav
+    unknown_fraction = costs["unknown_tax_base"] / nav
+    after_costs = (1.0 - tx_fraction) * gross
+    after_known_taxes = (1.0 - tx_fraction - known_tax_fraction) * gross
+    # Defensible bounds: unknown-tax could be zero (low) or the max plausible rate on the exposure (high).
+    # Accumulate tax uncertainty over the horizon: the tax is a one-off cost that reduces the capital
+    # base, so its wealth impact is the cost fraction times the gross multiplier.
+    max_tax_rate = float(policy.get("unknown_tax_max_rate", 0.42))
+    unknown_high_fraction = unknown_fraction * max_tax_rate
+    conditional_low = after_known_taxes
+    conditional_high = (1.0 - tx_fraction - known_tax_fraction - unknown_high_fraction) * gross
+    tax_uncertainty_material = unknown_fraction >= float(policy.get("unknown_tax_materiality", 0.002))
+    # A plan with material unknown tax is NOT eligible for an unconditional recommendation until the
+    # tax is established (manual review) — we never assume zero tax.
+    eligible = not tax_uncertainty_material
+    return {
+        "wealth_after_costs": after_costs,
+        "wealth_after_known_taxes": after_known_taxes,
+        "conditional_net_wealth_low": conditional_low,
+        "conditional_net_wealth_high": conditional_high,
+        "unknown_tax_exposure_base": costs.get("unknown_tax_base"),
+        "unknown_tax_fraction_base": unknown_fraction,
+        "tax_uncertainty_material": tax_uncertainty_material,
+        "recommendation_eligible": eligible,
+    }
 
 
 def compare_alternatives(
@@ -225,40 +295,32 @@ def compare_alternatives(
     constraints: dict | None = None,
     nav: float | None = None,
     apply_tax=None,
+    policy: dict | None = None,
 ) -> dict:
-    """Compare alternatives, each from its OWN implementable transaction plan and post-trade portfolio.
-
-    ``build_plan(target_weights)`` must return a ``compute_trades`` result (with .trades/.sells/
-    .funded_buys/.unfunded_buys/.cash). ``apply_tax(plan)`` optionally attaches tax-lot estimates to
-    signed sells. Terminal wealth is NET of transaction costs and estimated taxes.
-    """
+    """Compare alternatives from their own implementable plans; select via an explicit policy."""
     from .optimizer_constraints import evaluate_constraints  # pylint: disable=import-outside-toplevel
 
     constraints = constraints or {}
+    merged_policy = {**DEFAULT_POLICY, **(policy or {})}
     nav = _num(nav) if nav is not None else (_num(base.get("nav")) or 0.0)
     scenarios = {}
     for mode in ALTERNATIVES:
         target = _target_for(mode, current_weights, target_weights, base=base, cash_weight=cash_weight)
-        no_trade = mode in {"do_nothing", "wait"} or target == current_weights
+        no_trade = mode in {"do_nothing", "wait", "cash_only"} or target == current_weights
         if no_trade and mode != "cash_only":
             plan = {"trades": [], "sells": [], "funded_buys": [], "unfunded_buys": [], "cash": {}, "status": "no_action"}
+        elif mode == "cash_only":
+            plan = build_plan(target) if build_plan else {"trades": [], "sells": [], "funded_buys": [], "unfunded_buys": [], "cash": {}}
+            if apply_tax:
+                plan = apply_tax(plan)
         else:
             plan = build_plan(target) if build_plan else {"trades": [], "sells": [], "funded_buys": [], "unfunded_buys": [], "cash": {}}
-            if apply_tax and not no_trade:
+            if apply_tax:
                 plan = apply_tax(plan)
         post_weights, post_cash, exec_detail = _reconstruct_post_trade(base, current_weights, plan, cash_weight, nav=nav)
         costs = _plan_costs(plan)
         moments = _portfolio_moments(post_weights, expected_returns, covariance=covariance)
-        # NET wealth: the gross 5y multiplier applies to the post-trade security portfolio; the
-        # transaction + tax costs are paid now and reduce the capital base, so net wealth integrates
-        # the cost drag over the horizon (cost paid today is capital that cannot compound).
-        gross = moments["gross_wealth_multiplier"]
-        cost_fraction = ((costs["transaction_cost_base"] + costs["tax_base"]) / nav) if nav > 0 else 0.0
-        net = None
-        if gross is not None:
-            # Redeploy-adjusted: cost reduces the invested base immediately; the portfolio then compounds.
-            # Net is conditional ONLY when tax was estimated but some sale's tax is unknown.
-            net = (1.0 - cost_fraction) * gross if not (costs["tax_estimated"] and not costs["tax_known"]) else None
+        layers = _wealth_layers(gross=moments["gross_wealth_multiplier"], costs=costs, nav=nav, policy=merged_policy)
         evaluation = None
         if constraints:
             evaluation = evaluate_constraints(
@@ -274,11 +336,11 @@ def compare_alternatives(
             weights=post_weights,
             cash_weight=post_cash,
             **moments,
-            gross_wealth_multiplier_net_of_costs=None,
-            net_wealth_multiplier=net,
-            expected_cost_fraction_base=cost_fraction,
+            **layers,
+            expected_cost_fraction_base=(costs["transaction_cost_base"] / nav) if nav > 0 else None,
             estimated_cost_base=costs["transaction_cost_base"],
-            estimated_tax_base=costs["tax_base"],
+            estimated_known_tax_base=costs["known_tax_base"],
+            estimated_tax_base=costs["known_tax_base"],
             tax_estimated=costs["tax_estimated"],
             tax_known=costs["tax_known"],
             turnover=_turnover(post_weights, current_weights),
@@ -289,27 +351,18 @@ def compare_alternatives(
             feasibility=(evaluation or {}).get("feasible", True),
             constraints=evaluation,
         )
-    # deltas vs no action on NET wealth (fall back to gross when net unavailable, labelled).
-    no_action = scenarios["do_nothing"]
-    deltas = {}
-    for mode, scenario in scenarios.items():
-        base_wealth = no_action.get("net_wealth_multiplier") if no_action.get("net_wealth_multiplier") is not None else no_action.get("gross_wealth_multiplier")
-        this_wealth = scenario.get("net_wealth_multiplier") if scenario.get("net_wealth_multiplier") is not None else scenario.get("gross_wealth_multiplier")
-        deltas[mode] = {
-            "net_wealth_multiplier": this_wealth,
-            "net_wealth_delta_vs_no_action": (this_wealth - base_wealth) if (this_wealth is not None and base_wealth is not None) else None,
-        }
-    recommendation = _recommend(scenarios, deltas, current_weights=current_weights, target_weights=target_weights)
+    recommendation = _recommend(scenarios, policy=merged_policy, nav=nav)
     return {
         "alternatives": scenarios,
-        "deltas_vs_no_action": deltas,
         "recommendation": recommendation,
-        "cost_model": "net_of_transaction_and_estimated_tax_costs_vs_reconstructed_post_trade_portfolio",
+        "policy": merged_policy,
+        "cost_model": "layered_gross_after_costs_after_known_taxes_conditional_bounds",
         "covariance_basis": "shared_covariance_matrix" if (covariance and covariance.get("covariance")) else "diagonal_security_vol_fallback",
         "inflation": INFLATION,
         "note": (
-            "Each alternative is valued from its own reconstructed post-trade portfolio, NET of transaction costs and "
-            "estimated taxes. No-action is a valid successful outcome. Gross and net wealth are reported separately."
+            "Wealth is layered (gross, after costs, after known taxes) with conditional bounds and quantified unknown-tax "
+            "exposure; gross is never substituted for net. Expected return is on covered capital with unresolved exposure "
+            "disclosed. Selection uses an explicit policy over all feasible alternatives; no active trade is forced."
         ),
     }
 
@@ -319,61 +372,101 @@ def _turnover(a: dict[str, float], b: dict[str, float]) -> float:
     return sum(abs(a.get(k, 0.0) - b.get(k, 0.0)) for k in keys) / 2.0
 
 
-def _recommend(scenarios: dict, deltas: dict, *, current_weights: dict, target_weights: dict) -> dict:
-    """Choose among ALL feasible candidates on net economic outcome + risk, not return alone."""
-    candidates = {}
+def _selection_wealth(scenario: dict) -> float | None:
+    """Wealth used for selection: after-known-taxes when eligible; low bound otherwise (never gross)."""
+    if not scenario.get("recommendation_eligible", True):
+        # Material unknown tax: use the conservative low bound for selection (and flag ineligibility).
+        return scenario.get("conditional_net_wealth_low")
+    return scenario.get("wealth_after_known_taxes")
+
+
+def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
+    """Evaluate ALL feasible alternatives together on net wealth + risk + policy; never force a trade."""
+    base_scenario = scenarios["do_nothing"]
+    base_wealth = _selection_wealth(base_scenario)
+    rows = {}
     for mode, scenario in scenarios.items():
-        wealth = deltas[mode].get("net_wealth_multiplier")
-        feasible = bool(scenario.get("feasibility", True))
-        candidates[mode] = {"feasible": feasible, "net_wealth": wealth, "vol": scenario.get("volatility"), "turnover": scenario.get("turnover"), "cost": scenario.get("estimated_cost_fraction_base")}
-    # An alternative is actionable only if it is feasible, implements at least one trade, and its net
-    # wealth beats no-action by a margin that exceeds its extra cost and a small uncertainty buffer.
-    no_action = candidates.get("do_nothing", {})
-    base_wealth = no_action.get("net_wealth")
-    actionable = []
-    for mode, info in candidates.items():
-        if mode in {"do_nothing", "wait", "cash_only"}:
-            continue
-        if not info["feasible"] or info["net_wealth"] is None or base_wealth is None:
-            continue
-        scenario = scenarios[mode]
+        wealth = _selection_wealth(scenario)
+        vol = scenario.get("volatility")
+        unresolved = scenario.get("unresolved_weight") or 0.0
+        # Annualised uncertainty proxy for the improvement margin: expected-return uncertainty via vol
+        # scaled by the horizon (1-sigma wealth) is too coarse; use the vol contribution to the delta.
+        improvement_margin = float(policy["min_improvement_base"]) + float(policy["min_improvement_per_uncertainty"]) * (vol or 0.0) * math.sqrt(HORIZON_YEARS) * 0.1
+        eligible = bool(scenario.get("recommendation_eligible", True))
         implemented = (scenario.get("executed_trades") or 0) > 0
-        if not implemented:
-            continue
-        delta = info["net_wealth"] - base_wealth
-        # Benefit must exceed a modest buffer (2% of wealth over 5y) to justify trading.
-        if delta > 0.02:
-            actionable.append((mode, delta, info))
-    reasons = {}
-    for mode, info in candidates.items():
-        reasons[mode] = {
-            "feasible": info["feasible"],
-            "net_wealth": info["net_wealth"],
-            "delta_vs_no_action": (info["net_wealth"] - base_wealth) if (info["net_wealth"] is not None and base_wealth is not None) else None,
-            "executed_trades": scenarios[mode].get("executed_trades"),
-            "selected": False,
+        delta = (wealth - base_wealth) if (wealth is not None and base_wealth is not None) else None
+        rows[mode] = {
+            "feasible": bool(scenario.get("feasibility", True)),
+            "recommendation_eligible": eligible,
+            "implemented": implemented,
+            "selection_wealth": wealth,
+            "delta_vs_no_action": delta,
+            "required_improvement": improvement_margin,
+            "downside": scenario.get("downside_annual_return"),
+            "volatility": vol,
+            "hhi": (scenario.get("concentration") or {}).get("hhi"),
+            "liquidity": scenario.get("liquidity"),
+            "turnover": scenario.get("turnover"),
+            "unresolved_weight": unresolved,
         }
-    if not actionable:
-        # Cash-only / contributions may still be preferred if it improves wealth with no sales.
-        cash = candidates.get("cash_only", {})
-        if (
-            cash.get("feasible")
-            and cash.get("net_wealth") is not None
-            and base_wealth is not None
-            and cash["net_wealth"] - base_wealth > 0.005
-            and bool(scenarios.get("cash_only", {}).get("executed_trades"))
-        ):
-            reasons["cash_only"]["selected"] = True
-            return {"selection": "cash_only", "reason": "deploying available cash improves net wealth without selling.", "candidates": reasons}
-        return {"selection": "do_nothing", "reason": "no feasible actionable alternative improves NET wealth by more than its cost and uncertainty buffer.", "candidates": reasons}
-    actionable.sort(key=lambda row: row[1], reverse=True)
-    best_mode, best_delta, _ = actionable[0]
+    base_hhi = rows["do_nothing"]["hhi"] or 0.0
+    base_downside = scenarios["do_nothing"].get("conditional_net_wealth_low")
+    qualified = []
+    rejections = {}
+    for mode, row in rows.items():
+        if mode in {"do_nothing", "wait"}:
+            continue
+        if not row["feasible"]:
+            rejections[mode] = "infeasible (hard constraint)"
+            continue
+        if not row["implemented"]:
+            rejections[mode] = "no executable transactions"
+            continue
+        if not row["recommendation_eligible"]:
+            rejections[mode] = "requires manual review: material unknown tax"
+            continue
+        if row["selection_wealth"] is None or base_wealth is None:
+            rejections[mode] = "net wealth unavailable (missing expected return on material exposure)"
+            continue
+        if row["delta_vs_no_action"] is None or row["delta_vs_no_action"] <= row["required_improvement"]:
+            rejections[mode] = f"improvement {row['delta_vs_no_action']:+.4f} below required margin {row['required_improvement']:.4f}"
+            continue
+        # Downside: reject if the candidate's downside wealth is materially worse than no-action.
+        cand_down = scenarios[mode].get("conditional_net_wealth_low")
+        if base_downside is not None and cand_down is not None and (base_downside - cand_down) > float(policy["max_downside_deterioration"]):
+            rejections[mode] = "downside materially worse than no-action"
+            continue
+        if row["hhi"] is not None and (row["hhi"] - base_hhi) > float(policy["max_hhi_increase"]) and row["delta_vs_no_action"] < 2 * row["required_improvement"]:
+            rejections[mode] = "concentration increases without proportionate benefit"
+            continue
+        qualified.append((mode, row["delta_vs_no_action"], row["turnover"] or 0.0))
+    reasons = {mode: {**row, "selected": False} for mode, row in rows.items()}
+    if not qualified:
+        # No active candidate qualifies. Cash-only may still be a valid feasible no-sale alternative;
+        # it is evaluated in the SAME pool above, so if it qualified it is in `qualified`.
+        return {
+            "selection": "do_nothing",
+            "status": "feasible_do_nothing",
+            "reason": "no feasible, eligible, implementable alternative improves NET wealth beyond the policy margin and risk limits; retaining current holdings is optimal.",
+            "candidates": reasons,
+            "rejections": rejections,
+        }
+    # Rank: highest delta; prefer lower turnover on near ties.
+    qualified.sort(key=lambda row: (round(row[1], 6), -row[2]), reverse=True)
+    best_mode, best_delta, _ = qualified[0]
     reasons[best_mode]["selected"] = True
     return {
         "selection": best_mode,
-        "reason": f"{best_mode} yields the largest NET-wealth improvement ({best_delta:+.4f} of NAV over {HORIZON_YEARS}y) among feasible implementable alternatives.",
+        "status": "recommended",
+        "reason": f"{best_mode} yields the largest eligible NET-wealth improvement ({best_delta:+.4f} over {HORIZON_YEARS}y) above the required margin, within risk/concentration policy.",
         "candidates": reasons,
+        "rejections": rejections,
     }
 
 
-__all__ = ["ALTERNATIVES", "BASELINE_ANNUAL_VOL", "HORIZON_YEARS", "_portfolio_moments", "compare_alternatives"]
+__all__ = ["ALTERNATIVES", "BASELINE_ANNUAL_VOL", "DEFAULT_POLICY", "HORIZON_YEARS", "_portfolio_moments", "compare_alternatives"]
+
+
+def _infeasible_result(reason: str, candidates: dict | None = None) -> dict:
+    """Explicit infeasible status (distinct from a feasible do-nothing recommendation)."""
+    return {"selection": "do_nothing", "status": "infeasible", "reason": reason, "candidates": candidates or {}, "rejections": {}}

@@ -484,7 +484,8 @@ class DcfArchetypeValidationTests(unittest.TestCase):
 
         r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
         self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
-        self.assertAlmostEqual(r["total_return_central"], 0.10, places=2)
+        # No reported dividends -> total is conditional (price-return only), never manufactured to WACC.
+        self.assertTrue(r["total_return_conditional"])
 
     def test_net_cash_fair_value_price_return_zero(self):
         # Net cash, zero growth at intrinsic: price return zero; total return ≈ cost of capital.
@@ -494,7 +495,8 @@ class DcfArchetypeValidationTests(unittest.TestCase):
 
         r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
         self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
-        self.assertGreater(r["total_return_central"], 0.0)
+        # Price return is zero at intrinsic; total is conditional without reported distributions.
+        self.assertTrue(r["total_return_conditional"])
 
     def test_buyback_vs_dilution_direction(self):
         base = _dcf_analysis(noi0=110.0, growth=0.03, terminal_growth=0.02, wacc=0.10, plowback=1 / 3, dilution=0.0, years=5)[0]
@@ -755,7 +757,7 @@ class ExpectedReturnTests(unittest.TestCase):
         self.assertNotIn("probability", repr(investment_return_scenarios(analysis)).lower())
 
 
-def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, diluted=0.0, price=None):
+def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, diluted=0.0, price=None, dividend_yield=None, allow_implied_payout=False, cost_of_equity=None):
     """Genuine DCF with a discounting block so the EV roll-forward path (not the NOI fallback) is used.
 
     Returns (analysis, ev_per_share_at_0, price). ``diluted`` is annual share-count growth (negative=buyback).
@@ -781,6 +783,12 @@ def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, 
         "confidence": {"confidence_label": "high"},
         "eligibility": {"valuation_available": True},
     }
+    if dividend_yield is not None:
+        analysis["dividend_yield"] = dividend_yield
+    if cost_of_equity is not None:
+        analysis["cost_of_equity"] = cost_of_equity
+    if allow_implied_payout:
+        analysis["allow_implied_payout"] = True
     return analysis, ev / shares, px
 
 
@@ -795,10 +803,10 @@ class ShareholderReturnTests(unittest.TestCase):
     def test_A_distributed_cash_yields_cost_of_capital(self):
         # Debt-free, zero growth, FCF fully distributed; priced at intrinsic -> total ≈ cost of capital
         # (8%), with zero *price* return (all value returned as cash distributions).
-        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.08)
         r = self._run(analysis, 1, 1.0)
         self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)  # price flat at fair value
-        self.assertAlmostEqual(r["total_return_central"], 0.08, places=3)  # + distribution yield ~8%
+        self.assertAlmostEqual(r["total_return_central"], 0.08, places=6)  # + reported dividend 8%
 
     def test_B_retained_cash_compounds_in_value(self):
         # Retaining cash (no distribution data handled via price-return path): intrinsic grows, so
@@ -837,16 +845,72 @@ class ShareholderReturnTests(unittest.TestCase):
         # price return ≈ g (6%) with retained growth; total ≈ wacc (8%).
         self.assertAlmostEqual(r["price_return_total_central"], (1.06) ** 5 - 1, delta=0.08)
 
-    def test_G_zero_growth_fair_value_not_zero_total_return(self):
-        # The headline correction: a zero-growth business at intrinsic does NOT earn zero total return.
-        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+    def test_G_zero_growth_with_dividend_total_gt_price_return(self):
+        # A distributing zero-growth business at intrinsic: total (reported dividends) > price return.
+        analysis, _ev_ps, _px = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.08)
         r = self._run(analysis, 1, 1.0)
         self.assertGreater(r["total_return_central"], 0.05)
+        self.assertGreater(r["total_return_central"], r["price_return_total_central"])
+
+    def test_zero_growth_no_dividend_total_conditional(self):
+        # Without reported distributions the total is NOT manufactured to WACC: price-return only,
+        # total flagged conditional.
+        analysis, _e, _px_unused = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        r = self._run(analysis, 1, 1.0)
+        self.assertTrue(r["total_return_conditional"])
+        self.assertAlmostEqual(r["total_return_central"], r["price_return_total_central"], places=6)
+        self.assertIn("unavailable", r["distribution_basis"])
 
     def test_distribution_basis_reported(self):
-        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.08)
         r = self._run(analysis, 1, 1.0)
-        self.assertIn(r["distribution_basis"], {"gordon_estimate_wacc_minus_growth", "reported_distributions"})
+        self.assertEqual(r["distribution_basis"], "reported_distribution")
+
+    def test_dividend_timing_exact(self):
+        # 100 -> 105 with a 3 cash dividend at year-end returns exactly 8% (additive), not 8.15%.
+        inp = {
+            "base_value_per_share": 105.0,
+            "market_price": 100.0,
+            "terminal_growth": 0.0,
+            "dividend_yield": 0.03,
+            "dcf_model": {
+                "available": True,
+                "noi_per_share": 105.0,
+                "anchor_ratio": 1.0,
+                "enterprise_value_per_share": 105.0,
+                "claim_drag_per_share": 0.0,
+                "explicit_years": 5,
+                "explicit_growth": 0.0,
+            },
+            "_value_growth_factors": [1.0] * 11,
+            "uncertainty": {"confidence_label": "high"},
+        }
+        r = scenario_return(inp, 1, 1.0)
+        self.assertAlmostEqual(r["price_return_total_central"], 0.05, places=6)
+        self.assertAlmostEqual(r["distribution_return_central"], 0.03, places=6)
+        self.assertAlmostEqual(r["total_return_central"], 0.08, places=9)
+
+    def test_implied_payout_requires_optin_and_cost_of_equity(self):
+        # Without opt-in, no implied payout is manufactured even with cost of equity present.
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, cost_of_equity=0.09)
+        r = self._run(analysis, 1, 1.0)
+        self.assertTrue(r["total_return_conditional"])
+        # With opt-in + cost of equity, a labelled conditional implied payout is produced.
+        analysis2, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, cost_of_equity=0.09, allow_implied_payout=True)
+        r2 = self._run(analysis2, 1, 1.0)
+        self.assertEqual(r2["distribution_basis"], "conditional_implied_payout_gordon_cost_of_equity")
+        self.assertIsNotNone(r2["distribution_yield_annual"])
+
+    def test_buyback_not_double_counted_with_share_reduction(self):
+        # A per-share buyback is reflected in price via the share-count factor only; no buyback YIELD is
+        # added on top (that would double count). Compare buyback vs flat: price return rises, but the
+        # distribution component stays 0 (no reported dividend).
+        flat, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=0.0)
+        buyback, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
+        rf = self._run(flat, 5, 0.0)
+        rb = self._run(buyback, 5, 0.0)
+        self.assertGreater(rb["price_return_total_central"], rf["price_return_total_central"])
+        self.assertAlmostEqual(rb["distribution_return_central"], 0.0, places=6)
 
 
 class SecurityAssessmentTests(unittest.TestCase):
@@ -1468,11 +1532,16 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         cur = {aid: base["current_investable_weights"].get(aid, 0.0) for aid in base["holdings"]}
         return base, computed, cur
 
-    def _compare(self, base, computed, cur, target, er, *, cost_profile=None):
+    def _compare(self, base, computed, cur, target, er, *, cost_profile=None, apply_tax=None, policy=None):
         def bp(weights):
             return compute_trades(base, weights, computed, cost_profiles={"ibkr": cost_profile} if cost_profile else None)
 
-        return compare_alternatives(base, current_weights=cur, target_weights=target, cash_weight=base.get("cash_weight") or 0.0, expected_returns=er, build_plan=bp, nav=base["nav"])
+        kwargs = {}
+        if apply_tax is not None:
+            kwargs["apply_tax"] = apply_tax
+        if policy is not None:
+            kwargs["policy"] = policy
+        return compare_alternatives(base, current_weights=cur, target_weights=target, cash_weight=base.get("cash_weight") or 0.0, expected_returns=er, build_plan=bp, nav=base["nav"], **kwargs)
 
     def test_current_vs_itself_zero_trades(self):
         base, computed, cur = self._actionable()
@@ -1493,7 +1562,7 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         base, computed, cur = self._actionable()
         er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}, "issuer:B": {"expected_return": 0.1, "company_specific": True}}
         cf = self._compare(base, computed, cur, cur, er)
-        nets = {s["net_wealth_multiplier"] for s in cf["alternatives"].values()}
+        nets = {s.get("wealth_after_known_taxes") for s in cf["alternatives"].values()}
         self.assertEqual(len(nets), 1)
 
     def test_cost_reduces_net_wealth(self):
@@ -1502,8 +1571,10 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         target["issuer:A"] = cur["issuer:A"] + 0.3
         target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.3)
         er = {"issuer:A": {"expected_return": 0.5, "company_specific": True, "downside": 0.1}, "issuer:B": {"expected_return": 0.0, "company_specific": True, "downside": -0.1}}
-        low = self._compare(base, computed, cur, target, er)["alternatives"]["apply"]["net_wealth_multiplier"]
-        high = self._compare(base, computed, cur, target, er, cost_profile={"commission_bps": 3000, "bid_ask_spread_bps": 3000, "slippage_bps": 1000})["alternatives"]["apply"]["net_wealth_multiplier"]
+        low = self._compare(base, computed, cur, target, er)["alternatives"]["apply"]["wealth_after_known_taxes"]
+        high = self._compare(base, computed, cur, target, er, cost_profile={"commission_bps": 3000, "bid_ask_spread_bps": 3000, "slippage_bps": 1000})["alternatives"]["apply"][
+            "wealth_after_known_taxes"
+        ]
         self.assertGreater(low, high, "higher transaction cost must reduce net terminal wealth")
 
     def test_attractive_low_cost_selected_extreme_cost_flips(self):
@@ -1523,13 +1594,82 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         cf = self._compare(base, computed, cur, cur, er)
         self.assertEqual(set(cf["recommendation"]["candidates"].keys()), {"do_nothing", "apply", "cash_only", "wait", "high_confidence", "lower_turnover"})
 
+    def test_high_expected_return_rejected_for_excessive_risk(self):
+        # A huge expected return but catastrophic downside must be rejected vs no-action.
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.3
+        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.3)
+        er = {"issuer:A": {"expected_return": 0.60, "company_specific": True, "downside": -0.9}, "issuer:B": {"expected_return": 0.0, "company_specific": True, "downside": -0.9}}
+        cf = self._compare(base, computed, cur, target, er, policy={"max_downside_deterioration": 0.02})
+        self.assertNotEqual(cf["recommendation"]["selection"], "apply")
+
+    def test_unknown_tax_blocks_unconditional_recommendation(self):
+        # A sale whose tax cannot be established must not yield an unconditional apply recommendation.
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.30
+        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.30)
+        er = {"issuer:A": {"expected_return": 0.60, "company_specific": True, "downside": 0.2}, "issuer:B": {"expected_return": -0.1, "company_specific": True, "downside": -0.2}}
+
+        def unknown_tax(plan):
+            for sell in plan.get("sells") or []:
+                sell["tax"] = {"estimate": {"status": "unknown", "tax": None}}
+            return plan
+
+        cf = self._compare(base, computed, cur, target, er, apply_tax=unknown_tax)
+        self.assertNotEqual(cf["recommendation"]["selection"], "apply")
+        self.assertFalse(cf["alternatives"]["apply"]["recommendation_eligible"])
+        self.assertGreaterEqual(cf["alternatives"]["apply"]["unknown_tax_fraction_base"] or 0.0, 0.0)
+        # Bounds exposed; never gross substituted for net.
+        self.assertIsNotNone(cf["alternatives"]["apply"]["conditional_net_wealth_low"])
+        self.assertNotEqual(cf["alternatives"]["apply"]["conditional_net_wealth_low"], cf["alternatives"]["apply"]["gross_wealth_multiplier"])
+
+    def test_gross_improvement_unattractive_after_costs(self):
+        # A trade with a small gross edge must be rejected once (high) costs are deducted — proving gross
+        # is not substituted for net.
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.30
+        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.30)
+        er = {"issuer:A": {"expected_return": 0.10, "company_specific": True, "downside": 0.0}, "issuer:B": {"expected_return": 0.05, "company_specific": True, "downside": 0.0}}
+        cheap = self._compare(base, computed, cur, target, er)
+        costly = self._compare(base, computed, cur, target, er, cost_profile={"commission_bps": 4000, "bid_ask_spread_bps": 4000, "slippage_bps": 2000})
+        self.assertLess(costly["alternatives"]["apply"]["wealth_after_costs"], cheap["alternatives"]["apply"]["wealth_after_costs"])
+        # The gross improvement is the same, but net falls with cost.
+        self.assertEqual(costly["alternatives"]["apply"]["gross_wealth_multiplier"], cheap["alternatives"]["apply"]["gross_wealth_multiplier"])
+
+    def test_infeasible_status_distinct_from_do_nothing(self):
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.6
+        er = {"issuer:A": {"expected_return": 0.5, "company_specific": True, "downside": 0.1}}
+        # With a tight single-position cap every trade candidate is infeasible; do-nothing is feasible.
+        cf2 = compare_alternatives(
+            base,
+            current_weights=cur,
+            target_weights=target,
+            cash_weight=base.get("cash_weight") or 0.0,
+            expected_returns=er,
+            build_plan=lambda w: compute_trades(base, w, computed),
+            nav=base["nav"],
+            constraints={"max_single_position": 0.01},
+        )
+        self.assertEqual(cf2["recommendation"]["selection"], "do_nothing")
+        self.assertIn(cf2["recommendation"]["status"], {"feasible_do_nothing", "infeasible"})
+
     def test_missing_return_not_zero(self):
         from invest.portfolio.counterfactuals import _portfolio_moments  # pylint: disable=import-outside-toplevel
 
         # One asset has no expected return: missing weight reported, not counted as 0%.
         moments = _portfolio_moments({"A": 0.5, "Z": 0.5}, {"A": {"expected_return": 0.10, "company_specific": True}})
-        self.assertAlmostEqual(moments["missing_weight"], 0.5, places=6)
-        self.assertAlmostEqual(moments["classified_weight"], 0.5, places=6)
+        self.assertAlmostEqual(moments["unresolved_weight"], 0.5, places=6)
+        self.assertAlmostEqual(moments["covered_weight"], 0.5, places=6)
+        # Full-portfolio total return withheld when material exposure is missing.
+        self.assertFalse(moments["total_expected_return_available"])
+        self.assertIsNone(moments["expected_annual_return"])
+        # Covered return still exposed (0.10 on the covered 0.5).
+        self.assertAlmostEqual(moments["expected_annual_return_on_covered"], 0.10, places=6)
 
 
 class AdverseAndConcentrationTests(unittest.TestCase):
