@@ -257,7 +257,7 @@ are reported as outstanding, with all deterministic implementation/testing compl
 | F management/guidance | not started | fixes #4, #5 |
 | G dependencies | **in progress** | fixes #10, #11 (scenario transmission now material: overlay applies alongside schedule; NFLX bear/bull spread $3.32). #9 (A-D before E) open. |
 | H macro/sector/news | **in progress** | fixes #2 (sector) and #17 (cover-page/address/table news filter). Deeper news reliability ranking open. |
-| I accounting/valuation | not started | fixes #12, #13 |
+| I accounting/valuation | **in progress** | fixes #12, #13; accounting bridge (content/intangibles -> FCFF base) + reliability cap where data missing. |
 | J forecasts/uncertainty | **in progress** | fixes #16 (valuation range now reconciles with WACC/terminal sensitivity); scenario transmission (#10,#11) open. |
 | K peers | not started | fixes #11 |
 | L red flags | **in progress** | fixes #15 (coverage-aware business risk: insufficient coverage never 'low'); #7 exercised via period consistency. Legacy-vs-7.2E consolidation open. |
@@ -270,8 +270,8 @@ The following are additional acceptance requirements layered on the milestone, t
 
 | # | Requirement | Status |
 |---|---|---|
-| R1 | Reconcile generic macro overlay vs dependency schedule per scenario (channels, overlap, no double-count); provide base/dependency-only/overlay-only/combined decompositions; reconcile orchestrator dependency lifecycle that skipped generic-overlay scenarios; investigate original negligible dependency sensitivities (units/annualization/timing); regression tests for overlapping/independent/partial overlap. | **not started** (c9fdfcd overlay fix needs economic reconciliation) |
-| R2 | Production macro/sector acquisition (replace fixture case report). | **DONE** — conditions/production.py live FRED+ETF; explicit unavailable/labeled fallback. |
+| R1 | Mechanism-level overlay vs dependency reconciliation (not winner-takes-all), decompositions, lifecycle alignment. | **DONE** — methods.reconcile_overlay_against_schedule (line-level; independent mechanisms preserved, overlaps de-duplicated, no threshold); decomposition in scenario channel_reconciliation; lifecycle aligned; 9 mechanism tests incl continuity, opposing, partial, negligible. |
+| R2/R3a | Production macro/sector acquisition + fallback hierarchy (no case-study fixtures in production). | **DONE** — conditions/production.py live FRED+ETF; evidence fallback = cache/live/alt-provider/stale/unavailable (never fixtures). |
 | R3 | Structured guidance extraction + 7.2E promise-ledger integration reaching all roles with agree/differ/incomparable vs guidance. | **partial** — guidance routing guaranteed (#4/#5); structured ledger integration open. |
 | R4 | Financial freshness must update the analytical baseline (preliminary/unaudited reconciliation), not just disclose. | **partial** — disclosure done (#6); reconciliation open. |
 | R5 | Report the reconciled uncertainty ranges (operating scenario, method, sensitivity, claim, combined) in the Markdown exec summary; include claim-bound endpoints; not presented as statistical CI. | **partial** — plausible_range computed; report surfacing open. |
