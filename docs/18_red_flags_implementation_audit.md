@@ -193,9 +193,9 @@ real portfolio. None of the findings below are described as general detection ac
 
 ## Real-portfolio acceptance (actual, not synthetic)
 
-- 68 issuers; total NAV €167.2k; research-eligible NAV €59.8k (funds/ETP/cash/crypto/commodity
-  excluded and reported separately); unassessed research-eligible NAV €52.6k reported as unknown,
-  not healthy.
+- 68 issuers; research-eligible NAV was ~36% of total NAV (funds/ETP/cash/crypto/commodity
+  excluded and reported separately); most research-eligible NAV was initially unassessed and
+  reported as unknown, not healthy. Absolute balances are intentionally omitted (see privacy note).
 - 4 issuers analysed end-to-end (ASML, DG, RACE, UNH), all `manual_review` (serious findings under
   partial coverage) — the advanced service changes eligibility, it does not grant "allowed".
 - Two data-boundary limitations are disclosed, not hidden: most research-eligible holdings are
@@ -247,13 +247,15 @@ fabricated. Live AI spend stayed at €0 of the authorised €4 and no portfolio
 Objective: make the accepted red-flag service work reliably and autonomously across the real
 international portfolio. No re-design of the service.
 
-## NAV reconciliation (€167k vs €152.5k)
+## NAV reconciliation (inflated vs authoritative accounting total)
 
 Root cause found: the earlier acceptance report was generated from an **enriched stored overview
 document** (`consolidated-overview.json`, re-passed via `--portfolio`). That document mixed manual
 /**demonstration external assets** (gold, crypto, cash) and stale/enriched prices into the holdings,
 and the red-flag report then chose the larger of the stated and reconstructed NAV. The authoritative
-portfolio accounting total is **~€152.5k** (broker-accounted; independent revaluation within 0.2%).
+portfolio accounting total is authoritative (broker-accounted; independent revaluation within
+0.2% of it). The earlier figure was inflated by a mix of demonstration assets and stale prices;
+absolute balances are omitted here for privacy.
 
 Fix: `portfolio_service` now treats the authoritative accounting total as final and **never replaces
 it with a larger reconstructed sum**; a `nav_reconciliation` block reports the signed difference and
@@ -302,8 +304,9 @@ verification, budget-capped, privacy-safe; ~€0.01 per issuer, well within the 
 ## Remaining limitations (quantified)
 
 - FMP and EODHD returned 429/402 during this pass; **34** research-eligible XETRA/Euro broker codes
-  (~€56.6k of €94.6k eligible NAV) cannot be resolved to an issuer without FMP. They are reported as
-  unassessed, not healthy; the persistent cache means resolution resumes automatically once quota resets.
+  (a majority of research-eligible NAV) cannot be resolved to an issuer without FMP. They are reported
+  as unassessed, not healthy; the persistent cache means resolution resumes automatically once quota
+  resets. (Percent/issuer-count detail is kept; absolute balances are omitted for privacy.)
 - Governance/insider/guidance coverage depends on filings being acquired (26.6% of eligible NAV where
   SEC governance was retrieved); statements-only issuers get financial diagnostics without governance.
 - Quarterly promise-ledger actuals use calendar quarters as a fiscal-quarter proxy (documented).
@@ -311,3 +314,11 @@ verification, budget-capped, privacy-safe; ~€0.01 per issuer, well within the 
 Privacy: no portfolio quantities, balances, account identifiers or tax lots sent to any third party;
 only public issuer evidence is researched. Read-only broker integration preserved. No new subscriptions.
 Tests, Ruff and unfiltered Pylint pass; Milestone 7.3 not started.
+
+## Privacy
+
+Absolute personal portfolio balances (total NAV, research-eligible NAV in currency units) are not
+recorded in tracked documentation; this audit reports issuer counts, percentages and NAV-weighted
+coverage ratios only. Detailed real-portfolio acceptance outputs (with balances) are written to
+gitignored private storage. Pre-existing earlier-milestone docs that cite specific per-share prices
+or prior acceptance figures are unchanged historical records, not this milestone's outputs.

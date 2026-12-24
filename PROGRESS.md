@@ -34,8 +34,9 @@ Last updated: 2026-12-24
   + CLI `portfolio red-flags|thesis-changes|management|guidance-history` reading the latest sync, dedup,
   research-eligible vs total NAV, private MD/JSON/XLSX. (10) `real_validation.py` 8-case real-data set with
   Wilson CIs, documented contamination, misses and false positives. (11) real-portfolio acceptance run
-  (68 issuers; research-eligible NAV €59.8k of €167.2k; 4 issuers analysed with consequences; unassessed NAV
+  (68 issuers; research-eligible NAV was ~36% of total; 4 issuers analysed with consequences; unassessed NAV
   reported, not healthy) — coverage limited by European-only listings needing SEC tickers and FMP quota.
+  Absolute balances are omitted from tracked docs (privacy).
   (12) privacy: no portfolio data to OpenAI; reports under gitignored `.cache/`; live AI spend €0 of the
   €4 budget. Full suite ~888 tests; Ruff clean; unfiltered Pylint 9.93/10 (baseline maintained).
   **Post-implementation independent review fixes:** (a) an upstream "allowed" gate can no longer
@@ -49,7 +50,7 @@ Last updated: 2026-12-24
   drive invalidation. Regression tests added for every case.
 
 - **7.2E coverage-and-acceptance pass (international portfolio): complete.** (a) NAV reconciled to the
-  authoritative accounting total (~€152.5k); the earlier €167k came from an enriched stored overview
+  authoritative accounting total; the earlier inflated figure came from an enriched stored overview
   mixing manual demonstration assets (gold/crypto/cash) and stale prices; red-flags no longer substitutes
   a larger reconstructed sum and reports residual explicitly (regression tests). (b) Research eligibility
   is now market-aware (reuses authoritative classification): REITs, banks, insurers, ADRs, foreign shares
@@ -62,8 +63,8 @@ Last updated: 2026-12-24
   events, mixed-unit dilution) and thesis first-baseline bias; demonstrated allowed/clear, serious and
   insufficient-evidence outcomes. (e) Controlled live AI investigation validated (grounded, whole-token
   numeric verification, privacy-safe, ~€0.01/issuer, within €4). Remaining gap: FMP/EODHD quota-limited,
-  so 34 XETRA/Euro codes (~€56.6k eligible NAV) stay unassessed-not-healthy until quota resets. Tests, Ruff,
-  unfiltered Pylint pass; 7.3 not started.
+  so 34 XETRA/Euro codes (a majority of research-eligible NAV) stay unassessed-not-healthy until quota resets.
+  Tests, Ruff, unfiltered Pylint pass; 7.3 not started. Absolute balances omitted (privacy).
 - **Milestone 7.2 reliability audit: complete (10 items).** Corrected automatic CMA acquisition (live FRED, provenance/freshness/confidence, default-vs-acquired), tactical-from-conditions wiring (signals/hysteresis/persistence, unavailable≠neutral), honest recommendation selection (all methods + current portfolio, accept/reject rationale, no forced change), audited methods (analytic min-variance, coordinate-descent risk-parity, Lipschitz mean-variance, verified scenario constraint, full-markets Black-Litterman, distinct 60/40), empirical covariance (historical/shrinkage/stress/forward, PSD/coverage), canonical asset-class mapping (no silent equity fallback; OM3G→corporate_bond), simulation drawdown + constraint audit (tolerance vs capacity, revalidated after tactical), comprehensive Markdown/JSON/Excel report, opt-in privacy-guarded budgeted AI. Real-portfolio acceptance experiments show coherent responses. Readiness thresholds unchanged; 7.2E/7.3 not started. Records: docs/15, docs/16.
 - **Milestone 7.2 final quantitative correction (post-audit): complete.** Independent inspection of `4dd23cb` found three defects and a defensive-bias question; all corrected with regression tests (`tests/test_allocation_quant_corrections.py`): (1) drawdown exceedance is now an empirical per-path count with a 95% Wilson CI from the single reconciled Monte-Carlo path set (no interpolation; zero observed ≠ zero risk; removed the separate 1,500-path sim); (2) one shared covariance model (source/fingerprint/asset_order/window/fallback) now drives scoring, current/proposed risk, risk contributions, tactical tracking error, Monte Carlo, drawdown, robustness and reporting (previously the report rebuilt static covariance), with missing-class zero-cross-correlation flagged; (3) infeasible mandates return `recommendation=None`/`status=infeasible` with binding constraints and are never turned into a least-bad recommendation; (4) `estimation_robustness` no longer double-counts intrinsic volatility, and a 7-candidate × 5/10/15/20y CRN comparison plus scoring-sensitivity shows the defensive allocation costs real wealth at every horizon for lower drawdown (disclosed trade-off, not a return chase); (5) CMA `data_quality` now distinguishes observed-fresh/stale/estimated/assumption/fallback and discloses `equity_valuation_observed=False`. 657 tests pass; Ruff clean; unfiltered Pylint 9.93/10 (unchanged from baseline, no new message categories). 7.2E not started.
 - **Milestone 7.2 comparison-report correction (post-0967f9d): complete.** Independent review found numerical defects in the allocation comparison report; fixed with production invariants (`tests/test_allocation_report_invariants.py`): (1) no double-counted initial capital — simulations return a real terminal-wealth MULTIPLIER (1.0=principal) mapped once via `terminal_multiplier_to_wealth`/`_to_gain`; (2) opportunity cost is a difference of absolute per-€100k real WEALTH vs 80/20 growth (growth-vs-itself = 0); (3) CAGR is the simulated geometric branch of the terminal-wealth distribution, separate from the CMA arithmetic expectation; (4) scoring sensitivity preserves the real profile and hard constraints (`policy_compliant`) vs a labelled `unconstrained_diagnostic`, and the base scheme reproduces the primary `robust` selection. Regenerated 5/10/15/20y real comparison (per €100k: selected median €109.8k→€143.6k, growth €118.7k→€193.9k; defensive mix trails growth ~€8.9k→€50k real for ~10pt lower p95 drawdown). The erroneous 0967f9d table is preserved as an identified artifact in docs/16. 668 tests, Ruff clean, Pylint 9.93/10 unchanged.
