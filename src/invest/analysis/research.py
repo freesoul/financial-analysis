@@ -126,6 +126,10 @@ def _conditions_summary(conditions_report: dict, market: dict) -> dict:
         "sector": sector,
         "sector_resolution": sector_resolution if sector is not None else "unresolved_no_sector_match",
         "sector_requested": market.get("sector"),
+        "conditions_source": conditions_report.get("conditions_source"),
+        "conditions_status": conditions_report.get("status"),
+        "conditions_stale_series": conditions_report.get("stale_series"),
+        "conditions_unavailable_reason": conditions_report.get("conditions_unavailable_reason"),
         "event_duration": {
             "event_id": event.get("event_id"),
             "jurisdiction": event.get("jurisdiction"),

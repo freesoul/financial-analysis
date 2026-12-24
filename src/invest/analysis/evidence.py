@@ -15,6 +15,7 @@ from ..config import env, fixtures_dir
 from ..data.http import CachedHttpClient
 from ..dependencies.agent import plan_research
 from ..dependencies.research import ResearchConfig, ResearchExecutor
+from ..errors import ProviderError
 
 FRED_SERIES_ALLOWED = {
     "DCOILBRENTEU": {"title": "Brent crude spot price", "units": "USD per barrel", "frequency": "daily"},
@@ -408,6 +409,31 @@ def _catalog(company_id: str, identity: dict, peers: dict) -> dict:
     }
 
 
+def _production_conditions(http: CachedHttpClient, as_of: datetime, market: dict, fixtures: Path) -> dict:
+    """Acquire shared conditions from live dated data, labeling the source.
+
+    Production uses the live acquisition service; the fixture case report is used only when live macro
+    is genuinely unavailable, and is labeled ``conditions_source='offline_fixture_fallback'`` so it is
+    never mistaken for current production data.
+    """
+    try:
+        from ..conditions.production import build_production_conditions  # local import to avoid cycle
+
+        report = build_production_conditions(http, as_of, api_key=env("FRED_API_KEY"), market=market)
+        if report.get("status") in {"ok", "ok_with_stale"}:
+            report["conditions_source"] = "production_live"
+            return report
+        live_reason = report.get("reason")
+    except (ProviderError, ValueError, KeyError, OSError) as exc:  # pragma: no cover - defensive
+        live_reason = f"{type(exc).__name__}: {exc}"
+        report = None
+    fallback = build_conditions_case_report(as_of=as_of, fixtures=fixtures)
+    fallback["conditions_source"] = "offline_fixture_fallback"
+    fallback["conditions_unavailable_reason"] = live_reason
+    fallback["note"] = "Live production macro/sector conditions unavailable; using dated fixture replay as an explicitly labeled fallback."
+    return fallback
+
+
 def run_initial_acquisition(
     *,
     company_id: str,
@@ -423,7 +449,7 @@ def run_initial_acquisition(
     """Acquire initial public evidence without AI plus shared conditions and structured facts."""
     fixtures = fixtures or fixtures_dir()
     config = make_research_config(depth)
-    conditions = build_conditions_case_report(as_of=as_of, fixtures=fixtures)
+    conditions = _production_conditions(http, as_of, market, fixtures)
     company_inputs = financial_package["company_inputs"]
     history = company_inputs.get("history", [])
     facts = _fact_evidence(company_id, str(identity.get("tickers", [identity.get("ticker")])[0]), company_inputs, history, market, financial_package["reporting_currency"])

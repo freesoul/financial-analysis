@@ -162,3 +162,33 @@ class ReinvestmentBaseInvariants(unittest.TestCase):
         self.assertTrue(check)
         self.assertEqual(check[0]["status"], "reinvestment_base_incomplete")
         self.assertFalse(check[0]["reinvestment_base_reliable"])
+
+
+class ProductionConditionsTests(unittest.TestCase):
+    """Production analysis must use live conditions and never silently substitute fixtures (review #2)."""
+
+    def test_live_conditions_used_when_available(self):
+        from unittest.mock import patch
+
+        from invest.analysis import evidence as ev
+
+        live = {"status": "ok", "source": "production_live", "regional_conditions": {"us": {}}, "sector_conditions": {}}
+        with patch("invest.conditions.production.build_production_conditions", return_value=live):
+            report = ev._production_conditions(
+                http=None, as_of=__import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").UTC), market={}, fixtures=__import__("pathlib").Path("fixtures/real")
+            )
+        self.assertEqual(report["conditions_source"], "production_live")
+
+    def test_fixture_fallback_is_explicitly_labeled_when_live_unavailable(self):
+        from unittest.mock import patch
+
+        from invest.analysis import evidence as ev
+
+        unavailable = {"status": "unavailable", "reason": "FRED_API_KEY not configured", "regional_conditions": {}}
+        fake_fixture_report = {"title": "demo", "regional_conditions": {}, "sector_conditions": {}}
+        with patch("invest.conditions.production.build_production_conditions", return_value=unavailable), patch.object(ev, "build_conditions_case_report", return_value=fake_fixture_report):
+            report = ev._production_conditions(
+                http=None, as_of=__import__("datetime").datetime(2026, 12, 24, tzinfo=__import__("datetime").UTC), market={}, fixtures=__import__("pathlib").Path("fixtures/real")
+            )
+        self.assertEqual(report["conditions_source"], "offline_fixture_fallback")
+        self.assertIn("FRED_API_KEY", report["conditions_unavailable_reason"])
