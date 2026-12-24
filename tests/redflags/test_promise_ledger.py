@@ -4,7 +4,7 @@
 import unittest
 
 from invest.redflags.ledger import evaluate_commitments
-from invest.redflags.promise_ledger import build_ledger_inputs, extract_commitments
+from invest.redflags.promise_ledger import build_ledger_inputs, disclosures_from_records, extract_commitments
 
 SERIES = {
     "revenue": [("2022-12-31", 1000.0), ("2023-12-31", 1180.0), ("2024-12-31", 1420.0)],
@@ -194,3 +194,116 @@ class ReviewRegressionTests(unittest.TestCase):
         disclosures = [_disc("2023-06-01", "We expect full-year FY2024 revenue of $1.3 billion to $1.5 billion.")]
         self.assertIsNone(extract_commitments(disclosures, metrics_series=series, as_of="2025-01-01")[0]["actual"])
         self.assertIsNotNone(extract_commitments(disclosures, metrics_series=series, as_of="2025-06-01")[0]["actual"])
+
+
+class RealGuidancePhraseTests(unittest.TestCase):
+    """7.2G.1/#4: common earnings-release guidance phrasings parse into the ledger metric set."""
+
+    def _extract(self, text, *, published="2026-10-20", as_of="2026-12-20", metrics_series=None):
+        disclosures = [_disc(published, text)]
+        return extract_commitments(disclosures, metrics_series=metrics_series or {}, as_of=as_of, currency="USD")
+
+    def test_operating_income_growth_plus_is_a_one_sided_minimum(self):
+        commitments = self._extract("Our forecast implies annual operating income growth of 20%+ for 2026.")
+        self.assertEqual(len(commitments), 1)
+        commitment = commitments[0]
+        self.assertEqual(commitment["metric"], "operating_income_growth")
+        self.assertEqual(commitment["period"], "FY2026")
+        self.assertEqual(commitment["basis"], "yoy")
+        self.assertAlmostEqual(commitment["original"]["low"], 0.20)
+        self.assertIsNone(commitment["original"]["high"])  # no fabricated upper bound
+        self.assertEqual(commitment["original"]["bound"], "min")
+        self.assertTrue(commitment["original"]["directional"])
+        self.assertEqual(commitment["bound"], "min")
+        self.assertTrue(commitment["directional"])
+
+    def test_at_least_and_approximate_bounds(self):
+        at_least = self._extract("We expect FY2027 operating margin of at least 30%.")[0]
+        self.assertEqual(at_least["metric"], "operating_margin")
+        self.assertAlmostEqual(at_least["original"]["low"], 0.30)
+        self.assertIsNone(at_least["original"]["high"])
+        self.assertEqual(at_least["original"]["bound"], "min")
+
+        approximate = self._extract("We expect FY2027 operating margin of ~30%.")[0]
+        self.assertAlmostEqual(approximate["original"]["low"], 0.30)
+        self.assertAlmostEqual(approximate["original"]["high"], 0.30)
+        self.assertTrue(approximate["original"]["directional"])
+
+    def test_reproduction_phrase_yields_growth_and_bps_margin(self):
+        text = "Our updated 2026 margin guidance includes ~30 bps negative... Our forecast implies annual operating income growth of 20%+ for 2026."
+        by_metric = {commitment["metric"]: commitment for commitment in self._extract(text)}
+
+        growth = by_metric["operating_income_growth"]
+        self.assertEqual(growth["period"], "FY2026")
+        self.assertAlmostEqual(growth["original"]["low"], 0.20)
+        self.assertIsNone(growth["original"]["high"])
+        self.assertEqual(growth["original"]["bound"], "min")
+
+        margin = by_metric["operating_margin"]
+        self.assertEqual(margin["period"], "FY2026")
+        self.assertAlmostEqual(margin["original"]["low"], 0.003)  # 30 bps = 0.30% = 0.003
+        self.assertTrue(margin["directional"])
+
+    def test_operating_cash_flow_target_for_fiscal_2027_is_scaled_to_millions(self):
+        commitment = self._extract("We expect operating cash flow of ~$11 billion for fiscal 2027.")[0]
+        self.assertEqual(commitment["metric"], "operating_cash_flow")
+        self.assertEqual(commitment["period"], "FY2027")
+        self.assertEqual(commitment["original"]["unit"], "m")
+        self.assertAlmostEqual(commitment["original"]["low"], 11000.0)
+        self.assertAlmostEqual(commitment["original"]["high"], 11000.0)
+        self.assertTrue(commitment["directional"])  # "~" is approximate, not a fabricated range
+
+    def test_absolute_range_phrasings_map_to_the_right_metric_and_scale(self):
+        disclosures = [
+            _disc("2026-10-20", "We expect operating income of $4.0 billion to $4.2 billion for FY2027."),
+            _disc("2026-10-20", "We expect full-year FY2027 free cash flow of $1.2-$1.4 billion."),
+            _disc("2026-10-20", "We expect full-year FY2027 revenue of $10.0 billion to $10.5 billion."),
+            _disc("2026-10-20", "We expect full-year FY2027 capex of $900 million-$1 billion."),
+            _disc("2026-10-20", "We expect FY2027 EPS of $2.50 to $2.75."),
+            _disc("2026-10-20", "We expect FY2027 revenue growth of 8%-10%."),
+        ]
+        by_metric = {commitment["metric"]: commitment for commitment in extract_commitments(disclosures, metrics_series={}, as_of="2026-12-20", currency="USD")}
+
+        operating_income = by_metric["operating_income"]
+        self.assertAlmostEqual(operating_income["original"]["low"], 4000.0)
+        self.assertAlmostEqual(operating_income["original"]["high"], 4200.0)
+
+        fcf = by_metric["fcf"]
+        self.assertAlmostEqual(fcf["original"]["low"], 1200.0)
+        self.assertAlmostEqual(fcf["original"]["high"], 1400.0)
+
+        revenue = by_metric["revenue"]
+        self.assertAlmostEqual(revenue["original"]["low"], 10000.0)
+        self.assertAlmostEqual(revenue["original"]["high"], 10500.0)
+
+        capex = by_metric["capex"]
+        self.assertAlmostEqual(capex["original"]["low"], 900.0)
+        self.assertAlmostEqual(capex["original"]["high"], 1000.0)
+
+        eps = by_metric["eps"]
+        self.assertEqual(eps["original"]["unit"], "usd")
+        self.assertAlmostEqual(eps["original"]["low"], 2.50)
+        self.assertAlmostEqual(eps["original"]["high"], 2.75)
+
+        growth = by_metric["revenue_growth"]
+        self.assertAlmostEqual(growth["original"]["low"], 0.08)
+        self.assertAlmostEqual(growth["original"]["high"], 0.10)
+
+    def test_bare_number_without_a_metric_cue_is_not_guidance(self):
+        self.assertEqual(self._extract("We served 300 million members."), [])
+        self.assertEqual(self._extract("We expect to reach 300 million members in 2026."), [])
+
+    def test_disclosures_from_records_carries_available_at_and_metadata_published(self):
+        adapted = disclosures_from_records(
+            [
+                {"text": "We expect full-year FY2027 revenue growth of 5% to 7%.", "available_at": "2026-10-20T20:00:00Z", "evidence_id": "E1"},
+                {"text": "We expect full-year FY2027 operating margin of 28% to 30%.", "available_at": "2027-02-01T20:00:00Z", "evidence_id": "E2"},
+                {"text": "We expect full-year FY2027 capex of $2 billion.", "metadata": {"published": "2026-10-20"}, "evidence_id": "E3"},
+            ]
+        )
+        self.assertEqual([item["published"] for item in adapted], ["2026-10-20", "2027-02-01", "2026-10-20"])
+
+        early = extract_commitments(adapted, metrics_series={}, as_of="2026-12-20", currency="USD")
+        self.assertEqual({commitment["metric"] for commitment in early}, {"revenue_growth", "capex"})
+        late = extract_commitments(adapted, metrics_series={}, as_of="2027-03-01", currency="USD")
+        self.assertEqual({commitment["metric"] for commitment in late}, {"revenue_growth", "operating_margin", "capex"})

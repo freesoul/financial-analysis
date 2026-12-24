@@ -25,6 +25,19 @@ def _evidence(evidence_id: str, text: str, published: str = "2027-01-15") -> dic
     }
 
 
+def _release_evidence(evidence_id: str, text: str, available_at: str = "2026-10-20T20:00:00Z") -> dict:
+    """Acquired 8-K exhibit excerpt shape: top-level ``available_at`` + metadata accession."""
+    return {
+        "evidence_id": evidence_id,
+        "kind": "earnings_release_excerpt",
+        "text": text,
+        "available_at": available_at,
+        "source_url": f"https://sec.gov/{evidence_id}",
+        "locator": "8-K exhibit 99.1 excerpt",
+        "metadata": {"accession": "0001-26-000001", "form": "8-K", "items": "2.02"},
+    }
+
+
 def _analysis(evidence: list[dict], *, latest_period_end: str = "2026-12-31", revenue: float = 10000.0) -> dict:
     return {
         "evidence": evidence,
@@ -399,6 +412,108 @@ class ResearchSummaryTests(unittest.TestCase):
         self.assertEqual(summary["comparison_rows"], [])
         self.assertEqual(summary["forward_guidance"][0]["metric"], "revenue_growth")
         self.assertEqual(summary["management_quality"], "unknown")
+
+
+class GuidanceAcquisitionEndToEndTests(unittest.TestCase):
+    """7.2G.1/#4: real earnings-release guidance flows through the structured guidance block."""
+
+    def _analysis(self) -> dict:
+        return {
+            "evidence": [
+                _release_evidence("E-GROWTH", "Our forecast implies annual operating income growth of 20%+ for 2026."),
+                _release_evidence("E-OCF", "We expect operating cash flow of ~$11 billion for fiscal 2027."),
+                _release_evidence("E-FCF", "We expect full-year FY2027 free cash flow of $1.2-$1.4 billion."),
+                _release_evidence("E-REV", "We expect full-year FY2027 revenue growth of 8% to 10%."),
+                _release_evidence("E-MARGIN", "We expect full-year FY2027 operating margin of 30% to 31%."),
+                _release_evidence("E-FUTURE", "We expect full-year FY2027 capex of $2.0 billion to $2.2 billion.", available_at="2027-02-01T20:00:00Z"),
+            ],
+            "financial_package": {
+                "company_inputs": {
+                    "reporting_currency": "USD",
+                    "history": [{"period_end": "2026-12-31", "metrics": {"revenue": 10000.0, "operating_income": 2500.0}}],
+                }
+            },
+        }
+
+    def test_available_at_earnings_release_excerpts_surface_commitments_and_forward_metrics(self):
+        guidance = build_structured_guidance(self._analysis(), as_of="2026-12-20")
+
+        self.assertTrue(guidance["available"])
+        by_metric = {commitment["metric"]: commitment for commitment in guidance["commitments"]}
+        self.assertIn("operating_income_growth", by_metric)
+        self.assertIn("operating_cash_flow", by_metric)
+        self.assertIn("fcf", by_metric)
+        self.assertIn("revenue_growth", by_metric)
+        self.assertIn("operating_margin", by_metric)
+        # The 2027-02-01 excerpt is after the as-of cutoff and must not leak in.
+        self.assertNotIn("capex", by_metric)
+
+        growth = by_metric["operating_income_growth"]
+        self.assertEqual(growth["period"], "FY2026")
+        self.assertAlmostEqual(growth["low"], 0.20)
+        self.assertIsNone(growth["high"])
+        self.assertEqual(growth["bound"], "min")
+        self.assertTrue(growth["directional"])
+        self.assertTrue(growth["source_evidence_ids"])
+
+        operating_cash_flow = by_metric["operating_cash_flow"]
+        self.assertEqual(operating_cash_flow["period"], "FY2027")
+        self.assertAlmostEqual(operating_cash_flow["low"], 11000.0)
+        self.assertEqual(operating_cash_flow["currency"], "USD")
+        self.assertEqual(operating_cash_flow["unit"], "m")
+
+        forward = guidance["by_metric"]
+        self.assertIn("operating_income_growth", forward)
+        self.assertEqual(forward["operating_income_growth"]["period"], "FY2026")
+        self.assertAlmostEqual(forward["operating_income_growth"]["next_period_low"], 0.20)
+        self.assertIsNone(forward["operating_income_growth"]["next_period_high"])
+        self.assertEqual(forward["operating_income_growth"]["bound"], "min")
+        self.assertEqual(forward["operating_cash_flow"]["period"], "FY2027")
+        self.assertIsNone(guidance["credibility"])
+        self.assertIn("credibility withheld", " ".join(guidance["limitations"]))
+
+    def test_one_sided_guidance_anchor_and_advisory_comparison(self):
+        directional = _ledger_commitment("revenue_growth", "FY2027", 0.10, None, None, index=99)
+        directional["original"].update({"bound": "min", "directional": True})
+        directional.update({"bound": "min", "directional": True})
+        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=[*_track_record(True, True, True, True, False), directional])
+
+        hints = guidance_assumption_hints(guidance)
+        self.assertTrue(hints["available"])
+        anchor = hints["hints"]["revenue_growth"]
+        self.assertAlmostEqual(anchor["low"], 0.10)
+        self.assertIsNone(anchor["high"])
+        self.assertEqual(anchor["bound"], "min")
+        self.assertTrue(anchor["directional"])
+        self.assertIn("floor", anchor["usage_note"])
+
+        below = compare_guidance_to_forecast(guidance, {"revenue_growth": [0.05]}, horizon=1, start_year=2027)
+        below_row = below["rows"][0]
+        self.assertEqual(below_row["status"], "differ")
+        self.assertTrue(below_row["material"])
+        self.assertTrue(below_row["requires_adversarial_review"])
+        self.assertAlmostEqual(below_row["deviation"], 0.05)
+        self.assertIsNone(below_row["guidance_high"])
+
+        satisfied = compare_guidance_to_forecast(guidance, {"revenue_growth": [0.12]}, horizon=1, start_year=2027)
+        self.assertEqual(satisfied["rows"][0]["status"], "agree")
+
+
+class ManagementQualityEvidenceTests(unittest.TestCase):
+    def test_unavailable_evidence_is_distinguished_from_a_short_track_record(self):
+        unavailable = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01"))
+        self.assertEqual(unavailable["management_quality"], "unknown")
+        self.assertIn("no quantitative management guidance evidence", unavailable["basis"])
+        self.assertFalse(unavailable["guidance_track_record"]["evidence_available"])
+
+        short = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, False)))
+        self.assertEqual(short["management_quality"], "unknown")
+        self.assertIn("fewer than", short["basis"])
+        self.assertTrue(short["guidance_track_record"]["evidence_available"])
+
+        observed = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, True, True, True, False)))
+        self.assertEqual(observed["management_quality"], "high")
+        self.assertIn("ledger hit rate", observed["basis"])
 
 
 if __name__ == "__main__":

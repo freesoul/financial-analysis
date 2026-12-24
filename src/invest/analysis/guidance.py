@@ -53,20 +53,23 @@ DEFAULT_RATE_TOLERANCE = 0.005  # 50 bp for fraction-valued guidance (growth/mar
 DEFAULT_ABSOLUTE_TOLERANCE_FRACTION = 0.02  # 2% of the guidance midpoint for currency values
 MATERIAL_RANGE_FRACTION = 0.25  # departures beyond this share of the guidance range are material
 
-_PCT_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
+_PCT_METRICS = frozenset({"revenue_growth", "operating_income_growth", "operating_margin", "gross_margin"})
 # Rate metrics are currency-agnostic: a 45% margin or a 9% growth rate compares across currencies.
-# Every other supported metric (revenue, fcf, eps, capex) is absolute-currency and only comparable when
-# both the guidance and forecast currencies are known and equal.
+# Every other supported metric (revenue, fcf, eps, capex, operating_income, operating_cash_flow) is
+# absolute-currency and only comparable when both the guidance and forecast currencies are known and equal.
 _RATE_METRICS = _PCT_METRICS | {"tax_rate"}
 # Guidance metric -> the model assumption/forecast-line metric it is compared against.
 _GUIDANCE_TO_MODEL_METRIC = {
     "revenue_growth": "revenue_growth",
+    "operating_income_growth": "operating_income_growth",
     "operating_margin": "ebit_margin",
     "gross_margin": "gross_margin",
     "capex": "capex",
     "revenue": "revenue_level",
     "fcf": "fcf",
     "eps": "eps",
+    "operating_income": "operating_income",
+    "operating_cash_flow": "operating_cash_flow",
 }
 # Fraction metrics that map one-to-one onto a model rate assumption and are directly usable anchors.
 _DIRECT_ANCHOR_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
@@ -176,6 +179,7 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
     period = commitment.get("period")
     evidence = commitment.get("evidence") or []
     source_ids = sorted({item.get("evidence_id") for item in evidence if item.get("evidence_id")})
+    bound = original.get("bound") or commitment.get("bound")
     return {
         "commitment_id": commitment.get("commitment_id") or f"{metric}:{period}",
         "metric": metric,
@@ -186,6 +190,8 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "unit": original.get("unit"),
         "currency": commitment.get("currency"),
         "published": commitment.get("published"),
+        "bound": bound,
+        "directional": bool(bound or original.get("directional") or commitment.get("directional")),
         "status": _commitment_status(commitment, ledger_row),
         "actual": commitment.get("actual"),
         "actual_period": commitment.get("actual_period"),
@@ -229,11 +235,18 @@ def _credibility(accuracy: dict) -> float | None:
 
 
 def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
-    """Return the nearest still-forward, non-abandoned commitment per metric."""
+    """Return the nearest still-forward, non-abandoned commitment per metric.
+
+    One-sided commitments (``bound`` is ``min``/``max``) are kept: their unstated side is ``None``
+    rather than a fabricated number, so a directional target can still anchor a floor/ceiling.
+    """
     cutoff = _iso_date(as_of)
     selected: dict[str, tuple[tuple[int, int], dict]] = {}
     for commitment in commitments:
-        if commitment.get("abandoned") or commitment.get("low") is None or commitment.get("high") is None:
+        if commitment.get("abandoned"):
+            continue
+        low, high = commitment.get("low"), commitment.get("high")
+        if low is None and high is None:
             continue
         period = commitment.get("period")
         ordinal = _period_ordinal(period)
@@ -254,6 +267,8 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
             "unit": commitment.get("unit"),
             "currency": commitment.get("currency"),
             "published": commitment.get("published"),
+            "bound": commitment.get("bound"),
+            "directional": bool(commitment.get("directional") or commitment.get("bound")),
             "evidence_ids": list(commitment.get("source_evidence_ids") or []),
         }
         for metric, (_ordinal, commitment) in sorted(selected.items())
@@ -435,11 +450,19 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
         return _incomparable(row, f"the forecast provides no comparable {target} value for model year {year_index}", model_metric=model_metric, year_index=year_index)
 
     low, high = commitment.get("low"), commitment.get("high")
+    bound = commitment.get("bound")
     midpoint = commitment.get("midpoint")
-    if low is None or high is None:
-        return _incomparable(row, "guidance range endpoints are unavailable", model_metric=model_metric, year_index=year_index)
+    if low is None and high is None:
+        return _incomparable(row, "guidance value is unavailable", model_metric=model_metric, year_index=year_index)
     tolerance = _tolerance(commitment.get("unit"), midpoint, metric, rate_tolerance)
-    status, deviation, material, explanation = _classify_deviation(float(model_value), float(low), float(high), tolerance)
+    if bound == "min" and low is not None and high is None:
+        status, deviation, material, explanation = _classify_one_sided(float(model_value), float(low), "min", tolerance)
+    elif bound == "max" and low is None and high is not None:
+        status, deviation, material, explanation = _classify_one_sided(float(model_value), float(high), "max", tolerance)
+    elif low is not None and high is not None:
+        status, deviation, material, explanation = _classify_deviation(float(model_value), float(low), float(high), tolerance)
+    else:
+        return _incomparable(row, "guidance range endpoints are unavailable", model_metric=model_metric, year_index=year_index)
     mechanism = str((model_row or {}).get("mechanism") or (model_row or {}).get("economic_mechanism") or "").strip() or None
     requires_review = status == "differ" and mechanism is None
     row.update(
@@ -472,6 +495,7 @@ def _comparison_row(commitment: dict) -> dict:
         "guidance_midpoint": commitment.get("midpoint"),
         "unit": commitment.get("unit"),
         "currency": commitment.get("currency"),
+        "bound": commitment.get("bound"),
         "status": "incomparable",
         "material": False,
         "deviation": None,
@@ -561,11 +585,33 @@ def _classify_deviation(model_value: float, low: float, high: float, tolerance: 
     return "differ", deviation, True, "model value is outside the guidance range beyond the materiality threshold"
 
 
+def _classify_one_sided(model_value: float, threshold: float, bound: str, tolerance: float) -> tuple[str, float | None, bool, str]:
+    """Classify a model value against an explicit ``min``/``max`` guidance bound."""
+    satisfied = model_value >= threshold if bound == "min" else model_value <= threshold
+    if satisfied:
+        return "agree", 0.0, False, f"model value satisfies the one-sided {bound} guidance bound"
+    deviation = (threshold - model_value) if bound == "min" else (model_value - threshold)
+    if deviation <= tolerance:
+        return "agree", deviation, False, f"model value is outside the one-sided {bound} guidance bound but within comparison tolerance"
+    return "differ", deviation, True, f"model value is outside the one-sided {bound} guidance bound beyond the comparison tolerance"
+
+
 def _deviation_reason(explanation: str, status: str, model_metric: str, model_value, low, high, period: str) -> str:
     if status != "differ":
         return explanation
-    direction = "below" if float(model_value) < float(low) else "above"
-    return f"modeled {model_metric} ({float(model_value):.6g}) is {direction} management guidance [{float(low):.6g}, {float(high):.6g}] for {period}: {explanation}; an explicit departure mechanism is required or the difference must go to adversarial review"
+    if high is None and low is not None:
+        guidance_text = f"one-sided minimum guidance >= {float(low):.6g}"
+        direction = "below" if float(model_value) < float(low) else "above"
+    elif low is None and high is not None:
+        guidance_text = f"one-sided maximum guidance <= {float(high):.6g}"
+        direction = "above" if float(model_value) > float(high) else "below"
+    else:
+        guidance_text = f"management guidance [{float(low):.6g}, {float(high):.6g}]"
+        direction = "below" if float(model_value) < float(low) else "above"
+    return (
+        f"modeled {model_metric} ({float(model_value):.6g}) is {direction} {guidance_text} for {period}: {explanation}; "
+        "an explicit departure mechanism is required or the difference must go to adversarial review"
+    )
 
 
 # --- forecast anchors and management quality -----------------------------------------------
@@ -599,9 +645,19 @@ def guidance_assumption_hints(guidance: dict, *, credibility_min: float = 0.5) -
     hints = {}
     for metric, row in sorted((guidance.get("by_metric") or {}).items()):
         low, high = row.get("next_period_low"), row.get("next_period_high")
-        if low is None or high is None:
+        if low is None and high is None:
             continue
+        bound = row.get("bound")
+        directional = bool(row.get("directional") or bound)
         direct = metric in _DIRECT_ANCHOR_METRICS and row.get("unit") == "pct"
+        if direct and directional and bound == "min":
+            usage_note = "one-sided minimum guidance: anchor only the floor; do not infer an upper bound"
+        elif direct and directional and bound == "max":
+            usage_note = "one-sided maximum guidance: anchor only the ceiling; do not infer a lower bound"
+        elif direct:
+            usage_note = "anchor the modeled range to this management guidance range; do not treat the midpoint as a point forecast"
+        else:
+            usage_note = "guidance context only: the model exposes no directly comparable assumption metric without additional conversion inputs"
         hints[metric] = {
             "forecast_metric": _GUIDANCE_TO_MODEL_METRIC.get(metric),
             "low": low,
@@ -610,14 +666,12 @@ def guidance_assumption_hints(guidance: dict, *, credibility_min: float = 0.5) -
             "unit": row.get("unit"),
             "period": row.get("period"),
             "currency": row.get("currency"),
+            "bound": bound,
+            "directional": directional,
             "credibility": credibility,
             "evidence_ids": list(row.get("evidence_ids") or []),
             "usable_as_model_anchor": direct,
-            "usage_note": (
-                "anchor the modeled range to this management guidance range; do not treat the midpoint as a point forecast"
-                if direct
-                else "guidance context only: the model exposes no directly comparable assumption metric without additional conversion inputs"
-            ),
+            "usage_note": usage_note,
         }
     base["available"] = bool(hints)
     base["hints"] = hints
@@ -630,13 +684,16 @@ def management_quality_from_ledger(guidance: dict) -> dict:
 
     Deterministic classification, only when at least ``MIN_EVALUATED_FOR_QUALITY`` commitments
     have a like-for-like actual: ``high`` at hit rate >= 0.75, ``medium`` at >= 0.5, ``low``
-    below 0.5, ``unknown`` otherwise. Misses are listed with actuals so external shocks are
-    distinguishable from execution failures; the hit rate itself remains the rating basis.
+    below 0.5, ``unknown`` otherwise. Below the minimum the basis distinguishes absent guidance
+    evidence (``unavailable``) from an observed but too-short track record. Misses are listed with
+    actuals so external shocks are distinguishable from execution failures; the hit rate itself
+    remains the rating basis.
     """
     accuracy = guidance.get("historical_accuracy") or {}
     evaluated = int(accuracy.get("evaluated") or 0)
     hits = int(accuracy.get("hits") or 0)
     hit_rate = accuracy.get("hit_rate")
+    commitments = [item for item in guidance.get("commitments") or [] if isinstance(item, dict)]
     misses_detail = [
         {
             "metric": item.get("metric"),
@@ -648,7 +705,7 @@ def management_quality_from_ledger(guidance: dict) -> dict:
             "execution_failure": bool(item.get("actual") is not None and not item.get("external_shock")),
             "evidence_ids": list(item.get("source_evidence_ids") or []),
         }
-        for item in guidance.get("commitments") or []
+        for item in commitments
         if item.get("status") == "missed"
     ]
     track_record = {
@@ -659,13 +716,18 @@ def management_quality_from_ledger(guidance: dict) -> dict:
         "directionally_correct": accuracy.get("directionally_correct"),
         "directional_accuracy": accuracy.get("directional_accuracy"),
         "optimism_rate": accuracy.get("optimism_rate"),
+        "evidence_available": bool(commitments),
         "misses_detail": misses_detail,
     }
     if evaluated < MIN_EVALUATED_FOR_QUALITY or hit_rate is None:
+        if not commitments:
+            basis = "unknown: no quantitative management guidance evidence is available at the cutoff; execution quality cannot be observed from absent evidence (this is not a negative assessment)"
+        else:
+            basis = f"unknown: fewer than {MIN_EVALUATED_FOR_QUALITY} commitments have a like-for-like realised actual; management execution quality is not inferred from too little evidence"
         return {
             "guidance_track_record": track_record,
             "management_quality": "unknown",
-            "basis": f"unknown: fewer than {MIN_EVALUATED_FOR_QUALITY} commitments have a like-for-like realised actual; management execution quality is not inferred from too little evidence",
+            "basis": basis,
         }
     rate = float(hit_rate)
     if rate >= QUALITY_HIGH_HIT_RATE:

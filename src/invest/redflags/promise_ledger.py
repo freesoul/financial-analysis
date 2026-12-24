@@ -25,7 +25,7 @@ Extraction is deliberately conservative: only explicit numeric guidance phrases 
 extraction (7.2E-H) may add qualitative promise discovery on top, but the deterministic
 ledger stays authoritative for anything it can parse.
 """
-# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long
+# pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-boolean-expressions, invalid-name, redefined-outer-name, chained-comparison, unused-argument, line-too-long, too-many-return-statements
 
 from __future__ import annotations
 
@@ -33,15 +33,20 @@ import re
 
 # Guidance phrases -> (metric key, period kind). Metric keys are the canonical context keys
 # used by the presentation layer; ledger metrics are named per the ledger contract
-# (revenue_growth, operating_margin, capex, revenue, eps, fcf, margin).
+# (revenue_growth, operating_income_growth, operating_margin, capex, revenue, eps, fcf,
+# operating_cash_flow, operating_income). Specific patterns come before the generic ones so a
+# consumer iterating the mapping sees "operating income growth" before "operating income".
 GUIDANCE_CUES = {
-    "revenue_growth": (r"revenue(?:\s+growth)?", "growth"),
-    "operating_margin": (r"operating\s+margin", "level"),
+    "revenue_growth": (r"revenue\s+growth|sales\s+growth|top[- ]line\s+growth", "growth"),
+    "operating_income_growth": (r"operating\s+(?:income|profit)\s+growth|\bebit\s+growth\b", "growth"),
     "gross_margin": (r"gross\s+margin", "level"),
-    "capex": (r"(?:capital\s+expenditures?|capex)", "absolute"),
-    "revenue": (r"(?:net\s+sales|revenue|total\s+revenue)", "absolute"),
+    "operating_margin": (r"(?:operating\s+)?margin(?:\s+(?:guidance|outlook|target|range))?", "level"),
     "fcf": (r"(?:free\s+cash\s+flow|fcf)", "absolute"),
-    "eps": (r"(?:earnings\s+per\s+share|eps)", "absolute"),
+    "operating_cash_flow": (r"(?:operating\s+cash\s+flow|cash\s+flow\s+from\s+operations)", "absolute"),
+    "capex": (r"(?:capital\s+expenditures?|capex)", "absolute"),
+    "eps": (r"(?:earnings\s+per\s+share|\beps\b)", "absolute"),
+    "operating_income": (r"(?:operating\s+(?:income|profit)|\bebit\b)", "absolute"),
+    "revenue": (r"(?:net\s+sales|revenue|total\s+revenue)", "absolute"),
 }
 
 _FUTURE_CUES = (
@@ -53,6 +58,9 @@ _FUTURE_CUES = (
     "guidance",
     "outlook",
     "forecast",
+    "target",
+    "targets",
+    "on track",
     "we plan",
     "we project",
     "full-year",
@@ -80,13 +88,25 @@ _REVISION_CUES = (
 _SHOCK_CUES = ("supply", "tariff", "pandemic", "chip shortage", "recession", "macro", "inflation", "shortage", "geopolitical", "export control", "sanction", "currency", "foreign exchange", "fx")
 _ABANDON_CUES = ("no longer", "withdraw", "abandon", "discontinue guidance")
 _RANGE_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s*(?:to|-|\u2013|and)\s*(-?\d+(?:\.\d+)?)\s*(?:%|percent)", re.IGNORECASE)
-_SINGLE_PCT_RE = re.compile(r"(?:of|about|approximately|around|~|at least)\s*(-?\d+(?:\.\d+)?)\s*(?:%|percent)", re.IGNORECASE)
-_ABS_RE = re.compile(r"\$?\s*(-?\d+(?:\.\d+)?)\s*(billion|million|bn|mn|b|m)\b", re.IGNORECASE)
+_PCT_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent\b)", re.IGNORECASE)
+_BPS_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:bps|basis\s+points?)\b", re.IGNORECASE)
+_UNIT = r"(billion|million|bn|mn|b|m)"
+_ABS_RE = re.compile(rf"\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b", re.IGNORECASE)
 _ABS_RANGE_RE = re.compile(
-    r"(?:between|from)\s*\$?\s*(-?\d+(?:\.\d+)?)\s*(billion|million|bn|mn|b|m)?\s*(?:and|to)\s*\$?\s*(-?\d+(?:\.\d+)?)\s*(billion|million|bn|mn|b|m)\b",
+    rf"(?:between|from|of|approximately|about|around|~)?\s*\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}?\s*(?:to|-|\u2013|and)\s*\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b",
     re.IGNORECASE,
 )
-_BILLION_CUR = re.compile(r"(?:revenue|net sales|sales|total revenue|capex|capital expenditures|free cash flow)", re.IGNORECASE)
+_PLAIN_USD_RANGE_RE = re.compile(r"\$\s*(-?\d+(?:\.\d+)?)\s*(?:to|-|\u2013|and)\s*\$?\s*(-?\d+(?:\.\d+)?)\b", re.IGNORECASE)
+_PLAIN_USD_RE = re.compile(r"\$\s*(-?\d+(?:\.\d+)?)\b", re.IGNORECASE)
+_MIN_QUALIFIER_RE = re.compile(r"(?:at\s+least|no\s+less\s+than|minimum\s+of)\s*$", re.IGNORECASE)
+_MAX_QUALIFIER_RE = re.compile(r"(?:at\s+most|no\s+more\s+than|up\s+to|not\s+more\s+than)\s*$", re.IGNORECASE)
+_MIN_SUFFIX_RE = re.compile(r"^\s*(?:\+|or\s+(?:more|greater|higher|better))", re.IGNORECASE)
+_MAX_SUFFIX_RE = re.compile(r"^\s*(?:or\s+(?:less|lower)|maximum)", re.IGNORECASE)
+_APPROX_QUALIFIER_RE = re.compile(r"(?:about|approximately|around|roughly|near|~)\s*$", re.IGNORECASE)
+_BILLION_CUR = re.compile(
+    r"(?:revenue|net sales|sales|total revenue|capex|capital expenditures|free cash flow|operating cash flow|operating income|earnings per share|\beps\b)",
+    re.IGNORECASE,
+)
 # A forward-looking setting keeps the same period basis for the following figures.
 _PERIOD_SETTING_RE = re.compile(r"(?:guidance|outlook)\s+(?:for|is)\s+(?:its|the)?\s*(fiscal\s+)?(first|second|third|fourth|[0-9]{4})?[^:]{0,40}?:", re.IGNORECASE)
 
@@ -95,88 +115,198 @@ def _normalise_metric(text: str) -> str | None:
     """Map a sentence to a ledger metric.
 
     Order matters: revenue *growth* guidance must not be mistaken for absolute revenue (and vice
-    versa), and margin/growth metrics are percentages whereas revenue/capex/fcf are currency.
+    versa), operating-income *growth* must not be mistaken for an absolute operating-income target,
+    and margin/growth metrics are percentages whereas revenue/capex/fcf are currency.
     """
     label = str(text or "").lower()
     if re.search(r"revenue\s+growth|sales\s+growth|(?:top|revenue)[- ]line\s+growth", label):
         return "revenue_growth"
+    if re.search(r"operating\s+(?:income|profit)\s+growth|\bebit\s+growth\b", label):
+        return "operating_income_growth"
     if re.search(r"operating\s+margin", label):
         return "operating_margin"
     if re.search(r"gross\s+margin", label):
         return "gross_margin"
+    # "2026 margin guidance includes ..." is operating-margin guidance; gross margin was matched
+    # above and must not be reclassified.
+    if re.search(r"(?:operating\s+)?margin\s+(?:guidance|outlook|target|range|expectation)|\b(?:operating|profit)\s+margin\b", label):
+        return "operating_margin"
     if re.search(r"earnings\s+per\s+share|\beps\b", label):
         return "eps"
     if re.search(r"free\s+cash\s+flow|\bfcf\b", label):
         return "fcf"
+    if re.search(r"operating\s+cash\s+flow|cash\s+flow\s+from\s+operations", label):
+        return "operating_cash_flow"
     if re.search(r"capital\s+expenditures?|\bcapex\b", label):
         return "capex"
+    if re.search(r"operating\s+(?:income|profit)|\bebit\b", label):
+        return "operating_income"
     if re.search(r"\brevenue\b|net\s+sales|total\s+revenue", label):
         return "revenue"
     return None
 
 
+def _fy_label(raw: str) -> str:
+    year = int(raw) if len(raw) == 4 else 2000 + int(raw)
+    return f"FY{year}"
+
+
+_ORDINAL = {"first": 1, "second": 2, "third": 3, "fourth": 4}
+
+
 def _period_from_text(text: str) -> str | None:
-    match = re.search(r"f[is]?y\s?(\d{2,4})\b", text, re.IGNORECASE)
+    """Extract a forecast period from a guidance sentence.
+
+    Quarter settings are checked first: "guidance for its fiscal 2027 third quarter" must yield
+    Q32027, not FY2027. Annual forms cover "FY2026", "fiscal 2027", "full-year 2027", "for 2026"
+    and "2026 margin guidance".
+    """
+    quarters = (
+        (r"(?:fiscal\s+)?(20\d{2})\s+(first|second|third|fourth)\s+quarter", "year_first"),
+        (r"(first|second|third|fourth)\s+quarter\s+(?:of\s+)?(?:fiscal\s+)?(20\d{2})", "quarter_first"),
+        (r"\bQ([1-4])\s+(?:fiscal\s+)?(20\d{2})\b", "q_first"),
+    )
+    for pattern, order in quarters:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            if order == "year_first":
+                return f"Q{_ORDINAL[match.group(2).lower()]}{match.group(1)}"
+            if order == "quarter_first":
+                return f"Q{_ORDINAL[match.group(1).lower()]}{match.group(2)}"
+            return f"Q{match.group(1)}{match.group(2)}"
+    match = re.search(r"\bf[is]?y\s?(\d{2,4})\b", text, re.IGNORECASE)
     if match:
-        raw = match.group(1)
-        year = int(raw) if len(raw) == 4 else 2000 + int(raw)
-        return f"FY{year}"
-    match = re.search(r"full[- ]year\s+(?:of\s+)?(?:fiscal\s+)?(20\d{2})\b", text, re.IGNORECASE)
+        return _fy_label(match.group(1))
+    match = re.search(r"\bfiscal(?:\s+year)?\s+(20\d{2})\b", text, re.IGNORECASE)
     if match:
         return f"FY{match.group(1)}"
-    for quarter in ("Q1", "Q2", "Q3", "Q4"):
-        match = re.search(rf"\b{quarter}\s+(20\d{{2}})\b", text, re.IGNORECASE)
-        if match:
-            return f"{quarter.upper()}{match.group(1)}"
+    match = re.search(r"\bfull[- ]year\s+(?:of\s+)?(?:the\s+)?(?:fiscal\s+)?(20\d{2})\b", text, re.IGNORECASE)
+    if match:
+        return f"FY{match.group(1)}"
+    match = re.search(r"\b(?:for|in|during|throughout)\s+(?:the\s+)?(?:fiscal\s+|full[- ]year\s+)?(20\d{2})\b", text, re.IGNORECASE)
+    if match:
+        return f"FY{match.group(1)}"
+    match = re.search(r"\b(20\d{2})\s+(?:full[- ]year\s+)?(?:margin\s+|revenue\s+|operating\s+|free\s+cash\s+flow\s+)?(?:guidance|outlook|forecast|target)\b", text, re.IGNORECASE)
+    if match:
+        return f"FY{match.group(1)}"
     return None
 
 
-_PCT_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
+_PCT_METRICS = frozenset({"revenue_growth", "operating_income_growth", "operating_margin", "gross_margin"})
+_CURRENCY_METRICS = frozenset({"revenue", "capex", "fcf", "eps", "operating_cash_flow", "operating_income"})
+
+
+def _bound_around(text: str, start: int, end: int) -> str | None:
+    """Return ``min``/``max`` when the number is explicitly one-sided, else ``None``."""
+    before = text[max(0, start - 30) : start]
+    after = text[end : end + 20]
+    if _MIN_QUALIFIER_RE.search(before):
+        return "min"
+    if _MAX_QUALIFIER_RE.search(before):
+        return "max"
+    if _MIN_SUFFIX_RE.search(after):
+        return "min"
+    if _MAX_SUFFIX_RE.search(after):
+        return "max"
+    return None
+
+
+def _is_approximate(text: str, start: int) -> bool:
+    return bool(_APPROX_QUALIFIER_RE.search(text[max(0, start - 20) : start]))
+
+
+def _blank_value() -> dict:
+    return {"low": None, "high": None, "unit": None, "bound": None, "directional": False}
+
+
+def _parse_guidance_value(text: str, metric: str | None = None) -> dict:
+    """Parse a numeric guidance phrase into ``{low, high, unit, bound, directional}``.
+
+    ``pct`` metrics (growth/margin) are fractions; ``m`` values are millions; ``usd`` is used for
+    per-share EPS guidance. A one-sided phrase ("20%+", "at least $1 billion") returns the stated
+    side only (``high``/``low`` is ``None``, ``bound`` is ``min``/``max``, ``directional`` is True)
+    so no unbounded side is fabricated. Approximate phrases ("~30%", "approximately $11 billion")
+    are points flagged ``directional`` but keep the stated value on both ends.
+    """
+    pct_metric = metric in _PCT_METRICS
+    currency_metric = metric in _CURRENCY_METRICS
+    dollar_context = bool(_BILLION_CUR.search(text))
+    value = _blank_value()
+    if pct_metric:
+        pct_range = _RANGE_RE.search(text)
+        if pct_range:
+            low, high = float(pct_range.group(1)) / 100.0, float(pct_range.group(2)) / 100.0
+            return {**value, "low": min(low, high), "high": max(low, high), "unit": "pct"}
+        pct = _PCT_RE.search(text)
+        if pct:
+            fraction = float(pct.group(1)) / 100.0
+            bound = _bound_around(text, pct.start(0), pct.end(0))
+            return {
+                "low": None if bound == "max" else fraction,
+                "high": None if bound == "min" else fraction,
+                "unit": "pct",
+                "bound": bound,
+                "directional": bool(bound) or _is_approximate(text, pct.start(0)),
+            }
+        bps = _BPS_RE.search(text)
+        if bps:
+            fraction = float(bps.group(1)) * 0.0001
+            bound = _bound_around(text, bps.start(0), bps.end(0))
+            return {
+                "low": None if bound == "max" else fraction,
+                "high": None if bound == "min" else fraction,
+                "unit": "pct",
+                "bound": bound,
+                "directional": bool(bound) or _is_approximate(text, bps.start(0)),
+            }
+    if not pct_metric and (currency_metric or dollar_context):
+        abs_range = _ABS_RANGE_RE.search(text)
+        if abs_range:
+            low_raw, unit_a, high_raw, unit_b = abs_range.groups()
+            # Scale each endpoint by its OWN unit; inherit the other endpoint's unit only when one
+            # is omitted ("between $900 million and $1 billion" -> 0.9 and 1.0, not 0.001 and 0.9).
+            low_unit = (unit_a or unit_b or "b").lower()
+            high_unit = (unit_b or unit_a or "b").lower()
+            low_scale = 1.0 if low_unit in ("billion", "bn", "b") else 0.001
+            high_scale = 1.0 if high_unit in ("billion", "bn", "b") else 0.001
+            low, high = float(low_raw) * low_scale, float(high_raw) * high_scale
+            return {**value, "low": min(low, high), "high": max(low, high), "unit": "bn"}
+        if metric == "eps":
+            usd_range = _PLAIN_USD_RANGE_RE.search(text)
+            if usd_range:
+                low, high = float(usd_range.group(1)), float(usd_range.group(2))
+                return {**value, "low": min(low, high), "high": max(low, high), "unit": "usd"}
+        abs_single = _ABS_RE.search(text)
+        if abs_single:
+            scale = 1.0 if abs_single.group(2).lower() in ("billion", "bn", "b") else 0.001  # -> billions
+            number = float(abs_single.group(1)) * scale
+            bound = _bound_around(text, abs_single.start(0), abs_single.end(0))
+            return {
+                "low": None if bound == "max" else number,
+                "high": None if bound == "min" else number,
+                "unit": "bn",
+                "bound": bound,
+                "directional": bool(bound) or _is_approximate(text, abs_single.start(0)),
+            }
+        if metric == "eps":
+            usd_single = _PLAIN_USD_RE.search(text)
+            if usd_single:
+                number = float(usd_single.group(1))
+                bound = _bound_around(text, usd_single.start(0), usd_single.end(0))
+                return {
+                    "low": None if bound == "max" else number,
+                    "high": None if bound == "min" else number,
+                    "unit": "usd",
+                    "bound": bound,
+                    "directional": bool(bound) or _is_approximate(text, usd_single.start(0)),
+                }
+    return value
 
 
 def _parse_range(text: str, metric: str | None = None) -> tuple[float | None, float | None, str | None]:
-    """Return (low, high, unit) for a growth (%) or level (%) or absolute guidance.
-
-    ``metric`` disambiguates percentage metrics (growth/margin -> fractions) from currency
-    metrics (revenue/capex/fcf -> billions). Without a metric the sentence context decides.
-    """
-    pct_metric = metric in _PCT_METRICS if metric else False
-    currency_metric = metric in {"revenue", "capex", "fcf"} if metric else False
-    dollar_context = bool(_BILLION_CUR.search(text))
-    abs_range = _ABS_RANGE_RE.search(text)
-    if abs_range and not pct_metric and (currency_metric or dollar_context):
-        low_raw, unit_a, high_raw, unit_b = abs_range.groups()
-        # Scale each endpoint by its OWN unit; inherit the other endpoint's unit only when one
-        # is omitted ("between $900 million and $1 billion" -> 0.9 and 1.0, not 0.001 and 0.9).
-        low_unit = (unit_a or unit_b or "b").lower()
-        high_unit = (unit_b or unit_a or "b").lower()
-        low_scale = 1.0 if low_unit in ("billion", "bn", "b") else 0.001
-        high_scale = 1.0 if high_unit in ("billion", "bn", "b") else 0.001
-        low, high = float(low_raw) * low_scale, float(high_raw) * high_scale
-        return min(low, high), max(low, high), "bn"
-    pct_range = _RANGE_RE.search(text)
-    if pct_range:
-        low, high = float(pct_range.group(1)) / 100.0, float(pct_range.group(2)) / 100.0
-        return min(low, high), max(low, high), "pct"
-    if abs_range:
-        low_raw, _unit_a, high_raw, _unit_b = abs_range.groups()
-        try:
-            low, high = float(low_raw) / 100.0, float(high_raw) / 100.0
-        except (TypeError, ValueError):
-            return (None, None, None)
-        return min(low, high), max(low, high), "pct"
-    single = _SINGLE_PCT_RE.search(text)
-    if single:
-        value = float(single.group(1)) / 100.0
-        return value, value, "pct"
-    if not pct_metric:
-        abs_single = _ABS_RE.search(text)
-        if abs_single:
-            value = float(abs_single.group(1))
-            unit = abs_single.group(2).lower()
-            scale = 1.0 if unit in ("billion", "bn", "b") else 0.001  # convert to billions
-            return value * scale, value * scale, "bn"
-    return None, None, None
+    """Return ``(low, high, unit)`` for a growth/level (%) or absolute guidance phrase."""
+    parsed = _parse_guidance_value(text, metric)
+    return parsed["low"], parsed["high"], parsed["unit"]
 
 
 def _pct_from(groups: tuple) -> tuple[float | None, float | None, str | None]:
@@ -201,7 +331,11 @@ def _looks_like_guidance(text: str) -> bool:
     return any(cue in low for cue in _FUTURE_CUES)
 
 
-_METRIC_LABELS = "revenue|net sales|total revenue|gross margin|operating margin|operating expenses|earnings per share|eps|free cash flow|fcf|capital expenditures|capex"
+_METRIC_LABELS = (
+    "revenue growth|sales growth|operating income growth|operating profit growth|revenue|net sales|total revenue|"
+    "gross margin|operating margin|operating expenses|earnings per share|eps|free cash flow|fcf|operating cash flow|"
+    "capital expenditures|capex|operating income|operating profit"
+)
 _METRIC_LABEL_RE = re.compile(rf"(?=\b(?:{_METRIC_LABELS})\b(?:\s+between|\s+of|\s+growth|\s*$|\s+in))", re.IGNORECASE)
 
 
@@ -262,11 +396,14 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
             if period is None:
                 continue
             key = (metric, period)
-            low, high, unit = _parse_range(sentence, metric)
+            parsed = _parse_guidance_value(sentence, metric)
+            low, high, unit = parsed["low"], parsed["high"], parsed["unit"]
             if unit == "bn" and low is not None:
                 # Normalise absolute ($bn) guidance to millions, matching the metric series units.
-                low, high, unit = low * 1000.0, high * 1000.0, "m"
-            if low is None:
+                low = low * 1000.0
+                high = high * 1000.0 if high is not None else None
+                unit = "m"
+            if low is None and high is None:
                 # A same-metric/period disclosure without a number can still abandon, revise or
                 # explain an existing commitment (e.g. "we no longer provide ... guidance").
                 _apply_qualitative_update(commitments.get(key), sentence, published)
@@ -276,11 +413,21 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
                     "commitment_id": f"{metric}:{period}",
                     "metric": metric,
                     "period": period,
-                    "basis": "yoy" if metric == "revenue_growth" else "reported",
+                    "basis": "yoy" if metric in {"revenue_growth", "operating_income_growth"} else "reported",
                     "currency": currency,
                     "representative": "management",
                     "published": published,
-                    "original": {"low": low, "high": high, "definition": metric, "unit": unit, "deadline": None},
+                    "original": {
+                        "low": low,
+                        "high": high,
+                        "definition": metric,
+                        "unit": unit,
+                        "deadline": None,
+                        "bound": parsed["bound"],
+                        "directional": bool(parsed["directional"]),
+                    },
+                    "bound": parsed["bound"],
+                    "directional": bool(parsed["directional"]),
                     "revisions": [],
                     "actual": None,
                     "actual_period": period,
@@ -298,7 +445,7 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
                 commitment = commitments[key]
                 if published < commitment["_source_published"]:
                     continue
-                revision = {"date": published, "low": low, "high": high}
+                revision = {"date": published, "low": low, "high": high, "bound": parsed["bound"], "directional": bool(parsed["directional"])}
                 if unit != commitment["original"].get("unit"):
                     revision["definition"] = metric + "_unit_changed"
                 if any(cue in sentence.lower() for cue in _REVISION_CUES):
@@ -440,14 +587,10 @@ def _series_value_for_period(series: list, period: str):
     return candidates[-1] if candidates else None
 
 
-_ORDINAL = {"first": 1, "second": 2, "third": 3, "fourth": 4}
 _SETTING_RE = re.compile(
     r"(?:guidance|outlook)\s+(?:for|is)?\s*(?:its|the)?\s*(?:(fiscal)\s+)?(first|second|third|fourth|20\d{2})\s*(?:quarter|fiscal\s+quarter)?",
     re.IGNORECASE,
 )
-
-
-_QUARTER_ORDINAL = {"first": 1, "second": 2, "third": 3, "fourth": 4}
 
 
 def _guidance_setting_period(text: str) -> str | None:
@@ -457,10 +600,10 @@ def _guidance_setting_period(text: str) -> str | None:
     flat = re.sub(r"\s+", " ", lower)
     q = re.search(r"guidance\s+for\s+(?:the\s+)?(?:its\s+)?(?:fiscal\s+)?(20\d{2})\s+(first|second|third|fourth)\s+quarter", flat)
     if q:
-        return f"Q{_QUARTER_ORDINAL[q.group(2)]}{q.group(1)}"
+        return f"Q{_ORDINAL[q.group(2)]}{q.group(1)}"
     q2 = re.search(r"guidance\s+for\s+(?:the\s+)?(first|second|third|fourth)\s+quarter\s+of\s+(?:fiscal\s+)?(20\d{2})", flat)
     if q2:
-        return f"Q{_QUARTER_ORDINAL[q2.group(1)]}{q2.group(2)}"
+        return f"Q{_ORDINAL[q2.group(1)]}{q2.group(2)}"
     fy = re.search(r"(?:full[- ]year|fiscal[- ]year|fiscal)\s+(20\d{2})[^.]{0,40}(?:guidance|outlook|expect)", lower)
     if fy:
         return f"FY{fy.group(1)}"
@@ -500,6 +643,9 @@ def _derive_actual(metric: str, period: str, metrics_series: dict):
     if metric == "revenue_growth":
         cur, prv = _year_value("revenue", year), _year_value("revenue", prev)
         return (cur / prv - 1.0) if (cur and prv) else None
+    if metric == "operating_income_growth":
+        cur, prv = _year_value("operating_income", year), _year_value("operating_income", prev)
+        return (cur / prv - 1.0) if (cur and prv) else None
     if metric in ("operating_margin", "gross_margin"):
         revenue = _year_value("revenue", year)
         if not revenue:
@@ -512,14 +658,12 @@ def _derive_actual(metric: str, period: str, metrics_series: dict):
                 cogs = _year_value("cogs", year)
                 value = (revenue - cogs) if cogs is not None else None
         return (value / revenue) if value is not None else None
-    if metric in ("capex", "revenue", "fcf"):
-        mapping = {"capex": "capex", "revenue": "revenue"}
+    if metric in ("capex", "revenue", "fcf", "operating_cash_flow", "operating_income"):
         if metric == "fcf":
             ocf = _year_value("operating_cash_flow", year)
             capex = _year_value("capex", year)
             return (ocf - capex) if ocf is not None and capex is not None else None
-        value = _year_value(mapping[metric], year)
-        return value
+        return _year_value(metric, year)
     return None
 
 
@@ -530,7 +674,10 @@ def disclosures_from_records(records: list[dict]) -> list[dict]:
         text = record.get("text") or record.get("quote") or ""
         if not text:
             continue
+        metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
         published = record.get("published_at") or record.get("filed") or record.get("available_at")
+        if not published:
+            published = metadata.get("published") or metadata.get("filed")
         out.append(
             {
                 "text": text,
@@ -588,7 +735,7 @@ __all__ = ["GUIDANCE_CUES", "build_ledger_inputs", "disclosures_from_records", "
 
 # --- earnings-release (8-K Item 2.02 / 6-K exhibit) acquisition --------------------------
 
-_EARNINGS_CUES = ("expect", "outlook", "guidance", "anticipate", "full-year", "full year", "we project", "we believe")
+_EARNINGS_CUES = ("expect", "outlook", "guidance", "anticipate", "target", "full-year", "full year", "we project", "we believe")
 
 
 def _html_to_text(html: str) -> str:
@@ -618,7 +765,7 @@ def extract_earnings_guidance(text: str, *, published: str, source_url: str | No
         low = sentence.lower()
         if not any(cue in low for cue in _EARNINGS_CUES):
             continue
-        if not (_RANGE_RE.search(sentence) or _SINGLE_PCT_RE.search(sentence) or _ABS_RE.search(sentence)):
+        if not (_RANGE_RE.search(sentence) or _PCT_RE.search(sentence) or _BPS_RE.search(sentence) or _ABS_RE.search(sentence)):
             continue
         if _normalise_metric(sentence) is None:
             continue
