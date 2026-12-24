@@ -1401,6 +1401,15 @@ def _portfolio_document_for_redflags(args) -> dict:
     return compute_portfolio(document, as_of=as_of_date)
 
 
+def _portfolio_symbol_resolver(offline: bool):
+    """Resolve broker-local issuer symbols to analyzable tickers (public identifiers only)."""
+    if offline:
+        return None
+    from .redflags.issuer_resolution import make_resolver  # pylint: disable=import-outside-toplevel
+
+    return make_resolver(allow_network=True)
+
+
 def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
     """Run the 7.2E portfolio red-flag, thesis, management or guidance report."""
     from .redflags.portfolio_service import (  # pylint: disable=import-outside-toplevel
@@ -1430,6 +1439,7 @@ def _handle_portfolio_redflags(args) -> None:  # pylint: disable=too-many-locals
         skip_governance=not bool(getattr(args, "portfolio_governance", True)),
         offline=bool(getattr(args, "portfolio_offline", False)),
         max_workers=int(getattr(args, "max_workers", 4) or 4),
+        resolve_ticker=_portfolio_symbol_resolver(getattr(args, "portfolio_offline", False)),
     )
     report["command"] = args.portfolio_command
     out_dir = Path(getattr(args, "out_dir", ".cache/redflags/portfolio") or ".cache/redflags/portfolio")

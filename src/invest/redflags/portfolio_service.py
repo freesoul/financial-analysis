@@ -328,6 +328,41 @@ def _cash_position(portfolio: dict) -> dict | None:
     }
 
 
+def _identity_key(position: dict) -> str:
+    for field in ("issuer_id", "symbol", "name"):
+        value = _text(position.get(field))
+        if value:
+            return value.casefold()
+    return ""
+
+
+def _research_exempt_issuers(portfolio: dict) -> set[str]:
+    """Honour a sync-provided research-eligibility override.
+
+    Some brokers classify exchange-traded funds, notes and commodity trusts as ``equity`` with
+    no usable name, so a symbol cannot be told apart from an operating company. The latest
+    sync may attach ``research_eligible`` or ``exempt_issuers`` metadata; when present it
+    decides eligibility rather than guessing from the asset class. Unresolvable securities are
+    excluded from *research-eligible* NAV and reported as a limitation, never researched as a
+    company.
+    """
+    exempt: set[str] = set()
+    rows = portfolio.get("exempt_issuers") or (portfolio.get("classification") or {}).get("exempt_issuers") or []
+    for row in rows:
+        key = _text(row if isinstance(row, str) else row.get("symbol") or row.get("identifier") or "")
+        if key:
+            exempt.add(key.casefold())
+    for position in portfolio.get("positions") or []:
+        if not isinstance(position, dict) or position.get("research_eligible") is not False:
+            continue
+        if _text(position.get("asset_class")).casefold() != "equity":
+            continue
+        key = _identity_key(position)
+        if key:
+            exempt.add(key)
+    return exempt
+
+
 def resolve_positions(portfolio: dict) -> list[dict]:
     """Resolve unique companies from a computed portfolio.
 
@@ -340,9 +375,10 @@ def resolve_positions(portfolio: dict) -> list[dict]:
     """
     positions = [position for position in (portfolio.get("positions") or []) if isinstance(position, dict)]
     prepared: list[tuple[dict, bool, str, bool, set[str]]] = []
+    exempt = _research_exempt_issuers(portfolio)
     for index, position in enumerate(positions):
         asset_class = _text(position.get("asset_class")).casefold() or "other"
-        fund_like = _is_fund_like(position, asset_class)
+        fund_like = _is_fund_like(position, asset_class) or _identity_key(position) in exempt
         eligible = _research_eligible(position, asset_class, fund_like)
         prepared.append((position, eligible, asset_class, fund_like, _position_aliases(position, eligible, asset_class, index)))
     groups = _union_groups([item[4] for item in prepared])
@@ -523,9 +559,14 @@ def _acquire_one(
     ai_client,
     budget_eur: float,
     skip_governance: bool,
+    resolve_ticker=None,
 ) -> dict:
     analysis, source = library.get(issuer)
     ticker = _text(issuer.get("ticker") or issuer.get("issuer_id") or issuer.get("name"))
+    if resolve_ticker is not None and ticker and not issuer.get("ticker"):
+        resolved = resolve_ticker(ticker)
+        if resolved:
+            ticker = resolved
     if analysis is None:
         analysis, cached_path = _analysis_from_cache_root(cache_root, ticker)
         if analysis is not None:
@@ -567,6 +608,7 @@ def _acquire_analyses(
     budget_eur: float,
     skip_governance: bool,
     max_workers: int,
+    resolve_ticker=None,
 ) -> dict[str, dict]:
     library = _AnalysisLibrary(analyses_dir)
     as_of_dt = _as_datetime(as_of_text)
@@ -582,6 +624,7 @@ def _acquire_analyses(
             ai_client=ai_client,
             budget_eur=budget_eur,
             skip_governance=skip_governance,
+            resolve_ticker=resolve_ticker,
         )
 
     workers = max(1, int(max_workers or 1))
@@ -942,13 +985,16 @@ def build_portfolio_report(
     skip_governance: bool = False,
     offline: bool = False,
     max_workers: int = 1,
+    resolve_ticker=None,
 ) -> dict:
     """Build the private portfolio red-flag report.
 
     Existing analyses under ``analyses_dir`` (and the per-issuer acquisition cache) are
     reused when current for the requested point-in-time cutoff.  ``offline`` disables
     automatic company/governance acquisition entirely, so missing issuers are reported
-    as unassessed rather than treated as healthy.
+    as unassessed rather than treated as healthy. ``resolve_ticker`` optionally maps a broker's
+    local symbol to an analyzable public ticker (e.g. ``NVD`` -> ``NVDA``); resolution uses
+    public instrument identifiers only.
     """
     portfolio = portfolio or {}
     as_of_text = _date_text(as_of) or _date_text(portfolio.get("as_of")) or datetime.now(UTC).date().isoformat()

@@ -359,5 +359,25 @@ class AuditorAndRestatementTests(unittest.TestCase):
                 self.assertIn(evidence_id, result["evidence"])
 
 
+class RestatementFalsePositiveTests(unittest.TestCase):
+    def test_clawback_boilerplate_is_not_a_restatement(self):
+        # Regression: a clawback/remuneration policy that merely *anticipates* a possible
+        # accounting restatement must not be recorded as an actual restatement.
+        ten_k = _row("10-K", "0000000001-24-000060", filing_date="2024-03-01", accepted="2024-03-01T16:00:00.000Z", document="k10.htm", items="")
+        doc = (
+            "<html><body><p>Compensation Recovery Policy.</p>"
+            "<p>The NYSE Clawback Policy provides for the recovery of certain erroneously awarded incentive-based "
+            "compensation in the event that the Company is required to prepare an accounting restatement.</p>"
+            "<p>In 2023 the Company introduced a clawback clause allowing it to recover incentive-based compensation "
+            "during the preceding three fiscal years.</p></body></html>"
+        )
+        responses = {
+            submissions_url(CIK): (200, "application/json", _submissions([ten_k])),
+            _doc_url(ten_k["accessionNumber"], ten_k["primaryDocument"]): (200, "text/html", doc),
+        }
+        result = acquire_governance(_issuer(), http=_http(responses), as_of=AS_OF)
+        self.assertEqual(result["governance"]["restatements"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

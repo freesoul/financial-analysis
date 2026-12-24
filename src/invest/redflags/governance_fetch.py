@@ -84,6 +84,14 @@ _RESTATEMENT_RE = re.compile(
     re.IGNORECASE,
 )
 _RESTATEMENT_NEGATION_RE = re.compile(r"\b(?:no|not|none|without)\b\s+(?:(?:any|material|prior|recorded|identified|reported)\s+){0,3}(?:restatement|restated)\b", re.IGNORECASE)
+_RESTATEMENT_POLICY_RE = re.compile(
+    r"\b(?:clawback|recoupment|recovery of (?:certain )?erroneously awarded|incentive[- ]based compensation|remuneration policy|remuneration report)\b",
+    re.IGNORECASE,
+)
+_RESTATEMENT_CONDITIONAL_RE = re.compile(
+    r"\b(?:in the event that|in the event of|if the company (?:is|were|becomes) required|required to prepare an? (?:accounting )?restatement|such event|necessity of an? restatement)\b",
+    re.IGNORECASE,
+)
 _RPT_HEADING_RE = re.compile(
     r"certain relationships and related (?:party|person) transactions"
     r"|related (?:party|person)[^.]{0,40}?transactions?"
@@ -461,6 +469,11 @@ def _parse_restatements(text: str, filing: SecFiling, evidence: dict) -> list[di
         if not sentence or sentence in seen:
             continue
         if re.search(r"\b(could|may|might|would|risk)\b", sentence, re.IGNORECASE) and not re.search(r"\b(concluded|determined|identified|recorded|filed|restated)\b", sentence, re.IGNORECASE):
+            continue
+        # Exclude clawback / remuneration policies (e.g. "in the event that the Company is required
+        # to prepare an accounting restatement") and other conditional/policy boilerplate: those
+        # describe a contingency, not an actual restatement an issuer has recorded.
+        if _RESTATEMENT_POLICY_RE.search(sentence) or _RESTATEMENT_CONDITIONAL_RE.search(window):
             continue
         seen.add(sentence)
         material = bool(re.search(r"\bmaterial\b|non-reliance|should no longer be relied upon|item\s+4\.02", window, re.IGNORECASE))
