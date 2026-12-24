@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Milestone 7.2F — ESEF/GLEIF acquisition for non-SEC EU/UK issuers (deterministic fake transport)."""
 
 import json
@@ -12,9 +11,21 @@ _ASOF = datetime(2026, 12, 23, tzinfo=UTC)
 
 _XBRL = {
     "facts": {
-        "f1": {"value": "5000000", "decimals": 0, "dimensions": {"concept": "ifrs-full:Revenue", "entity": "scheme:5299001OU9CSE29O6S05", "period": "2025-01-01/2025-12-31", "unit": "iso4217:EUR", "language": "en"}},
-        "f2": {"value": "800000", "decimals": 0, "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:5299001OU9CSE29O6S05", "period": "2025-01-01/2025-12-31", "unit": "iso4217:EUR", "language": "en"}},
-        "f3": {"value": "9000000", "decimals": 0, "dimensions": {"concept": "ifrs-full:Assets", "entity": "scheme:5299001OU9CSE29O6S05", "period": "2025-12-31", "unit": "iso4217:EUR", "language": "en"}},
+        "f1": {
+            "value": "5000000",
+            "decimals": 0,
+            "dimensions": {"concept": "ifrs-full:Revenue", "entity": "scheme:5299001OU9CSE29O6S05", "period": "2025-01-01/2025-12-31", "unit": "iso4217:EUR", "language": "en"},
+        },
+        "f2": {
+            "value": "800000",
+            "decimals": 0,
+            "dimensions": {"concept": "ifrs-full:ProfitLoss", "entity": "scheme:5299001OU9CSE29O6S05", "period": "2025-01-01/2025-12-31", "unit": "iso4217:EUR", "language": "en"},
+        },
+        "f3": {
+            "value": "9000000",
+            "decimals": 0,
+            "dimensions": {"concept": "ifrs-full:Assets", "entity": "scheme:5299001OU9CSE29O6S05", "period": "2025-12-31", "unit": "iso4217:EUR", "language": "en"},
+        },
     }
 }
 

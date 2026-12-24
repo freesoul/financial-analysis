@@ -28,7 +28,10 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify_disclosure(sentence), NON_RELIANCE_INTERNAL_CONTROL)
 
     def test_nvidia_auditor_icfr_opinion(self):
-        sentence = "PricewaterhouseCoopers LLP's report included in such Form 10-K (insofar as it relates to the effectiveness of our internal control over financial reporting) should no longer be relied upon."
+        sentence = (
+            "PricewaterhouseCoopers LLP's report included in such Form 10-K (insofar as it relates to the "
+            "effectiveness of our internal control over financial reporting) should no longer be relied upon."
+        )
         self.assertEqual(classify_disclosure(sentence), AUDITOR_OPINION_INTERNAL_CONTROL)
 
     def test_nvidia_weakness_without_misstatement(self):
@@ -87,7 +90,9 @@ class MaterialWeaknessLifecycleTests(unittest.TestCase):
         self.assertEqual(r.calculations["lifecycle_state"], "active")
 
     def test_old_remediated_weakness_is_historical_warning(self):
-        r = material_weakness(_ctx(weaknesses=[{"filed": "2010-01-01", "category": MATERIAL_WEAKNESS_NO_MISSTATEMENT, "summary": "material weakness has been fully remediated", "remediated": True}]), {})
+        r = material_weakness(
+            _ctx(weaknesses=[{"filed": "2010-01-01", "category": MATERIAL_WEAKNESS_NO_MISSTATEMENT, "summary": "material weakness has been fully remediated", "remediated": True}]), {}
+        )
         self.assertEqual(r.status, Status.WARNING)
 
 

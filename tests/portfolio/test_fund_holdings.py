@@ -24,6 +24,7 @@ CASH,Net Other Assets,0.0,,,,
 
 def _make_xlsx(rows):
     """Build a minimal valid XLSX (inline strings) for a single flat sheet."""
+
     def cell(col, row, text):
         return f'<c r="{col}{row}" t="inlineStr"><is><t>{escape(str(text))}</t></is></c>'
 
@@ -32,14 +33,10 @@ def _make_xlsx(rows):
         cols = "ABCDEFG"
         cells = "".join(cell(cols[c], r, str(val)) for c, val in enumerate(row))
         sheet_rows.append(f'<row r="{r}">{cells}</row>')
-    sheet_xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        f"<sheetData>{''.join(sheet_rows)}</sheetData></worksheet>"
-    )
+    sheet_xml = f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{"".join(sheet_rows)}</sheetData></worksheet>'
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("[Content_Types].xml", '<Types/>')
+        archive.writestr("[Content_Types].xml", "<Types/>")
         archive.writestr("xl/worksheets/sheet1.xml", sheet_xml)
     return buffer.getvalue()
 

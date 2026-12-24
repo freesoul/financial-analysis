@@ -217,7 +217,13 @@ class CoverageTrackingTests(unittest.TestCase):
 
 class CategoryFilterEligibilityTests(unittest.TestCase):
     def _blocked_payload(self):
-        return _rich_payload(extra={"governance_filings": {"annual_reports_retrieved": True}, "filings_complete": True, "restatements": [{"summary": "the company restated its financial statements", "filed": "2026-11-01", "material": True}]})
+        return _rich_payload(
+            extra={
+                "governance_filings": {"annual_reports_retrieved": True},
+                "filings_complete": True,
+                "restatements": [{"summary": "the company restated its financial statements", "filed": "2026-11-01", "material": True}],
+            }
+        )
 
     def test_filter_does_not_override_issuer_wide_eligibility(self):
         full = run_red_flags(self._blocked_payload())

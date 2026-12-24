@@ -63,9 +63,25 @@ def _issuer_row(resolved: dict, outcome) -> dict:
 #: These are fund holdings in the real portfolio that must be classified as funds (look-through),
 #: never as non-SEC operating companies. Matched case-insensitively against the resolved source text.
 _KNOWN_FUND_HINTS = (
-    "overnight rate swap", "x eur overnight", "ultrashort", "treasury bond", "treasury tb",
-    "physical gold", "core physical gold", "msci world", "msci wrd", "sp 500 ucits", "sp500 ucit",
-    "spdr s p 500", "eur gov bd", "euro govt bond", "gov bd", "usd trsy", "hitrend", "ucits", "uetf",
+    "overnight rate swap",
+    "x eur overnight",
+    "ultrashort",
+    "treasury bond",
+    "treasury tb",
+    "physical gold",
+    "core physical gold",
+    "msci world",
+    "msci wrd",
+    "sp 500 ucits",
+    "sp500 ucit",
+    "spdr s p 500",
+    "eur gov bd",
+    "euro govt bond",
+    "gov bd",
+    "usd trsy",
+    "hitrend",
+    "ucits",
+    "uetf",
 )
 
 
@@ -248,9 +264,19 @@ def acquire_non_sec_statements(identified: dict, *, http, as_of=None, max_worker
 def _country_hint(row: dict) -> str | None:
     exchange = str(row.get("exchange_resolved") or row.get("exchange") or "").upper()
     mapping = {
-        "EURONEXT PARIS": "FR", "EURONEXT AMSTERDAM": "NL", "XETRA": "DE", "FRANKFURT": "DE",
-        "BORSA ITALIANA": "IT", "LONDON STOCK EXCHANGE": "GB", "SIX SWISS": "CH", "EURONEXT BRUSSELS": "BE",
-        "BME MADRID": "ES", "OSLO": "NO", "NASDAQ STOCKHOLM": "SE", "NASDAQ HELSINKI": "FI", "NASDAQ COPENHAGEN": "DK",
+        "EURONEXT PARIS": "FR",
+        "EURONEXT AMSTERDAM": "NL",
+        "XETRA": "DE",
+        "FRANKFURT": "DE",
+        "BORSA ITALIANA": "IT",
+        "LONDON STOCK EXCHANGE": "GB",
+        "SIX SWISS": "CH",
+        "EURONEXT BRUSSELS": "BE",
+        "BME MADRID": "ES",
+        "OSLO": "NO",
+        "NASDAQ STOCKHOLM": "SE",
+        "NASDAQ HELSINKI": "FI",
+        "NASDAQ COPENHAGEN": "DK",
     }
     return mapping.get(exchange)
 

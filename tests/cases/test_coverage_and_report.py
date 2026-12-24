@@ -396,12 +396,16 @@ class ProviderStatusCliTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            text_run = _run_cli(["providers", "status", "--format", "text", "--cache-dir", tmp])
+            # Deterministic: declare the SEC contact explicitly rather than relying on a developer
+            # .env, so the "SEC EDGAR Healthy" branch is exercised hermetically (the real diagnostics
+            # logic is still driven by the injected metrics below).
+            sec_env = {"SEC_USER_AGENT_CONTACT": "research-test@example.org"}
+            text_run = _run_cli(["providers", "status", "--format", "text", "--cache-dir", tmp], env_extra=sec_env)
             self.assertEqual(text_run.returncode, 0, text_run.stderr)
             self.assertIn("| Provider | Status | Requests today | Cache hit | Errors | Notes |", text_run.stdout)
             self.assertIn("| SEC EDGAR | Healthy | 10 | 90% | 0 |", text_run.stdout)
             self.assertIn("| FRED |", text_run.stdout)
-            json_run = _run_cli(["providers", "status", "--format", "json", "--cache-dir", tmp])
+            json_run = _run_cli(["providers", "status", "--format", "json", "--cache-dir", tmp], env_extra=sec_env)
             self.assertEqual(json_run.returncode, 0, json_run.stderr)
             payload = json.loads(json_run.stdout)
             self.assertEqual(len(payload["providers"]), 18)

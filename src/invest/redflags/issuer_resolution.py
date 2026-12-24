@@ -17,7 +17,6 @@ Market awareness: a listing's exchange (e.g. XETRA) is treated only as a *tradin
 company's domicile is never inferred from it. Wrong-company and share-class collisions are
 refused: a multi-candidate result is ``ambiguous``, never guessed.
 """
-# ruff: noqa: E501
 # pylint: disable=missing-function-docstring, missing-class-docstring, import-outside-toplevel, too-many-arguments, too-few-public-methods, too-many-instance-attributes, too-many-branches, too-many-locals, invalid-name, redefined-outer-name, unused-argument, line-too-long
 
 from __future__ import annotations
@@ -171,6 +170,8 @@ def venue_from_suffix(symbol: str | None) -> dict | None:
 
 def _brave_company_name(name: str | None) -> bool:
     return bool(_COMPANY_HINT.search(name or ""))
+
+
 _COMPANY_HINT = re.compile(
     r"\b(inc|corp|corporation|plc|nv|sa|ag|se|ltd|limited|company|group|holdings?|spa|srl|bv|oyj|ab|asa|kgaa)\b",
     re.IGNORECASE,
@@ -273,7 +274,13 @@ class _Clients:
                     top_entries = prefixed
                     ciks = prefix_ciks
             if len(ciks) > 1:
-                return ResolutionOutcome(key=raw_name or "", status=AMBIGUOUS, candidates=top_entries[:5], detail="multiple SEC filers share these name tokens", evidence=[{"tie_break": "ambiguous", "candidates": [e.get("ticker") for e in top_entries], "brand": brand}])
+                return ResolutionOutcome(
+                    key=raw_name or "",
+                    status=AMBIGUOUS,
+                    candidates=top_entries[:5],
+                    detail="multiple SEC filers share these name tokens",
+                    evidence=[{"tie_break": "ambiguous", "candidates": [e.get("ticker") for e in top_entries], "brand": brand}],
+                )
         entry = min(top_entries, key=lambda e: len(e["ticker"]))
         # Guard: a short/ambiguous token overlap (e.g. only "leonardo") is not enough to equate two
         # issuers — require strong overlap or multiple distinctive tokens in common.
@@ -446,9 +453,7 @@ class IssuerResolutionService:
         if attempt is not None and attempt.transient:
             return attempt
 
-        outcome = self._resolve_uncached(
-            cache_key=cache_key, symbol=symbol, name=name, isin=isin, cik=cik, exchange=exchange, wkn=wkn, figi=figi, share_class=share_class, use_external=use_external
-        )
+        outcome = self._resolve_uncached(cache_key=cache_key, symbol=symbol, name=name, isin=isin, cik=cik, exchange=exchange, wkn=wkn, figi=figi, share_class=share_class, use_external=use_external)
         if outcome.status != INSUFFICIENT_EVIDENCE or outcome.detail:
             self.cache.store(outcome)
         return outcome
@@ -476,14 +481,20 @@ class IssuerResolutionService:
             direct = self._resolve_cik(cik, name=name)
             if direct is not None and direct.resolved:
                 evidence.append({"source": "broker_cik", "match": "cik", "ticker": direct.ticker})
-                return _with_evidence(direct, evidence, typed=_typed(cik=direct.cik, ticker=direct.ticker, issuer=direct.name, isin=verified_isin["normalised"], wkn=None if not verified_wkn["valid"] else verified_wkn["normalised"]))
+                return _with_evidence(
+                    direct,
+                    evidence,
+                    typed=_typed(cik=direct.cik, ticker=direct.ticker, issuer=direct.name, isin=verified_isin["normalised"], wkn=None if not verified_wkn["valid"] else verified_wkn["normalised"]),
+                )
         # 2. Verified broker ISIN via OpenFIGI.
         if verified_isin["valid"]:
             figi_out = self.clients.openfigi_id("isin", verified_isin["normalised"])
             if figi_out.resolved:
                 equity = _pick_openfigi_equity(figi_out.candidates)
                 evidence.append({"source": "openfigi_isin", "match": "isin", "ticker": equity.get("ticker"), "exchange": equity.get("exch_code")})
-                return self._finalise_openfigi(equity, basis="openfigi_isin", key=cache_key, isin=verified_isin["normalised"], exchange=equity.get("exch_code"), evidence=evidence, typed=_typed(isin=verified_isin["normalised"]))
+                return self._finalise_openfigi(
+                    equity, basis="openfigi_isin", key=cache_key, isin=verified_isin["normalised"], exchange=equity.get("exch_code"), evidence=evidence, typed=_typed(isin=verified_isin["normalised"])
+                )
             if figi_out.status in (RATE_LIMITED, AUTH_FAILURE, MISSING_ENTITLEMENT, PROVIDER_OUTAGE, NETWORK_FAILURE):
                 figi_out.key = cache_key
                 return _with_evidence(figi_out, evidence)
@@ -507,7 +518,15 @@ class IssuerResolutionService:
             if wkn_out.resolved:
                 equity = _pick_openfigi_equity(wkn_out.candidates)
                 evidence.append({"source": "openfigi_wkn", "match": verified_wkn["normalised"], "ticker": equity.get("ticker")})
-                return self._finalise_openfigi(equity, basis="openfigi_wkn", key=cache_key, isin=verified_isin["normalised"], exchange=equity.get("exch_code"), evidence=evidence, typed=_typed(wkn=verified_wkn["normalised"], isin=verified_isin["normalised"]))
+                return self._finalise_openfigi(
+                    equity,
+                    basis="openfigi_wkn",
+                    key=cache_key,
+                    isin=verified_isin["normalised"],
+                    exchange=equity.get("exch_code"),
+                    evidence=evidence,
+                    typed=_typed(wkn=verified_wkn["normalised"], isin=verified_isin["normalised"]),
+                )
             if wkn_out.status in (RATE_LIMITED, AUTH_FAILURE, MISSING_ENTITLEMENT, PROVIDER_OUTAGE, NETWORK_FAILURE):
                 wkn_out.key = cache_key
                 return _with_evidence(wkn_out, evidence)
@@ -517,7 +536,9 @@ class IssuerResolutionService:
             if figi_out.resolved:
                 equity = _pick_openfigi_equity(figi_out.candidates)
                 evidence.append({"source": "openfigi_figi", "match": verified_figi["normalised"], "ticker": equity.get("ticker")})
-                return self._finalise_openfigi(equity, basis="openfigi_figi", key=cache_key, isin=verified_isin["normalised"], exchange=equity.get("exch_code"), evidence=evidence, typed=_typed(figi=verified_figi["normalised"]))
+                return self._finalise_openfigi(
+                    equity, basis="openfigi_figi", key=cache_key, isin=verified_isin["normalised"], exchange=equity.get("exch_code"), evidence=evidence, typed=_typed(figi=verified_figi["normalised"])
+                )
         # 7. Finnhub global search (free) — the primary identifier for EU/Asia exchange symbols,
         #    then matched to the SEC registry by underlying issuer name.
         if use_external and (symbol or name):
@@ -600,7 +621,16 @@ class IssuerResolutionService:
                 sec.detail = f"Finnhub {listing_symbol} ({description}) matched SEC issuer {sec.ticker}"
                 # ADR identity: Finnhub type ADR, or a US listing with a German-listing wrapper.
                 adr = item_type.upper() == "ADR"
-                typed = _typed_finnhub(isin=isin, symbol=listing_symbol, ticker=sec.ticker, cik=sec.cik, issuer=sec.name or description, venue=(suffix_info or {}).get("venue"), mic=(suffix_info or {}).get("mic"), adr=adr)
+                typed = _typed_finnhub(
+                    isin=isin,
+                    symbol=listing_symbol,
+                    ticker=sec.ticker,
+                    cik=sec.cik,
+                    issuer=sec.name or description,
+                    venue=(suffix_info or {}).get("venue"),
+                    mic=(suffix_info or {}).get("mic"),
+                    adr=adr,
+                )
                 return _with_evidence(sec, evidence, typed=typed)
             if sec is not None and sec.status == AMBIGUOUS:
                 sec.key = cache_key
@@ -686,7 +716,9 @@ class IssuerResolutionService:
             typed.set("ticker", str(ticker).upper())
             if name:
                 typed.set("issuer", name)
-            return ResolutionOutcome(key=key, status=RESOLVED, ticker=str(ticker).upper(), name=name, isin=isin, exchange=exch, basis=basis, evidence=list(evidence), identifiers=_identifiers_dict(typed))
+            return ResolutionOutcome(
+                key=key, status=RESOLVED, ticker=str(ticker).upper(), name=name, isin=isin, exchange=exch, basis=basis, evidence=list(evidence), identifiers=_identifiers_dict(typed)
+            )
         return ResolutionOutcome(key=key, status=NO_MATCH, isin=isin, detail="OpenFIGI candidate had no ticker", evidence=list(evidence), identifiers=_identifiers_dict(typed))
 
     def _finalise_from_ticker_or_name(self, ticker: str | None, name: str | None, *, basis: str | None, key: str, isin: str | None, exchange: str | None) -> ResolutionOutcome:
@@ -745,12 +777,57 @@ class IssuerResolutionService:
 
 
 _NAME_NOISE = {
-    "inc", "corp", "corporation", "plc", "nv", "sa", "ag", "se", "ltd", "limited", "company",
-    "group", "holdings", "spa", "co", "the", "systems", "de", "n", "v", "s", "a", "cl", "class",
-    "b", "c", "ads", "adr", "sp", "spons", "reg", "shs", "share", "stock", "common",
+    "inc",
+    "corp",
+    "corporation",
+    "plc",
+    "nv",
+    "sa",
+    "ag",
+    "se",
+    "ltd",
+    "limited",
+    "company",
+    "group",
+    "holdings",
+    "spa",
+    "co",
+    "the",
+    "systems",
+    "de",
+    "n",
+    "v",
+    "s",
+    "a",
+    "cl",
+    "class",
+    "b",
+    "c",
+    "ads",
+    "adr",
+    "sp",
+    "spons",
+    "reg",
+    "shs",
+    "share",
+    "stock",
+    "common",
     # corporate-domicile / venue noise that would otherwise dilute the brand-token overlap
-    "cayman", "isl", "islands", "lux", "luxembourg", "ireland", "irish", "jersey", "guernsey",
-    "bermuda", "delaware", "swiss", "intl", "international", "global",
+    "cayman",
+    "isl",
+    "islands",
+    "lux",
+    "luxembourg",
+    "ireland",
+    "irish",
+    "jersey",
+    "guernsey",
+    "bermuda",
+    "delaware",
+    "swiss",
+    "intl",
+    "international",
+    "global",
 }
 
 
@@ -854,7 +931,6 @@ def _suffix_of(symbol: str) -> str:
     return "." + raw.rsplit(".", 1)[1] if "." in raw else ""
 
 
-
 def _pick_finnhub_candidate(items: list[dict], query: str, *, exchange: str | None, name: str | None) -> dict | None:
     """Pick the Finnhub instrument that best matches a broker trading symbol + venue.
 
@@ -920,7 +996,7 @@ def _pick_finnhub_candidate(items: list[dict], query: str, *, exchange: str | No
             score += 4
         if authoritative_tokens:
             # Same company as the authoritative venue listing (e.g. the TSM ADR for TSFA).
-            if (authoritative_tokens & desc_tokens):
+            if authoritative_tokens & desc_tokens:
                 score += 3
             else:
                 scored.append((score, item))
@@ -951,7 +1027,15 @@ def _load_keys(fmp_key: str | None, openfigi_key: str | None, finnhub_key: str |
 
 # -- back-compatible shims -------------------------------------------------------------------
 def resolve_local_symbol(
-    symbol: str, *, cache_path: str | Path | None = None, api_key: str | None = None, allow_network: bool = True, isin: str | None = None, name: str | None = None, exchange: str | None = None, wkn: str | None = None
+    symbol: str,
+    *,
+    cache_path: str | Path | None = None,
+    api_key: str | None = None,
+    allow_network: bool = True,
+    isin: str | None = None,
+    name: str | None = None,
+    exchange: str | None = None,
+    wkn: str | None = None,
 ) -> dict:
     """Back-compatible single-symbol resolve returning the legacy dict shape + ``status``."""
     http = _default_http() if allow_network else None

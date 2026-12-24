@@ -65,18 +65,18 @@ authoritative source and should be captured on the next sync.)
   — *policy exists, not integrated* (a code task, not a purchase).
 - **Finnhub `/search` / OpenFIGI** solve identification — free.
 
-## 4. NAV-weighted coverage, by issuer (base EUR 158,407 NAV)
+## 4. NAV-weighted coverage, by issuer (% NAV; absolute balances omitted for privacy)
 
-| Bucket | Market value | % NAV | n lines |
-|---|---|---|---|
-| SEC/ADR-reachable equity | 90,117 | **56.9%** | 53 |
-| Funds (ETFs/ETCs) | 44,712 | **28.2%** | 8 |
-| Non-equity (cash/crypto/gold/stranded) | 19,720 | 12.4% | 7 |
-| Non-SEC EU/UK equity (Rheinmetall, Rolls-Royce) | 3,858 | **2.4%** | 2 |
+| Bucket | % NAV | n lines |
+|---|---|---|
+| SEC/ADR-reachable equity | **56.9%** | 53 |
+| Funds (ETFs/ETCs) | **28.2%** | 8 |
+| Non-equity (cash/crypto/gold/stranded) | 12.4% | 7 |
+| Non-SEC EU/UK equity (Rheinmetall, Rolls-Royce) | **2.4%** | 2 |
 
 **Distinct equity issuers: 55** (53 SEC/ADR, 2 non-SEC EU/UK). Coverage that
 **cannot** be obtained without a subscription: **2 of 55 issuers / 2.4% of NAV**
-(Rheinmetall ~€3,761 = 2.37%, Rolls-Royce ~€97 = 0.06%). Everything else is
+(Rheinmetall ~2.4%, Rolls-Royce ~0.06% of NAV). Everything else is
 reachable free *once identification is fixed*.
 
 ## 5. Plan comparison — *incremental* coverage for the requested features
