@@ -4,6 +4,77 @@ Sanitized, aggregate-only record. Private NAV/position amounts stay in gitignore
 storage; this report discloses materiality (share/weights), not balances. Not an
 allocation or trade recommendation. Read-only; no trading.
 
+## Final quantitative correction (post-audit)
+
+An independent source inspection of `4dd23cb` found three defects and a potential
+systematic defensive bias. They are corrected and covered by regression tests
+(`tests/test_allocation_quant_corrections.py`).
+
+### 1. Drawdown exceedance — empirical, single path set
+`constraints.assess_drawdown` previously *interpolated* the tolerance-exceedance
+frequency (returning 0.05 when tolerance ≥ p95). It now counts the actual simulated
+paths whose max drawdown exceeds the threshold from the **same** Monte Carlo paths that
+produce the percentiles:
+- reports `n_paths`, `n_exceedances`, `empirical_frequency`, 95% Wilson CI, horizon/periodicity, seed, covariance fingerprint;
+- the consolidated report now runs **one** 3,000-path Monte Carlo; drawdown percentiles, exceedance frequency and terminal-wealth percentiles are reconciled (`11_drawdown.simulation_reconciliation`), removing the old 3,000(MC)+1,500(drawdown) split;
+- zero observed exceedances no longer implies zero risk — the Wilson upper bound quantifies residual risk.
+Real portfolio (selected, 5y): 0/3,000 paths exceeded the 35% tolerance → empirical
+frequency 0.0 with 95% CI [0.0, 0.13%]; median drawdown 6.5%. Regression tests cover
+thresholds below, within and above the observed drawdown distribution.
+
+### 2. Covariance consistency
+The report previously reconstructed a **static** covariance while the optimizer used
+**empirical**. Every consumer (candidate construction, scoring, current/proposed risk,
+risk contributions, tactical tracking error, Monte Carlo, drawdown, robustness, report)
+now uses one shared `covariance_model` with `source`, `fingerprint`, `asset_order`,
+observation window and fallback assumptions. Verified on real data: drawdown, Monte
+Carlo and the evidence trail all carry the same fingerprint (empirical `3eff…`, static
+`4c57…`). Classes without an empirical proxy are flagged as `artificial_diversification_classes`
+(zero cross-correlation), not silently defaulted. A simulation-reproduces-target-covariance
+test pins the engine; alternative regimes are labelled sensitivity inputs.
+
+### 3. Infeasible mandates are refused
+When every candidate violates a mandatory constraint (drawdown tolerance, cash floor),
+`selection` returns `selected=None`, `status='infeasible'`, explains each binding
+constraint, and returns least-bad candidates as `diagnostic_alternatives` only.
+`strategic_allocation` sets `recommendation=None`/`recommendation_method=None`; the CLI
+withholds tactical/stress/report. Hard restrictions are separated from soft preferences.
+Tests prove an impossible mandate cannot produce an actionable recommendation.
+
+### 4. Defensive-bias investigation (not force-aligned to expectations)
+The earlier `estimation_robustness` criterion used `Σ weight·vol`, double-counting
+intrinsic volatility already penalised by drawdown/downside. It now scores sensitivity to
+*return-assumption error* (wide-band equity/RE/EM vs narrow cash/govt), isolating
+estimation uncertainty from intrinsic risk. A 7-candidate comparison harness (current,
+selected, reference, 60/40, 80/20 growth, risk parity, mean-variance) reports, per
+€100,000 and with common random numbers, over 5/10/15/20y: nominal/real annual return,
+expected CAGR, median and P5/P25/P75/P95 real terminal wealth, probability of real capital
+loss, simulated drawdown exceedance, recovery duration, worst stress, turnover/cost, and
+opportunity cost vs growth. Scoring sensitivity re-ranks under return-tilted, downside-
+tilted, return-only and Sharpe-like weightings.
+
+Real-portfolio 5y (real, per €100k): current median 214.6k / drawdown 9.7%; selected
+(robust) 209.7k / 6.5%; 80/20 growth 218.0k / 12.2%; 60/40 214.7k / 9.4%; risk parity
+201.7k / 0.8%. At 20y: selected 245k vs current 274k vs growth 295k. **Conclusion:** the
+defensive allocation is *economically* prior-guided (high policy rate, 35% drawdown
+tolerance, degraded equity-valuation input) and **costs real wealth at every horizon** in
+exchange for materially lower drawdown — this is a genuine trade-off, disclosed, not a
+return chase and not an artefact of a single weight set. The base scoring would pick
+mean-variance under relaxed constraints; the robust selection is specifically the product
+of the hard drawdown gate plus the balanced weights.
+
+### 5. CMA input reliability
+`data_quality` no longer conflates “no fallback” with “observed & fresh”. Per-input ladder:
+observed-fresh / observed-stale / estimated / forecast / structural-assumption / fallback.
+Live FRED run: `all_observed=False` (3 observed-fresh, 1 observed-stale
+[`govt_bond_yield`], 1 estimated, 9 structural assumption, 0 fallback);
+`material_inputs_observed=4/5`; **`equity_valuation_observed=False`** is disclosed explicitly —
+a free, current index earnings-yield series is not reliably available (FRED’s free series
+end 1938; Yahoo PE is auth/rate-limited), so the earnings-yield anchor is a labelled
+structural assumption, not a current observation. Any equity-vs-bond claim discloses this.
+
+## Original audit items (unchanged from the earlier pass)
+
 ## What was corrected (by audit item)
 
 1. **Automatic CMA acquisition** — `portfolio/cma_acquisition.py` pulls dated, sourced

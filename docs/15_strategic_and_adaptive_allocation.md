@@ -7,6 +7,14 @@
 > canonical asset-class mapping (no silent equity fallback), simulation-based drawdown &
 > constraint audit, a comprehensive report, and opt-in controlled AI. See
 > `docs/16_allocation_reliability_acceptance.md`.
+>
+> **Final quantitative correction (post-4dd23cb):** empirical (not interpolated) drawdown
+> exceedance with a 95% CI from a single reconciled path set; one shared covariance model
+> across every risk consumer; infeasible mandates refused (`recommendation=null`); corrected
+> `estimation_robustness` scoring and a 7-candidate multi-horizon CRN comparison with
+> scoring-sensitivity analysis; CMA reliability ladder with explicit
+> `equity_valuation_observed` disclosure. See `docs/16` and
+> `tests/test_allocation_quant_corrections.py`.
 
 Aggregate-only, sanitized record. Private NAV/position values stay in gitignored
 storage. Not an allocation or trade recommendation.
