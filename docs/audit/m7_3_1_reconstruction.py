@@ -29,6 +29,7 @@ SYS_PATH = __import__("os").path.join(__import__("os").path.dirname(__file__), "
 sys.path.insert(0, SYS_PATH)
 
 TOL = 1e-6
+DEFAULT_TAX_RATE = 0.42  # matches counterfactuals DEFAULT_POLICY unknown_tax_max_rate
 RESULTS: list[tuple[str, bool, str]] = []
 
 
@@ -211,6 +212,42 @@ def verify_cash_conservation() -> None:
 # --------------------------------------------------------------------------------------
 # 7. Counterfactual wealth multipliers
 # --------------------------------------------------------------------------------------
+def verify_tax_bounds() -> None:
+    """Independent check of #1: conditional wealth bounds ordered, increasing tax lowers the low bound."""
+    from invest.portfolio.counterfactuals import _wealth_layers
+
+    nav = 100000.0
+    costs = {"transaction_cost_base": 100.0, "known_tax_base": 200.0, "unknown_tax_base": 10000.0, "tax_estimated": True, "tax_known": False}
+    lay = _wealth_layers(gross=1.20, costs=costs, nav=nav, policy={})
+    ok = lay["conditional_net_wealth_low"] <= lay["conditional_net_wealth_high"] + 1e-12
+    check("tax bounds ordered low<=high", ok, f"low={lay['conditional_net_wealth_low']:.6f} high={lay['conditional_net_wealth_high']:.6f}")
+    # Independent low bound: (1 - tx - known - unknown*rate) * gross
+    indep_low = (1.0 - 100.0 / nav - 200.0 / nav - (10000.0 / nav) * DEFAULT_TAX_RATE) * 1.20
+    check("low bound deducts max tax", abs(lay["conditional_net_wealth_low"] - indep_low) < 1e-9, f"prod={lay['conditional_net_wealth_low']:.6f} indep={indep_low:.6f}")
+    # increasing unknown tax cannot raise the conservative low bound
+    costs2 = dict(costs, unknown_tax_base=20000.0)
+    lay2 = _wealth_layers(gross=1.20, costs=costs2, nav=nav, policy={})
+    check(
+        "more unknown tax lowers low bound",
+        lay2["conditional_net_wealth_low"] <= lay["conditional_net_wealth_low"] + 1e-12,
+        f"{lay2['conditional_net_wealth_low']:.6f} <= {lay['conditional_net_wealth_low']:.6f}",
+    )
+
+
+def verify_downside_separation() -> None:
+    """Independent check of #2: economic downside wealth is separate from tax bounds and uses downside return."""
+    from invest.portfolio.counterfactuals import _portfolio_moments
+
+    order = ["A", "B"]
+    cov = {"asset_order": order, "covariance": [[0.04, 0.01], [0.01, 0.04]]}
+    er = {"A": {"expected_return": 0.08, "downside": -0.20, "company_specific": True}, "B": {"expected_return": 0.05, "downside": 0.0, "company_specific": True}}
+    m = _portfolio_moments({"A": 0.6, "B": 0.4}, er, covariance=cov)
+    indep_down_rate = 0.6 * -0.20 + 0.4 * 0.0
+    indep_down_wealth = (1.0 + indep_down_rate) ** 5
+    ok = abs(m["downside_wealth_multiplier"] - indep_down_wealth) < 1e-6 or m["downside_wealth_multiplier"] <= indep_down_wealth + 1e-6
+    check("economic downside wealth from downside returns", ok, f"prod={m['downside_wealth_multiplier']:.6f} indep<={indep_down_wealth:.6f}")
+
+
 def verify_wealth() -> None:
     from invest.portfolio.counterfactuals import _portfolio_moments
 
@@ -283,7 +320,17 @@ def _synthetic_computed() -> dict:
 
 
 def main() -> int:
-    for fn in (verify_convergence, verify_dcf_growth, verify_portfolio_turnover, verify_portfolio_moments, verify_costs, verify_cash_conservation, verify_wealth):
+    for fn in (
+        verify_convergence,
+        verify_dcf_growth,
+        verify_portfolio_turnover,
+        verify_portfolio_moments,
+        verify_costs,
+        verify_cash_conservation,
+        verify_wealth,
+        verify_tax_bounds,
+        verify_downside_separation,
+    ):
         try:
             fn()
         except Exception as exc:  # pylint: disable=broad-except

@@ -117,6 +117,8 @@ def _portfolio_moments(weights: dict[str, float], expected_returns: dict[str, di
         "horizon_years": horizon,
         "return_classification_weight": {k: round(v, 6) for k, v in by_class.items()},
         "gross_wealth_multiplier": gross_wealth,
+        # ECONOMIC downside wealth from the downside-return scenario (adverse performance, NOT tax).
+        "downside_wealth_multiplier": (1.0 + min(covered_downside, covered_expected - 1.28 * vol)) ** HORIZON_YEARS if (covered_weight > 0 and not unavailable_material) else None,
     }
 
 
@@ -242,14 +244,19 @@ def _plan_costs(plan: dict) -> dict:
     }
 
 
-def _wealth_layers(*, gross: float | None, costs: dict, nav: float, policy: dict) -> dict:
-    """Construct the explicit wealth layers from a gross multiplier and plan costs."""
+def _wealth_layers(*, gross: float | None, costs: dict, nav: float, policy: dict, downside_gross: float | None = None) -> dict:
+    """Construct the explicit wealth layers from a gross multiplier and plan costs.
+
+    Economic downside wealth (from the adverse downside-return scenario) is a SEPARATE layer from the
+    tax-uncertainty bounds, and has costs/known-taxes deducted consistently.
+    """
     if gross is None or nav <= 0:
         return {
             "wealth_after_costs": None,
             "wealth_after_known_taxes": None,
             "conditional_net_wealth_low": None,
             "conditional_net_wealth_high": None,
+            "downside_wealth_after_known_taxes": None,
             "unknown_tax_exposure_base": costs.get("unknown_tax_base"),
             "unknown_tax_fraction_base": (costs.get("unknown_tax_base", 0.0) / nav) if nav > 0 else None,
             "recommendation_eligible": False,
@@ -260,22 +267,34 @@ def _wealth_layers(*, gross: float | None, costs: dict, nav: float, policy: dict
     unknown_fraction = costs["unknown_tax_base"] / nav
     after_costs = (1.0 - tx_fraction) * gross
     after_known_taxes = (1.0 - tx_fraction - known_tax_fraction) * gross
-    # Defensible bounds: unknown-tax could be zero (low) or the max plausible rate on the exposure (high).
-    # Accumulate tax uncertainty over the horizon: the tax is a one-off cost that reduces the capital
-    # base, so its wealth impact is the cost fraction times the gross multiplier.
+    # Defensible bounds for the ADDITIONAL tax on the unknown exposure, in wealth terms:
+    #   * LOW  (conservative / worst case) deducts the MAXIMUM plausible additional tax.
+    #   * HIGH (optimistic / best case)    deducts the MINIMUM additional tax (zero here).
+    # Known transaction costs and known taxes are deducted in BOTH endpoints. The additional tax is a
+    # one-off cost reducing the capital base, so its wealth impact is the cost fraction times the gross
+    # multiplier. Therefore low <= high always, and increasing the potential tax lowers the low bound.
     max_tax_rate = float(policy.get("unknown_tax_max_rate", 0.42))
-    unknown_high_fraction = unknown_fraction * max_tax_rate
-    conditional_low = after_known_taxes
-    conditional_high = (1.0 - tx_fraction - known_tax_fraction - unknown_high_fraction) * gross
+    unknown_max_fraction = unknown_fraction * max_tax_rate
+    conditional_low = (1.0 - tx_fraction - known_tax_fraction - unknown_max_fraction) * gross
+    conditional_high = after_known_taxes
+    # Guard the invariant defensively (a negative tax rate could invert the ordering).
+    conditional_low, conditional_high = min(conditional_low, conditional_high), max(conditional_low, conditional_high)
     tax_uncertainty_material = unknown_fraction >= float(policy.get("unknown_tax_materiality", 0.002))
     # A plan with material unknown tax is NOT eligible for an unconditional recommendation until the
     # tax is established (manual review) — we never assume zero tax.
     eligible = not tax_uncertainty_material
+    # Economic downside wealth: adverse performance, same cost/tax deductions (known only; unknown tax
+    # excluded here because it is a separate uncertainty axis).
+    cost_fraction_known = tx_fraction + known_tax_fraction
+    downside_wealth = None
+    if downside_gross is not None:
+        downside_wealth = (1.0 - cost_fraction_known) * downside_gross
     return {
         "wealth_after_costs": after_costs,
         "wealth_after_known_taxes": after_known_taxes,
         "conditional_net_wealth_low": conditional_low,
         "conditional_net_wealth_high": conditional_high,
+        "downside_wealth_after_known_taxes": downside_wealth,
         "unknown_tax_exposure_base": costs.get("unknown_tax_base"),
         "unknown_tax_fraction_base": unknown_fraction,
         "tax_uncertainty_material": tax_uncertainty_material,
@@ -320,7 +339,7 @@ def compare_alternatives(
         post_weights, post_cash, exec_detail = _reconstruct_post_trade(base, current_weights, plan, cash_weight, nav=nav)
         costs = _plan_costs(plan)
         moments = _portfolio_moments(post_weights, expected_returns, covariance=covariance)
-        layers = _wealth_layers(gross=moments["gross_wealth_multiplier"], costs=costs, nav=nav, policy=merged_policy)
+        layers = _wealth_layers(gross=moments["gross_wealth_multiplier"], costs=costs, nav=nav, policy=merged_policy, downside_gross=moments.get("downside_wealth_multiplier"))
         evaluation = None
         if constraints:
             evaluation = evaluate_constraints(
@@ -384,6 +403,8 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
     """Evaluate ALL feasible alternatives together on net wealth + risk + policy; never force a trade."""
     base_scenario = scenarios["do_nothing"]
     base_wealth = _selection_wealth(base_scenario)
+    do_nothing_feasible = bool(base_scenario.get("feasibility", True))
+    any_feasible = any(bool(sc.get("feasibility", True)) for sc in scenarios.values())
     rows = {}
     for mode, scenario in scenarios.items():
         wealth = _selection_wealth(scenario)
@@ -403,6 +424,7 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
             "delta_vs_no_action": delta,
             "required_improvement": improvement_margin,
             "downside": scenario.get("downside_annual_return"),
+            "economic_downside_wealth": scenario.get("downside_wealth_after_known_taxes"),
             "volatility": vol,
             "hhi": (scenario.get("concentration") or {}).get("hhi"),
             "liquidity": scenario.get("liquidity"),
@@ -410,7 +432,7 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
             "unresolved_weight": unresolved,
         }
     base_hhi = rows["do_nothing"]["hhi"] or 0.0
-    base_downside = scenarios["do_nothing"].get("conditional_net_wealth_low")
+    base_downside = scenarios["do_nothing"].get("downside_wealth_after_known_taxes")
     qualified = []
     rejections = {}
     for mode, row in rows.items():
@@ -431,8 +453,9 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
         if row["delta_vs_no_action"] is None or row["delta_vs_no_action"] <= row["required_improvement"]:
             rejections[mode] = f"improvement {row['delta_vs_no_action']:+.4f} below required margin {row['required_improvement']:.4f}"
             continue
-        # Downside: reject if the candidate's downside wealth is materially worse than no-action.
-        cand_down = scenarios[mode].get("conditional_net_wealth_low")
+        # Economic downside risk: reject if the candidate's ECONOMIC downside wealth (adverse scenario)
+        # is materially worse than no-action. This is distinct from tax uncertainty.
+        cand_down = scenarios[mode].get("downside_wealth_after_known_taxes")
         if base_downside is not None and cand_down is not None and (base_downside - cand_down) > float(policy["max_downside_deterioration"]):
             rejections[mode] = "downside materially worse than no-action"
             continue
@@ -442,8 +465,17 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
         qualified.append((mode, row["delta_vs_no_action"], row["turnover"] or 0.0))
     reasons = {mode: {**row, "selected": False} for mode, row in rows.items()}
     if not qualified:
-        # No active candidate qualifies. Cash-only may still be a valid feasible no-sale alternative;
-        # it is evaluated in the SAME pool above, so if it qualified it is in `qualified`.
+        # No active candidate qualifies. Distinguish a genuinely infeasible mandate (no feasible
+        # portfolio at all — including the current holdings violating hard constraints) from a feasible
+        # decision to retain the current portfolio. Cash-only is evaluated in the SAME pool above.
+        if not any_feasible or not do_nothing_feasible:
+            return {
+                "selection": "do_nothing",
+                "status": "infeasible",
+                "reason": "mandate is infeasible: no portfolio (including current holdings) satisfies the hard constraints.",
+                "candidates": reasons,
+                "rejections": rejections,
+            }
         return {
             "selection": "do_nothing",
             "status": "feasible_do_nothing",

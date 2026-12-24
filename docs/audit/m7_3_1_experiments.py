@@ -56,6 +56,7 @@ def _run(portfolio, md, *, label, **kwargs):
     return {
         "experiment": label,
         "recommendation": rec,
+        "feasibility_status": cf["recommendation"].get("status"),
         "optimizer_method": (report["summary"].get("recommended_method")),
         "expected_return_pct": round((chosen.get("expected_annual_return_on_covered") or 0.0) * 100, 3),
         "expected_wealth_per_100k": round(WEALTH_BASE * ((1 + (chosen.get("expected_annual_return_on_covered") or 0.0)) ** 5), 2),
@@ -78,7 +79,16 @@ def _run(portfolio, md, *, label, **kwargs):
         "unresolved_weight": chosen.get("unresolved_weight"),
         "executed_trades": chosen.get("executed_trades"),
         "all_alternatives": {
-            name: {"net": a.get("wealth_after_known_taxes"), "ret": a.get("expected_annual_return_on_covered"), "vol": a.get("volatility"), "trades": a.get("executed_trades")}
+            name: {
+                "net": a.get("wealth_after_known_taxes"),
+                "low_bound": a.get("conditional_net_wealth_low"),
+                "high_bound": a.get("conditional_net_wealth_high"),
+                "downside_wealth": a.get("downside_wealth_after_known_taxes"),
+                "ret": a.get("expected_annual_return_on_covered"),
+                "vol": a.get("volatility"),
+                "trades": a.get("executed_trades"),
+                "eligible": a.get("recommendation_eligible"),
+            }
             for name, a in alt.items()
         },
         "covariance_fingerprint": report["portfolio_construction"]["covariance"].get("fingerprint"),
@@ -129,6 +139,21 @@ def _assert_invariants(results: list[dict]) -> list[str]:
     for row in results:
         if row.get("recommendation") in {"apply", "lower_turnover", "high_confidence", "cash_only"} and row.get("net_wealth_multiplier") is None:
             failures.append(f"{row.get('experiment')}: recommended {row['recommendation']} with no known-tax net wealth (unimplementable/unknown)")
+    # 6. #1 tax-uncertainty bounds must be ordered in every alternative (low <= high); verified on the
+    #    controlled unknown-tax experiment.
+    ut = find("22_controlled_unknown_tax")
+    for name, alt in (ut.get("all_alternatives") or {}).items():
+        low, high = alt.get("low_bound"), alt.get("high_bound")
+        if low is not None and high is not None and low > high + 1e-9:
+            failures.append(f"22_controlled_unknown_tax/{name}: conditional low bound exceeds high bound")
+    # 7. #4 impossible mandate must be classified infeasible, not a feasible do-nothing.
+    imp = find("9_impossible_mandate")
+    if imp.get("feasibility_status") not in {"infeasible", None}:
+        failures.append(f"9_impossible_mandate: expected infeasible status, got {imp.get('feasibility_status')}")
+    # 8. #3 price-only estimates are never presented as complete total return: the controlled unknown-tax
+    #    experiment recommendation must not be an unconditional actionable apply.
+    if ut.get("recommendation") in {"apply", "lower_turnover", "high_confidence"} and ut.get("recommendation_eligible"):
+        failures.append("22_controlled_unknown_tax: recommended an unconditional actionable trade despite unknown tax")
     return failures
 
 
@@ -296,6 +321,7 @@ def _controlled_result(label, comparison):
         "experiment": label,
         "controlled": True,
         "recommendation": rec,
+        "feasibility_status": comparison["recommendation"].get("status"),
         "expected_return_pct": round((chosen.get("expected_annual_return_on_covered") or 0.0) * 100, 3),
         "net_wealth_multiplier": chosen.get("wealth_after_known_taxes"),
         "net_wealth_per_100k": round(WEALTH_BASE * chosen["wealth_after_known_taxes"], 2) if chosen.get("wealth_after_known_taxes") is not None else None,
@@ -304,7 +330,17 @@ def _controlled_result(label, comparison):
         "volatility_pct": round((chosen.get("volatility") or 0.0) * 100, 3),
         "executed_trades": chosen.get("executed_trades"),
         "estimated_cost_pct_of_nav": round((chosen.get("expected_cost_fraction_base") or 0.0) * 100, 4),
-        "all_alternatives": {name: {"net": a.get("wealth_after_known_taxes"), "trades": a.get("executed_trades")} for name, a in comparison["alternatives"].items()},
+        "all_alternatives": {
+            name: {
+                "net": a.get("wealth_after_known_taxes"),
+                "low_bound": a.get("conditional_net_wealth_low"),
+                "high_bound": a.get("conditional_net_wealth_high"),
+                "downside_wealth": a.get("downside_wealth_after_known_taxes"),
+                "trades": a.get("executed_trades"),
+                "eligible": a.get("recommendation_eligible"),
+            }
+            for name, a in comparison["alternatives"].items()
+        },
     }
 
 

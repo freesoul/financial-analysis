@@ -149,6 +149,7 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
         "dividend_yield": _num(analysis.get("dividend_yield")) if isinstance(analysis, dict) else None,
         "cost_of_equity": _num((analysis.get("cost_of_equity") if isinstance(analysis, dict) else None) or ((valuation.get("cost_of_capital") or {}).get("cost_of_equity"))),
         "allow_implied_payout": bool(analysis.get("allow_implied_payout")) if isinstance(analysis, dict) else False,
+        "buyback_price_to_value": _num(analysis.get("buyback_price_to_value")) if isinstance(analysis, dict) else None,
         "share_buyback": share_buyback,
         "shares_growth_annual": shares_growth,
         "revenue_growth_cagr": revenue_growth,
@@ -472,21 +473,30 @@ def _future_intrinsic(inputs: dict, year: int, value_multiplier: float = 1.0) ->
 
 
 def _cumulative_buyback(inputs: dict, year: int) -> float:
-    """Cumulative per-share shareholder value created by buybacks/dilution over ``year`` years.
+    """Per-share intrinsic-value effect of net buybacks/dilution over ``year`` years.
 
-    A net buyback of a fraction ``b`` per year removes ``b`` of the share count each year (reducing
-    shares by ``1 - b``), so existing shareholders' ownership grows by ``1/(1-b)^year - 1``. A
-    dilution (positive share growth ``d``) reduces per-share value by the same factor. Returned as a
-    per-share multiplicative gain on intrinsic value.
+    Share-count reduction is NOT free shareholder wealth. Buying back a fraction ``b`` of shares costs
+    ``b * shares * price`` in cash, which reduces enterprise/equity value by the same amount. Per-share
+    value after a repurchase at price ``p`` against intrinsic ``v``:
+        value_new = (v - b*p) / (1 - b)
+    so at a FAIR-value repurchase (p == v) value_new == v (value-neutral, NO free wealth); only a
+    repurchase BELOW intrinsic (p < v) is accretive. ``buyback_price_to_value`` (default 1.0 = fair
+    value) sets p/v; a value > 1 (buying dear) is dilutive. Dilution (positive share growth) reduces
+    per-share value. Returned as a per-share multiplicative factor minus 1.
     """
     growth = inputs.get("shares_growth_annual")
     if not growth:
         return 0.0
     if growth >= 0.0:
-        # Dilution: per-share value shrinks.
+        # Dilution: shares issued; per-share value shrinks (no cash inflow modelled).
         return 1.0 / ((1.0 + growth) ** year) - 1.0
-    # Buyback: shares shrink by (1 + growth); per-share value grows.
-    return 1.0 / ((1.0 + growth) ** year) - 1.0
+    # Net buyback: b per year retired; p/v ratio controls accretion.
+    b = -growth
+    price_to_value = _num(inputs.get("buyback_price_to_value"))
+    if price_to_value is None:
+        price_to_value = 1.0  # fair-value default: value-neutral
+    factor = ((1.0 - b * price_to_value) / (1.0 - b)) ** year - 1.0
+    return factor
 
 
 def _convergence_cap(years: int, inputs: dict) -> float:
@@ -683,6 +693,7 @@ def investment_return_scenarios(
         "primary_case": primary_case,
         "convergence_cases": cases,
         "distributions_available": inputs.get("dividend_yield") is not None,
+        "distribution_available": inputs.get("dividend_yield") is not None,
         "dividend_yield_used": _num(inputs.get("dividend_yield")),
         "buybacks_available": inputs.get("shares_growth_annual") is not None,
         "buyback_applied": bool(inputs.get("shares_growth_annual")),
@@ -808,7 +819,24 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
         "convergence_component": scenarios.get("convergence_component"),
         "company_specific": True,
         "basis": "dcf_roll_forward_company_valuation",
+        # Basis propagation: distinguish a complete TOTAL-return estimate from a PRICE-ONLY estimate
+        # (distributions unavailable). Downstream must not present price-only as total return.
+        "return_basis": scenarios.get("return_basis"),
+        "distribution_available": scenarios.get("distribution_available", scenarios.get("distributions_available")),
+        "total_return_conditional": _headline_conditional(scenarios),
     }
+
+
+def _headline_conditional(scenarios: dict) -> bool:
+    """True when the headline expected return excludes unverified distributions (price-only/conditional)."""
+    horizon = scenarios.get("headline_horizon_years")
+    if horizon is None:
+        horizons = scenarios.get("horizons") or {}
+        horizon = 5 if "5" in horizons else (next(iter(horizons), None))
+    row = (scenarios.get("horizons") or {}).get(str(horizon)) if horizon is not None else None
+    if row is None:
+        return not bool(scenarios.get("distribution_available", scenarios.get("distributions_available")))
+    return bool(row.get("total_return_conditional"))
 
 
 def market_baseline_fallback(expected_return: float) -> dict:

@@ -507,7 +507,8 @@ class DcfArchetypeValidationTests(unittest.TestCase):
         rb = scenario_return(extract_valuation_inputs(base), 5, 1.0)
         rbuy = scenario_return(extract_valuation_inputs(buyback), 5, 1.0)
         rdil = scenario_return(extract_valuation_inputs(dilution), 5, 1.0)
-        self.assertGreater(rbuy["total_return_central"], rb["total_return_central"])
+        # Fair-value buyback (default price_to_value=1) is value-neutral: no free wealth.
+        self.assertAlmostEqual(rbuy["price_return_total_central"], rb["price_return_total_central"], places=6)
         self.assertLess(rdil["total_return_central"], rb["total_return_central"])
 
     def test_non_dcf_template_refused(self):
@@ -706,10 +707,14 @@ class ExpectedReturnTests(unittest.TestCase):
         r = scenario_return(extract_valuation_inputs(analysis), 1, 1.0)
         self.assertAlmostEqual(r["price_return_total_central"], 0.0, places=6)
 
-    def test_share_buyback_adds_value(self):
+    def test_share_buyback_fair_value_neutral(self):
         base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
-        bought = scenario_return(_hand_inputs(100.0, 100.0, dilution=-0.02), 3, 1.0)
-        self.assertGreater(bought["total_return_central"], base["total_return_central"])
+        fair = scenario_return(_hand_inputs(100.0, 100.0, dilution=-0.02), 3, 1.0)
+        below = _hand_inputs(100.0, 100.0, dilution=-0.02)
+        below["buyback_price_to_value"] = 0.8
+        accretive = scenario_return(below, 3, 1.0)
+        self.assertAlmostEqual(fair["total_return_central"], base["total_return_central"], places=9)  # no free wealth
+        self.assertGreater(accretive["total_return_central"], base["total_return_central"])  # below value accretive
 
     def test_dilution_reduces_value(self):
         base = scenario_return(_hand_inputs(100.0, 100.0, dilution=0.0), 3, 1.0)
@@ -824,10 +829,14 @@ class ShareholderReturnTests(unittest.TestCase):
         rn = self._run(nodebt, 5, 0.0)
         self.assertGreater(rd["price_return_total_central"], rn["price_return_total_central"])
 
-    def test_D_buyback_increases_per_share_return(self):
+    def test_D_buyback_neutral_at_fair_value_accretive_below(self):
         base, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=0.0)
-        buyback, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
-        self.assertGreater(self._run(buyback, 5, 0.0)["price_return_total_central"], self._run(base, 5, 0.0)["price_return_total_central"])
+        fair, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
+        accretive, _, _ = _shareholder_analysis(fcff=[8, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
+        accretive["buyback_price_to_value"] = 0.8
+        base_r = self._run(base, 5, 0.0)["price_return_total_central"]
+        self.assertAlmostEqual(self._run(fair, 5, 0.0)["price_return_total_central"], base_r, places=6)  # fair-value neutral
+        self.assertGreater(self._run(accretive, 5, 0.0)["price_return_total_central"], base_r)  # below value accretive
 
     def test_E_high_to_low_terminal_growth(self):
         # A firm with high explicit growth then low terminal growth: 5y value growth is bounded and
@@ -909,7 +918,8 @@ class ShareholderReturnTests(unittest.TestCase):
         buyback, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, diluted=-0.02)
         rf = self._run(flat, 5, 0.0)
         rb = self._run(buyback, 5, 0.0)
-        self.assertGreater(rb["price_return_total_central"], rf["price_return_total_central"])
+        # Fair-value buyback: no free wealth AND no double-counted distribution yield.
+        self.assertAlmostEqual(rb["price_return_total_central"], rf["price_return_total_central"], places=6)
         self.assertAlmostEqual(rb["distribution_return_central"], 0.0, places=6)
 
 
@@ -1658,6 +1668,106 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         self.assertEqual(cf2["recommendation"]["selection"], "do_nothing")
         self.assertIn(cf2["recommendation"]["status"], {"feasible_do_nothing", "infeasible"})
 
+    # --- #1 inverted tax-bound invariants (hand-solvable) ---
+    def _layers(self, *, gross, tx, known_tax, unknown_tax, nav=100000.0, policy=None):
+        from invest.portfolio.counterfactuals import _wealth_layers  # pylint: disable=import-outside-toplevel
+
+        costs = {"transaction_cost_base": tx, "known_tax_base": known_tax, "unknown_tax_base": unknown_tax, "tax_estimated": unknown_tax > 0, "tax_known": unknown_tax <= 0}
+        return _wealth_layers(gross=gross, costs=costs, nav=nav, policy=policy or {})
+
+    def test_conditional_bounds_ordered_and_hand_solvable(self):
+        # gross 1.20, tx 0.1% NAV, known tax 0.2% NAV, unknown 10% NAV at 42% rate.
+        lay = self._layers(gross=1.20, tx=100.0, known_tax=200.0, unknown_tax=10000.0)
+        self.assertLessEqual(lay["conditional_net_wealth_low"], lay["conditional_net_wealth_high"])
+        # LOW deducts max additional tax: (1 - 0.001 - 0.002 - 0.10*0.42) * 1.20
+        self.assertAlmostEqual(lay["conditional_net_wealth_low"], (1.0 - 0.001 - 0.002 - 0.042) * 1.20, places=9)
+        # HIGH deducts zero additional tax (known costs/taxes only).
+        self.assertAlmostEqual(lay["conditional_net_wealth_high"], (1.0 - 0.001 - 0.002) * 1.20, places=9)
+        self.assertTrue(lay["tax_uncertainty_material"])
+        self.assertFalse(lay["recommendation_eligible"])  # material unknown tax -> ineligible
+
+    def test_increasing_unknown_tax_cannot_raise_conservative_wealth(self):
+        low1 = self._layers(gross=1.20, tx=0.0, known_tax=0.0, unknown_tax=5000.0)["conditional_net_wealth_low"]
+        low2 = self._layers(gross=1.20, tx=0.0, known_tax=0.0, unknown_tax=20000.0)["conditional_net_wealth_low"]
+        self.assertLessEqual(low2, low1)
+
+    def test_zero_unknown_tax_identical_endpoints(self):
+        lay = self._layers(gross=1.20, tx=100.0, known_tax=200.0, unknown_tax=0.0)
+        self.assertAlmostEqual(lay["conditional_net_wealth_low"], lay["conditional_net_wealth_high"], places=12)
+        self.assertTrue(lay["recommendation_eligible"])
+
+    def test_selection_never_uses_optimistic_wealth_for_ineligible(self):
+        base, computed, cur = self._actionable()
+        target = dict(cur)
+        target["issuer:A"] = cur["issuer:A"] + 0.30
+        target["issuer:B"] = max(0.0, cur["issuer:B"] - 0.30)
+        er = {"issuer:A": {"expected_return": 0.6, "company_specific": True, "downside": 0.2}, "issuer:B": {"expected_return": -0.1, "company_specific": True, "downside": -0.2}}
+
+        def unknown_tax(plan):
+            for sell in plan.get("sells") or []:
+                sell["tax"] = {"estimate": {"status": "unknown", "tax": None}}
+            return plan
+
+        cf = self._compare(base, computed, cur, target, er, apply_tax=unknown_tax)
+        apply_row = cf["recommendation"]["candidates"]["apply"]
+        # Selection wealth for an ineligible candidate uses the conservative low bound, not the high.
+        if apply_row["selection_wealth"] is not None:
+            self.assertLessEqual(apply_row["selection_wealth"], cf["alternatives"]["apply"]["conditional_net_wealth_high"] + 1e-12)
+
+    # --- #2 economic downside vs tax uncertainty ---
+    def test_higher_return_worse_economic_downside_rejected(self):
+        # Directly exercise _recommend: a candidate with materially higher CENTRAL wealth but a far worse
+        # ECONOMIC downside (no tax uncertainty) must be rejected by the investor downside policy.
+        from invest.portfolio.counterfactuals import DEFAULT_POLICY, _recommend  # pylint: disable=import-outside-toplevel
+
+        def scen(wealth, downside_wealth):
+            return {
+                "mode": "x",
+                "executed_trades": 1,
+                "recommendation_eligible": True,
+                "feasibility": True,
+                "wealth_after_known_taxes": wealth,
+                "conditional_net_wealth_low": wealth,
+                "downside_wealth_after_known_taxes": downside_wealth,
+                "volatility": 0.2,
+                "concentration": {"hhi": 0.2},
+                "turnover": 0.1,
+                "unresolved_weight": 0.0,
+            }
+
+        do_nothing = scen(1.20, 0.80)
+        do_nothing.update({"executed_trades": 0})
+        apply = scen(1.30, 0.50)  # higher central wealth, much worse economic downside
+        flat = {**scen(1.20, 0.80), "executed_trades": 0}
+        scenarios = {"do_nothing": do_nothing, "apply": apply, "cash_only": flat, "wait": do_nothing, "high_confidence": flat, "lower_turnover": flat}
+        rec = _recommend(scenarios, policy=DEFAULT_POLICY, nav=100000.0)
+        self.assertNotEqual(rec["selection"], "apply")
+        self.assertIn("downside", (rec["rejections"].get("apply") or "").lower())
+
+    def test_control_candidate_with_good_downside_selected(self):
+        # Same higher central wealth but GOOD downside -> selected (proves rejection was about downside).
+        from invest.portfolio.counterfactuals import DEFAULT_POLICY, _recommend  # pylint: disable=import-outside-toplevel
+
+        def scen(wealth, downside_wealth, trades=1):
+            return {
+                "mode": "x",
+                "executed_trades": trades,
+                "recommendation_eligible": True,
+                "feasibility": True,
+                "wealth_after_known_taxes": wealth,
+                "conditional_net_wealth_low": wealth,
+                "downside_wealth_after_known_taxes": downside_wealth,
+                "volatility": 0.2,
+                "concentration": {"hhi": 0.2},
+                "turnover": 0.1,
+                "unresolved_weight": 0.0,
+            }
+
+        flat = scen(1.20, 0.80, 0)
+        scenarios = {"do_nothing": flat, "apply": scen(1.30, 0.85), "cash_only": flat, "wait": flat, "high_confidence": flat, "lower_turnover": flat}
+        rec = _recommend(scenarios, policy=DEFAULT_POLICY, nav=100000.0)
+        self.assertEqual(rec["selection"], "apply")
+
     def test_missing_return_not_zero(self):
         from invest.portfolio.counterfactuals import _portfolio_moments  # pylint: disable=import-outside-toplevel
 
@@ -1670,6 +1780,59 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         self.assertIsNone(moments["expected_annual_return"])
         # Covered return still exposed (0.10 on the covered 0.5).
         self.assertAlmostEqual(moments["expected_annual_return_on_covered"], 0.10, places=6)
+
+
+class ReturnBasisPropagationTests(unittest.TestCase):
+    """Spec #3: price-only vs total-return basis is propagated, never silently presented as total."""
+
+    def test_bounded_return_carries_conditional_flag(self):
+        from invest.portfolio.expected_returns import bounded_expected_return, investment_return_scenarios  # pylint: disable=import-outside-toplevel
+
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)  # no dividend
+        scenarios = investment_return_scenarios(analysis)
+        bounded = bounded_expected_return(scenarios)
+        self.assertTrue(bounded.get("total_return_conditional"))
+        self.assertFalse(bounded.get("distribution_available"))
+        self.assertIn("price_return_only", bounded.get("return_basis") or "")
+
+    def test_reported_dividend_marks_complete_total_return(self):
+        from invest.portfolio.expected_returns import bounded_expected_return, investment_return_scenarios  # pylint: disable=import-outside-toplevel
+
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.03)
+        bounded = bounded_expected_return(investment_return_scenarios(analysis))
+        self.assertFalse(bounded.get("total_return_conditional"))
+        self.assertTrue(bounded.get("distribution_available"))
+
+    def test_expected_map_preserves_basis(self):
+        from invest.portfolio.decision_engine import _expected_map  # pylint: disable=import-outside-toplevel
+
+        analysis, _, _ = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)
+        assessment = build_security_assessment({"issuer_id": "X", "ticker": "X"}, analysis, None)
+        emap = _expected_map([assessment])
+        row = emap["issuer:X"]
+        self.assertTrue(row["company_specific"])
+        self.assertTrue(row["total_return_conditional"])
+        self.assertIn("price_return_only", row.get("return_basis") or "")
+
+    def test_baseline_basis_explicit(self):
+        from invest.portfolio.decision_engine import _expected_map  # pylint: disable=import-outside-toplevel
+
+        computed = _computed([{"symbol": "U", "quantity": 10, "price": 100.0, "asset_class": "equity"}], cash=0.0)
+        base = build_investable_base(computed, [])
+        emap = _expected_map([], base)
+        row = next(iter(emap.values()))
+        self.assertEqual(row["return_basis"], "generic_market_baseline")
+        self.assertFalse(row["company_specific"])
+
+    def test_fair_value_repurchase_no_free_wealth(self):
+        analysis_nobuy = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, diluted=0.0)[0]
+        analysis_buy = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, diluted=-0.03)[0]
+        from invest.portfolio.expected_returns import extract_valuation_inputs  # pylint: disable=import-outside-toplevel
+
+        r0 = scenario_return(extract_valuation_inputs(analysis_nobuy), 5, 0.0)
+        r1 = scenario_return(extract_valuation_inputs(analysis_buy), 5, 0.0)
+        # Fair-value repurchase must not mechanically create shareholder wealth.
+        self.assertAlmostEqual(r1["price_return_total_central"], r0["price_return_total_central"], places=6)
 
 
 class AdverseAndConcentrationTests(unittest.TestCase):

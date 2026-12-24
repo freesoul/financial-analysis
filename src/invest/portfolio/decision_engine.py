@@ -753,6 +753,9 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
             "available": True,
             "company_specific": bool(served),
             "basis": "company_valuation" if served else "market_baseline_fallback",
+            "return_basis": bounded.get("return_basis") if served else "generic_market_baseline",
+            "total_return_conditional": bounded.get("total_return_conditional") if served else False,
+            "distribution_available": bounded.get("distribution_available") if served else False,
             "confidence": bounded.get("confidence") or "low",
         }
     if base:
@@ -767,6 +770,9 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
                 "available": True,
                 "company_specific": False,
                 "basis": "market_baseline_fallback",
+                "return_basis": "generic_market_baseline",
+                "total_return_conditional": False,
+                "distribution_available": False,
                 "confidence": "low",
             }
     return out
