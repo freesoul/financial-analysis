@@ -35,6 +35,13 @@ from .economic_validation import run_adversarial_review, validate_economic_forec
 from .eligibility import assess_eligibility
 from .evidence import run_initial_acquisition
 from .financials import acquire_financial_package
+from .guidance import (
+    build_structured_guidance,
+    compare_guidance_to_forecast,
+    guidance_assumption_hints,
+    management_quality_from_ledger,
+    summary_for_research,
+)
 from .peers import discover_peers
 from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, assess_cost_of_capital_valuation_reliability
 from .research import build_company_research
@@ -786,6 +793,17 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         market["sic_sector"] = market.get("sector")
         market["sector"] = _classified_sector
         market["sector_source"] = "classify_company"
+    # Classification reconciliation (7.2G Objective 1): surface confidence, ambiguity, secondary
+    # businesses and sourced segment revenue so downstream conditions/reporting and any real SOTP can
+    # consume them, and so ambiguity is disclosed rather than a forced single label.
+    _classification_confidence = float(getattr(classification, "confidence", 0.0) or 0.0)
+    _classification_ambiguity = getattr(classification, "ambiguity", None)
+    _secondary_archetypes = list(getattr(classification, "secondary_archetypes", []) or [])
+    market["classification_confidence"] = _classification_confidence
+    market["classification_ambiguity"] = _classification_ambiguity
+    market["secondary_archetypes"] = _secondary_archetypes
+    if _classification_ambiguity and _classification_ambiguity.get("status") == "material_conflict":
+        interventions.append("classification_ambiguity:" + "/".join(_classification_ambiguity.get("competing_archetypes") or [""]))
     specialized_archetype = _is_specialized_archetype(archetype)
     if not specialized_archetype and (incomes <= 0 or op_income <= 0):
         raise ValidationError(
@@ -797,6 +815,15 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     cap_data = _load_cap_data(fixtures)
     profile = build_profile(company_for_profile, preliminary_fallback, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of)
     profile["classification"] = classification.to_dict()
+    # Sourced segment revenue (when classification reconciled a multi-business issuer) so
+    # _segment_decision can deconsolidate instead of always returning "single_business".
+    _segment_financials = {
+        str(row["name"]): {"revenue": row.get("revenue"), "ebitda": row.get("ebitda")}
+        for row in (getattr(classification, "segment_classifications", []) or [])
+        if isinstance(row, dict) and row.get("name") and row.get("revenue") is not None
+    }
+    if _segment_financials:
+        profile["segment_financials"] = _segment_financials
     segmentation = _segment_decision(classification, profile)
     profile["segmentation"] = segmentation
     if segmentation.get("approach") == "consolidated" and segmentation.get("reason") == "insufficient_segment_evidence":
@@ -873,6 +900,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # 9. Fallback forecast assumptions and AI forecast proposal.
     fallback_fixture = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     fallback_fixture["archetype"] = archetype
+    # R3: structured management guidance + promise-ledger integration. Built from acquired evidence and
+    # financial history; provides bounded assumption hints (only when the ledger credit is sufficient) and
+    # a later agree/differ/incomparable comparison against the internal model (never forcing the model).
+    structured_guidance = build_structured_guidance(
+        {"evidence": evidence, "financial_package": financial_package},
+        as_of=as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
+        currency=profile.get("reporting_currency"),
+    )
+    guidance_hints = guidance_assumption_hints(structured_guidance)
+    structured_guidance["hint_block"] = {
+        "available": guidance_hints.get("available"),
+        "credibility": guidance_hints.get("credibility"),
+        "hints": guidance_hints.get("hints"),
+        "note": guidance_hints.get("note"),
+    }
+    management_quality = management_quality_from_ledger(structured_guidance)
     # Fallback anchors based on profile actuals in valuation currency and history ratios are currency invariant.
     prompt_profile = {
         "company_id": company_id,
@@ -904,13 +947,13 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         },
     }
     proposal = propose_forecast_assumptions(
-        ai_client,
         company_id=company_id,
         profile=prompt_profile,
         evidence=evidence,
         dependencies_summary=_dependency_summary(dependencies),
         horizon=horizon,
         compact=True,
+        guidance_hints=(structured_guidance or {}).get("hint_block") if isinstance(structured_guidance, dict) else None,
     )
     base_assumptions, ai_validation = build_base_assumptions(
         fallback_fixture,
@@ -1186,6 +1229,27 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     )
     point_estimate_justified = not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused")
     point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
+    # R3: compare structured guidance against the internal model after valuation so absolute capex/revenue
+    # levels are available; disagreements are surfaced (agree/differ/incomparable) and never force the model.
+    guidance_comparison = compare_guidance_to_forecast(
+        structured_guidance,
+        {
+            "assumptions": final_base_assumptions,
+            "rows": (valuation.get("base_forecast") or {}).get("rows") or [],
+        },
+        horizon=horizon,
+        forecast_currency=profile.get("valuation_currency") or profile.get("reporting_currency"),
+    )
+    structured_guidance["comparability"] = guidance_comparison.get("comparability")
+    structured_guidance["comparison"] = guidance_comparison
+    structured_guidance["management_quality"] = management_quality
+    if guidance_comparison.get("summary", {}).get("unresolved_differences"):
+        interventions.append(f"guidance_model_differ_unresolved:{guidance_comparison['summary']['unresolved_differences']}")
+    if isinstance(research, dict):
+        research["management_guidance_and_accuracy"] = {
+            **(research.get("management_guidance_and_accuracy") or {}),
+            **summary_for_research(structured_guidance, comparison=guidance_comparison),
+        }
     analysis_status = _analysis_status(
         price_available=price_available,
         valuation_refused=bool(valuation.get("refused")),
@@ -1236,6 +1300,16 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "peers": peers,
         "peer_metrics_for_engine": _peer_metrics_for_engine(peers),
         "research": research,
+        "management_guidance": {
+            "available": structured_guidance.get("available"),
+            "credibility": structured_guidance.get("credibility"),
+            "management_quality": management_quality.get("management_quality"),
+            "management_track_record": structured_guidance.get("historical_accuracy"),
+            "comparison_summary": guidance_comparison.get("summary"),
+            "forward_guidance_by_metric": structured_guidance.get("by_metric"),
+            "commitments": structured_guidance.get("commitments"),
+            "limitations": structured_guidance.get("limitations"),
+        },
         "evidence": evidence,
         "evidence_summary": {
             "total_records": len(evidence),

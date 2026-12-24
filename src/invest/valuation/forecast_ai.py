@@ -109,6 +109,7 @@ def propose_forecast_assumptions(
     horizon: int = 5,
     snapshot: dict | None = None,
     compact: bool = False,
+    guidance_hints: dict | None = None,
 ) -> dict:
     """Ask AI (or replay snapshot) for forecast requirements/assumptions, then validate deterministically."""
     if snapshot is not None:
@@ -153,7 +154,7 @@ def propose_forecast_assumptions(
             "evidence": [{"evidence_id": r["evidence_id"], "kind": r.get("kind"), "text": (r.get("text") or "")[:900]} for r in selected],
             "dependencies_summary": dependencies_summary or {},
             "horizon_years": horizon,
-            "allowed_assumption_metrics": sorted(SUPPORTED_ASSUMPTION_METRICS),
+            "guidance_hints": guidance_hints or {},            "allowed_assumption_metrics": sorted(SUPPORTED_ASSUMPTION_METRICS),
             "provenance_labels_allowed": ["historical_observation", "management_guidance", "independent_forecast", "empirical_estimate", "scenario_assumption"],
             "constraints": [
                 (
