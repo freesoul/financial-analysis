@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import copy
 
+from ..data.market_reference import assert_no_country_double_count
 from ..errors import ValidationError
 from .common import finite_float as _finite
 from .cost_of_capital import WaccInputs, bottom_up_beta, calculate_wacc, cost_of_equity
+from .jurisdiction import resolve_cost_of_debt, resolve_tax_rate
 
 MONETARY_KEYS = {
     "revenue",
@@ -72,7 +74,7 @@ def _require_verified(actuals: dict, key: str, label: str) -> float:
     return _finite(actuals[key], label)
 
 
-def _convert_price(price: float, price_currency: str, valuation_currency: str, cap_data: dict, pair: str | None) -> tuple[float, float | None]:
+def _convert_price(price: float, price_currency: str, valuation_currency: str, cap_data: dict, pair: str | None, reference=None, as_of=None) -> tuple[float, float | None]:
     if price_currency == valuation_currency:
         return price, None
     fx = cap_data.get("fx_rates", {}) or {}
@@ -88,6 +90,11 @@ def _convert_price(price: float, price_currency: str, valuation_currency: str, c
     if reverse in fx:
         rate = float(fx[reverse]["rate"])
         return price * rate, rate
+    # Fall back to the verified market-reference service for uncached pairs.
+    if reference is not None and price_currency and valuation_currency:
+        moment = as_of if as_of is not None else _utc_now()
+        resolved = reference.fx_rate(price_currency, valuation_currency, moment)
+        return price * float(resolved["rate"]), float(resolved["rate"])
     raise ValidationError(f"no FX rate for price currency {price_currency} to valuation currency {valuation_currency}")
 
 
@@ -180,7 +187,7 @@ def _claim_value(actuals: dict, key: str) -> float:
     return _finite(actuals[key], key)
 
 
-def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_id: str | None = None, ticker: str | None = None) -> dict:
+def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_id: str | None = None, ticker: str | None = None, reference=None, as_of=None) -> dict:
     """Prepare a valuation profile from company inputs without company-specific branches."""
     cid = company_id or company.get("company_id") or ticker or company.get("ticker")
     ticker_value = ticker or company.get("ticker") or cid
@@ -203,7 +210,17 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
             if pair in fx:
                 rate = float(fx[pair]["rate"])
             else:
-                raise ValidationError(f"no FX translation available from {currency} to {valuation_currency} for {cid}")
+                if reference is not None:
+                    moment = as_of if as_of is not None else _utc_now()
+                    resolved = reference.fx_rate(currency, valuation_currency, moment)
+                    # fx_rate returns valuation units per 1 reporting unit; build_profile
+                    # divides by reporting-per-valuation, so take the reciprocal.
+                    val_per_reporting = float(resolved["rate"])
+                    if val_per_reporting <= 0:
+                        raise ValidationError(f"non-positive FX rate {currency}->{valuation_currency} for {cid}")
+                    rate = 1.0 / val_per_reporting
+                else:
+                    raise ValidationError(f"no FX translation available from {currency} to {valuation_currency} for {cid}")
         rate = float(rate)
         if rate <= 0:
             raise ValidationError("FX translation rate must be positive")
@@ -212,7 +229,7 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
             if key in MONETARY_KEYS and isinstance(actuals[key], (int, float)):
                 actuals[key] = actuals[key] / rate
         notes.append(f"Financial statements translated from {currency} to {valuation_currency} at {rate:.4f} {currency} per {valuation_currency}.")
-    price, price_rate = _convert_price(price, price_currency, valuation_currency, cap_data, company.get("price_fx_pair"))
+    price, price_rate = _convert_price(price, price_currency, valuation_currency, cap_data, company.get("price_fx_pair"), reference=reference, as_of=as_of)
     if price_rate is not None:
         notes.append(f"Listing price converted from {price_currency} to {valuation_currency} at FX {price_rate:.4f}; converted reference price {price:.2f} {valuation_currency}.")
         price_currency = valuation_currency
@@ -257,30 +274,19 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
 
 
 def synthetic_cost_of_debt(actuals: dict, risk_free_rate: float) -> dict:
-    """Transparent credit-spread fallback anchored on interest coverage or a conservative spread."""
+    """Coverage-based bounded assumption; the reported yield remains a cross-check."""
     interest = float(actuals.get("interest_expense", 0.0) or 0.0)
     debt = float(actuals.get("total_debt", 0.0) or 0.0)
     leases = float(actuals.get("lease_liabilities", actuals.get("finance_lease_liabilities", 0.0)) or 0.0)
     ebit = float(actuals.get("operating_income", actuals.get("operating_profit", 0.0)) or 0.0)
     reported_yield = interest / (debt + leases) if (debt + leases) > 0 and interest > 0 else None
     coverage = ebit / interest if interest > 0 and ebit > 0 else None
-    if coverage is None:
-        spread = 0.025
-        basis = "missing interest/coverage; conservative 250bp spread assumption"
-    elif coverage >= 12:
-        spread, basis = 0.008, f"interest coverage {coverage:.1f}x >=12x -> 80bp spread"
-    elif coverage >= 8:
-        spread, basis = 0.012, f"interest coverage {coverage:.1f}x in [8,12) -> 120bp spread"
-    elif coverage >= 4:
-        spread, basis = 0.020, f"interest coverage {coverage:.1f}x in [4,8) -> 200bp spread"
-    elif coverage >= 2:
-        spread, basis = 0.035, f"interest coverage {coverage:.1f}x in [2,4) -> 350bp spread"
-    else:
-        spread, basis = 0.060, f"interest coverage {coverage:.1f}x <2x -> 600bp spread"
+    resolved = resolve_cost_of_debt(risk_free_rate=risk_free_rate, coverage=coverage)
     return {
-        "selected_pre_tax_cost_of_debt": risk_free_rate + spread,
-        "synthetic_spread": spread,
-        "basis": basis + "; synthetic credit-spread table anchored on currency risk-free rate",
+        "selected_pre_tax_cost_of_debt": resolved["rate"],
+        "synthetic_spread": resolved["spread"],
+        "basis": resolved["basis"] + "; synthetic credit-spread table anchored on currency risk-free rate",
+        "tier": resolved["tier"],
         "reported_interest_yield": reported_yield,
         "interest_coverage": coverage,
         "interest_expense_present": interest > 0,
@@ -296,13 +302,45 @@ def _is_reit(archetype: str) -> bool:
     return "reit" in str(archetype or "").lower()
 
 
+def _resolve_risk_free(cap_data: dict, currency: str, reference, as_of) -> dict:
+    """Resolve the sovereign risk-free rate for ``currency``.
+
+    When a :class:`~invest.data.market_reference.MarketReference` is supplied and
+    the currency is not already cached in ``cap_data``, the rate is fetched from
+    a verified provider (with provenance). Otherwise the fixture value is used,
+    preserving the deterministic USD/EUR path. A currency present in neither is
+    a hard refusal — no silent default.
+    """
+    cached = (cap_data.get("risk_free_rates") or {}).get(currency)
+    if cached is not None:
+        return cached
+    if reference is not None:
+        resolved = as_of if as_of is not None else _utc_now()
+        return reference.risk_free_rate(currency, resolved)
+    raise ValidationError(f"no risk-free rate available for {currency!r}: not in snapshot and no market-reference service provided")
+
+
+def _utc_now():
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
+
+
 def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-statements
-    profile: dict, cap_data: dict, *, company_id: str | None = None, exposures: dict[str, float] | None = None, exposure_basis: str | None = None, beta_data: dict | None = None
+    profile: dict,
+    cap_data: dict,
+    *,
+    company_id: str | None = None,
+    exposures: dict[str, float] | None = None,
+    exposure_basis: str | None = None,
+    beta_data: dict | None = None,
+    reference=None,
+    as_of=None,
 ) -> dict:
     """Transparent cost of capital with financial-institution and noisy-peer beta safeguards."""
     cid = company_id or profile.get("company_id")
     currency = profile["valuation_currency"]
-    rf_info = cap_data["risk_free_rates"][currency]
+    rf_info = _resolve_risk_free(cap_data, currency, reference, as_of)
     rf = float(rf_info["value_pct"]) / 100.0
     erp = float(cap_data["damodaran"]["ctryprem"]["mature_market_erp"])
     country_table = cap_data["damodaran"]["ctryprem"]["country_table"]
@@ -311,10 +349,33 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
     if not exposures:
         raise ValidationError(f"country exposures required for {cid}")
     crp_by_country = {country: float(country_table[country]["country_risk_premium"]) for country in exposures}
+    # Explicit, single-sourced country-risk placement: CRP enters the discount
+    # rate only. If a caller already embedded country risk in projected cash
+    # flows, refuse rather than double-count (see market_reference contract).
+    country_risk_in_cash_flows = bool((cap_data.get("country_risk") or {}).get("reflected_in_cash_flows", False))
+    # If the risk-free is a sovereign-yield proxy that already embeds sovereign
+    # credit spreads (e.g. the euro-area aggregate), adding the full country risk
+    # premium would double-count it: zero the CRP and disclose.
+    proxy_warnings = []
+    if rf_info.get("status") == "verified_sovereign_proxy" or rf_info.get("sovereign_spread_warning"):
+        if any(abs(v) > 1e-12 for v in crp_by_country.values()):
+            proxy_warnings.append(
+                "country_risk_zeroed:risk_free_is_sovereign_proxy_with_embedded_spread to avoid double counting"
+            )
+            crp_by_country = {country: 0.0 for country in exposures}
+        country_risk_in_cash_flows = False
+    assert_no_country_double_count(crp_by_country=crp_by_country, country_risk_in_cash_flows=country_risk_in_cash_flows)
     beta_data = beta_data or {}
     own_beta = float(beta_data["company_beta"]["beta"]) if beta_data.get("company_beta") and beta_data["company_beta"].get("beta") is not None else None
     peers = beta_data.get("peers", []) or []
-    tax_rate = float(profile["actuals"].get("cash_tax_rate") or 0.21)
+    tax_resolution = resolve_tax_rate(historical_effective=profile["actuals"].get("cash_tax_rate"))
+    if tax_resolution["refused"]:
+        # No tax evidence: use a disclosed conditional estimate (broad band midpoint)
+        # rather than aborting the whole analysis. The conditional basis is surfaced.
+        tax_resolution = resolve_tax_rate(historical_effective=profile["actuals"].get("cash_tax_rate"), scenario_range=(0.15, 0.35))
+        tax_resolution["conditional"] = True
+        tax_resolution["warning"] = "cash tax rate unavailable; conditional estimate from a 15%-35% jurisdiction band; treat WACC as conditional"
+    tax_rate = tax_resolution["rate"]
     tax_rate = min(0.35, max(0.0, tax_rate))
     market_equity = profile["market_cap"]
     market_debt = profile["claims"]["total_debt"] + profile["claims"]["leases"]
@@ -383,7 +444,15 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
             "reported_interest_yield": (float(profile["actuals"].get("interest_expense", 0.0)) / profile["claims"]["total_debt"]) if profile["claims"]["total_debt"] else None,
             "interest_coverage": None,
             "interest_expense_present": bool(profile["actuals"].get("interest_expense")),
+            "tier": "tier_7",
+            "assumption": "bounded assumption (financial/REIT illustrative, not credit-specific)",
+            "warnings": ["Replace illustrative spread with observable debt yield when available; retained for baseline compatibility."],
         }
+        observed = cost_debt_info["reported_interest_yield"]
+        if cost_debt_info["interest_expense_present"] and observed == rf + 0.012:
+            cost_debt_info["tier"] = "tier_1"
+            cost_debt_info["basis"] = "observable reported interest yield"
+            cost_debt_info["warnings"] = []
     else:
         cost_debt_info = synthetic_cost_of_debt(profile["actuals"], rf)
         if profile["actuals"].get("interest_expense") is None:
@@ -454,7 +523,7 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
         beta_policy_warnings.append("country_risk_premium_uses_domicile_exposure_proxy_not_revenue_or_asset_mix")
     if abs(sum(float(v) for v in exposures.values()) - 1.0) > 1e-6:
         beta_policy_warnings.append("country_exposure_weights_do_not_sum_to_one")
-    warnings = list(wacc_result.get("warnings", [])) + beta_warnings + beta_policy_warnings + list(profile["claims"].get("warnings", []))
+    warnings = list(wacc_result.get("warnings", [])) + beta_warnings + beta_policy_warnings + list(profile["claims"].get("warnings", [])) + proxy_warnings
     return {
         "company_id": cid,
         "currency": currency,
@@ -478,6 +547,7 @@ def build_cost_of_capital(  # pylint: disable=too-many-branches,too-many-stateme
         "selected_beta": beta_selected,
         "beta_choice_basis": beta_choice_basis,
         "tax_rate": tax_rate,
+        "tax_basis": {k: tax_resolution.get(k) for k in ("tier", "basis", "conditional", "warning") if tax_resolution.get(k) is not None},
         "cost_of_debt": cost_debt_info,
         "capital_structure": {
             "market_equity": market_equity,

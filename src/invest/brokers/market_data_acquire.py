@@ -65,6 +65,8 @@ _EXCHANGE_SUFFIX = {
     "AMEX": "",
     "BATS": "",
     "SMART": "",
+    "TSE": ".T", "TOKYO": ".T", "HKEX": ".HK", "HK": ".HK", "SGX": ".SI",
+    "ASX": ".AX", "SYDNEY": ".AX", "TSX": ".TO", "TORONTO": ".TO",
 }
 _EODHD_SUFFIX = {
     "SBF": ".PA",
@@ -98,8 +100,10 @@ _EODHD_SUFFIX = {
     "AMEX": ".US",
     "BATS": ".US",
     "SMART": ".US",
+    "TSE": ".TSE", "TOKYO": ".TSE", "HKEX": ".HK", "HK": ".HK", "SGX": ".SG",
+    "ASX": ".AU", "SYDNEY": ".AU", "TSX": ".TO", "TORONTO": ".TO",
 }
-_CURRENCY_VENUE_SUFFIX = {"EUR": ".DE", "USD": "", "GBP": ".L", "CHF": ".SW", "DKK": ".CO"}
+_CURRENCY_VENUE_SUFFIX = {"EUR": ".DE", "USD": "", "GBP": ".L", "CHF": ".SW", "DKK": ".CO", "JPY": ".T", "HKD": ".HK", "SGD": ".SI", "AUD": ".AX", "CAD": ".TO"}
 _CURRENCY_EODHD_VENUE = {"EUR": ".XETRA", "USD": ".US", "GBP": ".LSE", "CHF": ".SW", "DKK": ".CO"}
 _CRYPTO = {"BTC", "ETH", "SOL", "XRP", "ADA", "DOGE", "LTC", "BNB", "XLM", "DOT", "AVAX", "LINK"}
 _BOGUS_SUFFIXES = {"RTH"}

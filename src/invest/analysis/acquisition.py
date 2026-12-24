@@ -9,6 +9,7 @@ from ..artifacts import iso_utc
 from ..data.http import CachedHttpClient
 from ..data.sec import SecEdgarClient
 from ..errors import ProviderError, ValidationError
+from .benchmarks import BENCHMARKS, VENUES, resolve_benchmark, translate_beta_prices, venue_symbol
 from .market_data import beta_from_daily_closes, fetch_daily_history, fetch_listing_price, fetch_month_end_series
 
 
@@ -99,23 +100,34 @@ def _blume_adjust_beta(raw_beta: float) -> float:
     return 0.67 * float(raw_beta) + 0.33 * 1.0
 
 
-def _short_window_beta(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
+def _short_window_beta(ticker: str, http: CachedHttpClient, as_of: datetime, *, benchmark: str | None = None, trading_currency=None, return_currency=None, fx_series=None) -> dict:
     """Best-effort short-window beta from any daily price source (Yahoo, then EODHD).
 
     Never fatal: an unavailable history is reported as ``not_computed`` with a diagnostic so the
-    pipeline can continue with monthly beta or a disclosed fallback.
+    pipeline can continue with monthly beta or a disclosed fallback. Benchmark is resolved by the
+    caller; stock and benchmark series are FX-translated before regression when currencies differ.
     """
     beta_result = {"beta": None, "source": None, "window_days": None, "status": "not_computed"}
+    benchmark = benchmark or "SPY"
+    benchmark_currency = BENCHMARKS.get(benchmark, (None, benchmark))[0]
     try:
         stock = fetch_daily_history(ticker, http=http, as_of=as_of, lookback_days=370)
-        market = fetch_daily_history("SPY", http=http, as_of=as_of, lookback_days=370)
+        market = fetch_daily_history(benchmark, http=http, as_of=as_of, lookback_days=370)
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         beta_result["error"] = f"{type(exc).__name__}: {exc}"
         return beta_result
     if stock.get("status") != "ok" or market.get("status") != "ok":
         beta_result["error"] = stock.get("error") or market.get("error") or "daily history unavailable"
         return beta_result
-    stats = beta_from_daily_closes(stock["closes"], market["closes"])
+    stock_map, market_map, _fx_warn = translate_beta_prices(
+        stock["closes"], market["closes"],
+        stock_currency=stock.get("currency") or trading_currency, benchmark_currency=market.get("currency") or benchmark_currency,
+        return_currency=return_currency or trading_currency, fx_series=fx_series,
+    )
+    if not stock_map or not market_map:
+        beta_result["error"] = "mixed-currency short-window beta suppressed (FX unavailable)"
+        return beta_result
+    stats = beta_from_daily_closes(stock_map, market_map)
     if stats.get("status") != "ok":
         beta_result["error"] = stats.get("error")
         return beta_result
@@ -123,7 +135,7 @@ def _short_window_beta(ticker: str, http: CachedHttpClient, as_of: datetime) -> 
     beta_result.update(
         {
             "beta": stats["beta"],
-            "source": f"{provider} daily returns vs SPY",
+            "source": f"{provider} daily returns vs {benchmark}",
             "window_days": stats.get("window_days"),
             "status": "computed_short_window_provider_limited",
             "correlation": stats.get("correlation"),
@@ -217,10 +229,22 @@ def _yahoo_monthly_series(ticker: str, http: CachedHttpClient, as_of: datetime, 
     }
 
 
-def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_observations: int = 24, months: int | None = None) -> dict:
-    """Compute OLS beta/correlation/R2 from aligned monthly log returns."""
+def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_observations: int = 24, months: int | None = None, stock_currency=None, benchmark_currency=None, return_currency=None, fx_series=None) -> dict:
+    """Compute OLS beta/correlation/R2 from aligned monthly log returns.
+
+    When stock and benchmark currencies differ, both series are translated to a
+    common ``return_currency`` (FX-consistent) before regression; a mixed-currency
+    beta is suppressed (empty series -> ``error``) rather than computed.
+    """
     if not stock_prices or not market_prices:
         return {"status": "error", "error": "missing monthly price series"}
+    fx_warnings = []
+    if stock_currency or benchmark_currency or return_currency:
+        stock_prices, market_prices, fx_warnings = translate_beta_prices(
+            stock_prices, market_prices, stock_currency=stock_currency, benchmark_currency=benchmark_currency, return_currency=return_currency, fx_series=fx_series
+        )
+        if not stock_prices or not market_prices:
+            return {"status": "error", "error": "mixed-currency beta suppressed (FX unavailable)", "warnings": fx_warnings}
     dates = sorted(set(stock_prices) & set(market_prices))
     if months is not None:
         dates = dates[-months - 1 :]
@@ -253,11 +277,17 @@ def _monthly_beta_from_series(stock_prices: dict, market_prices: dict, *, min_ob
     }
 
 
-def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: datetime) -> dict:
-    """Compute multiple short daily windows from any available daily history (Yahoo, then EODHD)."""
+def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: datetime, *, selection: dict | None = None, listing_venue=None, trading_currency=None, return_currency=None, fx_series=None) -> dict:
+    """Compute multiple short daily windows from any available daily history (Yahoo, then EODHD).
+
+    Benchmark is resolved by exposure/venue/currency (not hardcoded SPY); where stock
+    and benchmark currencies differ the series are FX-translated before regression.
+    """
     try:
-        stock_series = fetch_daily_history(ticker, http=http, as_of=as_of, lookback_days=370)
-        market_series = fetch_daily_history("SPY", http=http, as_of=as_of, lookback_days=370)
+        benchmark = (selection or {}).get("benchmark_symbol") or "SPY"
+        benchmark_currency = BENCHMARKS.get(benchmark, (None, benchmark))[0]
+        stock_series = fetch_daily_history(venue_symbol(ticker, listing_venue) if listing_venue else ticker, http=http, as_of=as_of, lookback_days=370)
+        market_series = fetch_daily_history(benchmark, http=http, as_of=as_of, lookback_days=370)
         if stock_series.get("status") != "ok" or market_series.get("status") != "ok":
             return {
                 "status": "error",
@@ -266,6 +296,13 @@ def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: dateti
             }
         stock_map = stock_series["closes"]
         market_map = market_series["closes"]
+        stock_map, market_map, _fx_warn = translate_beta_prices(
+            stock_map, market_map,
+            stock_currency=stock_series.get("currency") or trading_currency, benchmark_currency=market_series.get("currency") or benchmark_currency,
+            return_currency=return_currency or trading_currency, fx_series=fx_series,
+        )
+        if not stock_map or not market_map:
+            return {"status": "error", "error": "mixed-currency daily beta suppressed (FX unavailable)", "windows": {}}
         dates = sorted(set(stock_map) & set(market_map))
         windows = {}
         for window in (63, 126, 251):
@@ -293,7 +330,7 @@ def _eodhd_daily_beta_windows(ticker: str, http: CachedHttpClient, as_of: dateti
         return {
             "status": "ok" if windows else "error",
             "windows": windows,
-            "source": f"{provider} daily adjusted close vs SPY",
+            "source": f"{provider} daily adjusted close vs {benchmark}",
             "provider_limitation": "Short daily windows are lower-confidence than monthly multi-year beta.",
         }
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
@@ -332,22 +369,34 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
     or market beta; all raw candidates and the resulting uncertainty range remain visible.
     """
     market = market or {}
-    spy = _yahoo_monthly_series("SPY", http, as_of, 5)
-    own_series = _yahoo_monthly_series(ticker, http, as_of, 5)
+    listing_venue = market.get("exchange")
+    trading_currency = market.get("price_currency")
+    return_currency = trading_currency
+    selection = resolve_benchmark(listing_venue=listing_venue, trading_currency=trading_currency, return_currency=return_currency, economic_exposure=market.get("economic_exposure"))
+    benchmark = selection["benchmark_symbol"]
+    benchmark_currency = BENCHMARKS.get(benchmark, (None, benchmark))[0]
+    spy = _yahoo_monthly_series(benchmark, http, as_of, 5)
+    own_series = _yahoo_monthly_series(venue_symbol(ticker, listing_venue), http, as_of, 5)
+    fx_series = market.get("fx_series")
     candidates = []
     if own_series.get("status") == "ok" and spy.get("status") == "ok":
         for years, suffix, min_obs in ((5, "monthly_5y", 36), (3, "monthly_3y", 24)):
-            stats = _monthly_beta_from_series(own_series["prices"], spy["prices"], min_observations=min_obs, months=years * 12)
+            stats = _monthly_beta_from_series(
+                own_series["prices"], spy["prices"], min_observations=min_obs, months=years * 12,
+                stock_currency=own_series.get("currency") or trading_currency, benchmark_currency=spy.get("currency") or benchmark_currency,
+                return_currency=return_currency, fx_series=fx_series,
+            )
             if stats.get("status") == "ok":
                 cand = {
                     "name": suffix,
-                    "source": "Yahoo Finance monthly adjusted close vs SPY",
+                    "source": f"Yahoo Finance monthly adjusted close vs {benchmark}",
                     "window_years": years,
+                    "benchmark": benchmark,
                     **stats,
                 }
                 cand["reliability"], cand["reliability_weight"] = _beta_reliability(cand)
                 candidates.append(cand)
-    eodhd_windows = _eodhd_daily_beta_windows(ticker, http, as_of)
+    eodhd_windows = _eodhd_daily_beta_windows(ticker, http, as_of, selection=selection, trading_currency=trading_currency, return_currency=return_currency, fx_series=fx_series)
     for name, stats in (eodhd_windows.get("windows") or {}).items():
         cand = {
             "name": name,
@@ -385,14 +434,14 @@ def estimate_robust_beta(  # pylint: disable=too-many-branches,too-many-statemen
             break
         seen_peers.add(peer_ticker)
         peer_series = _yahoo_monthly_series(peer_ticker, http, as_of, 5)
-        peer_stats = _monthly_beta_from_series(peer_series.get("prices") or {}, spy.get("prices") or {}, min_observations=36, months=60)
+        peer_stats = _monthly_beta_from_series(peer_series.get("prices") or {}, spy.get("prices") or {}, min_observations=36, months=60, stock_currency=peer_series.get("currency"), benchmark_currency=spy.get("currency") or benchmark_currency, return_currency=return_currency, fx_series=fx_series)
         peer_row = {
             "peer": peer_ticker,
             "beta": peer_stats.get("beta") if peer_stats.get("status") == "ok" else None,
             "correlation": peer_stats.get("correlation") if peer_stats.get("status") == "ok" else None,
             "observations": peer_stats.get("observations") if peer_stats.get("status") == "ok" else peer_series.get("observations"),
             "window": "monthly_5y",
-            "source": "Yahoo Finance monthly adjusted close vs SPY",
+            "source": f"Yahoo Finance monthly adjusted close vs {benchmark}",
             "status": peer_stats.get("status"),
             "error": peer_series.get("error") or peer_stats.get("error"),
         }

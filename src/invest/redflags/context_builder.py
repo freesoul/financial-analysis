@@ -985,7 +985,7 @@ def build_payload_from_analysis(
 
     resolved_industry, classification = _resolve_industry(industry, analysis, market, identity)
     industry_unsupported = bool((classification or {}).get("unsupported"))
-    business = {}
+    business = _business_scopes(resolved_industry, metrics, facts, prior_facts)
     peers = _peer_stats(analysis, metrics, facts, market_value_equity_m)
     quarterly = _quarterly_info(analysis, package)
     annual_years = len({period for period, values in period_values.items() if values.get("revenue") is not None or values.get("total_assets") is not None})
@@ -1100,6 +1100,51 @@ def _altman_variant(industry: str | None) -> str:
     if (industry or "").strip().lower() in {"software", "retail", "pharma", "other"}:
         return "non_manufacturer_emerging"
     return "public_manufacturing"
+
+
+def _business_scopes(industry: str | None, metrics: dict, facts: dict, prior_facts: dict) -> dict:
+    """Build red-flag ``business`` scopes from sourced, reconciled metrics only.
+
+    Only scopes whose inputs are genuinely observable from statements/research are
+    produced; everything else is left absent so the corresponding rule returns
+    UNKNOWN rather than inventing a value. Narrative/AI text is never inserted.
+    """
+    scopes: dict = {}
+    tag = str(industry or "").lower()
+    m = metrics or {}
+    f = facts or {}
+    if tag in {"software", "software-as-a-service"}:
+        software = {}
+        if m.get("revenue_growth") is not None:
+            software["revenue_growth"] = m["revenue_growth"]
+        if software:
+            scopes["software"] = software
+    if tag == "luxury":
+        luxury = {}
+        if m.get("gross_margin") is not None:
+            luxury["gross_margin"] = m["gross_margin"]
+        if m.get("prior_gross_margin") is not None:
+            luxury["prior_gross_margin"] = m["prior_gross_margin"]
+        if luxury:
+            scopes["luxury"] = luxury
+    if tag in {"reit", "real estate"}:
+        reit_debt = {}
+        if m.get("net_debt_over_ebitda") is not None:
+            reit_debt["net_debt_over_ebitda"] = m["net_debt_over_ebitda"]
+        if m.get("interest_coverage") is not None:
+            reit_debt["interest_coverage"] = m["interest_coverage"]
+        if reit_debt:
+            scopes["reit_debt"] = reit_debt
+    # Complement with specialized scopes sourced from facts (reit_affo, bank_capital,
+    # software NRR) via the shared classification helper; sourced values only.
+    try:  # classification is optional to keep this module import-light
+        from ..analysis.classification import business_scopes_from_facts  # pylint: disable=import-outside-toplevel
+
+        for scope_name, scope_value in business_scopes_from_facts(tag, {**f, **(m or {}), "industry": tag}).items():
+            scopes.setdefault(scope_name, scope_value)
+    except Exception:  # pragma: no cover - defensive; classification import must not break red flags
+        pass
+    return scopes
 
 
 def _resolve_industry(explicit: str | None, analysis: dict, market: dict, identity: dict) -> tuple[str | None, dict | None]:

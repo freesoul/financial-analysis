@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -157,8 +158,10 @@ class TemplateRegistry:
             reasons = []
             if template_id and template_id != spec.template_id:
                 reasons.append("not_requested")
-            # Allow explicitly requested template override but record mismatch.
-            if archetype and not template_id and not any(archetype in item.lower() or item.lower() in archetype for item in spec.economic_applicability):
+            # Allow explicitly requested template override but record mismatch,
+            # using the SAME compatibility predicate as assess() so the two APIs can
+            # never disagree about whether an archetype is compatible.
+            if archetype and not template_id and self._compatibility(spec, archetype, None):
                 reasons.append(f"business_archetype_mismatch:{archetype}")
             missing = [name for name in spec.required_inputs if name not in provided]
             if missing:
@@ -168,6 +171,102 @@ class TemplateRegistry:
             else:
                 applicable.append({"template_id": spec.template_id, "version": spec.version, "status": spec.status})
         return {"library_version": LIBRARY_VERSION, "applicable": applicable, "rejected": rejected}
+
+    @staticmethod
+    def _compatibility(spec: TemplateSpec, archetype: str, template_label: str | None) -> list[str]:
+        """Return business-compatibility problems for an archetype/label.
+
+        Matches on semantic equivalence (a stated label is compatible if it is a
+        token-wise match), NOT naive substring containment, so a label like
+        "not a bank" or "bankruptcy-adjacent" does not spuriously match "bank".
+        """
+        from .archetypes import canonical_family
+
+        reasons = []
+        declared = {item.lower() for item in spec.economic_applicability}
+        labels = [x for x in (archetype, (template_label or "")) if x]
+        if not labels:
+            return reasons
+        # Generic tokens that must never on their own establish compatibility.
+        stop = {"company", "business", "the", "and", "for", "with", "based", "operating"}
+        declared_tokens = {tok for item in declared for tok in re.split(r"[\s\-/,]+", item) if len(tok) > 2 and tok not in stop}
+        for label in labels:
+            low = label.lower()
+            # Negation ("not a bank") must never match.
+            if "not " in low or "non-" in low:
+                reasons.append(f"business_incompatible:{label}")
+                break
+            family = canonical_family(label)
+            # A canonical family (bank/reit/insurer/commodity/utility) is compatible
+            # only when a declared applicability item names that family directly, not
+            # when the family keyword merely appears inside a longer *conditional*
+            # phrase (e.g. "commodity producer with normalized terminal cash flow"
+            # belongs to the operating DCF, not the commodity template).
+            if family in {"bank", "reit", "insurer", "commodity", "utility"}:
+                def _names_family(item: str, family: str = family) -> bool:
+                    item_tokens = [tok for tok in re.split(r"[\s\-/,]+", item) if tok]
+                    if not item_tokens:
+                        return False
+                    # Direct family naming: a short applicability phrase (<=2 tokens)
+                    # that names the family (token or substring, covering "reinsurance"
+                    # for insurer). Long conditional phrases belong to other templates.
+                    if len(item_tokens) > 2:
+                        return False
+                    return family in item_tokens or family in item
+                if not any(_names_family(item) for item in declared):
+                    reasons.append(f"business_incompatible:{label}")
+                    break
+                continue
+            tokens = {tok for tok in re.split(r"[\s\-/,]+", low) if len(tok) > 2 and tok not in stop}
+            if not tokens:
+                # Nothing but generic words: compatible ONLY if the label appears
+                # verbatim in a declared applicability phrase.
+                if not any(low and low in item for item in declared):
+                    reasons.append(f"business_incompatible:{label}")
+                    break
+                continue
+            if not (tokens & declared_tokens):
+                reasons.append(f"business_incompatible:{label}")
+                break
+        return reasons
+
+    def assess(self, profile: dict, *, available_inputs: set[str] | None = None, requested: list[dict] | None = None) -> dict:
+        """Independently validate template eligibility with explicit applicability contracts.
+
+        Distinguishes *available* (compatible and all inputs present), *missing_inputs*
+        (compatible but inputs absent - a candidate for the acquisition loop), and
+        *incompatible*/*not_production_ready*. An explicitly requested template is
+        validated for compatibility but never bypasses the input requirement.
+        """
+        archetype = str(profile.get("archetype") or "")
+        label = str(profile.get("classification", {}).get("archetype") or "") if isinstance(profile.get("classification"), dict) else ""
+        provided = set(available_inputs) if available_inputs is not None else set(profile.get("available_inputs", []))
+        requested_rank = {str(item.get("template_id")): idx for idx, item in enumerate(requested or [])}
+        available, missing_inputs, incompatible, not_ready = [], [], [], []
+        for template in self._templates.values():
+            spec = template.spec
+            entry = {"template_id": spec.template_id, "version": spec.version, "status": spec.status}
+            compat = self._compatibility(spec, archetype, label)
+            if compat:
+                incompatible.append({**entry, "reasons": compat})
+                continue
+            if spec.status != "production":
+                not_ready.append({**entry, "reasons": [f"status:{spec.status}"]})
+                continue
+            missing = [name for name in spec.required_inputs if name not in provided]
+            if missing:
+                missing_inputs.append({**entry, "missing": missing})
+            else:
+                available.append({**entry, "requested_rank": requested_rank.get(spec.template_id)})
+        available.sort(key=lambda e: (e["requested_rank"] is None, e["requested_rank"] if e["requested_rank"] is not None else 0, e["template_id"]))
+        return {
+            "library_version": LIBRARY_VERSION,
+            "available": available,
+            "missing_inputs": missing_inputs,
+            "incompatible": incompatible,
+            "not_production_ready": not_ready,
+            "selected": available[0]["template_id"] if available else None,
+        }
 
     def run(self, template_id: str, payload: dict) -> dict:
         """Run a template, enforcing required inputs and returning a refusal result on validation failure."""

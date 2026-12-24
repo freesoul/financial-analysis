@@ -12,10 +12,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..artifacts import iso_utc
-from ..cases.stock_valuation import GENERIC_SCENARIOS, _classify_archetype, _country_exposure, _fallback_assumptions
+from ..cases.stock_valuation import GENERIC_SCENARIOS, _country_exposure, _fallback_assumptions
 from ..company.ai import OpenAIClient
 from ..config import env, fixtures_dir, load_dotenv, sec_user_agent
 from ..data.http import CachedHttpClient
+from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ValidationError
@@ -26,6 +27,7 @@ from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.inputs import build_cost_of_capital, build_profile
 from ..valuation.methods import build_base_assumptions, build_frozen_valuation_payload
 from .acquisition import _profile_snapshot, estimate_robust_beta
+from .classification import classify_company
 from .dependencies import run_generic_dependency_research
 from .disclosed_sensitivities import extract_disclosed_sensitivities
 from .economic_validation import run_adversarial_review, validate_economic_forecast
@@ -189,6 +191,81 @@ def _load_cap_data(fixtures: Path) -> dict:
     if not path.exists():
         raise ValidationError(f"missing shared cost-of-capital fixture: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _market_reference(http: CachedHttpClient) -> MarketReference:
+    """Verified-provider FX/risk-free resolver for currencies not in the snapshot."""
+    return MarketReference(http, env("FRED_API_KEY"))
+
+
+def _available_template_ids() -> list[str]:
+    """Template ids present in the valuation registry (for AI candidate validation)."""
+    from ..valuation.library import build_template_registry
+
+    return [spec["template_id"] for spec in build_template_registry().specs()]
+
+
+def _is_specialized_archetype(archetype: str) -> bool:
+    """Use the SAME canonical resolver as the valuation engine (no substring drift)."""
+    from ..valuation.archetypes import is_specialized
+
+    return is_specialized(archetype)
+
+
+def _segment_decision(classification, profile: dict) -> dict:
+    """Decide SOTP vs consolidated for a possibly multi-business company.
+
+    Uses classification ``segment_hints`` and any sourced segment revenue already
+    on the profile (``profile['segment_financials']``). When segment revenue is not
+    sourced, returns a disclosed consolidated decision — segments are never
+    fabricated to force a SOTP.
+    """
+    from ..valuation.segments import Segment, SegmentPlan, assess_segmentation
+
+    hints = getattr(classification, "segment_hints", []) or []
+    sourced = profile.get("segment_financials") or {}
+    segments = []
+    for hint in hints:
+        name = str((hint or {}).get("name") or "").strip()
+        if not name:
+            continue
+        fin = sourced.get(name) or {}
+        segments.append(Segment(name=name, business_model=str((hint or {}).get("business_model") or "unknown"), revenue=fin.get("revenue"), ebitda=fin.get("ebitda")))
+    plan = SegmentPlan(
+        primary_archetype=str(profile.get("archetype") or "operating company"),
+        secondary_archetypes=[h.get("business_model") for h in hints if isinstance(h, dict) and h.get("business_model")],
+        segments=segments,
+    )
+    consolidated = {"revenue": (profile.get("actuals") or {}).get("revenue")}
+    return assess_segmentation(plan, consolidated)
+
+
+def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package: dict) -> dict:
+    """Assemble specialized-template inputs from already-acquired evidence.
+
+    This is the "search existing evidence" step of the missing-input loop. Anything
+    that genuinely cannot be sourced is left absent so the specialized dispatch
+    refuses explicitly (never fabricated). Bank/REIT inputs already flow from the
+    profile; the others are largely filing-specific and remain to be sourced by a
+    targeted provider acquisition before they can be used.
+    """
+    from ..valuation.archetypes import canonical_family
+
+    family = canonical_family(archetype)
+    actuals = profile.get("actuals") or {}
+    claims = profile.get("claims") or {}
+    inputs: dict = {}
+    if family == "insurer":
+        inputs["book_value_common_equity"] = actuals.get("stockholders_equity")
+        inputs["normalized_roe"] = actuals.get("roe")
+    if family == "commodity":
+        inputs["sustaining_capex"] = actuals.get("capex")
+        inputs["tax_rate"] = actuals.get("cash_tax_rate")
+    if family == "utility":
+        inputs["opex"] = actuals.get("operating_expense")
+        inputs["tax_rate"] = actuals.get("cash_tax_rate")
+    inputs["net_debt"] = (claims.get("total_debt") or 0.0) - (claims.get("excess_cash") or 0.0)
+    return inputs
 
 
 def _peer_beta_data(peers: dict) -> dict:
@@ -491,6 +568,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     cache_root.mkdir(parents=True, exist_ok=True)
     pre_existing = [str(path.relative_to(cache_root)) for path in cache_root.rglob("*") if path.is_file()]
     http = CachedHttpClient(cache_dir=cache_root, user_agent=sec_user_agent(), min_interval_seconds=0.12)
+    reference = _market_reference(http)
     local_ai = ai_client is None
     if local_ai:
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget_eur, http=http, cache_dir=cache_root / "_ai_cache")
@@ -533,6 +611,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         reporting_currency_override=reporting_currency,
         refresh=refresh,
         allow_fmp=bool(market.get("fmp_available", True)),
+        reference=reference,
     )
     fq = financial_package["financial_data_quality"]
     if fq["fx_translation"]["status"] != "verified":
@@ -681,19 +760,27 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     }
     incomes = float(financial_package["company_inputs"]["actuals"].get("revenue") or 0.0)
     op_income = float(financial_package["company_inputs"]["actuals"].get("operating_income") or 0.0)
-    if incomes <= 0 or op_income <= 0:
+    classification = classify_company(ai_client, evidence, market, available_templates=_available_template_ids())
+    archetype = classification.archetype
+    specialized_archetype = _is_specialized_archetype(archetype)
+    if not specialized_archetype and (incomes <= 0 or op_income <= 0):
         raise ValidationError(
             f"{ticker}: generic analyze requires positive historical revenue and operating income; loss-making turnaround path is refused without explicit financing/turnaround evidence"
-        )
-    archetype = _classify_archetype(market)
-    if archetype != "operating company":
-        raise ValidationError(
-            f"{ticker}: automatic generic analyze currently supports operating companies; archetype {archetype!r} requires specialized bank/REIT/insurer assumptions not yet generated by this pipeline"
         )
     # Build initial profile with dummy fallback to support claims/currency conversion.
     preliminary_fallback = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     preliminary_fallback["archetype"] = archetype
-    profile = build_profile(company_for_profile, preliminary_fallback, _load_cap_data(fixtures), company_id=company_id, ticker=ticker)
+    cap_data = _load_cap_data(fixtures)
+    profile = build_profile(company_for_profile, preliminary_fallback, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of)
+    profile["classification"] = classification.to_dict()
+    segmentation = _segment_decision(classification, profile)
+    profile["segmentation"] = segmentation
+    if segmentation.get("approach") == "consolidated" and segmentation.get("reason") == "insufficient_segment_evidence":
+        interventions.append("segmentation_deconsolidated:multi_business_without_sourced_segment_revenue")
+    if specialized_archetype:
+        profile["require_specialized"] = True
+        profile["specialized_inputs"] = _acquire_specialized_inputs(archetype, profile, financial_package)
+        interventions.append(f"specialized_routing:{archetype}")
     # 7. Company research using M4 roles and deterministic helpers.
     research = build_company_research(
         profile=profile,
@@ -707,7 +794,6 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         ai_client=ai_client,
     )
     # 8. Cost of capital with peer beta inputs and domicile country exposure.
-    cap_data = _load_cap_data(fixtures)
     exposures, exposure_basis, exposure_warning = _country_exposure(market, cap_data)
     if exposure_warning:
         interventions.append(f"country_exposure_fallback:{exposure_warning}")
@@ -746,6 +832,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             exposures=exposures,
             exposure_basis=exposure_basis + "; peer beta set from discovered peer profiles",
             beta_data=beta_data,
+            reference=reference,
+            as_of=as_of,
         )
     else:
         interventions.append("cost_of_capital_refused: WACC/DCF requires a market capitalisation that depends on a listing price")
@@ -855,6 +943,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         )
         valuation["cost_of_capital"] = cost_cap
         valuation["profile"] = profile
+        if valuation.get("refused"):
+            interventions.append("valuation_refused:" + str(valuation.get("refusal_reason")))
         valuation_reliability = assess_cost_of_capital_valuation_reliability(cost_cap, valuation)
         valuation["valuation_reliability"] = valuation_reliability
         if valuation_reliability.get("central_estimate_refused"):

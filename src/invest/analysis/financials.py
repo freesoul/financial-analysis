@@ -12,24 +12,13 @@ import urllib.parse
 from datetime import date, datetime
 
 from ..config import env
-from ..data.fred import FredClient
 from ..data.http import CachedHttpClient
+from ..data.market_reference import MarketReference
 from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import ProviderError, ValidationError
 from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
 
-FX_SERIES = {
-    ("EUR", "USD"): ("DEXUSEU", "multiply", "USD per EUR"),
-    ("DKK", "USD"): ("DEXDNUS", "divide", "DKK per USD"),
-    ("TWD", "USD"): ("DEXTAUS", "divide", "TWD per USD"),
-    ("JPY", "USD"): ("DEXJPUS", "divide", "JPY per USD"),
-    ("GBP", "USD"): ("DEXUSUK", "multiply", "USD per GBP"),
-    ("CHF", "USD"): ("DEXSZUS", "divide", "CHF per USD"),
-    ("CAD", "USD"): ("DEXCAUS", "divide", "CAD per USD"),
-    ("CNY", "USD"): ("DEXCHUS", "divide", "CNY per USD"),
-    ("AUD", "USD"): ("DEXUSAL", "multiply", "USD per AUD"),
-}
 SIMPLE_RATIOS = (1.0, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 20.0)
 
 
@@ -254,39 +243,35 @@ def _interim_ttm(fmp: dict, actuals: dict, as_of: datetime, annual_report_date: 
     return status
 
 
-def _resolve_fx(reporting_currency: str, valuation_currency: str, http: CachedHttpClient, as_of: datetime) -> dict:
+def _resolve_fx(reporting_currency: str, valuation_currency: str, http: CachedHttpClient, as_of: datetime, reference=None) -> dict:
+    reporting_currency = str(reporting_currency or "").upper()
+    valuation_currency = str(valuation_currency or "").upper()
+    if not valuation_currency:
+        raise ValidationError(f"cannot translate {reporting_currency}: price/valuation currency is unknown (no silent USD default)")
     if reporting_currency == valuation_currency:
         return {"rate": 1.0, "reporting_per_valuation": 1.0, "source": "same_currency", "status": "verified"}
-    key = (reporting_currency, valuation_currency)
-    if key not in FX_SERIES:
-        raise ValidationError(f"unsupported FX translation {reporting_currency}->{valuation_currency}")
-    series_id, operation, label = FX_SERIES[key]
     try:
-        client = FredClient(http, env("FRED_API_KEY"))
-        observed, meta = client.observations(
-            series_id,
-            observation_end=as_of.date().isoformat(),
-            realtime_start=as_of.date().isoformat(),
-            realtime_end=as_of.date().isoformat(),
-            limit=5,
-            sort_order="desc",
-        )
-        rows = observed.get("observations", [])
-        if not rows or rows[0].get("value") is None:
-            raise ProviderError("FRED FX series returned no observations")
-        value = float(rows[0]["value"])
-        reporting_per_valuation = 1.0 / value if operation == "multiply" else value
+        ref = reference if reference is not None else MarketReference(http, env("FRED_API_KEY"))
+        resolved = ref.fx_rate(reporting_currency, valuation_currency, as_of)
+        # ``resolved["rate"]`` is valuation units per 1 reporting unit (service contract).
+        # ``reporting_per_valuation`` is the reciprocal: reporting units per 1 valuation
+        # unit, which is what build_profile divides statement amounts by. Keep both
+        # explicit to avoid direction errors.
+        val_per_reporting = float(resolved["rate"])
+        if val_per_reporting <= 0:
+            raise ValidationError(f"non-positive FX rate {reporting_currency}->{valuation_currency}")
         return {
-            "rate": value,
-            "reporting_per_valuation": reporting_per_valuation,
-            "operation": operation,
-            "label": label,
-            "series_id": series_id,
-            "observation_date": rows[0].get("date"),
-            "source_url": meta.get("source_url"),
-            "retrieved_at": meta.get("retrieved_at"),
-            "sha256": meta.get("sha256"),
-            "source": f"FRED {series_id}",
+            "rate": val_per_reporting,
+            "reporting_per_valuation": 1.0 / val_per_reporting,
+            "operation": "quote_per_base",
+            "label": f"{valuation_currency} per {reporting_currency}",
+            "series_id": resolved.get("series_id"),
+            "observation_date": resolved.get("observation_date"),
+            "source_url": resolved.get("source_url"),
+            "retrieved_at": resolved.get("retrieved_at"),
+            "sha256": resolved.get("sha256"),
+            "source": resolved.get("source") or f"market_reference {reporting_currency}->{valuation_currency}",
+            "path": resolved.get("path"),
             "status": "verified",
         }
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
@@ -875,6 +860,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     reporting_currency_override: str | None = None,
     refresh: bool = False,
     allow_fmp: bool = True,
+    reference=None,
 ) -> dict:
     """Acquire annual/interim SEC and FMP financials, reconcile them, translate FX/ADS and assess claim gaps."""
     _ = identity_name
@@ -1019,7 +1005,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         interim["foreign_or_missing_note"] = (
             "Quarterly FMP income statement is unavailable (often a foreign private issuer subscription restriction); latest 6-K/trading updates are acquired as qualitative evidence but no numeric interim replacement is applied."
         )
-    fx = _resolve_fx(reporting_currency, str(market.get("price_currency") or "USD"), http, as_of)
+    fx = _resolve_fx(reporting_currency, market.get("price_currency"), http, as_of, reference=reference)
     ads = _resolve_ads_ratio(actuals, market, ads_hint=cover_info.get("ads_ratio"))
     subsequent = _subsequent_filings(submissions, annual_report_date, as_of)
     if filing_cik != cik:

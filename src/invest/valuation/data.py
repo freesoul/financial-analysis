@@ -318,7 +318,11 @@ def _eligible_record(  # pylint: disable=too-many-return-statements
 def _to_millions(record: dict, local_unit: str, _kind: str) -> float:
     scaled = float(record["val"])
     unit = str(record.get("unit") or "")
-    if unit == "shares" or unit == local_unit or unit in {"USD", "EUR", "TWD"}:
+    # Scale any monetary unit (a 3-letter ISO code) or share count, not just a
+    # hard-coded USD/EUR/TWD set. Non-monetary units (percent, ratios) pass
+    # through unchanged.
+    is_monetary = (len(unit) == 3 and unit.isalpha()) or unit == "shares" or unit == local_unit
+    if is_monetary:
         return scaled / 1_000_000.0
     return scaled
 
@@ -690,13 +694,13 @@ def fetch_market_snapshot(
         "ticker": ticker,
         "company_name": profile.get("company_name"),
         "price": float(profile["price"]),
-        "price_currency": profile.get("currency") or "USD",
+        "price_currency": profile.get("currency"),
         "market_cap": float(profile["market_cap"]) if profile.get("market_cap") is not None else None,
         "cik": profile.get("cik"),
         "exchange": profile.get("exchange"),
         "industry": profile.get("industry"),
         "sector": profile.get("sector"),
-        "country": profile.get("country") or "United States",
+        "country": profile.get("country"),
         "description": profile.get("description"),
         "employees": profile.get("employees"),
         "beta": float(profile["beta"]) if profile.get("beta") is not None else None,

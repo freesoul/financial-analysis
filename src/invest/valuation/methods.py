@@ -180,6 +180,9 @@ def consistency_checks_for_forecast(  # pylint: disable=too-many-arguments
     base_assumptions: dict,
     cost_cap: dict,
     assumptions_fixture: dict,
+    *,
+    cash_tax_rate: float = 0.21,
+    nominal_growth_ceiling: float = 0.055,
 ) -> list[dict]:
     """Run deterministic forecast, claim, SBC and terminal consistency checks."""
     rows = forecast["rows"]
@@ -197,7 +200,7 @@ def consistency_checks_for_forecast(  # pylint: disable=too-many-arguments
     nwc_pct = (base_assumptions.get("nwc_pct_incremental_revenue") or [None])[0]
     if nwc_pct is not None:
         checks.extend(check_working_capital(rows, nwc_pct_incremental_revenue=float(nwc_pct)))
-    checks.extend(check_cash_taxes(rows, statutory_tax_rate=float(base_assumptions.get("cash_tax_rate", [0.21])[0])))
+    checks.extend(check_cash_taxes(rows, statutory_tax_rate=float(base_assumptions.get("cash_tax_rate", [cash_tax_rate])[0])))
     sbc_added_back = bool(forecast.get("sbc_treatment", {}).get("sbc_added_back_to_fcff"))
     if sbc_added_back:
         dilution_path = [profile["shares"]]
@@ -236,19 +239,19 @@ def consistency_checks_for_forecast(  # pylint: disable=too-many-arguments
             terminal_roic=terminal_roi,
             terminal_margin=float(terminal_margin) if terminal_margin is not None else None,
             historical_margins=historical_margins,
-            nominal_growth_ceiling=0.055,
+            nominal_growth_ceiling=nominal_growth_ceiling,
         )
     )
     checks.extend(check_currency_inflation(cashflow_currency=profile["valuation_currency"], discount_currency=cost_cap["currency"], nominally_consistent=True))
     return checks
 
 
-def assumption_map_first_tax(assumptions: list[dict]) -> float:
+def assumption_map_first_tax(assumptions: list[dict], *, cash_tax_rate: float = 0.21) -> float:
     """Return the first forecast-year cash tax rate, defaulting to 21% if absent."""
     for row in assumptions:
         if row.get("metric") == "cash_tax_rate":
-            return float(row["values"][0]) if row.get("values") else 0.21
-    return 0.21
+            return float(row["values"][0]) if row.get("values") else cash_tax_rate
+    return cash_tax_rate
 
 
 def normalized_terminal_fcff(rows: list[dict], growth: float, *, terminal_margin: float | None, terminal_roi: float, tax_rate: float) -> float | None:
