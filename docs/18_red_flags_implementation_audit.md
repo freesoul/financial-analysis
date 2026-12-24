@@ -216,3 +216,26 @@ authorised €4. No new subscriptions.
 Full offline suite (~880 tests) passes; Ruff check and format clean; unfiltered Pylint 9.93/10
 (baseline maintained, no new message categories; the previously reported analysis↔redflags cyclic
 edge was removed).
+
+## Final acceptance summary (post-review)
+
+A second independent review of the continuation found five real defects; all are fixed with regression
+tests: (1) an upstream "allowed" gate could override missing evidence — eligibility ordering is now by
+restrictiveness so incomplete coverage is never masked; (2) a serious finding could read as generic
+`eligible` — manual review now blocks initiation eligibility (portfolio-risk eligibility stays separate);
+(3) promise-ledger actuals could leak hindsight and mix annual/quarterly points — actuals now respect a
+reporting lag and are matched strictly like-for-like; (4) mixed million/billion ranges were mis-scaled —
+each endpoint is scaled by its own unit; (5) AI quantitative verification is applied to every claim with
+whole-token matching and unverified numbers are quarantined; thesis monitoring now persists append-only
+dated evidence snapshots so repeated runs compare against the prior cutoff and supplied findings drive
+invalidation.
+
+Acceptance status: the red-flag service now runs autonomously on real company research and the real
+portfolio. It produces private MD/JSON/XLSX reports; analysed issuers move to `manual_review` on serious
+findings rather than being granted "allowed", and unassessed issuers are reported as unknown, not
+healthy. Achieved research coverage is honestly low for this portfolio because most holdings are
+European secondary listings without a US ADR (the acquisition pipeline requires an SEC-registered
+ticker) and the symbol-resolution provider was rate-limited during the run; this is disclosed, not
+fabricated. Live AI spend stayed at €0 of the authorised €4 and no portfolio data was shared. Milestone
+7.3 is not started.
+
