@@ -9,7 +9,7 @@ from __future__ import annotations
 import html
 import re
 import urllib.parse
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from ..config import env
 from ..data.http import CachedHttpClient
@@ -20,6 +20,8 @@ from ..errors import ProviderError, ValidationError
 from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
 
 SIMPLE_RATIOS = (1.0, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 20.0)
+EARNINGS_RELEASE_SOURCE = "8-K/6-K earnings release (preliminary)"
+EARNINGS_RELEASE_MATERIALITY_THRESHOLD = 0.25
 
 
 def _m(value) -> float | None:
@@ -46,6 +48,27 @@ def _safe_call(fn, *args, **kwargs) -> tuple[dict | None, dict | None]:
         return payload, None
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         return None, {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _filing_text(raw) -> str:
+    """Convert filing HTML/bytes into normalized plain text for deterministic table parsing."""
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text).replace("\xa0", " ")
+    return re.sub(r"\s+", " ", text)
+
+
+def _parse_iso_timestamp(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _fetch_fmp_statements(ticker: str, http: CachedHttpClient, _as_of: datetime, *, refresh: bool = False, allow_fmp: bool = True) -> dict:
@@ -283,11 +306,8 @@ def _extract_cover_share_info(sec: SecEdgarClient, cik: str, annual: dict) -> di
     result = {"shares_m": None, "shares_source": None, "ads_ratio": None, "ads_ratio_source": None, "warning": None}
     try:
         raw, response = sec.fetch_filing_document(cik, annual.get("accession") or "", annual.get("primary_document") or "")
-        text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+        text = _filing_text(raw)
 
-        text = re.sub(r"<[^>]+>", " ", text)
-        text = html.unescape(text).replace("\xa0", " ")
-        text = re.sub(r"\s+", " ", text)
         class_values = [float(v.replace(",", "")) for v in re.findall(r"Class\s+(?:[A-Z][A-Za-z0-9-]*\s+)*common stock\s+([\d,]{6,})", text, flags=re.IGNORECASE)]
         class_values = [v for v in class_values if v >= 1_000]
         if class_values:
@@ -372,12 +392,24 @@ def _subsequent_filings(submissions: dict, annual_report_date: str | None, as_of
     return rows[:20]
 
 
+def _subsequent_item_available(item: dict, as_of: datetime | None) -> bool:
+    """Return whether a subsequent-filing row was accepted by the point-in-time cutoff."""
+    if as_of is None:
+        return True
+    cutoff = as_of.astimezone(UTC) if as_of.tzinfo is not None else as_of.replace(tzinfo=UTC)
+    accepted = _parse_iso_timestamp(item.get("accepted_at"))
+    if accepted is not None:
+        return accepted <= cutoff
+    filing_date = str(item.get("filing_date") or "")
+    return not filing_date or filing_date <= cutoff.date().isoformat()
+
+
 def _financial_freshness(anchor_basis: str, annual_report_date: str | None, interim: dict, subsequent: list[dict], as_of: datetime) -> dict:
     """Assess whether newer material financial information post-dates the numeric anchor.
 
     Detects a later earnings release (8-K/6-K Item 2.02) than the structured statement anchor and marks
     the anchor as potentially stale, so the report discloses the gap instead of presenting the older
-    period as current. No figures are fabricated from unparsed releases.
+    period as current. The release is parsed separately; this function only classifies freshness.
     """
     anchor_period = None
     if str(anchor_basis).startswith("ttm") and (interim or {}).get("ttm"):
@@ -386,17 +418,25 @@ def _financial_freshness(anchor_basis: str, annual_report_date: str | None, inte
     earnings_releases = []
     for item in subsequent or []:
         items = str(item.get("items") or "")
-        if "2.02" in items:
+        if "2.02" in items and _subsequent_item_available(item, as_of):
             earnings_releases.append(item)
     status = "current_within_anchor"
     latest_release = None
     anchor_may_understate = False
+    same_release_structured = False
     if earnings_releases:
         latest_release = max(earnings_releases, key=lambda r: str(r.get("filing_date") or ""))
         release_date = str(latest_release.get("filing_date") or "")
+        interim_filing = (interim or {}).get("filing") or {}
+        # A 6-K earnings release already parsed by the structured interim path incorporates its own period.
+        same_release_structured = bool(
+            interim_filing.get("accession") and interim_filing.get("accession") == latest_release.get("accession") and (interim or {}).get("available") and (interim or {}).get("ttm_supersedes_annual")
+        )
         # Structured anchor updates via 10-Q/6-K are reflected in the TTM bridge; a bare 8-K earnings
         # release after the last structured interim means the numeric anchor likely predates it.
-        structured_after = any(str(i.get("form")) in {"10-Q", "6-K"} and str(i.get("filing_date") or "") > release_date for i in (subsequent or []))
+        structured_after = same_release_structured or any(
+            str(i.get("form")) in {"10-Q", "6-K"} and str(i.get("filing_date") or "") > release_date and _subsequent_item_available(i, as_of) for i in (subsequent or [])
+        )
         if anchor_period and release_date > str(anchor_period) and not structured_after:
             anchor_may_understate = True
             status = "newer_earnings_release_not_fully_incorporated"
@@ -410,6 +450,8 @@ def _financial_freshness(anchor_basis: str, annual_report_date: str | None, inte
         }
         if latest_release
         else None,
+        "release": latest_release,
+        "release_incorporated_in_structured_interim": same_release_structured,
         "anchor_may_understate_most_recent_period": anchor_may_understate,
         "status": status,
         "note": (
@@ -579,9 +621,115 @@ def _extract_6k_row(text: str, patterns: list[str]) -> dict | None:
                 "prior_q": prior_q_value,
                 "current_ytd": current_ytd_value,
                 "prior_ytd": prior_ytd_value,
+                "has_ytd": is_ytd,
                 "match": match.group(0),
+                "match_start": match.start(),
             }
     return None
+
+
+def _extract_quarter_pair(text: str, patterns: list[str]) -> dict | None:
+    """Extract a two-column current/prior-year quarter row for releases without YTD columns."""
+    for pattern in patterns:
+        for match in re.finditer(pattern + r"\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)", text, flags=re.IGNORECASE):
+            # A third adjacent number means this is a four-column statement handled by _extract_6k_row;
+            # do not silently treat its first two columns as a standalone quarterly pair.
+            if re.match(r"\s+(?:\([\d,\.]+\)|[\d][\d,\.]*)", text[match.end() : match.end() + 40]):
+                continue
+            raw_values = re.findall(r"\([\d,\.]+\)|[\d][\d,\.]*", match.group(0))[-2:]
+            if len(raw_values) != 2:
+                continue
+            values = []
+            for raw in raw_values:
+                negative = raw.startswith("(")
+                number = _parse_6k_number(raw.strip("()"))
+                if number is None:
+                    values = []
+                    break
+                values.append(-number if negative else number)
+            if len(values) != 2:
+                continue
+            before = text[max(0, match.start() - 2000) : match.start()]
+            years = re.findall(r"\b20\d{2}\b", before)
+            if len(years) < 2 or years[-1] == years[-2]:
+                continue
+            max_year = max(years[-2:])
+            if years[-2] == max_year:
+                current_q, prior_q = values[0], values[1]
+            else:
+                current_q, prior_q = values[1], values[0]
+            if current_q <= 0 or prior_q <= 0:
+                continue
+            return {
+                "values": values,
+                "current_q": current_q,
+                "prior_q": prior_q,
+                "current_ytd": None,
+                "prior_ytd": None,
+                "has_ytd": False,
+                "match": match.group(0),
+                "match_start": match.start(),
+            }
+    return None
+
+
+def _filing_html_document_names(
+    http: CachedHttpClient,
+    cik: str,
+    accession: str,
+    *,
+    preferred_terms: tuple[str, ...],
+    max_documents: int = 6,
+) -> tuple[list[str], str]:
+    """Return candidate HTML document names for a filing, best-preference first."""
+    acc = str(accession).replace("-", "")
+    base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc}/"
+    try:
+        index_resp = http.get(base + "index.json", headers={"Accept": "application/json"})
+        if getattr(index_resp, "status", 200) != 200:
+            return [], base
+        items = index_resp.json().get("directory", {}).get("item", [])
+    except (ProviderError, ValidationError, ValueError, KeyError, OSError, AttributeError):
+        return [], base
+    names = [item["name"] for item in items if str(item.get("name", "")).lower().endswith((".htm", ".html")) and "index" not in str(item.get("name", "")).lower()]
+    names.sort(key=lambda name: (0 if any(term in name.lower() for term in preferred_terms) else 1, len(name)))
+    return names[:max_documents], base
+
+
+def _release_period_end(text: str, annual_end: date, filing_date: date) -> date | None:
+    """Identify the statement period end from an earnings release without using the filing/event date."""
+    candidates: list[date] = []
+    header_patterns = (
+        (r"(?:three|six|nine|twelve)\s+months?\s+ended\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+20\d{2})", ("%b %d, %Y", "%B %d, %Y")),
+        (r"(?:three|six|nine|twelve)\s+months?\s+ended\s+(\d{1,2}\s+[A-Z][a-z]{2,8}\.?\s+20\d{2})", ("%d %b %Y", "%d %B %Y")),
+        (r"(?:quarter|period|fiscal\s+year)\s+ended\s+([A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+20\d{2})", ("%b %d, %Y", "%B %d, %Y")),
+    )
+    for pattern, formats in header_patterns:
+        for value in re.findall(pattern, text, flags=re.IGNORECASE):
+            value = re.sub(r"\bSept\b", "Sep", value.replace(".", ""), flags=re.IGNORECASE)
+            for fmt in formats:
+                try:
+                    parsed = datetime.strptime(value, fmt).date()
+                except ValueError:
+                    continue
+                if annual_end < parsed <= filing_date:
+                    candidates.append(parsed)
+                break
+    return max(candidates) if candidates else None
+
+
+def _release_unit_multiplier(text: str, position: int | None = None) -> tuple[float, str, bool]:
+    """Return (scale to millions, unit label, assumed) from the statement's unit header."""
+    end = position if position is not None else len(text)
+    window = text[max(0, end - 3000) : end]
+    unit_pattern = r"(?:\b(?:in|dkk|usd|eur|gbp|jpy|ntd|chf|cad|aud|cny|rmb|sek|nok|inr|brl|mxn|krw|hkd|sgd)\s+|[€£$]\s*)(thousand|million|billion)s?\b"
+    markers = list(re.finditer(unit_pattern, window, flags=re.IGNORECASE))
+    if not markers:
+        markers = list(re.finditer(unit_pattern, text, flags=re.IGNORECASE))
+    if not markers:
+        return 1.0, "millions", True
+    unit = markers[-1].group(1).lower()
+    return {"thousand": 0.001, "million": 1.0, "billion": 1000.0}[unit], f"{unit}s", False
 
 
 def _foreign_6k_interim(  # pylint: disable=too-many-nested-blocks,too-many-locals
@@ -598,27 +746,19 @@ def _foreign_6k_interim(  # pylint: disable=too-many-nested-blocks,too-many-loca
         candidates = filings[:30]
         for filing in candidates:
             result["searched_filings"] += 1
-            acc = filing.accession.replace("-", "")
-            base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{acc}/"
-            try:
-                index_resp = http.get(base + "index.json", headers={"Accept": "application/json"})
-                if index_resp.status != 200:
-                    continue
-                items = index_resp.json().get("directory", {}).get("item", [])
-            except (ProviderError, ValidationError, ValueError, KeyError, OSError):
-                continue
-            doc_names = [item["name"] for item in items if str(item.get("name", "")).lower().endswith((".htm", ".html")) and "index" not in str(item.get("name", "")).lower()]
             # Prefer financial statements/quarterly reports/press releases, then other HTML exhibits.
-            doc_names.sort(key=lambda name: (0 if any(term in name.lower() for term in ("financial", "quarter", "press", "report", "result")) else 1, len(name)))
-            for doc_name in doc_names[:6]:
+            doc_names, base = _filing_html_document_names(
+                http,
+                cik,
+                filing.accession,
+                preferred_terms=("financial", "quarter", "press", "report", "result"),
+            )
+            for doc_name in doc_names:
                 try:
                     raw, resp = sec.fetch_filing_document(cik, filing.accession, doc_name)
                 except (ProviderError, ValidationError, ValueError, KeyError, OSError):
                     continue
-                text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
-                text = re.sub(r"<[^>]+>", " ", text)
-                text = html.unescape(text).replace("\xa0", " ")
-                text = re.sub(r"\s+", " ", text)
+                text = _filing_text(raw)
                 if not any(term in text.lower() for term in ("net sales", "operating profit", "income from operations", "net profit")):
                     continue
                 revenue = _extract_6k_row(text, [r"Total net sales", r"(?<!Adjusted )(?<!Total )Net sales", r"Total net revenue", r"(?<!Adjusted )(?<!Total )Net revenue"])
@@ -715,6 +855,289 @@ def _foreign_6k_interim(  # pylint: disable=too-many-nested-blocks,too-many-loca
     return result
 
 
+def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-return-statements
+    sec: SecEdgarClient,
+    http: CachedHttpClient,
+    cik: str,
+    release_filing: dict,
+    annual: dict,
+    actuals: dict,
+    as_of: datetime,
+    reporting_currency: str,
+) -> dict:
+    """Parse a post-anchor 8-K/6-K Item 2.02 release into an unaudited preliminary TTM bridge.
+
+    The bridge uses the same annual+YTD arithmetic as the structured interim paths:
+    latest audited annual FY + current-year YTD release figures - prior-year YTD release figures.
+    When only a two-column quarterly statement is available, a quarter delta is accepted only if
+    the release is identifiable as the first fiscal quarter after the annual anchor. Figures are
+    never fabricated: an unidentifiable statement or period returns ``available=False``.
+    """
+    result: dict = {
+        "available": False,
+        "source": EARNINGS_RELEASE_SOURCE,
+        "latest_quarter": None,
+        "ttm": None,
+        "reconciliation": [],
+        "material_discrepancy": False,
+        "material_metrics": [],
+        "requires_review": False,
+        "unaudited": True,
+        "preliminary": True,
+        "currency": reporting_currency,
+        "units": f"{reporting_currency}_m",
+        "searched_documents": [],
+        "ttm_supersedes_annual": False,
+    }
+    accepted = _parse_iso_timestamp(release_filing.get("accepted_at"))
+    filing_date_text = str(release_filing.get("filing_date") or "")
+    try:
+        filing_date = date.fromisoformat(filing_date_text)
+    except ValueError:
+        filing_date = accepted.date() if accepted is not None else None
+    if accepted is None:
+        if filing_date is None:
+            result["reason"] = "release filing date/accepted_at unavailable"
+            return result
+        accepted = datetime.combine(filing_date, datetime.max.time(), tzinfo=UTC)
+    cutoff = as_of.astimezone(UTC) if as_of.tzinfo is not None else as_of.replace(tzinfo=UTC)
+    if accepted > cutoff:
+        result["reason"] = "release_not_yet_accepted_as_of"
+        return result
+    if filing_date is None:
+        filing_date = accepted.date()
+    try:
+        annual_end = date.fromisoformat(str(annual.get("report_date")))
+    except ValueError:
+        result["reason"] = "annual anchor report_date unavailable"
+        return result
+    if annual_end >= cutoff.date():
+        result["reason"] = "annual anchor is not before as_of"
+        return result
+    if actuals.get("revenue") is None or actuals.get("operating_income") is None:
+        result["reason"] = "annual revenue/operating income anchor unavailable for the bridge"
+        return result
+    accession = str(release_filing.get("accession") or "")
+    if not accession:
+        result["reason"] = "release accession unavailable"
+        return result
+    primary_document = str(release_filing.get("primary_document") or release_filing.get("document") or "")
+    doc_names, base = _filing_html_document_names(
+        http,
+        cik,
+        accession,
+        preferred_terms=("press", "release", "financial", "result", "earnings", "exhibit"),
+        max_documents=8,
+    )
+    if primary_document.lower().endswith((".htm", ".html")):
+        if primary_document in doc_names:
+            doc_names.remove(primary_document)
+        doc_names.insert(0, primary_document)
+    if not doc_names:
+        result["reason"] = "no HTML release document available"
+        return result
+    patterns = {
+        "revenue": [
+            r"Total net sales",
+            r"Total revenues?",
+            r"Total net revenue",
+            r"(?<!Adjusted )(?<!Total )Net sales",
+            r"(?<!Adjusted )(?<!Total )Net revenues?",
+            r"(?<!Adjusted )(?<!Total )Revenues?",
+        ],
+        "operating_income": [r"Income from operations", r"Operating income(?: \(loss\))?", r"(?<!Adjusted )Operating profit(?: \(EBIT\))?"],
+        "net_income": [
+            r"Net income(?: \(loss\))?(?: attributable to (?:the Company|shareholders|stockholders|common stockholders|Parent|owners of the parent))?",
+            r"(?<!Adjusted )NET PROFIT",
+        ],
+        "operating_cash_flow": [
+            r"Net cash provided by operating activities",
+            r"Cash provided by operating activities",
+            r"Net cash from operating activities",
+            r"Cash flows from operating activities",
+            r"(?<!Adjusted )Operating cash flow",
+        ],
+    }
+    for doc_name in doc_names:
+        result["searched_documents"].append(doc_name)
+        try:
+            raw, response = sec.fetch_filing_document(cik, accession, doc_name)
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError):
+            continue
+        text = _filing_text(raw)
+        lowered = text.lower()
+        if not any(term in lowered for term in ("net sales", "net revenue", "total revenue", "revenues", "operating income", "income from operations", "operating profit", "net income", "net profit")):
+            continue
+        period_end = _release_period_end(text, annual_end, filing_date)
+        if period_end is None or period_end > cutoff.date():
+            continue
+        rows: dict[str, dict] = {}
+        for metric, metric_patterns in patterns.items():
+            row = _extract_6k_row(text, metric_patterns)
+            if row is not None and row.get("has_ytd"):
+                rows[metric] = row
+                continue
+            pair = _extract_quarter_pair(text, metric_patterns)
+            if pair is not None:
+                rows[metric] = pair
+        revenue = rows.get("revenue")
+        operating = rows.get("operating_income")
+        net_income = rows.get("net_income")
+        if revenue is None or operating is None:
+            continue
+        use_ytd = bool(revenue.get("has_ytd"))
+        # All income rows applied to one bridge must come from the same statement periodicity.
+        if use_ytd:
+            if not operating.get("has_ytd") or (net_income is not None and not net_income.get("has_ytd")):
+                continue
+            if revenue.get("current_ytd") is None or revenue.get("prior_ytd") is None or operating.get("current_ytd") is None or operating.get("prior_ytd") is None:
+                continue
+            if revenue["current_ytd"] < revenue["current_q"] or revenue["prior_ytd"] < revenue["prior_q"]:
+                continue
+        else:
+            if operating.get("has_ytd") or (net_income is not None and net_income.get("has_ytd")):
+                continue
+            if period_end <= annual_end or (period_end - annual_end).days > 110:
+                continue
+            if not re.search(r"\bfirst quarter\b|\bq1\b", lowered):
+                continue
+        days_after_annual = (period_end - annual_end).days
+        if not 0 < days_after_annual <= 370:
+            continue
+        scale, unit_label, units_assumed = _release_unit_multiplier(text, revenue.get("match_start"))
+        if use_ytd:
+            ttm_revenue = float(actuals["revenue"]) + float(revenue["current_ytd"]) * scale - float(revenue["prior_ytd"]) * scale
+            ttm_operating = float(actuals["operating_income"]) + float(operating["current_ytd"]) * scale - float(operating["prior_ytd"]) * scale
+            ttm_net = (
+                float(actuals["net_income"]) + float(net_income["current_ytd"]) * scale - float(net_income["prior_ytd"]) * scale
+                if actuals.get("net_income") is not None and net_income is not None and net_income.get("current_ytd") is not None and net_income.get("prior_ytd") is not None
+                else None
+            )
+            bridge_formula = "latest annual FY value + current-year YTD earnings-release value - prior-year YTD earnings-release value"
+            ytd_current = {
+                "revenue_m": float(revenue["current_ytd"]) * scale,
+                "operating_income_m": float(operating["current_ytd"]) * scale,
+                "net_income_m": float(net_income["current_ytd"]) * scale if net_income is not None and net_income.get("current_ytd") is not None else None,
+            }
+            ytd_prior = {
+                "revenue_m": float(revenue["prior_ytd"]) * scale,
+                "operating_income_m": float(operating["prior_ytd"]) * scale,
+                "net_income_m": float(net_income["prior_ytd"]) * scale if net_income is not None and net_income.get("prior_ytd") is not None else None,
+            }
+            quarter_current = None
+            quarter_prior = None
+        else:
+            ttm_revenue = float(actuals["revenue"]) + float(revenue["current_q"]) * scale - float(revenue["prior_q"]) * scale
+            ttm_operating = float(actuals["operating_income"]) + float(operating["current_q"]) * scale - float(operating["prior_q"]) * scale
+            ttm_net = (
+                float(actuals["net_income"]) + float(net_income["current_q"]) * scale - float(net_income["prior_q"]) * scale
+                if actuals.get("net_income") is not None and net_income is not None
+                else None
+            )
+            bridge_formula = "latest annual FY value + current-year first-quarter earnings-release value - prior-year first-quarter earnings-release value"
+            ytd_current = None
+            ytd_prior = None
+            quarter_current = {
+                "revenue_m": float(revenue["current_q"]) * scale,
+                "operating_income_m": float(operating["current_q"]) * scale,
+                "net_income_m": float(net_income["current_q"]) * scale if net_income is not None else None,
+            }
+            quarter_prior = {
+                "revenue_m": float(revenue["prior_q"]) * scale,
+                "operating_income_m": float(operating["prior_q"]) * scale,
+                "net_income_m": float(net_income["prior_q"]) * scale if net_income is not None else None,
+            }
+        if ttm_revenue <= 0:
+            continue
+        latest_quarter = {
+            "date": period_end.isoformat(),
+            "revenue_m": float(revenue["current_q"]) * scale,
+            "operating_income_m": float(operating["current_q"]) * scale,
+            "net_income_m": float(net_income["current_q"]) * scale if net_income is not None else None,
+            "prior_year_revenue_m": float(revenue["prior_q"]) * scale,
+            "prior_year_operating_income_m": float(operating["prior_q"]) * scale,
+            "prior_year_net_income_m": float(net_income["prior_q"]) * scale if net_income is not None else None,
+            "revenue_yoy": _ratio(float(revenue["current_q"]) - float(revenue["prior_q"]), float(revenue["prior_q"])),
+            "operating_income_yoy": _ratio(float(operating["current_q"]) - float(operating["prior_q"]), float(operating["prior_q"])),
+        }
+        reconciliation = []
+        material_metrics = []
+        for metric, ttm_value in (("revenue", ttm_revenue), ("operating_income", ttm_operating), ("net_income", ttm_net)):
+            anchor_value = actuals.get(metric)
+            if anchor_value is None or ttm_value is None:
+                continue
+            difference = (ttm_value - float(anchor_value)) / abs(float(anchor_value)) if anchor_value else None
+            row = {"metric": metric, "annual_anchor_m": float(anchor_value), "ttm_m": ttm_value, "relative_difference": difference}
+            if metric in {"revenue", "operating_income"} and difference is not None and abs(difference) > EARNINGS_RELEASE_MATERIALITY_THRESHOLD:
+                material_metrics.append(metric)
+            reconciliation.append(row)
+        ttm = {
+            "revenue_m": ttm_revenue,
+            "operating_income_m": ttm_operating,
+            "net_income_m": ttm_net,
+            "period_start": f"TTM ending {period_end.isoformat()}",
+            "period_end": period_end.isoformat(),
+            "bridge_formula": bridge_formula,
+            "ytd_current": ytd_current,
+            "ytd_prior": ytd_prior,
+            "quarter_current": quarter_current,
+            "quarter_prior": quarter_prior,
+        }
+        cash_flow = rows.get("operating_cash_flow")
+        ttm_operating_cash_flow = None
+        if cash_flow is not None and cash_flow.get("has_ytd") == use_ytd and actuals.get("operating_cash_flow") is not None:
+            if use_ytd and cash_flow.get("current_ytd") is not None and cash_flow.get("prior_ytd") is not None:
+                ttm_operating_cash_flow = float(actuals["operating_cash_flow"]) + float(cash_flow["current_ytd"]) * scale - float(cash_flow["prior_ytd"]) * scale
+            elif not use_ytd and cash_flow.get("current_q") is not None and cash_flow.get("prior_q") is not None:
+                ttm_operating_cash_flow = float(actuals["operating_cash_flow"]) + float(cash_flow["current_q"]) * scale - float(cash_flow["prior_q"]) * scale
+        if ttm_operating_cash_flow is not None and actuals.get("operating_cash_flow") is not None:
+            ttm["operating_cash_flow_m"] = ttm_operating_cash_flow
+        material_note = " A material reconciliation discrepancy (>25%) versus the audited annual anchor was detected; the preliminary baseline requires review." if material_metrics else ""
+        return {
+            **result,
+            "available": True,
+            "latest_quarter": latest_quarter,
+            "ttm": ttm,
+            "reconciliation": reconciliation,
+            "material_discrepancy": bool(material_metrics),
+            "material_metrics": material_metrics,
+            "requires_review": bool(material_metrics),
+            "ttm_supersedes_annual": True,
+            "ttm_days_after_annual": days_after_annual,
+            "anchor_basis": "ttm_income_from_earnings_release_preliminary",
+            "latest_ytd": {
+                "period_end": period_end.isoformat(),
+                "revenue_m": float(revenue["current_ytd"]) * scale,
+                "operating_income_m": float(operating["current_ytd"]) * scale,
+            }
+            if use_ytd
+            else None,
+            "filing": {
+                "form": release_filing.get("form"),
+                "filing_date": filing_date.isoformat(),
+                "accepted_at": accepted.isoformat().replace("+00:00", "Z"),
+                "accession": accession,
+                "document": doc_name,
+                "source_url": base + doc_name,
+                "retrieved_at": (
+                    response.retrieved_at.isoformat().replace("+00:00", "Z") if hasattr(getattr(response, "retrieved_at", ""), "isoformat") else str(getattr(response, "retrieved_at", ""))
+                ),
+            },
+            "reporting_currency": reporting_currency,
+            "currency": reporting_currency,
+            "units": f"{reporting_currency}_m",
+            "document_text_units": unit_label,
+            "scale_to_millions": scale,
+            "units_assumed_millions": units_assumed,
+            "note": (
+                "Post-anchor 8-K/6-K Item 2.02 earnings release parsed deterministically. The TTM figures are UNAUDITED/PRELIMINARY and update the "
+                "analytical baseline only; audited annual statements remain separately identifiable." + material_note
+            ),
+        }
+    result["reason"] = "no reliable income-statement bridge in release documents" if result["searched_documents"] else "no release documents fetched"
+    return result
+
+
 def _find_predecessor_annual_filer(sec: SecEdgarClient, http: CachedHttpClient, company_name: str, as_of: datetime, forms: tuple[str, ...]) -> dict | None:
     """When a ticker resolves to a newly formed holding company without an annual filing, locate a same-name operating filer."""
 
@@ -766,10 +1189,7 @@ def _foreign_20f_annual_fallback(sec: SecEdgarClient, cik: str, annual: dict) ->
     """Extract current annual income/balance rows from a 20-F text when SEC companyfacts lags the latest annual filing."""
     try:
         raw, response = sec.fetch_filing_document(cik, annual.get("accession") or "", annual.get("primary_document") or "")
-        text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
-        text = re.sub(r"<[^>]+>", " ", text)
-        text = html.unescape(text).replace("\xa0", " ")
-        text = re.sub(r"\s+", " ", text)
+        text = _filing_text(raw)
         currency_text = text
         text = re.sub(r"(?:NT|US)?\$|€|£", " ", text)
 
@@ -958,6 +1378,11 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         else:
             interim["foreign_6k_fallback"] = foreign_6k
     anchor_basis = "latest_annual_sec"
+    annual_anchor_actuals = {
+        key: actuals.get(key)
+        for key in ("revenue", "operating_income", "net_income", "pretax_income", "income_tax_expense", "operating_cash_flow", "depreciation_amortization", "sbc", "cash_taxes_paid", "capex")
+        if actuals.get(key) is not None
+    }
     metric_periods = {key: "annual" for key in actuals if isinstance(actuals.get(key), (int, float))}
     if interim.get("ttm_supersedes_annual") and interim.get("ttm"):
         ttm = interim["ttm"]
@@ -1020,6 +1445,110 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         except (ProviderError, ValidationError, ValueError, KeyError, OSError):
             pass
     freshness = _financial_freshness(anchor_basis, annual_report_date, interim, subsequent, as_of)
+    earnings_release_preliminary = None
+    if freshness.get("anchor_may_understate_most_recent_period") and freshness.get("latest_earnings_release"):
+        release_filing = freshness.get("release") or next(
+            (item for item in subsequent if item.get("accession") == (freshness.get("latest_earnings_release") or {}).get("accession")),
+            freshness.get("latest_earnings_release") or {},
+        )
+        earnings_release_preliminary = _parse_earnings_release_bridge(
+            sec,
+            http,
+            filing_cik,
+            release_filing,
+            inputs.get("annual_filing") or {},
+            annual_anchor_actuals,
+            as_of,
+            reporting_currency,
+        )
+        preliminary_ttm = earnings_release_preliminary.get("ttm") or {}
+        anchor_period_end = str(freshness.get("anchor_period_end") or "")
+        preliminary_period_end = str(preliminary_ttm.get("period_end") or "")
+        reliable = bool(
+            earnings_release_preliminary.get("available")
+            and earnings_release_preliminary.get("ttm_supersedes_annual")
+            and preliminary_ttm.get("revenue_m") is not None
+            and preliminary_ttm.get("operating_income_m") is not None
+            and (not anchor_period_end or not preliminary_period_end or preliminary_period_end > anchor_period_end)
+        )
+        if reliable:
+            bridged_metrics = ["revenue", "operating_income"]
+            actuals["_audited_anchor"] = {"period": "annual", "annual_report_date": annual_report_date, **annual_anchor_actuals}
+            actuals["revenue"] = preliminary_ttm["revenue_m"]
+            actuals["operating_income"] = preliminary_ttm["operating_income_m"]
+            metric_periods["revenue"] = "ttm_preliminary"
+            metric_periods["operating_income"] = "ttm_preliminary"
+            if preliminary_ttm.get("net_income_m") is not None:
+                actuals["net_income"] = preliminary_ttm["net_income_m"]
+                metric_periods["net_income"] = "ttm_preliminary"
+                bridged_metrics.append("net_income")
+            if preliminary_ttm.get("operating_cash_flow_m") is not None:
+                actuals["operating_cash_flow"] = preliminary_ttm["operating_cash_flow_m"]
+                metric_periods["operating_cash_flow"] = "ttm_preliminary"
+                bridged_metrics.append("operating_cash_flow")
+            structured_interim = {
+                "source": interim.get("source"),
+                "available": interim.get("available"),
+                "ttm": interim.get("ttm"),
+                "latest_quarter": interim.get("latest_quarter"),
+                "reconciliation": interim.get("reconciliation"),
+                "quarter_count": interim.get("quarter_count"),
+                "valuation_anchor_applied": interim.get("valuation_anchor_applied"),
+            }
+            for structured_key in ("sec_10q_bridge", "foreign_6k_fallback", "alternative_sec_10q_bridge", "reason", "foreign_or_missing_note"):
+                if structured_key in interim:
+                    structured_interim[structured_key] = interim[structured_key]
+            anchor_basis = "ttm_income_from_earnings_release_preliminary"
+            earnings_release_preliminary.update(
+                {
+                    "structured_interim": structured_interim,
+                    "metric_periods": metric_periods,
+                    "valuation_anchor_applied": True,
+                    "bridged_metrics": bridged_metrics,
+                    "valuation_anchor_note": (
+                        "Unaudited/preliminary TTM from the post-anchor earnings release supersedes the structured anchor for the bridged metrics; "
+                        "audited annual values remain available in actuals['_audited_anchor'] and the prior structured interim is preserved in structured_interim."
+                    ),
+                }
+            )
+            interim = earnings_release_preliminary
+            freshness.update(
+                {
+                    "status": "newer_earnings_release_incorporated_preliminary",
+                    "anchor_period_end": preliminary_period_end,
+                    "anchor_may_understate_most_recent_period": False,
+                    "preliminary_incorporated": True,
+                    "preliminary_bridge": {
+                        "period_end": preliminary_period_end,
+                        "filing_date": (earnings_release_preliminary.get("filing") or {}).get("filing_date"),
+                        "form": (earnings_release_preliminary.get("filing") or {}).get("form"),
+                        "accession": (earnings_release_preliminary.get("filing") or {}).get("accession"),
+                        "source": earnings_release_preliminary.get("source"),
+                        "unaudited": True,
+                        "preliminary": True,
+                        "bridged_metrics": bridged_metrics,
+                        "material_discrepancy": earnings_release_preliminary.get("material_discrepancy"),
+                        "material_metrics": earnings_release_preliminary.get("material_metrics") or [],
+                        "requires_review": earnings_release_preliminary.get("requires_review"),
+                    },
+                    "note": (
+                        "A newer earnings release was parsed deterministically and its unaudited/preliminary TTM figures now update the analytical baseline "
+                        "for the bridged metrics. The figures remain distinguishable from the audited annual statements, which are preserved in actuals['_audited_anchor']."
+                    ),
+                }
+            )
+        else:
+            if earnings_release_preliminary.get("available") and preliminary_period_end and anchor_period_end and preliminary_period_end <= anchor_period_end:
+                earnings_release_preliminary["available"] = False
+                earnings_release_preliminary["ttm_supersedes_annual"] = False
+                earnings_release_preliminary["reason"] = "preliminary_period_not_after_current_anchor"
+            freshness["earnings_release_parse_attempt"] = {
+                "available": earnings_release_preliminary.get("available"),
+                "reason": earnings_release_preliminary.get("reason"),
+                "error": earnings_release_preliminary.get("error"),
+                "filing": earnings_release_preliminary.get("filing"),
+                "searched_documents": earnings_release_preliminary.get("searched_documents"),
+            }
     data_quality = {
         "annual_filing": inputs["annual_filing"],
         "annual_report_date": annual_report_date,
@@ -1046,6 +1575,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         },
         "annual_reconciliation": reconciliations,
         "interim_reconciliation": interim,
+        "earnings_release_preliminary": earnings_release_preliminary,
         "subsequent_filings": subsequent,
         "newer_interim_filed": any(str(item.get("form")) in {"10-Q", "6-K"} for item in subsequent),
         "fx_translation": fx,
@@ -1067,6 +1597,14 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         warnings.append("valuation_anchor_uses_ttm_income; cash-flow metrics carry explicit periods in metric_periods" + (f"; annual-not-bridged:{unbridged_cashflow}" if unbridged_cashflow else ""))
     if freshness.get("anchor_may_understate_most_recent_period"):
         warnings.append(f"newer_earnings_release_postdates_numeric_anchor:{freshness['latest_earnings_release']['filing_date'] if freshness.get('latest_earnings_release') else 'unknown'}")
+    if earnings_release_preliminary is not None:
+        if freshness.get("preliminary_incorporated"):
+            filing = earnings_release_preliminary.get("filing") or {}
+            warnings.append(f"preliminary_earnings_release_baseline_applied:{filing.get('filing_date') or 'unknown'}")
+            if earnings_release_preliminary.get("material_discrepancy"):
+                warnings.append("preliminary_earnings_release_material_discrepancy_requires_review:" + ",".join(earnings_release_preliminary.get("material_metrics") or []))
+        elif freshness.get("earnings_release_parse_attempt"):
+            warnings.append(f"earnings_release_not_incorporated_disclose_only:{freshness['earnings_release_parse_attempt'].get('reason') or 'unknown'}")
     data_quality["warnings"] = warnings
     return {
         "company_inputs": {
