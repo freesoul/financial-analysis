@@ -29,6 +29,7 @@ from .coverage import CATEGORY_LABELS, FULLY_ASSESSED, PARTIALLY_ASSESSED
 from .engine import summarise
 from .integration import consequence_model, issuer_assessment, portfolio_red_flag_summary
 from .models import ClaimCategory, Confidence, EligibilityEffect, Finding, Materiality, Severity, Status
+from .research_eligibility import classify_research_eligibility, research_funnel
 from .service import run_red_flags
 from .thesis import thesis_finding, thesis_history
 from .thesis_automation import auto_create_and_assess
@@ -184,10 +185,17 @@ def _is_fund_like(position: dict, asset_class: str) -> bool:
 
 
 def _research_eligible(position: dict, asset_class: str, fund_like: bool) -> bool:
+    """Market-aware research eligibility (replaces the equity-only default).
+
+    Delegates to the authoritative classifier so REITs, banks, insurers, ADRs and broker
+    ``other/real_asset`` operating companies are eligible, while funds/ETC/cash/crypto/restricted
+    are not. An explicit ``research_eligible`` flag still wins.
+    """
     explicit = position.get("research_eligible")
-    default = asset_class == "equity" and not bool(position.get("external_asset"))
-    eligible = default if explicit is None else bool(explicit)
-    return bool(eligible) and not fund_like
+    if explicit is not None and not fund_like:
+        return bool(explicit)
+    verdict = classify_research_eligibility(position)
+    return bool(verdict["research_eligible"]) and not fund_like
 
 
 def _position_aliases(position: dict, eligible: bool, asset_class: str, index: int) -> set[str]:
@@ -973,6 +981,43 @@ def _merge_invalidated_theses(summary: dict, thesis_changes: list[dict]) -> None
             known.add(row.get("issuer_id"))
 
 
+def _reconcile_nav(stated_total, resolved_nav: float, portfolio: dict) -> tuple[float, dict]:
+    """Return (authoritative_total, reconciliation_block) without silently swapping totals.
+
+    Rules: use the authoritative accounting total when present; never replace it with a larger
+    reconstructed sum. Report the signed difference, the source, and any residual/unallocated
+    exposure explicitly rather than absorbing it.
+    """
+    totals = portfolio.get("totals") or {}
+    if stated_total is None:
+        return resolved_nav, {
+            "authoritative_source": "reconstructed_positions",
+            "authoritative_nav": resolved_nav,
+            "reconstructed_nav": resolved_nav,
+            "difference": 0.0,
+            "note": "no stated accounting total in the document; the reconstructed sum is authoritative.",
+        }
+    stated = round(float(stated_total), 2)
+    difference = round(stated - resolved_nav, 2)
+    # Fund look-through rows are excluded from invested value to avoid double counting; the stated
+    # total may therefore exceed the resolved non-look-through sum without error.
+    lookthrough_excluded = round(float(totals.get("lookthrough_excluded_value") or 0.0), 2)
+    return stated, {
+        "authoritative_source": "portfolio_accounting_total_net_assets",
+        "authoritative_nav": stated,
+        "reconstructed_positions_nav": resolved_nav,
+        "difference": difference,
+        "difference_fraction": round(difference / stated, 6) if stated else None,
+        "lookthrough_excluded_value": lookthrough_excluded,
+        "residual_or_unallocated": abs(difference) > max(1.0, 0.001 * stated),
+        "note": (
+            "Total NAV is the authoritative accounting total; the reconstructed position sum is "
+            "reported for reconciliation and never substituted even when it is larger. A residual "
+            "is preserved (not absorbed) when the two differ by more than 0.1% or EUR 1."
+        ),
+    }
+
+
 def build_portfolio_report(
     portfolio: dict,
     *,
@@ -1006,7 +1051,12 @@ def build_portfolio_report(
     resolved_nav = round(sum(float(row.get("nav") or 0.0) for row in resolved), 2)
     research_nav = round(sum(float(row.get("nav") or 0.0) for row in eligible), 2)
     stated_total = _num((portfolio.get("totals") or {}).get("total_net_assets"))
-    total_nav = round(stated_total, 2) if stated_total is not None and stated_total >= resolved_nav else resolved_nav
+    # The authoritative accounting total (``compute_portfolio``/``nav-bridge``) is never silently
+    # replaced by a larger reconstructed sum. The resolved rows can legitimately be smaller (e.g.
+    # fund look-through rows are excluded to avoid double counting) or, on a stale/enriched
+    # document, larger. We keep the stated total and report any difference explicitly, preserving
+    # unresolved exposure so it is never hidden.
+    total_nav, nav_reconciliation = _reconcile_nav(stated_total, resolved_nav, portfolio)
     outcomes = _acquire_analyses(
         eligible,
         analyses_dir=analyses_root,
@@ -1036,8 +1086,17 @@ def build_portfolio_report(
                 "findings": findings,
             }
         )
+    resolved_tickers = {iid: (item.get("analysis_ticker") or item.get("ticker")) for iid, item in per_issuer.items()}
+    assessed_ids = {iid for iid, item in per_issuer.items() if item.get("analysis_available")}
+    funnel = research_funnel(
+        resolved,
+        resolved_tickers=resolved_tickers,
+        assessed=assessed_ids,
+    )
     summary = portfolio_red_flag_summary(holdings)
+    summary["research_funnel"] = funnel
     summary["total_nav"] = total_nav
+    summary["nav_reconciliation"] = nav_reconciliation
     summary["research_eligible_nav"] = research_nav
     summary["non_research_eligible_nav"] = round(total_nav - research_nav, 2)
     summary["affected_nav_fraction"] = round(float(summary.get("affected_nav") or 0.0) / total_nav, 4) if total_nav else None
@@ -1064,15 +1123,12 @@ def build_portfolio_report(
     missing_values = sum(1 for row in resolved if row.get("value_missing"))
     if missing_values:
         limitations.append(f"{missing_values} resolved issuer(s) have positions without a base-currency market value; they contribute zero to NAV.")
-    stated_total = _num((portfolio.get("totals") or {}).get("total_net_assets"))
-    if stated_total is not None:
-        tolerance = max(1.0, abs(stated_total) * 0.001)
-        if stated_total > resolved_nav + tolerance:
-            limitations.append(f"Resolved issuer rows total {resolved_nav:,.2f}; the computed portfolio total is {stated_total:,.2f}. The difference is retained as non-research/unallocated NAV.")
-        elif stated_total < resolved_nav - tolerance:
-            limitations.append(
-                f"Resolved issuer rows total {resolved_nav:,.2f}, above the computed portfolio total {stated_total:,.2f}; per-issuer values are the authoritative basis for this report."
-            )
+    if nav_reconciliation.get("residual_or_unallocated"):
+        limitations.append(
+            f"NAV reconciliation: authoritative total {nav_reconciliation['authoritative_nav']:,.2f} vs reconstructed "
+            f"position sum {nav_reconciliation['reconstructed_positions_nav']:,.2f} (difference {nav_reconciliation['difference']:,.2f}); "
+            "the authoritative total is used and the residual is preserved, never substituted."
+        )
     return {
         "schema": "7.2E-portfolio-redflags",
         "portfolio_id": portfolio.get("portfolio_id") or "default",
@@ -1082,6 +1138,7 @@ def build_portfolio_report(
         "issuer_count": len(resolved),
         "research_eligible_issuer_count": len(eligible),
         "total_nav": total_nav,
+        "nav_reconciliation": nav_reconciliation,
         "research_eligible_nav": research_nav,
         "non_research_eligible_nav": round(total_nav - research_nav, 2),
         "summary": summary,
@@ -1308,6 +1365,22 @@ def render_portfolio_markdown(report: dict, *, view: str = "red-flags") -> str:
         for row in (summary.get("category_coverage") or {}).values()
     ]
     lines.extend(_md_table(["Category", "Issuers", "Assessed", "NAV", "Assessed NAV", "Assessed fraction"], coverage_rows) if coverage_rows else ["No category coverage available."])
+    funnel = summary.get("research_funnel") or {}
+    if funnel:
+        lines.extend(["", "## Instrument-level coverage funnel", ""])
+        stage_rows = [[stage, row.get("count"), _nav_text(row.get("nav"))] for stage, row in (funnel.get("stages") or {}).items()]
+        lines.extend(_md_table(["Stage", "Issuers", "NAV"], stage_rows))
+        lines.extend(["", "### Excluded instruments (not single operating companies)", ""])
+        excluded = funnel.get("excluded") or []
+        lines.extend(_md_table(["Issuer", "NAV", "Kind", "Reason"], [[r.get("issuer_id"), _nav_text(r.get("nav")), r.get("kind"), r.get("reason")] for r in excluded]) if excluded else ["None."])
+        if funnel.get("eligible_but_unresolved"):
+            lines.extend(["", "### Research-eligible but unresolved (unassessed, not healthy)", ""])
+            lines.extend(_md_table(["Issuer", "NAV", "Reason"], [[r.get("issuer_id"), _nav_text(r.get("nav")), r.get("reason")] for r in funnel["eligible_but_unresolved"]]))
+        if funnel.get("eligible_acquisition_failed"):
+            lines.extend(["", "### Research-eligible but acquisition failed", ""])
+            lines.extend(
+                _md_table(["Issuer", "Ticker", "NAV", "Reason"], [[r.get("issuer_id"), r.get("ticker"), _nav_text(r.get("nav")), r.get("reason")] for r in funnel["eligible_acquisition_failed"]])
+            )
     lines.extend(["", "## Unassessed exposure", ""])
     unassessed = summary.get("unassessed") or []
     lines.extend(

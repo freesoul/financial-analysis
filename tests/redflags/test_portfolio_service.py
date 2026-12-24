@@ -171,7 +171,40 @@ class NavSeparationTests(unittest.TestCase):
         self.assertEqual(report["total_nav"], 150.0)
         self.assertEqual(report["research_eligible_nav"], 100.0)
         self.assertEqual(report["non_research_eligible_nav"], 50.0)
-        self.assertTrue(any("unallocated" in limitation for limitation in report["limitations"]))
+        self.assertTrue(any("NAV reconciliation" in limitation for limitation in report["limitations"]))
+
+
+class NavReconciliationTests(unittest.TestCase):
+    def test_authoritative_total_never_replaced_by_larger_reconstruction(self):
+        # Regression: a stale/enriched document whose position rows sum ABOVE the authoritative
+        # accounting total must not silently lift total NAV to the reconstructed sum.
+        with TemporaryDirectory() as directory:
+            analyses = Path(directory) / "analyses"
+            analyses.mkdir()
+            _write_fixture(analyses, "ACME", "Acme Inc")
+            portfolio = _portfolio([_position("ACME", "ACME", "Acme Inc", 200.0)], cash=0.0)
+            # authoritative total is SMALLER than the reconstructed rows (stale/enriched case)
+            portfolio["totals"]["total_net_assets"] = 150.0
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+        self.assertEqual(report["total_nav"], 150.0)
+        recon = report["nav_reconciliation"]
+        self.assertEqual(recon["authoritative_source"], "portfolio_accounting_total_net_assets")
+        self.assertEqual(recon["authoritative_nav"], 150.0)
+        self.assertEqual(recon["reconstructed_positions_nav"], 200.0)
+        self.assertEqual(recon["difference"], -50.0)
+        self.assertTrue(recon["residual_or_unallocated"])
+        self.assertTrue(any("NAV reconciliation" in limitation for limitation in report["limitations"]))
+
+    def test_no_stated_total_uses_reconstructed(self):
+        with TemporaryDirectory() as directory:
+            analyses = Path(directory) / "analyses"
+            analyses.mkdir()
+            _write_fixture(analyses, "ACME", "Acme Inc")
+            portfolio = _portfolio([_position("ACME", "ACME", "Acme Inc", 200.0)], cash=0.0)
+            portfolio["totals"].pop("total_net_assets")
+            report = build_portfolio_report(portfolio, analyses_dir=analyses, as_of=AS_OF, offline=True, skip_governance=True)
+        self.assertEqual(report["total_nav"], 200.0)
+        self.assertEqual(report["nav_reconciliation"]["authoritative_source"], "reconstructed_positions")
 
 
 class BuildReportTests(unittest.TestCase):
