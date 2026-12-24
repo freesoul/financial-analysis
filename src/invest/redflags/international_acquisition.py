@@ -31,7 +31,7 @@ ANALYSIS_CACHE = Path(".cache/invest/analyze")
 RESOLUTION_CACHE = Path(".cache/redflags/issuer_identifiers.json")
 
 # Foreign private issuers file 20-F; the "annual" form set for SEC acquisition.
-_ANNUAL_FORMS = ("10-K", "20-F")
+_ANNUAL_FORMS = ("10-K", "20-F", "40-F")
 
 
 def _parse_as_of(as_of) -> datetime:

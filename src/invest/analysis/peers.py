@@ -99,7 +99,7 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
     facts, _ = sec.fetch_companyfacts(cik)
     submissions, _ = sec.fetch_submissions(cik)
     snapshot = SecCompanySnapshot({"cik": cik, "submissions": submissions, "companyfacts": facts})
-    annual = snapshot.latest_filing(as_of, forms=("10-K", "20-F"))
+    annual = snapshot.latest_filing(as_of, forms=("10-K", "20-F", "40-F"))
     if annual is None:
         return {"ticker": ticker, "cik": cik, "included": False, "reason": "no_annual_filing_before_as_of"}
     currency = infer_reporting_currency(facts) or "USD"
@@ -257,7 +257,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
         ],
         "conclusion": "SEC SIC atom discovery + SEC companyfacts + FMP profile provides automatic peer coverage without observed valuation multiples; no additional paid data source was purchased. Foreign-peer statements rely on SEC 20-F facts; FMP foreign statements would require a plan upgrade and are documented as a potential affordability trade-off.",
     }
-    forms = ("10-K", "20-F")
+    forms = ("10-K", "20-F", "40-F")
     exact_candidates: dict[str, dict] = {}
     for form in forms:
         for row in _sic_atom_candidates(http, subject_sic, form, limit=1800):

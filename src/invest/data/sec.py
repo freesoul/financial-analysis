@@ -61,7 +61,7 @@ TAG_TO_METRIC = {
     ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding"): "diluted_shares",
 }
 
-FILING_FORMS = ("10-K", "10-Q", "8-K", "20-F", "6-K", "15-12G", "25-NSE")
+FILING_FORMS = ("10-K", "10-Q", "8-K", "20-F", "40-F", "6-K", "15-12G", "25-NSE")
 
 SEC_SUBMISSIONS_BASE = "https://data.sec.gov/submissions"
 SEC_FACTS_BASE = "https://data.sec.gov/api/xbrl/companyfacts"
@@ -337,7 +337,7 @@ class SecCompanySnapshot:
     def latest_filing(
         self,
         as_of: datetime,
-        forms: tuple[str, ...] = ("10-K", "20-F"),
+        forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
     ) -> SecFiling | None:
         """Return the latest annual filing available before the cutoff."""
         candidates = self.filings_as_of(as_of, forms=forms)
@@ -367,7 +367,7 @@ class SecCompanySnapshot:
         facts = [
             fact
             for fact in self._facts
-            if fact.metric == metric and fact.available_at <= cutoff and (accession is None or fact.accession == accession) and (not annual_only or fact.form in ("10-K", "20-F"))
+            if fact.metric == metric and fact.available_at <= cutoff and (accession is None or fact.accession == accession) and (not annual_only or fact.form in ("10-K", "20-F", "40-F"))
         ]
         return sorted(
             facts,

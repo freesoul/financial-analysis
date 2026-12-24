@@ -420,7 +420,7 @@ def select_valuation_metrics(
     *,
     annual_report_date: date,
     as_of: datetime,
-    forms: tuple[str, ...] = ("10-K", "20-F"),
+    forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
     reporting_currency: str = "USD",
 ) -> tuple[dict, dict]:
     """Select current annual-period facts for all valuation metrics plus stale candidates."""
@@ -625,7 +625,7 @@ def extract_sec_company_inputs(
     reporting_currency: str,
     as_of: datetime,
     http: CachedHttpClient,
-    forms: tuple[str, ...] = ("10-K", "20-F"),
+    forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
 ) -> dict:
     """Fetch SEC facts/submissions and select current annual valuation inputs with provenance."""
     sec = SecEdgarClient(http)
@@ -727,7 +727,7 @@ def extract_annual_history(
     facts: dict,
     *,
     as_of: datetime,
-    forms: tuple[str, ...] = ("10-K", "20-F"),
+    forms: tuple[str, ...] = ("10-K", "20-F", "40-F"),
     reporting_currency: str = "USD",
     max_years: int = 5,
 ) -> list[dict]:

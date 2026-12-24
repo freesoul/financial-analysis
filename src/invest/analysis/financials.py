@@ -370,7 +370,7 @@ def _subsequent_filings(submissions: dict, annual_report_date: str | None, as_of
     for filing in snapshot.filings:
         if filing.accepted_at > as_of or filing.filing_date <= date.fromisoformat(cutoff):
             continue
-        if filing.form not in {"8-K", "6-K", "10-Q", "10-K", "20-F"}:
+        if filing.form not in {"8-K", "6-K", "10-Q", "10-K", "20-F", "40-F"}:
             continue
         rows.append(
             {
@@ -829,11 +829,11 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     sec = SecEdgarClient(http)
     submissions, submissions_response = sec.fetch_submissions(cik)
     filing_snapshot = SecCompanySnapshot({"cik": cik, "submissions": submissions})
-    preliminary_annual = filing_snapshot.latest_filing(as_of, forms=("10-K", "20-F"))
+    preliminary_annual = filing_snapshot.latest_filing(as_of, forms=("10-K", "20-F", "40-F"))
     filer_fallback = None
     filing_cik = cik
     if preliminary_annual is None:
-        filer_fallback = _find_predecessor_annual_filer(sec, http, identity_name, as_of, ("10-K", "20-F"))
+        filer_fallback = _find_predecessor_annual_filer(sec, http, identity_name, as_of, ("10-K", "20-F", "40-F"))
         if filer_fallback is not None:
             filing_cik = str(filer_fallback["cik"])
             submissions = filer_fallback["submissions"]

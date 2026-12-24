@@ -328,3 +328,39 @@ class SecTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecMjdsFortyFTests(unittest.TestCase):
+    """Canadian MJDS filers report annually on 40-F, which must be an accepted annual form."""
+
+    def _snapshot(self):
+        payload = {
+            "cik": "0000311337",
+            "submissions": {
+                "filings": {
+                    "recent": {
+                        "form": ["6-K", "40-F", "6-K"],
+                        "accessionNumber": ["1", "2", "3"],
+                        "filingDate": ["2026-05-01", "2026-02-26", "2026-01-02"],
+                        "reportDate": ["2026-05-01", "2025-12-31", "2026-01-02"],
+                        "acceptanceDateTime": ["2026-05-01T10:00:00Z", "2026-02-26T19:51:32Z", "2026-01-02T10:00:00Z"],
+                        "primaryDocument": ["a", "su-40f.htm", "c"],
+                        "items": ["", "", ""],
+                        "isXBRL": [0, 1, 0],
+                    }
+                }
+            },
+        }
+        return SecCompanySnapshot(payload)
+
+    def test_40f_selected_as_annual_filing(self):
+        as_of = datetime(2026, 12, 23, tzinfo=UTC)
+        filing = self._snapshot().latest_filing(as_of, forms=("10-K", "20-F", "40-F"))
+        self.assertIsNotNone(filing)
+        self.assertEqual(filing.form, "40-F")
+
+    def test_default_annual_forms_include_40f(self):
+        as_of = datetime(2026, 12, 23, tzinfo=UTC)
+        filing = self._snapshot().latest_filing(as_of)
+        self.assertIsNotNone(filing)
+        self.assertEqual(filing.form, "40-F")

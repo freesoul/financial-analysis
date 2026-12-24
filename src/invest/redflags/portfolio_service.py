@@ -643,6 +643,8 @@ def _acquire_one(
             issuer.get("issuer_id") or ticker,
             name=issuer.get("name"),
             symbol=issuer.get("ticker") or (primary_ticker or ticker),
+            isin=issuer.get("isin"),
+            exchange=issuer.get("exchange"),
         )
         if resolved.get("resolved") and resolved.get("cik"):
             from .international_acquisition import acquire_statements_only
@@ -1066,7 +1068,7 @@ def _build_issuer_resolver(offline: bool, resolve_ticker=None):
     try:
         from .international_acquisition import IssuerResolver
 
-        return IssuerResolver(http=_issuer_http(DEFAULT_CACHE_DIR), external_resolver=resolve_ticker)
+        return IssuerResolver(http=identification_http(DEFAULT_CACHE_DIR), external_resolver=resolve_ticker)
     except Exception:  # pylint: disable=broad-except
         return None
 

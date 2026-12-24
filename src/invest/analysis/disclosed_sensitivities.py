@@ -144,7 +144,7 @@ def extract_disclosed_sensitivities(
     *,
     max_chars: int = 1_200_000,
 ) -> dict:
-    if not annual_filing or annual_filing.get("form") not in {"10-K", "20-F"}:
+    if not annual_filing or annual_filing.get("form") not in {"10-K", "20-F", "40-F"}:
         return {"available": False, "reason": "no_annual_filing_10k_or_20f", "sensitivities": [], "errors": []}
     cik = str(annual_filing.get("cik") or "").lstrip("0") or str(annual_filing.get("cik") or "")
     document = annual_filing.get("primary_document")
