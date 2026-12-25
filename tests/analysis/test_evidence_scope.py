@@ -94,12 +94,13 @@ class OwnershipClassifierTests(unittest.TestCase):
         self.assertEqual([r["evidence_id"] for r in kept], ["FACT_NFLX_REVENUE"])
 
 
-class DriverOwnershipIsolationTests(unittest.TestCase):
-    CLASSIFICATION = {"archetype": "operating company", "canonical_archetype": "media_streaming", "segment_classifications": []}
+_CLASSIFICATION = {"archetype": "operating company", "canonical_archetype": "media_streaming", "segment_classifications": []}
 
+
+class DriverOwnershipIsolationTests(unittest.TestCase):
     def _extract(self, evidence):
         return extract_operating_drivers(
-            classification=self.CLASSIFICATION,
+            classification=_CLASSIFICATION,
             segment_financials={"consolidated_revenue": 49734.633},
             evidence=evidence,
             as_of=AS_OF,
@@ -121,7 +122,7 @@ class DriverOwnershipIsolationTests(unittest.TestCase):
 
     def test_adding_unrelated_company_cannot_change_subject_metrics(self):
         base = [_subject_fact("NFLX operating margin = 0.30 fraction for FY2025")]
-        with_peer = base + [_peer_record("IQ", margin=0.99, company="iQIYI, Inc.")]
+        with_peer = [*base, _peer_record("IQ", margin=0.99, company="iQIYI, Inc.")]
         base_result = self._extract(base)
         peer_result = self._extract(with_peer)
         self.assertEqual(

@@ -25,8 +25,9 @@ Scope taxonomy (orthogonal to ownership):
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
-from typing import Any, Iterable
+from typing import Any
 
 # Ownership classes.
 SUBJECT = "subject"
@@ -146,7 +147,7 @@ def classify_evidence_scope(record: dict, *, subject_id: str | None) -> Evidence
         return resolved(INDUSTRY_BENCHMARK, CONSOLIDATED, "industry_benchmark_text")
     if _SUBSIDIARY_RE.search(text):
         return resolved(SUBJECT, SUBSIDIARY, "subsidiary_mention")
-    if _SEGMENT_RE.search(text) and kind not in {"sec_company_fact"}:
+    if _SEGMENT_RE.search(text) and kind != "sec_company_fact":
         return resolved(SUBJECT, SEGMENT, "segment_mention")
     if _INSTRUMENT_RE.search(text):
         return resolved(SUBJECT, INSTRUMENT, "instrument_mention")
@@ -184,10 +185,9 @@ def subject_evidence(evidence: Iterable[dict], *, subject_id: str | None, includ
         scope = classify_evidence_scope(record, subject_id=subject_id)
         if scope.ownership != SUBJECT:
             continue
-        if allow_owned_kinds is not None and scope.scope == INSTRUMENT:
+        if allow_owned_kinds is not None and scope.scope == INSTRUMENT and str(record.get("kind") or "").lower() not in allow_owned_kinds:
             # Instrument-scope records are only admitted when explicitly allowed.
-            if str(record.get("kind") or "").lower() not in allow_owned_kinds:
-                continue
+            continue
         if include_scopes is not None and scope.scope not in include_scopes:
             continue
         keep.append(record)
@@ -207,21 +207,21 @@ def scope_report(evidence: Iterable[dict], *, subject_id: str | None) -> dict:
 
 
 __all__ = [
-    "SUBJECT",
-    "PEER",
-    "INDUSTRY_BENCHMARK",
-    "MACRO",
-    "EXTERNAL_COUNTERPARTY",
-    "UNKNOWN",
     "CONSOLIDATED",
-    "SEGMENT",
-    "SUBSIDIARY",
-    "PARENT",
+    "EXTERNAL_COUNTERPARTY",
+    "INDUSTRY_BENCHMARK",
     "INSTRUMENT",
+    "MACRO",
+    "PARENT",
+    "PEER",
+    "SEGMENT",
+    "SUBJECT",
+    "SUBSIDIARY",
+    "UNKNOWN",
     "UNSCOPED",
     "EvidenceScope",
     "classify_evidence_scope",
     "is_subject_consolidated",
-    "subject_evidence",
     "scope_report",
+    "subject_evidence",
 ]
