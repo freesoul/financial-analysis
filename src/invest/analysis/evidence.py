@@ -45,7 +45,7 @@ ROUTE_CATALOG = {
         "description": "SEC companyfacts structured values",
         "metrics": ["revenue", "operating_income", "net_income", "operating_cash_flow", "assets", "total_debt", "capex", "pretax_income"],
     },
-    "sec_earnings_release": {"description": "SEC 8-K Item 2.02 earnings exhibits", "forms": ["8-K"]},
+    "sec_earnings_release": {"description": "SEC 8-K Item 2.02 / 6-K earnings exhibits (bounded guidance acquisition)", "forms": ["8-K"]},
     "fred_series": {"description": "FRED/ALFRED vintage-aware statistical series", "series_ids": sorted(FRED_SERIES_ALLOWED)},
     "public_news_rss": {"description": "Public RSS news headlines/snippets (context only, not sole quantitative evidence)"},
     "shared_conditions": {"description": "Shared Milestone 3 macro/regulatory/sector conditions"},
@@ -278,17 +278,39 @@ def make_research_config(depth: str) -> ResearchConfig:
 
 
 def initial_research_requests(company_id: str, depth: str = "standard") -> list[dict]:
-    """Return the mandatory generic evidence requests for business, guidance, risk, interim, news and dependencies."""
+    """Return the mandatory generic evidence requests for business, guidance, risk, interim, news and dependencies.
+
+    WP-D1: the existing (bounded) requests also cover segment revenue, geography, operating
+    KPIs (ARR/RPO/bookings/subscription revenue), accounting-policy notes and guidance
+    metrics. Coverage is widened through query terms/forms on the current requests only —
+    the request count and per-request ``max_items`` budgets are unchanged, and every source
+    route remains point-in-time below the executor's ``as_of`` cutoff.
+    """
     base = [
         {
             "request_id": "business_segments",
             "source_route": "sec_filing_search",
             "company_id": company_id,
             "forms": ["10-K", "20-F"],
-            "query_terms": ["business", "products", "services", "segments", "customers", "competition", "market share"],
+            "query_terms": [
+                "business",
+                "products",
+                "services",
+                "segments",
+                "segment revenue",
+                "revenue by segment",
+                "geographic revenue",
+                "revenue by geography",
+                "customers",
+                "competition",
+                "market share",
+                "accounting policies",
+                "revenue recognition",
+                "critical accounting estimates",
+            ],
             "max_items": 6,
-            "reason": "Understand business model, segment mix, customers and competitive positioning.",
-            "expected_evidence": "segment revenue/mix, market position, competitive dynamics",
+            "reason": "Understand business model, segment/geography mix, customers, competitive positioning and accounting-policy notes.",
+            "expected_evidence": "segment revenue/geography mix, market position, competitive dynamics, accounting policy notes",
         },
         {
             "request_id": "management_governance",
@@ -304,11 +326,33 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
             "request_id": "guidance",
             "source_route": "sec_filing_search",
             "company_id": company_id,
-            "forms": ["10-K", "20-F", "10-Q", "6-K"],
-            "query_terms": ["guidance", "outlook", "expects", "full year", "fiscal year", "forecast", "target", "backlog"],
+            "forms": ["10-K", "20-F", "10-Q", "8-K", "6-K"],
+            "query_terms": [
+                "guidance",
+                "outlook",
+                "expects",
+                "full year",
+                "fiscal year",
+                "forecast",
+                "target",
+                "backlog",
+                "ARR",
+                "subscription revenue",
+                "remaining performance obligations",
+                "bookings",
+                "segment revenue",
+                "operating margin",
+                "gross margin",
+                "non-GAAP",
+                "constant currency",
+                "operating cash flow",
+                "free cash flow",
+                "capex",
+                "share count",
+            ],
             "max_items": 4,
-            "reason": "Compare management guidance and outlook with historical delivery.",
-            "expected_evidence": "guidance ranges, multi-year targets, backlog/visibility",
+            "reason": "Compare management guidance and outlook (incl. ARR/RPO/bookings/segment and margin metrics) with historical delivery.",
+            "expected_evidence": "guidance ranges/floors/ceilings by metric and basis, multi-year targets, backlog/visibility",
         },
         {
             "request_id": "red_flags_risk",
@@ -324,8 +368,8 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
             "request_id": "interim_results",
             "source_route": "sec_filing_search",
             "company_id": company_id,
-            "forms": ["10-Q", "6-K"],
-            "query_terms": ["revenue", "net sales", "operating income", "net income", "quarter", "first nine months", "interim", "outlook"],
+            "forms": ["10-Q", "8-K", "6-K"],
+            "query_terms": ["revenue", "net sales", "operating income", "net income", "quarter", "first nine months", "interim", "outlook", "guidance", "ARR", "remaining performance obligations", "subscription revenue"],
             "max_items": 4,
             "reason": "Acquire latest interim financial results and subsequent material developments.",
             "expected_evidence": "quarterly/period revenue, profit, guidance updates",
@@ -348,8 +392,20 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
                 "capacity",
                 "backlog",
                 "geographic",
+                "geographic revenue",
+                "revenue by geography",
                 "segment revenue",
+                "revenue by segment",
                 "gross margin",
+                "operating margin",
+                "ARR",
+                "subscription revenue",
+                "remaining performance obligations",
+                "bookings",
+                "utilization",
+                "capacity utilization",
+                "accounting policies",
+                "revenue recognition",
             ],
             "max_items": 8,
             "reason": "Acquire company-specific quantified economic sensitivities, customer/supplier concentration and geographic/segment mix for dependency estimation.",
@@ -369,10 +425,27 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
             "request_id": "earnings_release",
             "source_route": "sec_earnings_release",
             "company_id": company_id,
-            "query_terms": ["revenue", "operating income", "net income", "guidance", "outlook", "margin", "capex"],
+            "query_terms": [
+                "revenue",
+                "operating income",
+                "net income",
+                "guidance",
+                "outlook",
+                "margin",
+                "capex",
+                "ARR",
+                "subscription revenue",
+                "remaining performance obligations",
+                "bookings",
+                "non-GAAP",
+                "constant currency",
+                "operating cash flow",
+                "free cash flow",
+                "share count",
+            ],
             "max_items": 3,
-            "reason": "Obtain latest earnings release facts for interim reconciliation and guidance.",
-            "expected_evidence": "latest quarter results and management outlook",
+            "reason": "Obtain latest earnings release facts for interim reconciliation and guidance (incl. operating KPIs).",
+            "expected_evidence": "latest quarter results, operating KPI guidance and management outlook",
         },
         {
             "request_id": "company_news",
@@ -385,6 +458,9 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
         },
     ]
     if depth == "quick":
+        # Bounded quick set: business_segments carries segment/geography/accounting terms,
+        # interim_results carries guidance/8-K coverage, and dependency_sensitivities carries
+        # operating-KPI terms — so quick still covers guidance without an extra request.
         return [base[0], base[1], base[4], base[5]]
     if depth == "deep":
         return base
@@ -501,22 +577,21 @@ def run_initial_acquisition(
             "expected_evidence": "macro/rates/regulatory/sector condition state",
         }
     )
-    if depth != "quick":
-        series_ids = ["DCOILBRENTEU", "DEXUSEU", "DTWEXBGS", "DGS10", "DFII10", "BAMLH0A0HYM2"]
-        if financial_package["reporting_currency"] == "DKK":
-            series_ids.append("DEXDNUS")
-        elif financial_package["reporting_currency"] == "TWD":
-            series_ids.append("DEXTAUS")
-        requests.append(
-            {
-                "request_id": "shared_macro_series",
-                "source_route": "fred_series",
-                "company_id": "global",
-                "series_ids": series_ids,
-                "reason": "Shared macro, rates, FX and credit factors for economic dependency research.",
-                "expected_evidence": "vintage-aware factor observations",
-            }
-        )
+    series_ids = ["DCOILBRENTEU", "DEXUSEU", "DTWEXBGS", "DGS10", "DFII10", "BAMLH0A0HYM2"]
+    if financial_package["reporting_currency"] == "DKK":
+        series_ids.append("DEXDNUS")
+    elif financial_package["reporting_currency"] == "TWD":
+        series_ids.append("DEXTAUS")
+    requests.append(
+        {
+            "request_id": "shared_macro_series",
+            "source_route": "fred_series",
+            "company_id": "global",
+            "series_ids": series_ids,
+            "reason": "Shared macro, rates, FX and credit factors for economic dependency research (observed baselines for scenario paths).",
+            "expected_evidence": "vintage-aware factor observations",
+        }
+    )
     executor = ResearchExecutor(http, fred_api_key=env("FRED_API_KEY"), config=replace(config, max_requests=len(requests) + 2), conditions_report=conditions, existing_evidence=facts + peer_facts)
     result = executor.execute(requests, catalog, as_of=as_of, company_id=company_id)
     evidence = [*facts, *peer_facts, *result.get("evidence", [])]

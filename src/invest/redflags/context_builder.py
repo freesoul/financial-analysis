@@ -977,12 +977,26 @@ def build_payload_from_analysis(
     all_evidence = dict(evidence)
     segments = _segments_from_research(research)
     _merge_segment_evidence(all_evidence, segments, analysis_evidence)
+    # WP-D1: guidance acquired outside the main evidence list is merged once here so the
+    # guidance commitments and the payload evidence cite the same records.
+    for record in _guidance_disclosure_records(analysis):
+        record_id = record.get("evidence_id")
+        if record_id and record_id not in analysis_evidence:
+            analysis_evidence[record_id] = record
     if guidance is None:
         guidance_block, guidance_limitations = _default_guidance(analysis, as_of_value, subject_id)
     else:
         guidance_block, guidance_limitations = guidance, []
     block = guidance_block or {}
-    for evidence_id in block.get("evidence_ids") or []:
+    guidance_evidence_ids = set(block.get("evidence_ids") or [])
+    for commitment in block.get("commitments") or []:
+        if not isinstance(commitment, dict):
+            continue
+        guidance_evidence_ids.update(str(item) for item in (commitment.get("source_evidence_ids") or []) if item)
+        for item in commitment.get("evidence") or []:
+            if isinstance(item, dict) and item.get("evidence_id"):
+                guidance_evidence_ids.add(str(item["evidence_id"]))
+    for evidence_id in sorted(guidance_evidence_ids):
         if evidence_id not in all_evidence and evidence_id in analysis_evidence:
             all_evidence[evidence_id] = _compact_evidence(analysis_evidence[evidence_id])
 
@@ -1320,19 +1334,55 @@ def _build_limitations(
     return _dedupe(limitations)
 
 
+def _guidance_disclosure_records(analysis: dict) -> list[dict]:
+    """Explicitly acquired guidance records carried on an analysis payload, if any.
+
+    WP-D1 acquisition (``acquire_guidance_evidence``) returns evidence-shaped records and
+    ledger-input disclosures. An orchestrator may attach either as ``guidance_evidence``
+    or ``guidance_disclosures``; both are consumed here through the single
+    ``build_ledger_inputs`` extraction path (never a second extractor).
+    """
+    records: list[dict] = []
+    for key in ("guidance_evidence", "guidance_disclosures"):
+        value = analysis.get(key)
+        if isinstance(value, list):
+            records.extend(item for item in value if isinstance(item, dict) and (item.get("text") or item.get("quote")))
+    return records
+
+
 def _default_guidance(analysis: dict, as_of_value: str | None, subject_id: str | None) -> tuple[dict, list]:
     try:
-        from .promise_ledger import build_ledger_inputs  # pylint: disable=import-outside-toplevel
+        from .ledger import evaluate_commitments  # pylint: disable=import-outside-toplevel
+        from .promise_ledger import build_ledger_inputs, disclosures_from_records  # pylint: disable=import-outside-toplevel
     except Exception:
         return {"commitments": [], "sources": []}, []
     try:
-        built = build_ledger_inputs(analysis, as_of=as_of_value or "", subject_id=subject_id)
+        disclosures = _guidance_disclosure_records(analysis)
+        if disclosures:
+            # Evidence-shaped records are adapted to ledger disclosures once, here;
+            # disclosure-shaped records are passed through unchanged.
+            adapted = disclosures_from_records(disclosures) if any("published" not in item for item in disclosures) else disclosures
+            built = build_ledger_inputs(analysis, as_of=as_of_value or "", disclosures=adapted, subject_id=subject_id)
+        else:
+            built = build_ledger_inputs(analysis, as_of=as_of_value or "", subject_id=subject_id)
     except Exception:
         return {"commitments": [], "sources": []}, []
-    return {
-        "commitments": built.get("commitments") or [],
+    commitments = list(built.get("commitments") or [])
+    evidence_ids = sorted({str(ev.get("evidence_id")) for commitment in commitments for ev in (commitment.get("evidence") or []) if isinstance(ev, dict) and ev.get("evidence_id")})
+    counts = (evaluate_commitments(commitments).get("counts") or {}) if commitments else {}
+    eligible = int(counts.get("total") or 0)
+    evaluated = int(counts.get("evaluated") or 0)
+    hits = int(counts.get("hits") or 0)
+    block = {
+        "commitments": commitments,
         "sources": built.get("sources") or [],
-    }, list(built.get("limitations") or [])
+        "eligible_count": eligible,
+        "evaluated_count": evaluated,
+        "historical_accuracy": {"eligible": eligible, "evaluated": evaluated, "hits": hits, "misses": max(0, evaluated - hits), "minimum_evaluated_for_credibility": 3},
+    }
+    if evidence_ids:
+        block["evidence_ids"] = evidence_ids
+    return block, list(built.get("limitations") or [])
 
 
 # --------------------------------------------------------------------------------------

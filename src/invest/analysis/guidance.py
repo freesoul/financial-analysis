@@ -3,8 +3,10 @@
 Turns the deterministic promise-ledger extraction (:mod:`invest.redflags.promise_ledger`) into a
 structured guidance object that can be consumed by forecasting, valuation cross-checks, research
 and reporting. Everything here is pure and offline: the caller supplies an already-acquired
-``analyze_ticker`` analysis (or pre-built ledger commitments), and this module never performs
-network access or AI calls.
+``analyze_ticker`` analysis (or pre-built ledger commitments), and the pure builders here never
+perform network access or AI calls. WP-D1 re-exports ``acquire_guidance_evidence`` from
+:mod:`invest.redflags.promise_ledger` so the orchestrator can wire bounded SEC earnings-release
+guidance acquisition through the same module.
 
 Responsibilities
 ----------------
@@ -43,7 +45,7 @@ from calendar import monthrange
 from datetime import date
 
 from ..redflags.ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
-from ..redflags.promise_ledger import build_ledger_inputs
+from ..redflags.promise_ledger import acquire_guidance_evidence, build_ledger_inputs
 from .evidence_scope import subject_evidence
 
 MIN_EVALUATED_FOR_CREDIBILITY = 3
@@ -54,7 +56,21 @@ DEFAULT_RATE_TOLERANCE = 0.005  # 50 bp for fraction-valued guidance (growth/mar
 DEFAULT_ABSOLUTE_TOLERANCE_FRACTION = 0.02  # 2% of the guidance midpoint for currency values
 MATERIAL_RANGE_FRACTION = 0.25  # departures beyond this share of the guidance range are material
 
-_PCT_METRICS = frozenset({"revenue_growth", "operating_income_growth", "operating_margin", "gross_margin"})
+_PCT_METRICS = frozenset(
+    {
+        "revenue_growth",
+        "operating_income_growth",
+        "operating_margin",
+        "gross_margin",
+        "tax_rate",
+        "arr_growth",
+        "subscription_revenue_growth",
+        "remaining_performance_obligations_growth",
+        "current_remaining_performance_obligations_growth",
+        "bookings_growth",
+        "segment_revenue_growth",
+    }
+)
 # Rate metrics are currency-agnostic: a 45% margin or a 9% growth rate compares across currencies.
 # Every other supported metric (revenue, fcf, eps, capex, operating_income, operating_cash_flow) is
 # absolute-currency and only comparable when both the guidance and forecast currencies are known and equal.
@@ -65,15 +81,35 @@ _GUIDANCE_TO_MODEL_METRIC = {
     "operating_income_growth": "operating_income_growth",
     "operating_margin": "ebit_margin",
     "gross_margin": "gross_margin",
+    "tax_rate": "tax_rate",
+    "tax_rate_growth": "tax_rate_growth",
     "capex": "capex",
     "revenue": "revenue_level",
     "fcf": "fcf",
     "eps": "eps",
     "operating_income": "operating_income",
     "operating_cash_flow": "operating_cash_flow",
+    # WP-D1 broadened metrics: same-name model lines/assumptions when the model provides
+    # them, otherwise the comparison row is explicitly incomparable (never fabricated).
+    "arr": "arr",
+    "arr_growth": "arr_growth",
+    "subscription_revenue": "subscription_revenue",
+    "subscription_revenue_growth": "subscription_revenue_growth",
+    "remaining_performance_obligations": "remaining_performance_obligations",
+    "remaining_performance_obligations_growth": "remaining_performance_obligations_growth",
+    "current_remaining_performance_obligations": "current_remaining_performance_obligations",
+    "current_remaining_performance_obligations_growth": "current_remaining_performance_obligations_growth",
+    "bookings": "bookings",
+    "bookings_growth": "bookings_growth",
+    "segment_revenue": "segment_revenue",
+    "segment_revenue_growth": "segment_revenue_growth",
+    "share_count": "share_count",
+    "share_count_growth": "share_count_growth",
+    "diluted_share_count": "diluted_share_count",
+    "diluted_share_count_growth": "diluted_share_count_growth",
 }
 # Fraction metrics that map one-to-one onto a model rate assumption and are directly usable anchors.
-_DIRECT_ANCHOR_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
+_DIRECT_ANCHOR_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin", "tax_rate"})
 
 
 def _is_observation(item: dict) -> bool:
@@ -152,7 +188,7 @@ def build_structured_guidance(
         scoped_analysis = analysis
         if subject_id is not None and isinstance(analysis, dict) and isinstance(analysis.get("evidence"), list):
             scoped_analysis = {**analysis, "evidence": subject_evidence(analysis["evidence"], subject_id=subject_id)}
-        built = build_ledger_inputs(scoped_analysis, as_of=str(as_of), disclosures=disclosures)
+        built = build_ledger_inputs(scoped_analysis, as_of=str(as_of), disclosures=disclosures, subject_id=subject_id)
         raw = list(built.get("commitments") or [])
 
     ledger = evaluate_commitments([item for item in raw if _is_comparable_target(item)])
@@ -171,7 +207,9 @@ def build_structured_guidance(
     if flattened and not forward:
         limitations.append("no forward-period quantitative guidance remains after the as-of cutoff; guidance cannot anchor the forecast")
     if credibility is None:
-        limitations.append(f"guidance credibility withheld: fewer than {MIN_EVALUATED_FOR_CREDIBILITY} commitments with like-for-like realised actuals were evaluated")
+        limitations.append(
+            f"guidance credibility withheld: {accuracy['evaluated']} evaluated commitment(s) (of {accuracy.get('eligible', 0)} eligible), fewer than {MIN_EVALUATED_FOR_CREDIBILITY} commitments with like-for-like realised actuals were evaluated"
+        )
     unevaluated = sum(1 for item in flattened if item["status"] == "pending")
     if unevaluated > 0:
         limitations.append(
@@ -206,7 +244,9 @@ def build_structured_guidance(
             "source": "invest.redflags.promise_ledger.build_ledger_inputs",
             "extraction": "deterministic_numeric_guidance",
             "commitment_count": len(flattened),
+            "eligible_count": accuracy.get("eligible", 0),
             "evaluated_count": accuracy["evaluated"],
+            "credibility_minimum_evaluated": MIN_EVALUATED_FOR_CREDIBILITY,
             "sources": list(built.get("sources") or []),
             "history_latest_period_end": history_latest,
             "forecast_start_year": (int(history_latest[:4]) + 1) if history_latest else None,
@@ -228,6 +268,7 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
     return {
         "commitment_id": commitment.get("commitment_id") or f"{metric}:{period}",
         "metric": metric,
+        "segment": commitment.get("segment"),
         "period": period,
         "low": low,
         "high": high,
@@ -250,6 +291,7 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "actual": commitment.get("actual"),
         "actual_period": commitment.get("actual_period"),
         "external_shock": bool(commitment.get("external_shock")),
+        "definition_changed": bool(commitment.get("definition_changed")),
         "abandoned": bool(commitment.get("abandoned")),
         "source_evidence_ids": source_ids,
     }
@@ -269,6 +311,8 @@ def _historical_accuracy(ledger: dict, flattened: list[dict]) -> dict:
     hits = int(counts.get("hits") or 0)
     evaluated_ids = [item["commitment_id"] for item in flattened if item["status"] in {"met", "missed"}]
     return {
+        "eligible": int(counts.get("total") or 0),
+        "minimum_evaluated_for_credibility": MIN_EVALUATED_FOR_CREDIBILITY,
         "evaluated": evaluated,
         "hits": hits,
         "misses": max(0, evaluated - hits),
@@ -309,10 +353,14 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
         if not _period_is_forward(period, cutoff=cutoff, fiscal_year_end_month=None):
             continue
         metric = commitment.get("metric")
+        # Segment-scoped guidance for the same metric must not collide in by_metric.
+        segment = commitment.get("segment")
+        metric = f"{metric}#{segment}" if segment else metric
         if metric not in selected or ordinal < selected[metric][0]:
             selected[metric] = (ordinal, commitment)
     return {
         metric: {
+            "segment": commitment.get("segment"),
             "commitment_id": commitment.get("commitment_id"),
             "period": commitment.get("period"),
             "next_period_low": commitment.get("low"),
@@ -940,6 +988,7 @@ def _dedupe(items: list[str]) -> list[str]:
 
 
 __all__ = [
+    "acquire_guidance_evidence",
     "build_structured_guidance",
     "compare_guidance_to_forecast",
     "guidance_assumption_hints",

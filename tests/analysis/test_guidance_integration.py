@@ -657,5 +657,129 @@ class FxNeutralForecastComparisonTests(unittest.TestCase):
         self.assertEqual(comparison["summary"]["agree"], 1)
 
 
+class BroadenedMetricsTests(unittest.TestCase):
+    """WP-D1: ARR/subscription/RPO/bookings/segment/share-count/tax guidance extraction."""
+
+    def test_broadened_metrics_extract_with_bounds_and_segment(self):
+        analysis = _analysis(
+            [
+                _evidence("E-ARR", "We expect ending ARR to grow approximately 3% for FY2027."),
+                _evidence("E-SUB", "We expect subscription revenue of between $8.0 billion and $8.2 billion for FY2027."),
+                _evidence("E-RPO", "We expect remaining performance obligations of at least $9.0 billion for FY2027."),
+                _evidence("E-BOOK", "We expect bookings of up to $5.0 billion for FY2027."),
+                _evidence("E-SEG", "We expect Cloud segment revenue of $2.0 billion for FY2027."),
+                _evidence("E-SHARES", "We expect diluted share count of approximately 380 million for FY2027."),
+                _evidence("E-TAX", "We expect a GAAP tax rate of ~20.5% for FY2027."),
+            ]
+        )
+        guidance = build_structured_guidance(analysis, as_of="2027-03-01")
+        by_metric = {item["metric"]: item for item in guidance["commitments"]}
+        self.assertAlmostEqual(by_metric["arr_growth"]["low"], 0.03)
+        self.assertEqual(by_metric["arr_growth"]["change_type"], "growth_reported")
+        self.assertAlmostEqual(by_metric["subscription_revenue"]["low"], 8000.0)
+        self.assertAlmostEqual(by_metric["subscription_revenue"]["high"], 8200.0)
+        self.assertEqual(by_metric["remaining_performance_obligations"]["bound"], "min")
+        self.assertAlmostEqual(by_metric["remaining_performance_obligations"]["low"], 9000.0)
+        self.assertEqual(by_metric["bookings"]["bound"], "max")
+        self.assertAlmostEqual(by_metric["bookings"]["high"], 5000.0)
+        self.assertEqual(by_metric["segment_revenue"]["segment"], "Cloud")
+        self.assertAlmostEqual(by_metric["segment_revenue"]["low"], 2000.0)
+        self.assertEqual(by_metric["diluted_share_count"]["metric"], "diluted_share_count")
+        self.assertAlmostEqual(by_metric["diluted_share_count"]["low"], 380.0)
+        self.assertIsNone(by_metric["diluted_share_count"]["currency"])
+        self.assertAlmostEqual(by_metric["tax_rate"]["low"], 0.205)
+        self.assertEqual(by_metric["tax_rate"]["accounting_basis"], "gaap")
+
+    def test_segment_revenues_do_not_collide(self):
+        analysis = _analysis(
+            [
+                _evidence("E-CLOUD", "We expect Cloud segment revenue of $2.0 billion for FY2027."),
+                _evidence("E-DATA", "We expect Data segment revenue of $3.0 billion for FY2027."),
+            ]
+        )
+        guidance = build_structured_guidance(analysis, as_of="2027-03-01")
+        segments = [item for item in guidance["commitments"] if item["metric"] == "segment_revenue"]
+        self.assertEqual(len(segments), 2)
+        self.assertEqual({item["segment"] for item in segments}, {"Cloud", "Data"})
+        self.assertEqual(len({item["commitment_id"] for item in segments}), 2)
+        self.assertIn("segment_revenue#Cloud", guidance["by_metric"])
+        self.assertIn("segment_revenue#Data", guidance["by_metric"])
+
+    def test_repeated_reference_counts_once_and_revision_keeps_history(self):
+        from invest.redflags.promise_ledger import build_ledger_inputs
+
+        analysis = _analysis(
+            [
+                _release_evidence("E1", "We expect full-year FY2027 revenue of $10.0 billion to $10.5 billion.", available_at="2026-10-20T20:00:00Z"),
+                _release_evidence("E2", "We expect full-year FY2027 revenue of $10.0 billion to $10.5 billion.", available_at="2026-12-01T20:00:00Z"),
+                _release_evidence("E3", "We are raising our full-year FY2027 revenue outlook to $11.0 billion to $11.5 billion.", available_at="2027-01-10T20:00:00Z"),
+            ]
+        )
+        built = build_ledger_inputs(analysis, as_of="2027-03-01")
+        revenue = [item for item in built["commitments"] if item["metric"] == "revenue"]
+        self.assertEqual(len(revenue), 1)
+        self.assertAlmostEqual(revenue[0]["original"]["low"], 10000.0)
+        self.assertEqual(len(revenue[0]["revisions"]), 1)
+        self.assertAlmostEqual(revenue[0]["revisions"][0]["low"], 11000.0)
+
+    def test_eligible_and_evaluated_counts_exposed_below_credibility_minimum(self):
+        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True))
+        self.assertIsNone(guidance["credibility"])
+        self.assertEqual(guidance["historical_accuracy"]["eligible"], 1)
+        self.assertEqual(guidance["historical_accuracy"]["evaluated"], 1)
+        self.assertEqual(guidance["historical_accuracy"]["minimum_evaluated_for_credibility"], MIN_EVALUATED_FOR_CREDIBILITY)
+        self.assertEqual(guidance["provenance"]["eligible_count"], 1)
+        self.assertEqual(guidance["provenance"]["evaluated_count"], 1)
+        self.assertEqual(guidance["provenance"]["credibility_minimum_evaluated"], MIN_EVALUATED_FOR_CREDIBILITY)
+        self.assertTrue(any("1 evaluated" in item for item in guidance["limitations"]))
+
+
+class GuidanceRealReleaseNoiseTests(unittest.TestCase):
+    RELEASE = (
+        "Adobe Raises FY26 Total Revenue and Non-GAAP EPS Targets. Adobe Raises FY26 Total Revenue and Non-GAAP EPS Targets "
+        "AI-first ARR triples year over year and exceeds $500 million. “Adobe delivered record revenue of $6.62 billion "
+        "in Q2 reflecting strong AI-driven demand across our customer groups and we are raising our full-year fiscal 2026 "
+        "revenue and non-GAAP EPS targets on the strength of that performance,” said Shantanu Narayen, chair and CEO, Adobe.. "
+        "Total Adobe Annualized Recurring Revenue (“ARR”) exiting the quarter was $27.10 billion, including approximately $480 million from Semrush.. "
+        "The following table summarizes Adobe’s third quarter FY2026 targets: Total revenue $6.67 billion to $6.72 billion. "
+        "The following table summarizes Adobe’s third quarter FY2026 targets: Business Professionals & Consumers subscription revenue $1.87 billion to $1.89 billion. "
+        "The following table summarizes Adobe’s third quarter FY2026 targets: Earnings per share 1 GAAP: $4.40 to $4.45 Non-GAAP: $6.05 to $6.10. "
+        "1 Targets assume non-GAAP operating margin of ~44.0%, GAAP tax rate of ~23.0%, non-GAAP tax rate of ~18.0% and diluted share count of ~395 million for third quarter FY2026.. "
+        "The following table summarizes Adobe’s updated FY2026 targets: Total revenue $26.50 billion to $26.60 billion. "
+        "The following table summarizes Adobe’s updated FY2026 targets: Business Professionals & Consumers subscription revenue $7.44 billion to $7.48 billion. "
+        "The following table summarizes Adobe’s updated FY2026 targets: Creative & Marketing Professionals subscription revenue $18.21 billion to $18.27 billion. "
+        "The following table summarizes Adobe’s updated FY2026 targets: Total Adobe ending ARR growth 10.2% year over year. "
+        "The following table summarizes Adobe’s updated FY2026 targets: Earnings per share 2 GAAP: $17.90 to $18.00 Non-GAAP: $24.35 to $24.45. "
+        "2 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~22.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~399 million for FY2026."
+    )
+
+    def test_reported_actuals_not_misparsed_as_guidance_and_ranges_preserved(self):
+        evidence = [_release_evidence("EARN-ADBE", self.RELEASE, available_at="2026-06-11T20:00:00Z")]
+        guidance = build_structured_guidance(_analysis(evidence), as_of="2026-12-20", subject_id="test_co", currency="USD")
+        self.assertTrue(guidance["available"])
+        revenue = [c for c in guidance["commitments"] if c["metric"] == "revenue" and c["period"] == "FY2026"]
+        self.assertEqual(len(revenue), 1)
+        self.assertAlmostEqual(revenue[0]["low"], 26500.0)
+        self.assertAlmostEqual(revenue[0]["high"], 26600.0)
+        # Reported Q2 revenue ($6.62bn) and actual ARR ($27.10bn) are not commitments.
+        self.assertFalse(any(c["metric"] == "revenue" and c["low"] == 6620.0 for c in guidance["commitments"]))
+        self.assertFalse(any(c["metric"] == "arr" and c["low"] in {27100.0, 500.0} for c in guidance["commitments"]))
+        arr_growth = [c for c in guidance["commitments"] if c["metric"] == "arr_growth" and c["period"] == "FY2026"]
+        self.assertEqual(len(arr_growth), 1)
+        self.assertAlmostEqual(arr_growth[0]["low"], 0.102)
+        # Customer-group subscription guidance keeps distinct segment identities instead of overwriting.
+        subs = [c for c in guidance["commitments"] if c["metric"] == "subscription_revenue" and c["period"] == "FY2026"]
+        self.assertEqual({c["segment"] for c in subs}, {"Business Professionals & Consumers", "Creative & Marketing Professionals"})
+        self.assertEqual(len({c["commitment_id"] for c in subs}), 2)
+        self.assertIn("subscription_revenue#Business Professionals & Consumers", guidance["by_metric"])
+        # EPS/non-GAAP/margin/tax/share-count note fields are captured with basis separation.
+        eps = [c for c in guidance["commitments"] if c["metric"] == "eps" and c["period"] == "FY2026"]
+        self.assertEqual({(c["accounting_basis"], c["low"], c["high"]) for c in eps}, {("gaap", 17.9, 18.0), ("non_gaap", 24.35, 24.45)})
+        margin = [c for c in guidance["commitments"] if c["metric"] == "operating_margin" and c["period"] == "FY2026"]
+        self.assertTrue(any(c["accounting_basis"] == "non_gaap" and abs(c["low"] - 0.45) < 1e-9 for c in margin))
+        shares = [c for c in guidance["commitments"] if c["metric"] == "diluted_share_count" and c["period"] == "FY2026"]
+        self.assertTrue(any(c["low"] == 399.0 for c in shares))
+
+
 if __name__ == "__main__":
     unittest.main()

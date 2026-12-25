@@ -177,7 +177,33 @@ from typing import Any
 
 from ..errors import ValidationError
 
-VOI_FORMULA_VERSION = "research_voi_v2"
+VOI_FORMULA_VERSION = "research_voi_v3"
+
+# WP-D1 adapter stopping-signal taxonomy. Existing stopping reasons
+# (``all_gaps_resolved``/``depth_objectives_met`` = resolved question,
+# ``routes_unavailable`` = source unavailable, ``voi_below_materiality`` = low expected
+# incremental value, ``budget_exceeded``/``action_cap``/``safety_limit`` = budget and
+# recursion/time limits) are preserved; adapters may additionally signal
+# ``corroborated_evidence``, ``source_unavailable``, ``known_disclosure_limitation``,
+# ``unresolved_contradiction``, ``low_expected_incremental_value``,
+# ``provider_restriction`` or ``recursion_limit`` explicitly.
+STOPPING_REASONS = (
+    "all_gaps_resolved",
+    "depth_objectives_met",
+    "voi_below_materiality",
+    "routes_unavailable",
+    "action_cap",
+    "budget_exceeded",
+    "cost_cap_exceeded",
+    "safety_limit",
+    "recursion_limit",
+    "corroborated_evidence",
+    "source_unavailable",
+    "known_disclosure_limitation",
+    "unresolved_contradiction",
+    "low_expected_incremental_value",
+    "provider_restriction",
+)
 GAP_STATUSES = ("open", "in_progress", "resolved", "refused", "unavailable")
 ACTIVE_STATUSES = frozenset({"open", "in_progress"})
 TERMINAL_STATUSES = frozenset({"resolved", "refused", "unavailable"})
@@ -230,6 +256,12 @@ class ResearchGap:
     resolvability: float = DEFAULT_RESOLVABILITY
     action: str = "evidence_search"
     refusal_reason: str | None = None
+    # WP-D1 VOI inputs: contradiction (0..1) boosts priority of conflicting-evidence
+    # gaps; probability (when set) is the resolver-success probability and otherwise
+    # falls back to ``resolvability``; expected cost discounts VOI by 1/(1+cost).
+    contradiction: float = 0.0
+    probability: float | None = None
+    expected_cost_eur: float | None = None
 
     def to_dict(self) -> dict:
         """Return a JSON-serialisable representation."""
@@ -248,6 +280,9 @@ class ResearchGap:
             "resolvability": self.resolvability,
             "action": self.action,
             "refusal_reason": self.refusal_reason,
+            "contradiction": self.contradiction,
+            "probability": self.probability,
+            "expected_cost_eur": self.expected_cost_eur,
         }
 
 
@@ -268,6 +303,15 @@ class ResearchPolicy:
     max_ai_cost_eur: float = 1.5
     max_actions_per_gap: int = 2
     depth: str = "custom"
+    # WP-D1 adapter controls (deterministic orchestrator-owned): empty
+    # ``allowed_operations`` means every gap action is allowed (legacy behaviour);
+    # otherwise only the listed gap actions/stages/adapter keys may run.
+    # ``allow_paid_providers`` is passed to adapters in their budget — the loop itself
+    # assumes no paid provider and records reported cost regardless.
+    # ``recursion_limit`` of 0 keeps the derived safety bound.
+    allowed_operations: tuple[str, ...] = ()
+    allow_paid_providers: bool = False
+    recursion_limit: int = 0
 
     def to_dict(self) -> dict:
         """Return a JSON-serialisable representation."""
@@ -280,6 +324,9 @@ class ResearchPolicy:
             "max_ai_cost_eur": self.max_ai_cost_eur,
             "max_actions_per_gap": self.max_actions_per_gap,
             "depth": self.depth,
+            "allowed_operations": list(self.allowed_operations),
+            "allow_paid_providers": self.allow_paid_providers,
+            "recursion_limit": self.recursion_limit,
         }
 
 
@@ -368,16 +415,31 @@ def score_research_gap(gap: ResearchGap, *, state: dict | None = None) -> dict:
     impact = None if not quantified else max(abs(float(low)) if low is not None else 0.0, abs(float(high)) if high is not None else 0.0)
     uncertainty = _clamp01(_num(overrides.get("uncertainty"), gap.uncertainty))
     resolvability = _clamp01(_num(overrides.get("resolvability"), gap.resolvability))
+    # WP-D1: prioritisation also uses contradiction, success probability and cost.
+    # Defaults are neutral (no contradiction, probability=resolvability, no known
+    # cost), so legacy gaps score exactly as before. Absence of evidence is never
+    # treated as immaterial: unquantified core/blocker gaps above keep their prior.
+    contradiction = _clamp01(_num(overrides.get("contradiction"), gap.contradiction))
+    probability_raw = overrides.get("probability", gap.probability)
+    probability = _clamp01(float(probability_raw)) if probability_raw is not None else resolvability
+    expected_cost_raw = overrides.get("expected_cost_eur", gap.expected_cost_eur)
+    expected_cost_eur = max(0.0, float(expected_cost_raw)) if expected_cost_raw is not None else None
+    contradiction_factor = 1.0 + contradiction
+    cost_factor = 1.0 / (1.0 + expected_cost_eur) if expected_cost_eur else 1.0
+
+    def _voi_for(value: float) -> float:
+        return value * uncertainty * probability * contradiction_factor * cost_factor
+
     impact_prior: float | None = None
     materiality_basis: str | None = "quantified" if quantified else None
     material = bool(gap.decision_blocker or gap.stage in CORE_MATERIAL_STAGES)
     if quantified:
-        voi = impact * uncertainty * resolvability
+        voi = _voi_for(impact)
         priority = voi + (1.0 if gap.decision_blocker else 0.0)
     elif material:
         impact_prior, materiality_basis = _materiality_prior(gap, overrides, state)
         impact = impact_prior
-        voi = impact_prior * uncertainty * resolvability
+        voi = _voi_for(impact_prior)
         priority = voi + (1.0 if gap.decision_blocker else 0.0)
     else:
         voi = None
@@ -401,6 +463,11 @@ def score_research_gap(gap: ResearchGap, *, state: dict | None = None) -> dict:
             "decision_blocker": gap.decision_blocker,
             "uncertainty": uncertainty,
             "resolvability": resolvability,
+            "contradiction": contradiction,
+            "probability": probability,
+            "expected_cost_eur": expected_cost_eur,
+            "contradiction_factor": contradiction_factor,
+            "cost_factor": cost_factor,
         },
         "formula_version": VOI_FORMULA_VERSION,
     }
@@ -460,6 +527,9 @@ def _make_gap(
     resolvability: float = DEFAULT_RESOLVABILITY,
     action: str,
     refusal_reason: str | None = None,
+    contradiction: float = 0.0,
+    probability: float | None = None,
+    expected_cost_eur: float | None = None,
 ) -> ResearchGap:
     overrides = _gap_overrides(state, gap_id, stage)
     override_evidence = overrides.get("evidence_ids") or evidence_ids
@@ -481,6 +551,9 @@ def _make_gap(
         resolvability=_num(overrides.get("resolvability"), resolvability),
         action=str(overrides.get("action") or action),
         refusal_reason=overrides.get("refusal_reason", refusal_reason),
+        contradiction=_num(overrides.get("contradiction"), contradiction),
+        probability=overrides.get("probability", probability),
+        expected_cost_eur=overrides.get("expected_cost_eur", expected_cost_eur),
     )
 
 
@@ -516,6 +589,7 @@ def _classification_gap(state: dict, scope: str) -> ResearchGap | None:
         resolvability=0.55,
         action="classification_evidence_search",
         refusal_reason=reason,
+        contradiction=1.0 if str(ambiguity.get("status") or "").strip().lower() == "material_conflict" else 0.6,
     )
 
 
@@ -631,6 +705,7 @@ def _dependencies_gap(state: dict, scope: str) -> ResearchGap | None:
         resolvability=0.5,
         action="dependency_acquisition",
         refusal_reason=reason,
+        contradiction=0.3 if unquantified else 0.0,
     )
 
 
@@ -710,6 +785,7 @@ def _segments_gap(state: dict, scope: str) -> ResearchGap | None:
         resolvability=0.5,
         action="segment_evidence_search",
         refusal_reason=reason,
+        contradiction=0.4 if (insufficient or limitation) else 0.0,
     )
 
 
@@ -866,12 +942,21 @@ def collect_research_gaps(state: dict, *, as_of: datetime) -> list[ResearchGap]:
 # ---------------------------------------------------------------------------
 
 
-def _resolve_adapter(adapters: dict, gap: ResearchGap) -> Adapter | None:
+def _resolve_adapter_with_key(adapters, gap: ResearchGap) -> tuple[str | None, Adapter | None]:
+    if callable(adapters):
+        return "__callable__", adapters
+    if not isinstance(adapters, dict):
+        return None, None
     for key in (gap.action, gap.stage):
         adapter = adapters.get(key)
         if callable(adapter):
-            return adapter
-    return None
+            return str(key), adapter
+    return None, None
+
+
+def _resolve_adapter(adapters: dict, gap: ResearchGap) -> Adapter | None:
+    _key, adapter = _resolve_adapter_with_key(adapters, gap)
+    return adapter
 
 
 def _objective_gaps(gaps: list[ResearchGap], objectives: tuple[str, ...]) -> list[ResearchGap]:
@@ -925,13 +1010,26 @@ def _select_gap(gaps: list[ResearchGap], state: dict, policy: ResearchPolicy, ac
     return eligible[0]
 
 
-def _remaining_budget(policy: ResearchPolicy, used: dict, actions_per_gap: dict, gap_id: str) -> dict:
+def _remaining_budget(policy: ResearchPolicy, used: dict, actions_per_gap: dict, gap_id: str, *, as_of: str | None = None) -> dict:
+    """Budget/controls handed to an adapter.
+
+    The deterministic caller (orchestrator/loop) owns every limit: remaining actions,
+    HTTP requests, document bytes and cost, the point-in-time ``as_of``, the allowed
+    operations, whether any paid provider may be assumed (default: free only), the
+    existing-cache-only policy and the requirement that results carry provenance.
+    """
     return {
         "remaining_actions": max(0, int(policy.max_actions) - int(used["actions"])),
         "remaining_http_requests": max(0, int(policy.max_http_requests) - int(used["http_requests"])),
         "remaining_document_bytes": max(0, int(policy.max_document_bytes) - int(used["document_bytes"])),
         "remaining_cost_eur": max(0.0, float(policy.max_ai_cost_eur) - float(used["cost_eur"])),
         "remaining_gap_actions": max(0, int(policy.max_actions_per_gap) - int(actions_per_gap.get(gap_id, 0))),
+        "as_of": as_of,
+        "allowed_operations": list(policy.allowed_operations),
+        "allow_paid_providers": bool(policy.allow_paid_providers),
+        "provider_access": "paid_allowed" if policy.allow_paid_providers else "free_only",
+        "cache_policy": "existing_http_cache_only",
+        "provenance_required": True,
     }
 
 
@@ -1052,8 +1150,73 @@ def _progress_label(gap: ResearchGap, attempts: list[dict]) -> str:
     return "searched" if gap.evidence_ids else "identified"
 
 
-def _remaining_reason(gap: ResearchGap, score: dict, policy: ResearchPolicy, used: dict, actions_per_gap: dict[str, int]) -> str:
+SUGGESTED_NEXT_SOURCES = {
+    "guidance": "sec_earnings_release: SEC 8-K Item 2.02 / 6-K exhibit acquisition (acquire_guidance_evidence)",
+    "segments": "segment_extraction: re-run segment/geography extraction over refreshed SEC evidence",
+    "operating_drivers": "operating_driver_extraction: re-run extraction over refreshed evidence/KPI observations",
+    "corroboration": "news_verification: accessible primary-source corroboration (headlines are not promoted)",
+    "news": "news_verification: verify discovery leads via accessible primary evidence",
+    "peers": "peer_rediscovery callback",
+    "geopolitical": "geopolitical reassessment over refreshed evidence/validated rules",
+    "dependencies": "dependency_acquisition: bounded extraction over refreshed evidence (injected callback required)",
+    "classification": "classification_evidence_search",
+}
+
+_LIMITATION_REASON_BY_KIND = {
+    "source_unavailable": "source_unavailable",
+    "known_disclosure_limitation": "known_disclosure_limitation",
+    "disclosure_limitation": "known_disclosure_limitation",
+    "provider_restriction": "provider_restriction",
+    "provider_restricted": "provider_restriction",
+    "unresolved_contradiction": "unresolved_contradiction",
+    "low_expected_incremental_value": "low_expected_incremental_value",
+    "deferred_no_callback": "deferred_no_route",
+    "deferred_no_route": "deferred_no_route",
+}
+
+
+def _limitation_from_text(text: str) -> str | None:
+    lowered = str(text or "").strip().lower()
+    for prefix, reason in (
+        ("provider_restriction", "provider_restriction"),
+        ("source_unavailable", "source_unavailable"),
+        ("disclosure_limitation", "known_disclosure_limitation"),
+        ("known_disclosure_limitation", "known_disclosure_limitation"),
+        ("unresolved_contradiction", "unresolved_contradiction"),
+        ("low_expected_incremental_value", "low_expected_incremental_value"),
+    ):
+        if lowered.startswith(prefix):
+            return reason
+    if "deferred" in lowered and "dependency" in lowered:
+        return "deferred_no_route"
+    return None
+
+
+def _suggested_next_source_by_stage(stage: str, action: str | None = None) -> str:
+    return SUGGESTED_NEXT_SOURCES.get(str(stage or ""), str(action or "evidence_search"))
+
+
+def _suggested_next_source(gap: ResearchGap, attempts: list[dict] | None = None) -> str:
+    """Next source to try for a remaining question (WP-D1: reason + suggested source)."""
+    for attempt in reversed(attempts or []):
+        suggested = attempt.get("suggested_next_source")
+        if suggested:
+            return str(suggested)
+    refusal_reason = _limitation_from_text(gap.refusal_reason or "")
+    if refusal_reason == "provider_restriction":
+        return SUGGESTED_NEXT_SOURCES.get(gap.stage, gap.action)
+    return SUGGESTED_NEXT_SOURCES.get(gap.stage, gap.action)
+
+
+def _remaining_reason(gap: ResearchGap, score: dict, policy: ResearchPolicy, used: dict, actions_per_gap: dict[str, int], attempts: list[dict] | None = None) -> str:
     """Why a non-resolved gap is still on the agenda."""
+    for attempt in reversed(attempts or []):
+        kind = _LIMITATION_REASON_BY_KIND.get(str(attempt.get("limitation_kind") or ""))
+        if kind:
+            return kind
+    explicit = _limitation_from_text(gap.refusal_reason or "")
+    if explicit:
+        return explicit
     reason = "unresolved"
     if gap.status == "refused":
         reason = "refused"
@@ -1074,7 +1237,7 @@ def _remaining_reason(gap: ResearchGap, score: dict, policy: ResearchPolicy, use
     return reason
 
 
-def _question_row(gap: ResearchGap, score: dict, *, progress: str) -> dict:
+def _question_row(gap: ResearchGap, score: dict, *, progress: str, attempts: list[dict] | None = None) -> dict:
     return {
         "gap_id": gap.gap_id,
         "stage": gap.stage,
@@ -1095,6 +1258,10 @@ def _question_row(gap: ResearchGap, score: dict, *, progress: str) -> dict:
         "resolvability": score["inputs"]["resolvability"],
         "evidence_ids": list(gap.evidence_ids),
         "refusal_reason": gap.refusal_reason,
+        "contradiction": score["inputs"].get("contradiction", gap.contradiction),
+        "probability": score["inputs"].get("probability"),
+        "expected_cost_eur": score["inputs"].get("expected_cost_eur"),
+        "suggested_next_source": _suggested_next_source(gap, attempts),
     }
 
 
@@ -1111,6 +1278,10 @@ def _attempted_row(action: dict) -> dict:
         "evidence_ids": list(action["evidence_ids"]),
         "error": action["error"],
         "refusal": action["refusal"],
+        "limitation_kind": action.get("limitation_kind"),
+        "corroborated": bool(action.get("corroborated")),
+        "suggested_next_source": action.get("suggested_next_source") or _suggested_next_source_by_stage(action["stage"], action["route"]),
+        "provenance": action.get("provenance"),
     }
 
 
@@ -1141,13 +1312,13 @@ def _build_agenda(final_gaps: list[ResearchGap], actions: list[dict], state: dic
         score = score_research_gap(gap, state=state)
         attempts = attempts_by_gap.get(gap.gap_id, [])
         material = _gap_is_material(gap, score, policy)
-        row = {**_question_row(gap, score, progress=_progress_label(gap, attempts)), "material": material}
+        row = {**_question_row(gap, score, progress=_progress_label(gap, attempts), attempts=attempts), "material": material}
         if material:
             agenda.append({**row, "attempted_actions": len(attempts)})
         if gap.status == "resolved":
             resolved_questions.append(row)
         else:
-            remaining_questions.append({**row, "reason": _remaining_reason(gap, score, policy, used, actions_per_gap)})
+            remaining_questions.append({**row, "reason": _remaining_reason(gap, score, policy, used, actions_per_gap, attempts)})
     return {
         "agenda": agenda,
         "attempted": [_attempted_row(action) for action in actions],
@@ -1156,8 +1327,47 @@ def _build_agenda(final_gaps: list[ResearchGap], actions: list[dict], state: dic
     }
 
 
+def _adapter_signals(result: dict, gap: ResearchGap) -> dict:
+    """Normalise explicit WP-D1 adapter signals into stopping reasons + action fields."""
+    reasons: list[str] = []
+    corroborated = result.get("corroborated") is True
+    if corroborated:
+        reasons.append("corroborated_evidence")
+    kind = None
+    raw_kind = result.get("limitation_kind")
+    if isinstance(raw_kind, str) and raw_kind in _LIMITATION_REASON_BY_KIND:
+        kind = raw_kind
+        mapped = _LIMITATION_REASON_BY_KIND[raw_kind]
+        if mapped != "deferred_no_route":
+            reasons.append(mapped)
+    checks = (
+        (result.get("source_unavailable"), "source_unavailable"),
+        (result.get("disclosure_limitation") or result.get("known_disclosure_limitation"), "known_disclosure_limitation"),
+        (result.get("provider_restricted") or result.get("provider_restriction"), "provider_restriction"),
+        (result.get("unresolved_contradiction"), "unresolved_contradiction"),
+        (result.get("low_expected_incremental_value"), "low_expected_incremental_value"),
+    )
+    for value, reason in checks:
+        if value:
+            if reason not in reasons:
+                reasons.append(reason)
+            if kind is None:
+                kind = reason
+    explicit = result.get("stopping_reason")
+    if isinstance(explicit, str) and explicit in STOPPING_REASONS and explicit not in reasons:
+        reasons.append(explicit)
+    suggested = result.get("suggested_next_source") or _suggested_next_source_by_stage(gap.stage, gap.action)
+    return {
+        "reasons": reasons,
+        "limitation_kind": kind,
+        "corroborated": corroborated,
+        "suggested_next_source": str(suggested),
+        "provenance": result.get("provenance") if isinstance(result.get("provenance"), dict) else None,
+    }
+
+
 def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
-    *, state: dict, acquisition, policy: ResearchPolicy, adapters: dict, as_of: datetime
+    *, state: dict, acquisition, policy: ResearchPolicy, adapters, as_of: datetime
 ) -> dict:
     """Run the bounded research loop and return a JSON-serialisable artifact.
 
@@ -1177,7 +1387,8 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
     used = {"actions": 0, "http_requests": 0, "document_bytes": 0, "cost_eur": 0.0}
     reported_overrun = {"http_requests": 0, "document_bytes": 0, "cost_eur": 0.0}
     known_ids, known_digests = _known_evidence(acquisition)
-    max_iterations = int(policy.max_actions) + max(1, len(initial_gaps)) * (int(policy.max_actions_per_gap) + 2) + 4
+    derived_max_iterations = int(policy.max_actions) + max(1, len(initial_gaps)) * (int(policy.max_actions_per_gap) + 2) + 4
+    max_iterations = min(derived_max_iterations, int(policy.recursion_limit)) if int(policy.recursion_limit or 0) > 0 else derived_max_iterations
     iterations = 0
     gaps = initial_gaps
 
@@ -1185,6 +1396,7 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
         iterations += 1
         if iterations > max_iterations:
             _add_reason(stopping_reasons, "safety_limit")
+            _add_reason(stopping_reasons, "recursion_limit")
             break
         gaps = _terminalize(collect_research_gaps(state, as_of=as_of), status_overrides)
         active_gaps = [gap for gap in gaps if gap.status in ACTIVE_STATUSES]
@@ -1213,7 +1425,42 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
         if _budget_exhausted(policy, used):
             _add_reason(stopping_reasons, "budget_exhausted")
             break
-        adapter = _resolve_adapter(adapters, gap)
+        adapter_key, adapter = _resolve_adapter_with_key(adapters, gap)
+        allowed_operations = set(policy.allowed_operations or ())
+        operation_allowed = not allowed_operations or gap.action in allowed_operations or gap.stage in allowed_operations or adapter_key in allowed_operations
+        if adapter is not None and not operation_allowed:
+            refusal = f"provider_restriction:operation_not_allowed:{gap.action}"
+            _add_reason(stopping_reasons, "provider_restriction")
+            status_overrides[gap.gap_id] = {"status": "unavailable", "refusal_reason": refusal, "evidence_ids": ()}
+            route_failures.append(gap.gap_id)
+            actions.append(
+                {
+                    "gap_id": gap.gap_id,
+                    "stage": gap.stage,
+                    "question": gap.question,
+                    "score_inputs": score["inputs"],
+                    "route": gap.action,
+                    "status": "unavailable",
+                    "resolved": False,
+                    "new_usable_evidence_count": 0,
+                    "evidence_ids": [],
+                    "reported_requests": 0,
+                    "reported_document_bytes": 0,
+                    "reported_cost_eur": 0.0,
+                    "charged_requests": 0,
+                    "charged_document_bytes": 0,
+                    "charged_cost_eur": 0.0,
+                    "budget_overrun": False,
+                    "cache_hit": False,
+                    "error": None,
+                    "refusal": refusal,
+                    "limitation_kind": "provider_restriction",
+                    "corroborated": False,
+                    "suggested_next_source": _suggested_next_source_by_stage(gap.stage, gap.action),
+                    "provenance": None,
+                }
+            )
+            continue
         if adapter is None:
             refusal = f"no_adapter_for_route:{gap.action}"
             status_overrides[gap.gap_id] = {"status": "unavailable", "refusal_reason": refusal, "evidence_ids": ()}
@@ -1239,10 +1486,14 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
                     "cache_hit": False,
                     "error": None,
                     "refusal": refusal,
+                    "limitation_kind": None,
+                    "corroborated": False,
+                    "suggested_next_source": _suggested_next_source_by_stage(gap.stage, gap.action),
+                    "provenance": None,
                 }
             )
             continue
-        budget = _remaining_budget(policy, used, actions_per_gap, gap.gap_id)
+        budget = _remaining_budget(policy, used, actions_per_gap, gap.gap_id, as_of=as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of))
         try:
             result = adapter(gap, state, budget)
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -1250,6 +1501,9 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
             result = {"error": f"{type(exc).__name__}: {exc}"}
         if not isinstance(result, dict):
             result = {"error": f"adapter_returned_{type(result).__name__}"}
+        signals = _adapter_signals(result, gap)
+        for signal_reason in signals["reasons"]:
+            _add_reason(stopping_reasons, signal_reason)
         evidence_rows = [row for row in result.get("evidence") or [] if isinstance(row, dict)]
         new_rows = _unique_new_evidence([row for row in evidence_rows if _usable_evidence(row)], known_ids, known_digests)
         new_ids = [str(row["evidence_id"]) for row in new_rows]
@@ -1317,6 +1571,10 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
                 "cache_hit": bool(result.get("cache_hit", False)),
                 "error": error,
                 "refusal": refusal,
+                "limitation_kind": signals["limitation_kind"],
+                "corroborated": signals["corroborated"],
+                "suggested_next_source": signals["suggested_next_source"],
+                "provenance": signals["provenance"],
             }
         )
         row = gap_yield.setdefault(gap.gap_id, {"stage": gap.stage, "question": gap.question, "actions": 0, "new_usable_evidence_count": 0, "evidence_ids": []})
@@ -1374,17 +1632,471 @@ def run_research_loop(  # pylint: disable=too-many-locals,too-many-statements,to
     }
 
 
+# --- WP-D1 free-source adapter factories ----------------------------------------------------
+# Factories build the adapter callables injected into ``run_research_loop``. The loop
+# owns every limit (actions/HTTP/bytes/cost, point-in-time ``as_of``, allowed
+# operations, provider access, cache policy); factories only perform the bounded
+# acquisition/extraction they are configured with and report usage honestly. No
+# factory assumes a paid provider: the guidance and news factories default to the
+# free SEC/news-verification helpers, and every other factory runs an injected
+# deterministic callback over evidence the caller already acquired.
+
+
+def _evidence_source_rows(source, state: dict) -> list[dict]:
+    if source is None:
+        return []
+    rows = source(state) if callable(source) else source
+    return [row for row in rows or [] if isinstance(row, dict)]
+
+
+def _pit_filter_evidence(rows: list[dict], as_of) -> tuple[list[dict], int]:
+    """Drop evidence timestamped after ``as_of`` (defence in depth; adapters should be PIT)."""
+    if not as_of:
+        return list(rows), 0
+    cutoff = str(as_of)[:10]
+    kept: list[dict] = []
+    rejected = 0
+    for row in rows or []:
+        stamp = str(row.get("available_at") or row.get("published_at") or row.get("published") or row.get("date") or row.get("filed") or "")[:10]
+        if len(stamp) == 10 and stamp > cutoff:
+            rejected += 1
+            continue
+        kept.append(row)
+    return kept, rejected
+
+
+def _normalise_adapter_result(raw, gap: ResearchGap, *, as_of, state_keys: tuple[str, ...] = (), pit_rejected_extra: int = 0) -> dict:
+    """Normalise a callback return into the standard adapter-result shape."""
+    if raw is None:
+        return {"error": "extraction_callback_returned_none", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+    if not isinstance(raw, dict):
+        return {"error": f"extraction_callback_returned_{type(raw).__name__}", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+    result = dict(raw)
+    updates = result.get("state_updates")
+    if not isinstance(updates, dict):
+        updates = {}
+        for key in state_keys:
+            if key in result:
+                updates[key] = result[key]
+        if updates:
+            result["state_updates"] = updates
+    evidence, rejected = _pit_filter_evidence([row for row in result.get("evidence") or [] if isinstance(row, dict)], as_of)
+    result["evidence"] = evidence
+    result.setdefault("requests", 0)
+    result.setdefault("cost_eur", 0.0)
+    provenance = result.get("provenance") if isinstance(result.get("provenance"), dict) else {}
+    provenance = {**provenance, "stage": gap.stage, "route": gap.action, "pit_rejected_count": rejected + int(pit_rejected_extra or 0), "as_of": str(as_of or "")}
+    result["provenance"] = provenance
+    return result
+
+
+def make_refusal_adapter(reason: str, *, limitation_kind: str | None = None, suggested_next_source: str | None = None) -> Adapter:
+    """Return an adapter that always refuses explicitly (no silent no-route)."""
+
+    def _adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
+        result: dict = {"error": reason, "requests": 0, "cost_eur": 0.0}
+        if limitation_kind:
+            result["limitation_kind"] = limitation_kind
+        if suggested_next_source:
+            result["suggested_next_source"] = suggested_next_source
+        return result
+
+    return _adapter
+
+
+def make_guidance_adapter(
+    *,
+    cik=None,
+    http_client=None,
+    acquire=None,
+    build_guidance=None,
+    evidence_source=None,
+    financial_package: dict | None = None,
+    metrics_series: dict | None = None,
+    currency: str | None = None,
+    subject_id: str | None = None,
+    company_id: str | None = None,
+    cache_dir=None,
+    max_documents: int = 16,
+    max_releases: int = 12,
+    include_quarters: bool = True,
+) -> Adapter:
+    """Guidance adapter: bounded SEC earnings-release acquisition per gap attempt.
+
+    ``acquire`` defaults to ``promise_ledger.acquire_guidance_evidence``; inject a fake
+    in tests. ``build_guidance`` defaults to ``analysis.guidance.build_structured_guidance``.
+    Acquired commitments are handed to the builder directly (no duplicate extraction);
+    when acquisition returned evidence without commitments the builder extracts from the
+    merged evidence. ``http_client`` is the caller's cached SEC client (free source).
+    """
+
+    def _adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
+        as_of = budget.get("as_of")
+        if not as_of:
+            return {"error": "source_unavailable:missing_as_of_for_guidance_acquisition", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        acquire_fn = acquire
+        if acquire_fn is None:
+            from ..redflags.promise_ledger import acquire_guidance_evidence
+
+            acquire_fn = acquire_guidance_evidence
+        owner = subject_id or company_id or state.get("company_id")
+        remaining_http = budget.get("remaining_http_requests")
+        effective_docs = max_documents
+        effective_releases = max_releases
+        if isinstance(remaining_http, (int, float)):
+            remaining = int(remaining_http)
+            if remaining <= 1:
+                return {
+                    "error": "budget_exhausted:no_remaining_http_requests_for_guidance_acquisition",
+                    "limitation_kind": "budget_exhausted",
+                    "requests": 0,
+                    "cost_eur": 0.0,
+                }
+            effective_docs = min(max_documents, max(1, remaining - 1))
+            effective_releases = min(max_releases, max(1, remaining - 2))
+        try:
+            acquired = acquire_fn(
+                cik,
+                http_client,
+                as_of=as_of,
+                cache_dir=cache_dir,
+                max_documents=effective_docs,
+                max_releases=effective_releases,
+                subject_id=owner,
+                metrics_series=metrics_series,
+                currency=currency,
+                include_quarters=include_quarters,
+            )
+        except Exception as exc:  # pylint: disable=broad-except
+            return {"error": f"source_unavailable:{type(exc).__name__}", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        if not isinstance(acquired, dict):
+            return {"error": "source_unavailable:guidance_acquisition_returned_non_dict", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        diagnostics = acquired.get("diagnostics") or {}
+        evidence, rejected = _pit_filter_evidence([row for row in acquired.get("evidence") or [] if isinstance(row, dict)], as_of)
+        commitments = acquired.get("commitments") or []
+        requests = _as_int(diagnostics.get("requests_used"))
+        provenance = {"source": "sec_earnings_release", "cik": str(cik or ""), "documents_fetched": diagnostics.get("documents_fetched"), "pit_rejected_count": rejected, "diagnostics": diagnostics}
+        if not evidence and not commitments:
+            reason = "source_unavailable:no_guidance_evidence_acquired"
+            if diagnostics.get("source_unavailable"):
+                reason = "source_unavailable:sec_guidance_acquisition_unavailable"
+            return {"error": reason, "limitation_kind": "source_unavailable", "requests": requests, "cost_eur": 0.0, "provenance": provenance}
+        existing = _evidence_source_rows(evidence_source, state)
+        known = {row.get("evidence_id") for row in existing}
+        merged = [*existing, *[row for row in evidence if row.get("evidence_id") not in known]]
+        build_fn = build_guidance
+        if build_fn is None:
+            from .guidance import build_structured_guidance
+
+            build_fn = build_structured_guidance
+        analysis_stub = {"evidence": merged, "financial_package": financial_package or {}}
+        try:
+            if commitments:
+                structured = build_fn(analysis_stub, as_of=str(as_of), currency=currency, commitments=commitments, subject_id=owner)
+            else:
+                structured = build_fn(analysis_stub, as_of=str(as_of), currency=currency, subject_id=owner)
+        except Exception as exc:  # pylint: disable=broad-except
+            structured = {"available": bool(commitments), "commitments": commitments, "by_metric": {}, "limitations": [f"structured guidance build failed: {type(exc).__name__}"]}
+        result: dict = {
+            "evidence": evidence,
+            "requests": requests,
+            "cost_eur": 0.0,
+            "resolved": bool(structured.get("available")),
+            "state_updates": {"guidance": structured, "guidance_evidence": evidence, "guidance_disclosures": acquired.get("disclosures") or []},
+            "provenance": provenance,
+        }
+        if diagnostics.get("truncated"):
+            result["disclosure_limitation"] = "guidance_acquisition_bounded_truncation"
+        return result
+
+    return _adapter
+
+
+def make_extraction_adapter(*, callback=None, evidence_source=None, state_keys: tuple[str, ...] = (), resolved_predicate=None) -> Adapter:
+    """Generic re-extraction adapter over refreshed evidence.
+
+    ``callback(gap, state, evidence, budget)`` receives point-in-time-filtered evidence
+    (from ``evidence_source``: a list or a ``source(state)`` callable) and returns either
+    an adapter-shaped dict (``evidence``/``state_updates``/``resolved``/``requests``/
+    ``error``/signals) or a payload dict containing any of ``state_keys``, which is
+    wrapped into ``state_updates``. With no callback the adapter refuses explicitly as
+    ``deferred_no_callback`` — used for bounded extraction routes (e.g. dependencies)
+    that must stay deferred until the orchestrator injects a real callback.
+    """
+    if callback is None:
+        return make_refusal_adapter("extraction_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+
+    def _adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
+        evidence, source_rejected = _pit_filter_evidence(_evidence_source_rows(evidence_source, state), budget.get("as_of"))
+        try:
+            raw = callback(gap, state, evidence, budget)
+        except Exception as exc:  # pylint: disable=broad-except
+            return {"error": f"extraction_callback_failed:{type(exc).__name__}", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        result = _normalise_adapter_result(raw, gap, as_of=budget.get("as_of"), state_keys=state_keys, pit_rejected_extra=source_rejected)
+        if resolved_predicate is not None and "resolved" not in result:
+            try:
+                result["resolved"] = bool(resolved_predicate(result))
+            except Exception:  # pylint: disable=broad-except
+                result["resolved"] = False
+        return result
+
+    return _adapter
+
+
+def make_segment_adapter(*, extract_segments=None, evidence_source=None) -> Adapter:
+    """Segments adapter: re-run segment/geography extraction over refreshed evidence.
+
+    ``extract_segments(evidence, state, budget)`` returns a payload with
+    ``segmentation`` and/or ``accounting_bridge`` keys (optionally ``resolved`` and
+    ``evidence``), or an adapter-shaped dict.
+    """
+    if extract_segments is None:
+        return make_refusal_adapter("segment_extraction_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+
+    def _callback(gap, state, evidence, budget):  # pylint: disable=missing-function-docstring
+        return extract_segments(evidence, state, budget)
+
+    def _resolved(result: dict) -> bool:
+        if result.get("resolved") is True:
+            return True
+        updates = result.get("state_updates") or {}
+        segmentation = updates.get("segmentation") or {}
+        bridge = updates.get("accounting_bridge") or {}
+        if segmentation.get("reason") in {"insufficient_segment_evidence", "insufficient_segment_data"}:
+            return False
+        return bool(segmentation or bridge.get("applies_to_forecast"))
+
+    return make_extraction_adapter(callback=_callback, evidence_source=evidence_source, state_keys=("segmentation", "accounting_bridge"), resolved_predicate=_resolved)
+
+
+def make_operating_drivers_adapter(*, extract_drivers=None, evidence_source=None) -> Adapter:
+    """Operating-drivers adapter: re-run extraction over refreshed evidence/KPIs.
+
+    ``extract_drivers(evidence, state, budget)`` returns an ``operating_drivers``
+    payload (or adapter-shaped dict). Resolution is decided by gap recomputation
+    (quantified coverage) unless the callback sets ``resolved`` explicitly.
+    """
+    if extract_drivers is None:
+        return make_refusal_adapter("operating_driver_extraction_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+
+    def _callback(gap, state, evidence, budget):  # pylint: disable=missing-function-docstring
+        return extract_drivers(evidence, state, budget)
+
+    return make_extraction_adapter(callback=_callback, evidence_source=evidence_source, state_keys=("operating_drivers",))
+
+
+def make_geopolitical_adapter(*, assess=None, evidence_source=None) -> Adapter:
+    """Geopolitical adapter: re-assess over refreshed evidence / validated rules.
+
+    ``assess(evidence, state, budget)`` returns a ``geopolitical`` payload whose
+    ``risk_evidence`` resolves the gap when non-empty.
+    """
+    if assess is None:
+        return make_refusal_adapter("geopolitical_assessment_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+
+    def _callback(gap, state, evidence, budget):  # pylint: disable=missing-function-docstring
+        return assess(evidence, state, budget)
+
+    def _resolved(result: dict) -> bool:
+        payload = (result.get("state_updates") or {}).get("geopolitical") or {}
+        if payload.get("risk_evidence"):
+            return True
+        block = payload.get("assessment") if isinstance(payload.get("assessment"), dict) else payload
+        links = (block or {}).get("narrative_links") or {}
+        return bool(links.get("risk_evidence")) if isinstance(links, dict) else False
+
+    return make_extraction_adapter(callback=_callback, evidence_source=evidence_source, state_keys=("geopolitical",), resolved_predicate=_resolved)
+
+
+def make_dependencies_adapter(*, extract_dependencies=None, evidence_source=None) -> Adapter:
+    """Dependencies adapter: bounded extraction over refreshed evidence.
+
+    With no injected callback this is the explicit deferred refusal (the loop keeps
+    the gap unavailable with reason ``deferred_no_route`` and a suggested next source).
+    ``extract_dependencies(evidence, state, budget)`` otherwise returns a
+    ``dependencies`` payload (or adapter-shaped dict); gap recomputation decides
+    resolution from quantified coverage.
+    """
+    if extract_dependencies is None:
+        return make_refusal_adapter(
+            "dependency_acquisition_deferred:no_injected_callback",
+            limitation_kind="deferred_no_callback",
+            suggested_next_source=SUGGESTED_NEXT_SOURCES["dependencies"],
+        )
+
+    def _callback(gap, state, evidence, budget):  # pylint: disable=missing-function-docstring
+        return extract_dependencies(evidence, state, budget)
+
+    return make_extraction_adapter(callback=_callback, evidence_source=evidence_source, state_keys=("dependencies",))
+
+
+def make_peers_adapter(*, rediscover=None, evidence_source=None) -> Adapter:
+    """Peers adapter: optional re-discovery variant callback.
+
+    ``rediscover(gap, state, evidence, budget)`` returns a ``peers`` payload (or
+    adapter-shaped dict). Without a callback the adapter refuses explicitly.
+    """
+    if rediscover is None:
+        return make_refusal_adapter("peer_rediscovery_deferred:no_injected_callback", limitation_kind="deferred_no_callback")
+
+    return make_extraction_adapter(callback=rediscover, evidence_source=evidence_source, state_keys=("peers",))
+
+
+def _state_news_events(state: dict) -> tuple[list[dict], dict]:
+    news = state.get("news") if isinstance(state.get("news"), dict) else {}
+    events = news.get("events") or news.get("items") or []
+    if not events and isinstance(state.get("corroboration"), dict):
+        corroboration = state["corroboration"]
+        events = corroboration.get("events") or corroboration.get("leads") or corroboration.get("items") or []
+    return [event for event in events if isinstance(event, dict)], news
+
+
+def make_news_verification_adapter(*, verify=None, executor=None, catalog=None, max_events: int = 3) -> Adapter:
+    """Corroboration/news adapter: verify discovery leads via primary evidence.
+
+    ``verify`` defaults to ``news.acquire_news_verification`` (kwargs ``event``,
+    ``executor``, ``catalog``, ``as_of``, ``remaining_budget``). Verified events are
+    the only ones promoted into ``state["news"]["items"]``; discovery headlines stay
+    in ``events`` as audit-only leads and are never promoted to facts. Returned
+    evidence rows carry ``numeric_use_allowed=False`` provenance. A conflicting
+    verification signals ``unresolved_contradiction`` instead of resolving.
+    """
+
+    def _adapter(gap: ResearchGap, state: dict, budget: dict) -> dict:
+        as_of = budget.get("as_of")
+        events, old_news = _state_news_events(state)
+        if not events:
+            return {"error": "source_unavailable:no_discovery_events_to_verify", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        verify_fn = verify
+        if verify_fn is None:
+            if executor is None or catalog is None:
+                return {
+                    "error": "provider_restriction:news_verification_executor_not_injected",
+                    "provider_restricted": True,
+                    "requests": 0,
+                    "cost_eur": 0.0,
+                }
+            from .news import acquire_news_verification
+
+            verify_fn = acquire_news_verification
+        remaining_http = int(budget.get("remaining_http_requests") or 0)
+        cap = max(0, min(int(max_events), remaining_http)) if remaining_http else 0
+        if cap == 0:
+            return {"error": "budget_exhausted:no_http_requests_for_news_verification", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        updated: list[dict] = []
+        evidence_rows: list[dict] = []
+        seen_evidence_ids: set[str] = set()
+        requests_total = 0
+        corroborated = False
+        contradiction = False
+        verified_items: list[dict] = []
+        for event in events[:cap]:
+            try:
+                outcome = verify_fn(event=event, executor=executor, catalog=catalog, as_of=as_of, remaining_budget=budget)
+            except Exception as exc:  # pylint: disable=broad-except
+                outcome = {"error": f"{type(exc).__name__}: {exc}", "requests": 1}
+            if not isinstance(outcome, dict):
+                outcome = {"error": f"news_verification_returned_{type(outcome).__name__}", "requests": 1}
+            requests_total += max(0, _as_int(outcome.get("requests"), 1))
+            updated_event = outcome.get("event") or outcome.get("updated_event") or event
+            if not isinstance(updated_event, dict):
+                updated_event = event
+            verdict = str(outcome.get("verdict") or updated_event.get("verdict") or "")
+            if verdict in {"verified_event", "single_source"}:
+                corroborated = True
+                verified_items.append(updated_event)
+            if updated_event.get("conflict") is True or verdict == "conflicting":
+                contradiction = True
+            updated.append(updated_event)
+            for row in outcome.get("evidence") or []:
+                if isinstance(row, dict) and row.get("evidence_id") and row["evidence_id"] not in seen_evidence_ids:
+                    seen_evidence_ids.add(str(row["evidence_id"]))
+                    evidence_rows.append(row)
+            for source in updated_event.get("sources") or []:
+                if not isinstance(source, dict) or not source.get("accessible") or not source.get("independent"):
+                    continue
+                digest_source = str(source.get("url") or "") + str(updated_event.get("event_key") or "")
+                evidence_id = str(source.get("evidence_id") or "") or f"NEWSVERIFY_{hashlib.sha256(digest_source.encode()).hexdigest()[:12]}"
+                if evidence_id in seen_evidence_ids:
+                    continue
+                seen_evidence_ids.add(evidence_id)
+                publisher = str(source.get("publisher") or "accessible source")
+                evidence_rows.append(
+                    {
+                        "evidence_id": evidence_id,
+                        "company_id": updated_event.get("company_id") or state.get("company_id"),
+                        "kind": "news_verification",
+                        "provider": str(source.get("provider") or "news verification"),
+                        "publisher": publisher,
+                        "source_url": source.get("url"),
+                        "url": source.get("url"),
+                        "available_at": source.get("published"),
+                        "published_at": source.get("published"),
+                        "text": (
+                            f"Accessible independent source {publisher} corroborates news event "
+                            f"{updated_event.get('event_key') or 'unknown'} with verdict {verdict or 'verified'}. "
+                            "Discovery headline text is not promoted to a quantitative fact."
+                        ),
+                        "metadata": {"numeric_use_allowed": False, "verdict": verdict or None, "independent": True, "event_key": updated_event.get("event_key")},
+                    }
+                )
+        evidence_rows, rejected = _pit_filter_evidence(evidence_rows, as_of)
+        remaining_events = events[cap:]
+        new_news = {**old_news, "events": [*updated, *remaining_events], "items": verified_items}
+        state_updates: dict = {"news": new_news}
+        if gap.stage == "corroboration":
+            independent_keys = {
+                (str(src.get("publisher") or "").lower(), str(src.get("url") or ""))
+                for event in verified_items
+                for src in (event.get("sources") or [])
+                if isinstance(src, dict) and src.get("accessible") and src.get("independent")
+            }
+            state_updates["corroboration"] = {
+                **(state.get("corroboration") if isinstance(state.get("corroboration"), dict) else {}),
+                "independent_sources": len(independent_keys),
+                "evidence_ids": sorted(seen_evidence_ids),
+                "events": [*updated, *remaining_events],
+            }
+        result: dict = {
+            "evidence": evidence_rows,
+            "requests": requests_total,
+            "cost_eur": 0.0,
+            "resolved": corroborated and not contradiction,
+            "state_updates": state_updates,
+            "provenance": {"source": "news_verification", "verified_events": len(verified_items), "pit_rejected_count": rejected},
+        }
+        if contradiction:
+            result["unresolved_contradiction"] = True
+            result["limitation_kind"] = "unresolved_contradiction"
+        elif corroborated:
+            result["corroborated"] = True
+        return result
+
+    return _adapter
+
+
 __all__ = [
     "ACTIVE_STATUSES",
     "CORE_MATERIAL_STAGES",
     "DEFAULT_MATERIALITY_PRIOR",
     "GAP_STATUSES",
     "STAGE_MATERIALITY_PRIORS",
+    "STOPPING_REASONS",
+    "SUGGESTED_NEXT_SOURCES",
     "TERMINAL_STATUSES",
     "VOI_FORMULA_VERSION",
     "ResearchGap",
     "ResearchPolicy",
     "collect_research_gaps",
+    "make_dependencies_adapter",
+    "make_extraction_adapter",
+    "make_geopolitical_adapter",
+    "make_guidance_adapter",
+    "make_news_verification_adapter",
+    "make_operating_drivers_adapter",
+    "make_peers_adapter",
+    "make_refusal_adapter",
+    "make_segment_adapter",
     "research_policy_for_depth",
     "run_research_loop",
     "score_research_gap",
