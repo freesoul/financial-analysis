@@ -9,11 +9,11 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-touch .testlock
+LOCK_FILE="$(git rev-parse --path-format=absolute --git-common-dir)/test.lock"
 
 if [ "$#" -eq 0 ] || [[ "$1" == -* ]]; then
   # No command (or only runner flags) -> run the parallel test runner inside the lock.
-  exec flock .testlock "${ROOT}/.venv/bin/python" "${ROOT}/scripts/run_parallel_tests.py" "$@"
+  exec flock "$LOCK_FILE" "${ROOT}/.venv/bin/python" "${ROOT}/scripts/run_parallel_tests.py" "$@"
 fi
 
-exec flock .testlock "$@"
+exec flock "$LOCK_FILE" "$@"
