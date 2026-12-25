@@ -34,6 +34,7 @@ def parse_shock(
     duration_periods: int | None = None,
 ) -> FactorShock:
     """Parse CLI/fixture shock specs: raw number, +10pct (relative) or +5pp (percentage points)."""
+    factor_id, _alias = registry.resolve_factor_id(factor_id)
     factor = registry.factor(factor_id)
     baseline = registry.latest_value(factor_id)
     text = str(spec).strip().replace(" ", "")
@@ -129,9 +130,31 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
     extrapolation_events: list[dict] = []
     empirical_model_usage: dict[str, dict] = {}
 
+    alias_resolutions: list[dict] = []
+    resolved_shocks: list[FactorShock] = []
     for shock in shocks:
-        if shock.factor_id not in {factor.factor_id for factor in registry.factors()}:
-            raise ValidationError(f"unknown shock factor: {shock.factor_id}")
+        resolved_id, alias = registry.resolve_factor_id(shock.factor_id)
+        if resolved_id not in {factor.factor_id for factor in registry.factors()}:
+            candidates = registry.basis_variant_candidates(shock.factor_id)
+            raise ValidationError(
+                f"unknown shock factor: {shock.factor_id}"
+                + (f" (basis-variant candidates registered: {candidates}; not an eligible level/spot alias for this concept)" if candidates else "")
+            )
+        if alias:
+            alias_resolutions.append(alias)
+            shock = FactorShock(
+                factor_id=resolved_id,
+                delta=shock.delta,
+                unit=shock.unit,
+                label=shock.label,
+                start_period=shock.start_period,
+                duration_periods=shock.duration_periods,
+                path_deltas=shock.path_deltas,
+            )
+        resolved_shocks.append(shock)
+    shocks = resolved_shocks
+
+    for shock in shocks:
         if shock.path_deltas is not None:
             for period in compiled.periods:
                 delta_value = shock.path_deltas.get(period, 0.0)
@@ -436,6 +459,56 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
             )
         break_even.append(row)
 
+    # Per-edge activation facts for lifecycle reporting (WP-C1).  An edge is
+    # scenario-activated only when a non-zero delta actually reaches its cause
+    # node in this simulation; a compiled edge with no cause delta is inactive.
+    edge_lifecycle: list[dict] = []
+    for edge in compiled.active_edges:
+        cause_deltas = [abs(float(delta)) for (node_id, _period), delta in delta_map.items() if node_id == edge.cause_id]
+        peak_cause_delta = max(cause_deltas) if cause_deltas else 0.0
+        contribution_periods = edge_contributions.get(edge.edge_id, {})
+        peak_contribution = 0.0
+        for values in contribution_periods.values():
+            peak_contribution = max(
+                peak_contribution,
+                abs(float(values.get("delta_base", 0.0))),
+                abs(float(values.get("delta_low", 0.0))),
+                abs(float(values.get("delta_high", 0.0))),
+            )
+        quantified_edge = _sensitivity_value(edge, "base") is not None and edge.relationship != "qualitative" and edge.direction != 0
+        edge_lifecycle.append(
+            {
+                "edge_id": edge.edge_id,
+                "company_id": edge.company_id,
+                "cause_id": edge.cause_id,
+                "effect_id": edge.effect_id,
+                "financial_line": edge.financial_line,
+                "quantified": bool(_sensitivity_value(edge, "base") is not None),
+                "compiled_active": True,
+                "scenario_activated": bool(peak_cause_delta > 1e-12),
+                "peak_cause_delta": peak_cause_delta,
+                "peak_contribution": peak_contribution,
+                "affects_financial_statements": bool(peak_contribution > 1e-12),
+                "is_identity_propagation": bool((edge.lifecycle or {}).get("is_identity_propagation")),
+                "originating_cause_id": (edge.lifecycle or {}).get("originating_cause_id", edge.cause_id),
+                "blocked_reason": (
+                    None
+                    if peak_contribution > 1e-12
+                    else (
+                        "qualitative_no_coefficient"
+                        if _sensitivity_value(edge, "base") is None or edge.relationship == "qualitative"
+                        else "direction_unknown"
+                        if edge.direction == 0
+                        else "zero_shock_delta"
+                        if peak_cause_delta > 1e-12
+                        else "no_scenario_path_for_cause"
+                    )
+                ),
+                "break_even_row_present": any(row["edge_id"] == edge.edge_id for row in break_even),
+                "quantified_effective": bool(quantified_edge),
+            }
+        )
+
     return {
         "scenario": compiled.scenario,
         "horizon": compiled.horizon,
@@ -458,6 +531,9 @@ def simulate_shock(  # pylint: disable=too-many-locals,too-many-branches,too-man
             "duplicates_removed": compiled.duplicates_removed,
             "overlap_resolutions": compiled.overlap_resolutions,
         },
+        "edge_lifecycle": edge_lifecycle,
+        "factor_alias_resolutions": alias_resolutions,
+        "identity_propagation_edge_ids": list(compiled.identity_propagation_edge_ids),
     }
 
 

@@ -129,6 +129,7 @@ class CompiledGraph:
     rejected_edges: list[dict] = field(default_factory=list)
     node_metadata: dict[str, dict] = field(default_factory=dict)
     scenario_overrides_applied: list[dict] = field(default_factory=list)
+    identity_propagation_edge_ids: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         """Return a serializable compiled graph summary and DAG."""
@@ -147,8 +148,50 @@ class CompiledGraph:
             "rejected_edges": list(self.rejected_edges),
             "node_count": len(self.ordered_instances),
             "edge_count": len(self.instance_edges),
+            "identity_propagation_edge_ids": list(self.identity_propagation_edge_ids),
             "is_dag": True,
         }
+
+
+def originating_cause_id(edge: DependencyEdge, edges_by_effect: dict[str, list[DependencyEdge]]) -> str:
+    """Trace an edge's cause back to the originating (root) cause through internal nodes."""
+    seen: set[str] = set()
+    current = edge.cause_id
+    while current not in seen:
+        seen.add(current)
+        upstream = edges_by_effect.get(current) or []
+        if not upstream:
+            return current
+        # Deterministic: follow the smallest edge_id upstream edge.
+        current = min(upstream, key=lambda item: item.edge_id).cause_id
+    return current
+
+
+def _mark_identity_propagation_edges(active_edges: list[DependencyEdge]) -> list[str]:
+    """Mark edges whose cause is itself an internal effect node (derived propagation).
+
+    Such edges are legitimate statement propagation in simulation, but their
+    contribution is derived from the originating cause; schedule builders must
+    exclude them when the upstream line is already carried in the FCFF
+    schedule, otherwise the same originating shock is counted twice.
+    """
+    edges_by_effect: dict[str, list[DependencyEdge]] = {}
+    for edge in active_edges:
+        edges_by_effect.setdefault(edge.effect_id, []).append(edge)
+    marked: list[str] = []
+    for edge in active_edges:
+        if edge.cause_id in edges_by_effect:
+            root = originating_cause_id(edge, edges_by_effect)
+            edge.lifecycle = {
+                **(edge.lifecycle or {}),
+                "is_identity_propagation": True,
+                "originating_cause_id": root,
+                "direct_cause_id": edge.cause_id,
+            }
+            marked.append(edge.edge_id)
+        elif not (edge.lifecycle or {}).get("is_identity_propagation"):
+            edge.lifecycle = {**(edge.lifecycle or {}), "is_identity_propagation": False, "originating_cause_id": edge.cause_id}
+    return sorted(marked)
 
 
 def _node_units(registry: EconomicFactorRegistry, companies: dict[str, CompanyBusinessMap], graph: ResearchGraph) -> dict[str, str]:
@@ -408,6 +451,12 @@ class GraphCompiler:
                             "edge_id": edge.edge_id,
                             "cause_id": cause_id,
                             "reason": "below_materiality_threshold_after_shared_cause_aggregation",
+                            "blocked_reason": "pruned_below_materiality",
+                            "blocked_detail": (
+                                f"aggregated impact {group_impact:.4g}% of operating profit is below the "
+                                f"{self.config.min_impact_pct_operating_profit:.4g}% threshold for cause {cause_id!r}"
+                            ),
+                            "next_evidence": "evidence of larger affected share/exposure for this cause, or retain as immaterial disclosure only",
                             "aggregated_impact_pct_operating_profit": group_impact,
                             "threshold_pct": self.config.min_impact_pct_operating_profit,
                             "edge_impact_pct": impact,
@@ -504,11 +553,20 @@ class GraphCompiler:
                 continue
             error = self._validate_units(edge, units)
             if error:
-                unit_errors.append({"edge_id": edge.edge_id, "reason": error})
+                unit_errors.append(
+                    {
+                        "edge_id": edge.edge_id,
+                        "reason": error,
+                        "blocked_reason": "unit_mismatch",
+                        "blocked_detail": error,
+                        "next_evidence": "correct factor/effect units to the registered factor and node units, then recompile",
+                    }
+                )
                 continue
             accepted.append(edge)
         deduped, duplicates, overlaps = self._dedupe_and_reconcile(accepted)
         active_edges, pruned = self._prune_materiality(deduped)
+        identity_propagation_edge_ids = _mark_identity_propagation_edges(active_edges)
         feedback_loops = [cycle for cycle in graph.find_cycles() if cycle["representable_with_lags"]]
 
         # Build time-indexed instances. An edge with lag L maps cause@(t) to effect@(t+L).
@@ -609,4 +667,5 @@ class GraphCompiler:
             rejected_edges=list(graph.rejected_edges),
             node_metadata=node_metadata,
             scenario_overrides_applied=overrides_applied,
+            identity_propagation_edge_ids=identity_propagation_edge_ids,
         )

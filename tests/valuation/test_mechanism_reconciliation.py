@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import unittest
 
+from invest.valuation.forecasting import build_fcff_forecast, dependency_adjustment_schedule
 from invest.valuation.methods import reconcile_overlay_against_schedule
 
 
@@ -211,6 +212,82 @@ class CanonicalChannelIdentityTests(unittest.TestCase):
         self.assertIn("margin_shift_y1", one_channel[0])
         self.assertIn("margin_shift_y1", two_channels[0])
         self.assertIn("capex", two_channels[1]["dependency_lines"])
+
+
+class IdentityPropagationScheduleTests(unittest.TestCase):
+    """WP-C1: a revenue edge plus its margin-flow identity edge must count once in FCFF."""
+
+    def _simulation(self):
+        periods_rev = [{"period": p, "delta": 20.0, "low": 20.0, "high": 20.0, "baseline": 1000.0} for p in range(4)]
+        periods_profit = [{"period": p, "delta": 5.0, "low": 5.0, "high": 5.0, "baseline": 250.0} for p in range(4)]
+        return {
+            "company_impacts": {
+                "chainco": {
+                    "financial_estimate_changes": {
+                        "revenue": {"periods": periods_rev},
+                        "operating_profit": {"periods": periods_profit},
+                    },
+                    "operating_driver_changes": [
+                        {"node_id": "chainco.revenue", "changes": [{"period": 0, "delta": 20.0, "financial_line": "revenue"}]},
+                        {"node_id": "chainco.operating_profit", "changes": [{"period": 0, "delta": 5.0, "financial_line": "operating_profit"}]},
+                    ],
+                    "qualitative_dependencies": [],
+                }
+            },
+            "edge_contributions": [
+                {
+                    "edge_id": "factor:rev",
+                    "periods": [
+                        {
+                            "period": p,
+                            "delta_base": 20.0,
+                            "delta_low": 20.0,
+                            "delta_high": 20.0,
+                            "cause_id": "demand_index",
+                            "effect_id": "chainco.revenue",
+                            "financial_line": "revenue",
+                        }
+                        for p in range(4)
+                    ],
+                },
+                {
+                    "edge_id": "rev:profit",
+                    "periods": [
+                        {
+                            "period": p,
+                            "delta_base": 5.0,
+                            "delta_low": 5.0,
+                            "delta_high": 5.0,
+                            "cause_id": "chainco.revenue",
+                            "effect_id": "chainco.operating_profit",
+                            "financial_line": "operating_profit",
+                        }
+                        for p in range(4)
+                    ],
+                },
+            ],
+            "break_even": [],
+            "extrapolation_events": [],
+            "empirical_model_usage": [],
+        }
+
+    def test_identity_profit_line_excluded_and_margin_flow_counted_once(self):
+        schedule = dependency_adjustment_schedule(self._simulation(), "chainco", horizon=5, duration_years=1, fade_years=1)
+        self.assertEqual(set(schedule["lines"]), {"revenue"})
+        self.assertEqual(schedule["dropped_identity_propagation_lines"], ["operating_profit"])
+        exclusion = schedule["identity_propagation_exclusions"][0]
+        self.assertEqual(exclusion["edge_id"], "rev:profit")
+        self.assertEqual(exclusion["originating_cause_id"], "demand_index")
+        self.assertEqual(exclusion["reason"], "identity_propagation_double_count_excluded")
+        forecast = build_fcff_forecast(
+            {"revenue": 1000.0, "operating_income": 250.0, "cash_tax_rate": 0.25, "depreciation_amortization": 50.0, "capex": 100.0},
+            [],
+            horizon=2,
+            dependency_schedule=schedule,
+        )
+        # Revenue year-1 delta 80 at 25% forecast margin = 20 EBIT effect, once
+        # (not 20 revenue-margin + 20 identity margin-flow).
+        self.assertAlmostEqual(forecast["rows"][0]["ebit_adjustment"], 20.0)
 
 
 if __name__ == "__main__":

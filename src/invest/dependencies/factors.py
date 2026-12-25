@@ -27,6 +27,84 @@ _SUBJECT_ALIASES = {
     "jet crack spread": "jet fuel crack spread",
 }
 
+# Conservative basis aliases (WP-C1): ``level`` and ``spot`` name the same
+# observation only for an index/level series whose unit and concept are
+# identical (e.g. the USD broad trade-weighted index: metric ``level``,
+# unit ``index``).  The alias never applies to commodity prices, futures /
+# forward curves or spread bases, where spot-vs-level is an economic
+# distinction.  Canonical basis for the alias group is ``level``; the raw
+# proposal is preserved in the registry proposal/alias logs and stored
+# factor identities are never rewritten silently (see
+# ``EconomicFactorRegistry.resolve_factor_id``).
+_BASIS_ALIAS_GROUP = {"level", "spot"}
+_BASIS_ALIAS_CANONICAL = "level"
+_BASIS_ALIAS_EXCLUDED_TOKENS = {
+    "brent",
+    "crude",
+    "jet fuel",
+    "natural gas",
+    "henry hub",
+    "copper",
+    "wheat",
+    "corn",
+    "futures",
+    "future",
+    "forward",
+    "curve",
+    "oil",
+    "gasoline",
+    "heating oil",
+}
+
+
+def _basis_alias_eligible(subject: str, metric: str, unit: str, basis: str) -> bool:
+    """Return True when ``level``/``spot`` are the same concept for this key."""
+    if basis not in _BASIS_ALIAS_GROUP:
+        return False
+    subject_norm = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", subject.lower())).strip()
+    subject_norm = _SUBJECT_ALIASES.get(subject_norm, subject_norm)
+    metric_norm = metric.strip().lower()
+    unit_norm = unit.strip().lower()
+    if any(re.search(rf"\b{re.escape(token)}\b", subject_norm) for token in _BASIS_ALIAS_EXCLUDED_TOKENS):
+        return False
+    if metric_norm == "price":
+        return False
+    if metric_norm == "level" and unit_norm == "index":
+        return True
+    # A spot close of a named index is still not aliased unless the metric says
+    # level or the subject itself is an index series; keep the case narrow:
+    if unit_norm == "index" and (metric_norm == "level" or "index" in subject_norm):
+        return True
+    return bool(
+        metric_norm == "level" and unit_norm == "percent" and any(word in subject_norm for word in ("yield", "rate", "index"))
+    )
+
+
+def canonical_basis(subject: str, metric: str, unit: str, basis: str) -> str:
+    """Return the canonical basis for a factor key after alias resolution."""
+    basis_norm = basis.strip().lower()
+    if _basis_alias_eligible(subject, metric, unit, basis_norm):
+        return _BASIS_ALIAS_CANONICAL
+    return basis_norm
+
+
+def basis_alias_for_key(subject: str, metric: str, unit: str, basis: str) -> dict | None:
+    """Describe a basis-alias resolution for a raw key, or None when inapplicable."""
+    basis_norm = basis.strip().lower()
+    canonical = canonical_basis(subject, metric, unit, basis_norm)
+    if canonical == basis_norm:
+        return None
+    return {
+        "from_basis": basis_norm,
+        "to_basis": canonical,
+        "reason": "level_spot_alias_for_same_index_level_series",
+        "detail": (
+            "Basis 'spot' and 'level' denote the same observed index level for this "
+            "subject/metric/unit; canonical basis is 'level'. Commodity, futures and "
+            "curve bases are never aliased."
+        ),
+    }
+
 
 def _slug(value: str) -> str:
     text = re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
@@ -49,18 +127,20 @@ class FactorKey:
     time_bucket: str = "forward"
 
     def normalized(self) -> FactorKey:
-        """Return a normalised key with subject aliases resolved."""
+        """Return a normalised key with subject and conservative basis aliases resolved."""
         subject = re.sub(r"[^a-z0-9 ]+", " ", self.subject.lower())
         subject = re.sub(r"\s+", " ", subject).strip()
         subject = _SUBJECT_ALIASES.get(subject, subject)
+        metric = self.metric.strip().lower()
+        unit = self.unit.strip()
         return FactorKey(
             subject=subject,
-            metric=self.metric.strip().lower(),
+            metric=metric,
             geography=self.geography.strip().lower(),
             grade=self.grade.strip().lower(),
-            unit=self.unit.strip(),
+            unit=unit,
             currency=self.currency.strip().upper() if self.currency.strip().lower() not in ("none", "") else "none",
-            basis=self.basis.strip().lower(),
+            basis=canonical_basis(subject, metric, unit, self.basis.strip().lower()),
             time_bucket=self.time_bucket.strip().lower(),
         )
 
@@ -195,6 +275,7 @@ class EconomicFactorRegistry:
         """Initialize an empty factor registry."""
         self._factors: dict[str, EconomicFactor] = {}
         self._proposal_log: list[dict] = []
+        self._basis_alias_log: list[dict] = []
         self.scenario_paths: list[dict] = []
 
     def propose(self, payload: dict, *, name: str | None = None, description: str = "", category: str = "economic", origin: str = "proposed") -> tuple[str, str]:
@@ -205,8 +286,14 @@ class EconomicFactorRegistry:
             self._proposal_log.append({"proposal": payload, "status": "rejected", "reason": str(exc)})
             raise
         factor_id = key.canonical_id
+        raw_basis = str(payload.get("basis") or "level").strip().lower()
+        alias = basis_alias_for_key(key.subject, key.metric, key.unit, raw_basis)
         if factor_id in self._factors:
-            self._proposal_log.append({"proposal": payload, "status": "reused", "factor_id": factor_id})
+            entry = {"proposal": payload, "status": "reused", "factor_id": factor_id}
+            if alias:
+                entry["basis_alias"] = alias
+                self._basis_alias_log.append({**alias, "factor_id": factor_id, "status": "reused"})
+            self._proposal_log.append(entry)
             return factor_id, "reused"
         # Reject conflicting definitions of the same economic concept with an inconsistent unit.
         conflict_key = (
@@ -244,7 +331,11 @@ class EconomicFactorRegistry:
             is_shared=is_shared,
         )
         self._factors[factor_id] = factor
-        self._proposal_log.append({"proposal": payload, "status": "new", "factor_id": factor_id})
+        entry = {"proposal": payload, "status": "new", "factor_id": factor_id}
+        if alias:
+            entry["basis_alias"] = alias
+            self._basis_alias_log.append({**alias, "factor_id": factor_id, "status": "new"})
+        self._proposal_log.append(entry)
         return factor_id, "new"
 
     def add_observation(
@@ -307,10 +398,110 @@ class EconomicFactorRegistry:
         return set(self._factors)
 
     def factor(self, factor_id: str) -> EconomicFactor:
-        """Return a factor definition or raise when unknown."""
+        """Return a factor definition or raise when unknown. Exact identity only."""
         if factor_id not in self._factors:
             raise ValidationError(f"unknown factor: {factor_id}")
         return self._factors[factor_id]
+
+    @staticmethod
+    def _key_from_canonical_id(factor_id: str) -> FactorKey | None:
+        """Parse an 8-field canonical id back into a key, or None when malformed."""
+        parts = str(factor_id).split(".")
+        if len(parts) != 8:
+            return None
+        subject, metric, geography, grade, unit, currency, basis, time_bucket = parts
+        return FactorKey(
+            subject=subject.replace("_", " "),
+            metric=metric.replace("_", " "),
+            geography=geography.replace("_", " "),
+            grade=grade.replace("_", " "),
+            unit=unit,
+            currency=currency,
+            basis=basis.replace("_", " "),
+            time_bucket=time_bucket.replace("_", " "),
+        )
+
+    def resolve_factor_id(self, factor_id: str) -> tuple[str, dict | None]:
+        """Resolve a factor id through the conservative basis-alias mechanism.
+
+        Returns ``(resolved_id, alias_info)``.  Exact matches return no alias
+        info and stored identities are never mutated.  A ``level``/``spot``
+        variant resolves only when ``_basis_alias_eligible`` holds for both
+        keys and every other identity field (including unit) is identical;
+        commodity/futures/curve bases never resolve.
+        """
+        if factor_id in self._factors:
+            return factor_id, None
+        requested = self._key_from_canonical_id(factor_id)
+        if requested is None:
+            return factor_id, None
+        for existing_id, existing in self._factors.items():
+            try:
+                existing_key = FactorKey.from_dict(existing.key).normalized()
+            except ValidationError:
+                continue
+            requested_norm = requested.normalized()
+            same_except_basis = (
+                requested_norm.subject == existing_key.subject
+                and requested_norm.metric == existing_key.metric
+                and requested_norm.geography == existing_key.geography
+                and requested_norm.grade == existing_key.grade
+                # Canonical ids slugify the unit (case/punctuation folded); compare slugified.
+                and _slug(requested_norm.unit) == _slug(existing_key.unit)
+                and requested_norm.currency == existing_key.currency
+                and requested_norm.time_bucket == existing_key.time_bucket
+            )
+            if not same_except_basis:
+                continue
+            raw_requested_basis = requested.basis.strip().lower()
+            if raw_requested_basis == existing_key.basis:
+                continue
+            if {raw_requested_basis, existing_key.basis} - _BASIS_ALIAS_GROUP:
+                continue
+            if not (
+                _basis_alias_eligible(requested_norm.subject, requested_norm.metric, requested_norm.unit, raw_requested_basis)
+                and _basis_alias_eligible(existing_key.subject, existing_key.metric, existing_key.unit, existing_key.basis)
+            ):
+                continue
+            alias = {
+                "from_basis": raw_requested_basis,
+                "to_basis": existing_key.basis,
+                "reason": "level_spot_alias_for_same_index_level_series",
+                "requested_factor_id": factor_id,
+                "resolved_factor_id": existing_id,
+                "detail": "Scenario/provider basis variant resolved to the registered canonical factor; stored evidence identity unchanged.",
+            }
+            return existing_id, alias
+        return factor_id, None
+
+    def basis_variant_candidates(self, factor_id: str) -> list[str]:
+        """Return registered ids differing only by basis (for mismatch reporting)."""
+        requested = self._key_from_canonical_id(factor_id)
+        if requested is None:
+            return []
+        candidates = []
+        for existing_id, existing in self._factors.items():
+            try:
+                existing_key = FactorKey.from_dict(existing.key).normalized()
+            except ValidationError:
+                continue
+            req = requested.normalized()
+            if (
+                req.subject == existing_key.subject
+                and req.metric == existing_key.metric
+                and req.geography == existing_key.geography
+                and req.grade == existing_key.grade
+                and _slug(req.unit) == _slug(existing_key.unit)
+                and req.currency == existing_key.currency
+                and req.time_bucket == existing_key.time_bucket
+                and req.basis != existing_key.basis
+            ):
+                candidates.append(existing_id)
+        return sorted(candidates)
+
+    def basis_alias_log(self) -> list[dict]:
+        """Return recorded basis-alias resolutions from proposals."""
+        return [dict(item) for item in self._basis_alias_log]
 
     def factors(self) -> list[EconomicFactor]:
         """Return factors sorted by identifier."""
@@ -589,5 +780,6 @@ class EconomicFactorRegistry:
             "factor_count": len(self._factors),
             "factors": [factor.to_dict() for factor in self.factors()],
             "proposals": list(self._proposal_log),
+            "basis_alias_resolutions": list(self._basis_alias_log),
             "scenario_paths": list(self.scenario_paths),
         }
