@@ -28,6 +28,8 @@ from .context_builder import _apply_governance_block, _fetch_governance, build_p
 from .coverage import CATEGORY_LABELS, FULLY_ASSESSED, PARTIALLY_ASSESSED
 from .engine import summarise
 from .integration import consequence_model, issuer_assessment, portfolio_red_flag_summary
+from .issuer_identity import enrich_issuer_identity
+from .issuer_identity import load_verified_identities as _load_verified_identities
 from .models import ClaimCategory, Confidence, EligibilityEffect, Finding, Materiality, Severity, Status
 from .research_eligibility import classify_research_eligibility, research_funnel
 from .service import run_red_flags
@@ -222,6 +224,27 @@ def _position_aliases(position: dict, eligible: bool, asset_class: str, index: i
             # Only the full listing symbol participates in issuer grouping: a bare base symbol
             # (e.g. "T" from "T.TO") must never merge distinct issuers sharing a ticker stem.
             aliases.add(f"{scope}:symbol:{symbol}")
+    resolved = position.get("resolved_identity") if isinstance(position.get("resolved_identity"), dict) else {}
+    canonical_symbols = [position.get("canonical_ticker"), resolved.get("canonical_ticker"), resolved.get("listing_symbol")]
+    canonical_symbols.extend(position.get("issuer_aliases") or [])
+    for raw in canonical_symbols:
+        text = _text(raw)
+        if not text:
+            continue
+        symbol = _normalise_symbol(text)
+        if symbol and not _looks_like_company_name(text):
+            aliases.add(f"{scope}:symbol:{symbol}")
+        name = _normalise_name(text)
+        if name and _looks_like_company_name(text):
+            aliases.add(f"{scope}:name:{name}")
+    for raw in (position.get("canonical_cik"), resolved.get("canonical_cik")):
+        cik = _normalise_cik(raw)
+        if cik:
+            aliases.add(f"{scope}:cik:{cik}")
+    for raw in (position.get("canonical_name"), resolved.get("canonical_name")):
+        name = _normalise_name(raw)
+        if name:
+            aliases.add(f"{scope}:name:{name}")
     if not aliases:
         fallback = _text(position.get("instrument_id")) or _text(position.get("lot_id")) or str(index)
         aliases.add(f"{scope}:instrument:{fallback}")
@@ -279,6 +302,11 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
     sector = next((_text(position.get("sector")) for position in positions if _text(position.get("sector"))), None)
     exchange = next((_text(position.get("exchange")) for position in positions if _text(position.get("exchange"))), None)
     accounts = {_text(position.get("account_id")) for position in positions if _text(position.get("account_id"))}
+    resolved_records = [position.get("resolved_identity") for position in positions if isinstance(position.get("resolved_identity"), dict)]
+    canonical_ticker = next((_text(record.get("canonical_ticker")) for record in resolved_records if _text(record.get("canonical_ticker"))), None)
+    canonical_cik = next((_text(record.get("canonical_cik")) for record in resolved_records if _text(record.get("canonical_cik"))), None)
+    canonical_name = next((_text(record.get("canonical_name")) for record in resolved_records if _text(record.get("canonical_name"))), None)
+    issuer_aliases = sorted({alias for position in positions for alias in (position.get("issuer_aliases") or []) if _text(alias)})
     return {
         "issuer_id": issuer_id,
         "ticker": ticker or issuer_id,
@@ -296,6 +324,14 @@ def _merge_positions(items: list[tuple[dict, bool, str, bool, set[str]]], ordina
         "exchange": exchange,
         "position_count": len(positions),
         "account_count": len(accounts),
+        "canonical_ticker": canonical_ticker,
+        "canonical_cik": canonical_cik,
+        "canonical_name": canonical_name,
+        "cik": canonical_cik or next((_text(position.get("cik")) for position in positions if _text(position.get("cik"))), None),
+        "issuer_aliases": issuer_aliases,
+        "resolved_identity": resolved_records[0] if resolved_records else None,
+        "issuer_identifiers": next((position.get("issuer_identifiers") for position in positions if isinstance(position.get("issuer_identifiers"), dict)), None),
+        "non_research_reason": next((position.get("non_research_reason") for position in positions if position.get("non_research_reason")), None),
     }
 
 
@@ -331,6 +367,10 @@ def _cash_position(portfolio: dict) -> dict | None:
         "position_count": len(rows) or (1 if total else 0),
         "account_count": len(accounts),
     }
+
+
+def _looks_like_company_name(value: str) -> bool:
+    return bool(re.search(r"\s", _text(value)))
 
 
 def _identity_key(position: dict) -> str:
@@ -381,10 +421,14 @@ def resolve_positions(portfolio: dict) -> list[dict]:
     positions = [position for position in (portfolio.get("positions") or []) if isinstance(position, dict)]
     prepared: list[tuple[dict, bool, str, bool, set[str]]] = []
     exempt = _research_exempt_issuers(portfolio)
-    for index, position in enumerate(positions):
+    identities = _load_verified_identities()
+    for index, raw_position in enumerate(positions):
+        position = enrich_issuer_identity(raw_position, identities)
         asset_class = _text(position.get("asset_class")).casefold() or "other"
-        fund_like = _is_fund_like(position, asset_class) or _identity_key(position) in exempt
-        eligible = _research_eligible(position, asset_class, fund_like)
+        resolved = position.get("resolved_identity") if isinstance(position.get("resolved_identity"), dict) else {}
+        non_company = bool(resolved.get("non_company_kind") or position.get("non_research_reason"))
+        fund_like = _is_fund_like(position, asset_class) or non_company or _identity_key(position) in exempt
+        eligible = False if non_company else _research_eligible(position, asset_class, fund_like)
         prepared.append((position, eligible, asset_class, fund_like, _position_aliases(position, eligible, asset_class, index)))
     groups = _union_groups([item[4] for item in prepared])
     resolved = [_merge_positions([prepared[index] for index in members], ordinal) for ordinal, members in enumerate(groups, start=1)]
@@ -525,6 +569,29 @@ def _analysis_schema_status(document) -> tuple[str, str]:
     return "incompatible_schema", f"incompatible_schema: cached analysis is missing required full-schema field(s): {', '.join(missing) or 'financial_package'}"
 
 
+def _revalidated_cached_analysis(analysis: dict) -> dict:
+    """Refresh deterministic eligibility of a cached full research document (Milestone 7.5.2 WP1/WP2)."""
+    if not (isinstance(analysis.get("profile"), dict) and isinstance(analysis.get("valuation"), dict) and isinstance(analysis.get("peers"), dict)):
+        return analysis
+    try:
+        from ..analysis.revalidation import revalidate_components  # pylint: disable=import-outside-toplevel
+
+        result = revalidate_components(analysis)
+        corrected = result["corrected_document"]
+        corrected["revalidation"] = {
+            "executed": True,
+            "function": "invest.analysis.revalidation.revalidate_components",
+            "stale_metric_count": result["provenance"].get("stale_metric_count"),
+            "translation_treatment": result["provenance"].get("translation_treatment"),
+            "publication_blockers": result.get("publication_blockers"),
+            "allocation_blockers": result.get("allocation_blockers"),
+            "point_estimate_publishable": result["eligibility"].get("point_estimate_publishable"),
+        }
+        return corrected
+    except (KeyError, TypeError, ValueError):
+        return analysis
+
+
 def _load_analysis_file(path: Path) -> dict | None:
     """Load a cached analysis file, unwrapping wrapper exports and validating compatibility.
 
@@ -540,7 +607,9 @@ def _load_analysis_file(path: Path) -> dict | None:
     if analysis is None:
         return None
     status, _reason = _analysis_schema_status(analysis)
-    return analysis if status == "compatible" else None
+    if status != "compatible":
+        return None
+    return _revalidated_cached_analysis(analysis)
 
 
 def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
@@ -632,6 +701,15 @@ def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
         cik = _normalise_cik(value)
         if cik:
             keys.append(("cik", cik))
+    resolved = issuer.get("resolved_identity") if isinstance(issuer.get("resolved_identity"), dict) else {}
+    for value in (
+        issuer.get("canonical_cik"),
+        resolved.get("canonical_cik"),
+        (issuer.get("issuer_identifiers") or {}).get("cik"),
+    ):
+        cik = _normalise_cik(value)
+        if cik:
+            keys.append(("cik", cik))
     for raw in (
         issuer.get("isin"),
         (issuer.get("classification") or {}).get("isin"),
@@ -646,14 +724,28 @@ def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
         if symbol:
             keys.append(("symbol", symbol))
 
-    for value in (issuer.get("ticker"), issuer.get("symbol"), issuer.get("issuer_id")):
+    for value in (
+        issuer.get("canonical_ticker"),
+        resolved.get("canonical_ticker"),
+        (issuer.get("issuer_identifiers") or {}).get("ticker"),
+        issuer.get("ticker"),
+        issuer.get("symbol"),
+        issuer.get("issuer_id"),
+    ):
         add_symbol(value)
-    for field in ("tickers", "symbols"):
+    for field in ("tickers", "symbols", "issuer_aliases"):
         values = issuer.get(field)
         if isinstance(values, (list, tuple, set)):
             for value in values:
                 add_symbol(value)
-    for value in (issuer.get("name"), issuer.get("issuer_name"), issuer.get("company_name")):
+    for value in (
+        issuer.get("canonical_name"),
+        resolved.get("canonical_name"),
+        (issuer.get("issuer_identifiers") or {}).get("name"),
+        issuer.get("name"),
+        issuer.get("issuer_name"),
+        issuer.get("company_name"),
+    ):
         name = _normalise_name(value)
         if name:
             keys.append(("name", name))
@@ -777,6 +869,8 @@ class _AnalysisLibrary:
         except (OSError, ValueError):
             raw = None
         analysis = _unwrap_analysis_document(raw) if isinstance(raw, dict) else None
+        if analysis is not None and _analysis_schema_status(raw)[0] == "compatible":
+            analysis = _revalidated_cached_analysis(analysis)
         document_for_keys = analysis or (raw if isinstance(raw, dict) else {})
         status, reason = _analysis_schema_status(raw) if isinstance(raw, dict) else ("incompatible_schema", "incompatible_schema: unreadable cached analysis document")
         source_kind = "analyses_dir"

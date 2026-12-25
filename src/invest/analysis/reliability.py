@@ -194,7 +194,18 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     stability: dict | None,
     market: dict,
     redflag_consequences: dict | None = None,
+    translation_treatment: dict | None = None,
 ) -> dict:
+    if translation_treatment is None:
+        from .translation import assess_translation_treatment  # pylint: disable=import-outside-toplevel
+
+        translation_treatment = assess_translation_treatment(
+            identity=profile.get("identity") if isinstance(profile.get("identity"), dict) else None,
+            market=market,
+            financial_package=financial_package,
+            valuation=valuation,
+            profile=profile,
+        )
     fq = financial_package.get("financial_data_quality") or {}
     data_score = 100.0
     data_issues = []
@@ -218,10 +229,10 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
         data_score -= 12.0
         data_issues.append(f"bounded unresolved claims are material ({claims_bounds.get('total_claim_bound', 0):,.1f} valuation-currency million)")
     model_score_beta_penalty = 6.0 if (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited" else 0.0
-    if fq.get("fx_translation", {}).get("status") != "verified" and fq.get("reporting_currency") != market.get("price_currency"):
+    if translation_treatment.get("fx", {}).get("required") and not translation_treatment.get("fx", {}).get("verified"):
         data_score -= 10.0
         data_issues.append("FX translation approximated")
-    if (fq.get("listing_security") or {}).get("ads_ratio_estimate", {}).get("confidence") == "low":
+    if translation_treatment.get("instrument", {}).get("is_depositary_receipt") and not translation_treatment.get("share_ratio", {}).get("verified"):
         data_score -= 8.0
         data_issues.append("ADS ratio estimate low confidence")
     if fq.get("subsequent_filings"):

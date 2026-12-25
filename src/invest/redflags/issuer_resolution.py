@@ -243,7 +243,7 @@ class _Clients:
             # tokens so a two-letter brand still overlaps.
             for entry in entries:
                 cand_tokens |= _distinctive_tokens(entry.get("name"))
-            if not (tokens & cand_tokens):
+            if not tokens & cand_tokens:
                 continue
             overlap = len(tokens & cand_tokens) / len(tokens)
             if overlap < min_overlap:
@@ -285,8 +285,9 @@ class _Clients:
         # Guard: a short/ambiguous token overlap (e.g. only "leonardo") is not enough to equate two
         # issuers — require strong overlap or multiple distinctive tokens in common.
         cand_tokens = set(normalise_name(entry["name"]).split())
+        cand_tokens |= _distinctive_tokens(entry["name"])
         shared = tokens & cand_tokens
-        if len(shared) < 2 and overlap < 0.85:
+        if len(shared) < 2 and (overlap < 0.85 or len(shared) / max(1, len(cand_tokens)) < 0.6):
             return None
         return ResolutionOutcome(key=raw_name or "", status=RESOLVED, ticker=entry["ticker"], cik=entry["cik"], name=entry["name"], basis="sec_fuzzy_name")
 

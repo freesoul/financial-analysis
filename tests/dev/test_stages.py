@@ -96,19 +96,21 @@ class ComponentStageTests(unittest.TestCase):
         self.assertTrue(any(item == "manual_review_required" for item in output["allocation_decision"]["blockers"]))
         self.assertLess(payload["elapsed_seconds"], 5.0)
 
-    def test_expected_return_derivation_authoritative_and_diagnostic_only(self):
+    def test_expected_return_derivation_authoritative_for_verified_ordinary_share(self):
         authoritative = run_stage("expected_return", ticker="ASML", evidence=CACHED_ASML, offline=True)
         self._assert_contract(authoritative)
         self.assertTrue(authoritative["outputs"]["company_specific_return_calculable"])
         self.assertTrue(authoritative["outputs"]["bounded_expected_return"]["available"])
         self.assertEqual(authoritative["outputs"]["canonical_return_basis"], "price_only_return")
 
-        diagnostic = run_stage("expected_return", ticker="NFLX", evidence=CACHED_NFLX, offline=True)
-        self._assert_contract(diagnostic)
-        self.assertFalse(diagnostic["outputs"]["company_specific_return_calculable"])
-        self.assertTrue(diagnostic["outputs"]["diagnostic_expected_return"]["available"])
-        self.assertTrue(diagnostic["outputs"]["diagnostic_expected_return"]["diagnostic_only"])
-        self.assertIn("low_confidence_fx_ads_translation", diagnostic["outputs"]["publication_blockers"])
+        # WP2: NFLX is a domestic USD ordinary share. The previous low-confidence ADS fallback is
+        # inapplicable and must no longer block publication or authoritative expected return.
+        nflx = run_stage("expected_return", ticker="NFLX", evidence=CACHED_NFLX, offline=True)
+        self._assert_contract(nflx)
+        self.assertTrue(nflx["outputs"]["company_specific_return_calculable"])
+        self.assertTrue(nflx["outputs"]["bounded_expected_return"]["available"])
+        self.assertEqual(nflx["outputs"]["canonical_return_basis"], "price_only_return")
+        self.assertNotIn("low_confidence_fx_ads_translation", nflx["outputs"]["publication_blockers"])
 
     def test_portfolio_coverage_recalculation_independently(self):
         payload = run_stage("portfolio_coverage", offline=True)

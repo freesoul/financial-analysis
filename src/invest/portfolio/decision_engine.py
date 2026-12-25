@@ -43,6 +43,7 @@ from .multiaccount import compute_trades
 from .optimizer import asset_class_targets, build_investable_base, optimize_portfolio
 from .research_decisions import decisions_for_issuer, load_decisions
 from .research_plan import research_plan
+from .risk_market import _asset_return_panel
 from .security_assessment import build_security_assessment, market_baseline_assessment
 from .security_covariance import build_security_covariance, correlation_fingerprint, covariance_for_assets, stress_covariance
 from .strategic import equity_sleeve_constraints, implementation_gaps
@@ -129,6 +130,97 @@ def _covariance_block(computed: dict, market_data: dict, base: dict, as_of: str 
         proxy_var = 0.0225
     mapping = covariance_for_assets(result, order, proxy_var, proxy_variance=proxy_var)
     return {**result, **mapping, "asset_status": result.get("asset_status"), "correlation_extremes": result.get("correlation_extremes")}
+
+
+def _market_history_by_issuer(computed: dict, market_data: dict, as_of: str | None, issuer_map: dict[str, str] | None = None) -> dict:
+    """Expose the shared risk engine's per-asset historical coverage keyed by issuer.
+
+    This is the same return panel used by covariance and market-risk calculations, so the
+    integrated report reflects actual stored price/FX observations instead of reporting unknown.
+    """
+    if not market_data:
+        return {}
+    as_of_date = _parse_date(as_of) or datetime.now(UTC).date()
+    panel = _asset_return_panel(
+        computed,
+        market_data,
+        as_of_date,
+        {"data_frequency": "monthly", "periods_per_year": 12, "max_stale_days": 45, "covariance_min_observations": 24},
+    )
+    coverage = (panel.get("coverage") or {}).get("assets") or {}
+    by_issuer: dict[str, dict] = {}
+    for asset in panel.get("assets") or []:
+        asset_id = str(asset.get("asset_id"))
+        cov = coverage.get(asset_id) or {}
+        raw_issuer = str(asset.get("issuer_id") or "")
+        issuer_lookup = issuer_map if isinstance(issuer_map, dict) else {}
+        issuer_id = raw_issuer.split("issuer:", 1)[1] if raw_issuer.startswith("issuer:") else raw_issuer
+        if not issuer_id or issuer_id == "None":
+            issuer_id = (
+                issuer_lookup.get(asset_id)
+                or issuer_lookup.get(str(asset.get("listing_id") or ""))
+                or issuer_lookup.get(str(asset.get("instrument_id") or ""))
+                or issuer_lookup.get(str(asset.get("symbol") or "").upper())
+                or asset_id
+            )
+        if str(issuer_id).startswith("issuer:"):
+            issuer_id = str(issuer_id).split("issuer:", 1)[1]
+        issuer_id = str(issuer_id)
+        is_cash = bool(asset.get("is_cash"))
+        status = cov.get("status")
+        price_data_present = (not is_cash) and bool(cov.get("price_start")) and status != "missing_price_history"
+        currency_converted = bool(cov.get("currency_converted"))
+        fx_observations = int(cov.get("fx_observations") or 0)
+        listing_currency_matched = (not currency_converted) or fx_observations >= 2
+        observations = int(cov.get("observations") or 0)
+        local_observations = int(cov.get("local_observations") or 0)
+        start = _parse_date(cov.get("price_start"))
+        end = _parse_date(cov.get("price_end"))
+        duration_days = max(0, (end - start).days) if start and end else 0
+        enough_observations = observations >= 24
+        enough_duration = duration_days >= 365
+        listing_row = {
+            "asset_id": asset_id,
+            "listing_id": asset.get("listing_id"),
+            "symbol": asset.get("symbol"),
+            "currency": asset.get("currency"),
+            "is_cash": is_cash,
+            "status": status,
+            "price_data_present": price_data_present,
+            "observations": observations,
+            "local_observations": local_observations,
+            "fx_observations": fx_observations,
+            "currency_converted": currency_converted,
+            "listing_currency_matched": listing_currency_matched,
+            "price_start": cov.get("price_start"),
+            "price_end": cov.get("price_end"),
+            "duration_days": duration_days,
+            "sufficient_observations": enough_observations,
+            "sufficient_duration": enough_duration,
+            "eligible_for_volatility": bool(
+                listing_currency_matched and ((is_cash and status in {"constant_nominal_base_cash", "available_fx_cash"}) or (price_data_present and local_observations >= 12))
+            ),
+            "eligible_for_covariance": bool(price_data_present and enough_observations and listing_currency_matched),
+            "eligible_for_historical_performance_reconstruction": bool(price_data_present and observations >= 20 and enough_duration and listing_currency_matched),
+            "return_basis": cov.get("return_basis"),
+            "price_adjusted_for_distributions": cov.get("price_adjusted_for_distributions"),
+        }
+        entry = by_issuer.setdefault(
+            issuer_id,
+            {
+                "issuer_id": issuer_id,
+                "source": "portfolio risk market-data return panel",
+                "listings": [],
+                "not_applicable": False,
+                "historical_performance_basis": "reconstructed_current_holdings_history",
+                "actual_historical_investor_performance_available": False,
+            },
+        )
+        entry["listings"].append(listing_row)
+        if is_cash and status in {"constant_nominal_base_cash", "available_fx_cash"}:
+            entry["not_applicable"] = all(row.get("is_cash") for row in entry["listings"])
+            entry["reason"] = "nominal cash balances do not require a price-history series"
+    return by_issuer
 
 
 def _stale_sessions(portfolio: dict, as_of: str) -> list[dict]:
@@ -542,6 +634,8 @@ def build_decision_report(
     for position in computed.get("positions") or []:
         key = str(position.get("issuer_id") or position.get("symbol"))
         positions_by_issuer.setdefault(key, []).append(position)
+    issuer_map = _issuer_map_from_resolved(computed, resolved_positions)
+    market_history_by_issuer = _market_history_by_issuer(computed, market_data or {}, as_of_text, issuer_map=issuer_map)
     for issuer in issued:
         issuer_id = str(issuer.get("issuer_id"))
         item = per_issuer.get(issuer_id) or {}
@@ -562,7 +656,16 @@ def build_decision_report(
                 as_of_text=as_of_text,
             )
         if analysis is None and not item.get("analysis_available"):
-            assessments.append(market_baseline_assessment(issuer, listings, baseline_return=baseline_return, base_currency=base_currency, reason="no current company analysis"))
+            assessments.append(
+                market_baseline_assessment(
+                    issuer,
+                    listings,
+                    baseline_return=baseline_return,
+                    base_currency=base_currency,
+                    reason="no current company analysis",
+                    market_history=market_history_by_issuer.get(issuer_id),
+                )
+            )
             continue
         assessment = build_security_assessment(
             issuer,
@@ -573,6 +676,7 @@ def build_decision_report(
             inflation=inflation,
             base_currency=base_currency,
             primary_case=convergence_primary_case,
+            market_history=market_history_by_issuer.get(issuer_id),
         )
         assessments.append(assessment)
     # 2b. Eligibility/calibration and permissions.
@@ -585,7 +689,6 @@ def build_decision_report(
         permissions_by_issuer[issuer_id] = action_permissions(assessment, restricted=restricted, review_overrides=overrides)
     calibration = calibrate_findings(issued, per_issuer, total_nav=redflags.get("total_nav"), eligible_nav=redflags.get("research_eligible_nav"))
     # 3. Portfolio construction and optimization.
-    issuer_map = _issuer_map_from_resolved(computed, resolved_positions)
     base = build_investable_base(computed, assessments, baseline_return=baseline_return, issuer_map=issuer_map)
     # Strategic-allocation mode: keep it explicit; the equity sleeve bounds the security solve.
     sleeve = equity_sleeve_constraints(base, strategic=strategic_allocation, mode=mode, user_target=user_target)
@@ -1006,19 +1109,9 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
         # when affirmative publication evidence exists and allocation eligibility permits it.
         eligibility = assessment.get("eligibility") or {}
         evidence = eligibility.get("publication_evidence") or assessment.get("publication_evidence") or {}
-        publishable = (
-            evidence.get("publishable") is True
-            if isinstance(evidence, dict) and "publishable" in evidence
-            else eligibility.get("point_estimate_publishable") is True
-        )
+        publishable = evidence.get("publishable") is True if isinstance(evidence, dict) and "publishable" in evidence else eligibility.get("point_estimate_publishable") is True
         allocation_eligible = eligibility.get("eligible_for_valuation_driven_allocation") is True
-        supported = bool(
-            bounded.get("available")
-            and rate is not None
-            and bounded.get("basis") != "market_baseline_fallback"
-            and bounded.get("company_specific", False)
-            and publishable
-        )
+        supported = bool(bounded.get("available") and rate is not None and bounded.get("basis") != "market_baseline_fallback" and bounded.get("company_specific", False) and publishable)
         served = bool(supported and allocation_eligible)
         served_row = {
             "expected_return": rate if served else baseline_return,

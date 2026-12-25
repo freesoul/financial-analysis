@@ -63,6 +63,7 @@ from .research_loop import (
     run_research_loop,
 )
 from .stability import _metrics_from_run, run_forecast_stability
+from .translation import assess_translation_treatment, build_eligibility_provenance
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
 REQUIRED_CLAIM_KEYS = ("cash_and_equivalents", "total_debt")
@@ -479,11 +480,7 @@ def _apply_publication_gate(result: dict) -> dict:
     model = result.get("valuation_model") if isinstance(result.get("valuation_model"), dict) else {}
     publishable = eligibility.get("point_estimate_publishable")
     published = result.get("base_value_per_share_published")
-    has_diagnostic_calc = (
-        valuation.get("base_value_per_share") is not None
-        or result.get("base_value_per_share_conditional") is not None
-        or bool(result.get("diagnostic_valuation"))
-    )
+    has_diagnostic_calc = valuation.get("base_value_per_share") is not None or result.get("base_value_per_share_conditional") is not None or bool(result.get("diagnostic_valuation"))
     withheld = publishable is False
     if publishable is None:
         # Fixtures/tests without the full eligibility state: respect the legacy publication flag.
@@ -567,10 +564,7 @@ def _apply_publication_gate(result: dict) -> dict:
             attractiveness[key] = None
         attractiveness["withheld"] = True
         attractiveness["diagnostic_reference"] = "diagnostic_valuation.investment_attractiveness"
-        attractiveness["note"] = (
-            "Investment attractiveness and upside/downside are withheld because the point estimate is not publishable; "
-            "diagnostic calculations remain under diagnostic_valuation."
-        )
+        attractiveness["note"] = "Investment attractiveness and upside/downside are withheld because the point estimate is not publishable; diagnostic calculations remain under diagnostic_valuation."
         model["investment_attractiveness"] = attractiveness
     scenarios = model.get("scenarios")
     if isinstance(scenarios, dict):
@@ -591,14 +585,12 @@ def _apply_publication_gate(result: dict) -> dict:
     status = dict(result.get("analysis_status") or {})
     status["status"] = "conditional_valuation"
     status["label"] = "Conditional / diagnostic valuation"
-    status["reason"] = (
-        "valuation was mathematically computed but is not publishable as an authoritative point estimate: "
-        + "; ".join(reasons[:5])
-    )
+    status["reason"] = "valuation was mathematically computed but is not publishable as an authoritative point estimate: " + "; ".join(reasons[:5])
     result["analysis_status"] = status
     result["publication"]["reason"] = "; ".join(reasons[:5])
     result["publication"]["diagnostic_reference"] = "diagnostic_valuation"
     return result
+
 
 def _issuer_domicile_from_evidence(evidence: list[dict]) -> dict | None:
     """Extract issuer domicile from primary filing text, not the listing venue.
@@ -658,11 +650,7 @@ def _segment_decision(classification, profile: dict) -> dict:
 
     hints = [hint for hint in (getattr(classification, "segment_hints", []) or []) if isinstance(hint, dict)]
     sourced = {str(key): value for key, value in (profile.get("segment_financials") or {}).items() if isinstance(value, dict)}
-    sourced_classifications = {
-        str(row.get("name") or ""): row
-        for row in (getattr(classification, "segment_classifications", []) or [])
-        if isinstance(row, dict) and row.get("name")
-    }
+    sourced_classifications = {str(row.get("name") or ""): row for row in (getattr(classification, "segment_classifications", []) or []) if isinstance(row, dict) and row.get("name")}
     # Reconcile narrative segment identities to source XBRL member names before matching revenue.
     generic_hint = re.compile(
         r"^(?:single|one|sole|only)\s+(?:reportable\s+|operating\s+)?segment$|^(?:all\s+other|other|corporate)\s*(?:segment)?$",
@@ -716,11 +704,7 @@ def _segment_decision(classification, profile: dict) -> dict:
     )
     decision = assess_segmentation(
         plan,
-        {
-            "revenue": profile.get("segment_consolidated_revenue")
-            if profile.get("segment_consolidated_revenue") is not None
-            else (profile.get("actuals") or {}).get("revenue")
-        },
+        {"revenue": profile.get("segment_consolidated_revenue") if profile.get("segment_consolidated_revenue") is not None else (profile.get("actuals") or {}).get("revenue")},
     )
     decision["segment_identity_reconciliation"] = {
         "matches": identity["matches"],
@@ -1260,6 +1244,7 @@ def _run_r9_research_loop(
     artifact["gaps_collected"] = [gap.to_dict() for gap in collect_research_gaps(state, as_of=as_of)]
     return artifact
 
+
 def _scenario_schedule_provider(profile: dict, dependencies: dict):
     schedules = dependencies.get("scenario_schedules_reporting_currency", {})
     mapping = {"bear": "GLOBAL_CONTRACTION", "bull": "GLOBAL_STRONGER_GROWTH", "base": "baseline"}
@@ -1549,16 +1534,30 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         reference=reference,
     )
     fq = financial_package["financial_data_quality"]
-    if fq["fx_translation"]["status"] != "verified":
+    reporting_currency_fp = str(financial_package.get("reporting_currency") or "").upper()
+    price_currency_fp = str(market.get("price_currency") or "").upper()
+    if fq["fx_translation"]["status"] != "verified" and (not reporting_currency_fp or reporting_currency_fp != price_currency_fp):
         raise ValidationError(f"{ticker}: FX translation unavailable")
     ads = financial_package["ads_ratio"]
+    preliminary_translation = assess_translation_treatment(
+        identity={**identity, "ticker": ticker, "exchange": exchange or market.get("exchange")},
+        market=market,
+        financial_package=financial_package,
+        valuation={"currency": market.get("price_currency")},
+        profile={"valuation_currency": market.get("price_currency")},
+    )
+    if preliminary_translation.get("blocking"):
+        interventions.append("translation_unverified:" + str(preliminary_translation.get("reason") or "unknown"))
     if not market.get("market_cap") and price_available:
         actuals_for_cap = financial_package["company_inputs"]["actuals"]
         raw_sec_shares = actuals_for_cap.get("shares_outstanding") or actuals_for_cap.get("diluted_shares")
-        if raw_sec_shares and ads.get("ratio"):
-            market["market_cap"] = float(market["price"]) * (float(raw_sec_shares) / float(ads["ratio"]))
-            market["market_cap_source"] = f"{market.get('market_data_provider') or 'market'} price x SEC share count / estimated ADS ratio fallback"
+        share_ratio = preliminary_translation.get("share_ratio") or {}
+        if raw_sec_shares and share_ratio.get("verified") and share_ratio.get("ratio"):
+            market["market_cap"] = float(market["price"]) * (float(raw_sec_shares) / float(share_ratio["ratio"]))
+            market["market_cap_source"] = f"{market.get('market_data_provider') or 'market'} price x SEC share count / {'ADS ratio' if share_ratio.get('required') else 'ordinary share ratio'}"
             interventions.append("market_cap_fallback: provider profile market cap unavailable; computed from listing price and SEC shares/ADS ratio")
+        elif raw_sec_shares and preliminary_translation.get("blocking"):
+            interventions.append("market_cap_fallback_refused:" + str(preliminary_translation.get("reason") or "translation_unverified"))
     # Compute historical growth early for peer size/growth basket selection and economic validation.
     history_rows = financial_package["company_inputs"].get("history", [])
     revs = [(float(r["metrics"]["revenue"]), str(r["period_end"])) for r in history_rows if (r.get("metrics") or {}).get("revenue")]
@@ -1575,17 +1574,13 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # economic peer discovery and classification consume real reported segment structure.
     _inline_segment_map = _inline_segment_financials(financial_package)
     _inline_seg_selected = _select_inline_group(financial_package.get("segment_financials") or [], "segment")
-    _inline_seg_reconciled = bool(
-        _inline_seg_selected and ((_inline_seg_selected["group"].get("reconciliation") or {}).get("status") == "reconciled")
-    )
+    _inline_seg_reconciled = bool(_inline_seg_selected and ((_inline_seg_selected["group"].get("reconciliation") or {}).get("status") == "reconciled"))
     if _inline_segment_map and not _inline_seg_reconciled:
         interventions.append("inline_xbrl_segments_unreconciled:not_used_for_sotp")
         _inline_segment_map = {}
     _inline_geo_rows = _inline_geography_rows(financial_package)
     _inline_geo_selected = _select_inline_group(financial_package.get("geography_revenue") or [], "geography")
-    _inline_geo_reconciled = bool(
-        _inline_geo_selected and ((_inline_geo_selected["group"].get("reconciliation") or {}).get("status") == "reconciled")
-    )
+    _inline_geo_reconciled = bool(_inline_geo_selected and ((_inline_geo_selected["group"].get("reconciliation") or {}).get("status") == "reconciled"))
     if _inline_geo_rows and not _inline_geo_reconciled:
         interventions.append("inline_xbrl_geography_unreconciled:not_used_for_exposure_shares")
         _inline_geo_rows = []
@@ -1603,7 +1598,9 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         _peer_gross_margin = (_fp_revenue - float(_fp_actuals.get("cogs"))) / _fp_revenue
     else:
         _peer_gross_margin = None
-    _peer_fcf_margin = ((float(_fp_actuals.get("operating_cash_flow")) - float(_fp_actuals.get("capex") or 0.0)) / _fp_revenue) if _fp_revenue and _fp_actuals.get("operating_cash_flow") is not None else None
+    _peer_fcf_margin = (
+        ((float(_fp_actuals.get("operating_cash_flow")) - float(_fp_actuals.get("capex") or 0.0)) / _fp_revenue) if _fp_revenue and _fp_actuals.get("operating_cash_flow") is not None else None
+    )
 
     # 3. Automatic peer discovery (independent of multiples).
     sec = SecEdgarClient(http)
@@ -1740,7 +1737,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "reporting_currency": financial_package["reporting_currency"],
         "valuation_currency": market["price_currency"],
         "fx_translation": {"reporting_per_valuation": financial_package["fx_translation"]["reporting_per_valuation"]},
-        "share_ratio": ads["ratio"],
+        "share_ratio": (preliminary_translation.get("share_ratio") or {}).get("ratio") or ads["ratio"],
+        "share_ratio_basis": (preliminary_translation.get("share_ratio") or {}).get("basis"),
         "actuals": financial_package["company_inputs"]["actuals"],
         "market": market,
         "annual_filing": financial_package["company_inputs"]["annual_filing"],
@@ -1809,7 +1807,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         profile["segment_financials"] = _segment_financials
     if _inline_segment_map:
         _fx_rate = float(financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
-        _inline_ref = (_inline_seg_selected["group"].get("consolidated_revenue_m") if _inline_seg_selected else None)
+        _inline_ref = _inline_seg_selected["group"].get("consolidated_revenue_m") if _inline_seg_selected else None
         if _inline_ref is not None:
             profile["segment_consolidated_revenue"] = float(_inline_ref) / _fx_rate
             profile["segment_financials_consolidated_source"] = "inline_xbrl_reported_consolidated_revenue"
@@ -1837,11 +1835,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     _inline_geo_period = next((row.get("period") for row in _inline_geo_rows if row.get("period")), None)
     _inline_geo_group = _inline_geo_selected["group"] if (_inline_geo_rows and _inline_geo_selected) else {}
     _inline_geo_ref = _inline_geo_group.get("consolidated_revenue_m")
-    _inline_geo_revenue = (
-        float(_inline_geo_ref)
-        if _inline_geo_ref is not None
-        else sum(float(row.get("revenue") or 0.0) for row in _inline_geo_rows if row.get("metric") == "revenue")
-    )
+    _inline_geo_revenue = float(_inline_geo_ref) if _inline_geo_ref is not None else sum(float(row.get("revenue") or 0.0) for row in _inline_geo_rows if row.get("metric") == "revenue")
     _annual_report_date = str((financial_package.get("company_inputs", {}).get("annual_filing") or {}).get("report_date") or "")
     _inline_geo_group_end = str(_inline_geo_group.get("period_end") or "")
     geo_segments = {
@@ -1870,9 +1864,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         form = str(metadata.get("form") or "")
         available = str(record.get("available_at") or record.get("published") or "")[:10]
         if (
-            record.get("kind") == "earnings_release_excerpt"
-            or (record.get("kind") == "filing_excerpt" and form in {"8-K", "6-K"})
-        ) and available and (not annual_filing_date or available >= annual_filing_date):
+            (record.get("kind") == "earnings_release_excerpt" or (record.get("kind") == "filing_excerpt" and form in {"8-K", "6-K"}))
+            and available
+            and (not annual_filing_date or available >= annual_filing_date)
+        ):
             release_evidence.append(record)
     initial_guidance["coverage_complete"] = bool(release_evidence)
     initial_guidance["coverage_gap_reason"] = None if release_evidence else "no_post_annual_earnings_release_guidance_evidence"
@@ -2140,9 +2135,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     profile_actual_revenue = (profile.get("actuals") or {}).get("revenue")
     reporting_to_valuation_rate = float(profile.get("reporting_to_valuation_rate") or financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
     reporting_actual_revenue = (
-        float(profile_actual_revenue) * reporting_to_valuation_rate
-        if isinstance(profile_actual_revenue, (int, float)) and profile_actual_revenue > 0 and reporting_to_valuation_rate > 0
-        else None
+        float(profile_actual_revenue) * reporting_to_valuation_rate if isinstance(profile_actual_revenue, (int, float)) and profile_actual_revenue > 0 and reporting_to_valuation_rate > 0 else None
     )
     driver_forecast = propose_driver_forecast(
         drivers=operating_drivers,
@@ -2455,12 +2448,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         }
     )
     economic_failures = [str(item) for item in (economic_validation.get("material_validation_failures") or [])]
-    point_estimate_justified = (
-        not valuation.get("refused")
-        and not claims_bounds.get("point_estimate_refused")
-        and not valuation_reliability.get("central_estimate_refused")
-        and not economic_failures
-    )
+    point_estimate_justified = not valuation.get("refused") and not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused") and not economic_failures
     point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
     for failure in economic_failures:
         reason = f"economic_validation_failure:{failure}"
@@ -2656,6 +2644,16 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "research_depth": depth,
         },
     }
+    result["identity"] = {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": financial_package["reporting_currency"]}
+    translation_treatment = assess_translation_treatment(
+        identity=result["identity"],
+        market=market,
+        financial_package=financial_package,
+        valuation=valuation,
+        profile=profile,
+        document=result,
+    )
+    result["translation_treatment"] = translation_treatment
     _integrate_redflags(result)
     confidence = _confidence_and_uncertainty(
         profile=profile,
@@ -2670,6 +2668,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         stability=stability,
         market=market,
         redflag_consequences=result["redflag_consequences"],
+        translation_treatment=translation_treatment,
+    )
+    eligibility_provenance, translation_treatment = build_eligibility_provenance(
+        profile=profile,
+        financial_package=financial_package,
+        market=market,
+        valuation=valuation,
+        document=result,
     )
     eligibility = assess_eligibility(
         evidence_count=len(evidence),
@@ -2682,15 +2688,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         peers=peers,
         confidence=confidence,
         stability=stability,
-        provenance={
-            "actuals": profile["actuals"],
-            "claims": profile["claims"],
-            "short_window_beta": (market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited",
-            "fx_ads_low_confidence": ads.get("confidence") == "low" or financial_package["fx_translation"].get("status") != "verified",
-            "newer_interim_filed": bool(financial_package["financial_data_quality"].get("newer_interim_filed")),
-        },
+        provenance=eligibility_provenance,
         redflag_consequences=result["redflag_consequences"],
     )
+    result["translation_treatment"] = translation_treatment
     result["accounting_bridge"] = accounting_bridge
     if accounting_bridge.get("reliability_cap") == "partial":
         # Explicitly limit valuation reliability when industry investment could not be fully reconstructed.

@@ -295,7 +295,6 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
         isin = next((_text(row.get("isin")).upper() for row in group if _text(row.get("isin"))), None)
         cik = next((_text(row.get("cik")) for row in group if _text(row.get("cik"))), None)
         company_id = next((_text(row.get("company_id")) for row in group if _text(row.get("company_id"))), None)
-        eligible = _row_research_eligible(group[0]) and not any(row.get("research_eligible") is False for row in group)
         fractions = [_issuer_weight_inputs(row)[0] for row in group]
         absolute = sum((_issuer_weight_inputs(row)[1] or 0.0) for row in group)
         if any(value is not None for value in fractions):
@@ -307,6 +306,14 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
         else:
             weight = 0.0
         name = max(names, key=len) if names else (ticker or (issuer_ids[0] if issuer_ids else f"unidentified-{ordinal}"))
+        resolved_records = [row.get("resolved_identity") for row in group if isinstance(row.get("resolved_identity"), dict)]
+        canonical_ticker = next((_text(record.get("canonical_ticker")) for record in resolved_records if _text(record.get("canonical_ticker"))), None)
+        canonical_cik = next((_text(record.get("canonical_cik")) for record in resolved_records if _text(record.get("canonical_cik"))), None)
+        canonical_name = next((_text(record.get("canonical_name")) for record in resolved_records if _text(record.get("canonical_name"))), None)
+        issuer_aliases = sorted({alias for row in group for alias in (row.get("issuer_aliases") or []) if _text(alias)})
+        merged_resolved = resolved_records[0] if resolved_records else None
+        non_company = any(isinstance(record, dict) and record.get("non_company_kind") for record in resolved_records)
+        eligible = (_row_research_eligible(group[0]) and not any(row.get("research_eligible") is False for row in group)) and not non_company
         issuers.append(
             {
                 "issuer_id": issuer_ids[0] if issuer_ids else (ticker or name),
@@ -315,10 +322,18 @@ def _normalise_unique_issuers(source, *, base_total: float | None, as_of_text: s
                 "name": name,
                 "issuer_name": max((_text(row.get("issuer_name")) for row in group if _text(row.get("issuer_name"))), key=len, default=name),
                 "isin": isin,
-                "cik": cik,
+                "cik": cik or canonical_cik,
                 "company_id": company_id,
+                "canonical_ticker": canonical_ticker,
+                "canonical_cik": canonical_cik,
+                "canonical_name": canonical_name,
+                "issuer_aliases": issuer_aliases,
+                "resolved_identity": merged_resolved,
+                "issuer_identifiers": next((row.get("issuer_identifiers") for row in group if isinstance(row.get("issuer_identifiers"), dict)), None),
                 "asset_class": _text(group[0].get("asset_class")) or ("equity" if eligible else "other"),
                 "research_eligible": eligible,
+                "fund_like": bool(group[0].get("fund_like")) or non_company,
+                "non_research_reason": next((row.get("non_research_reason") for row in group if row.get("non_research_reason")), None),
                 "nav_weight": round(float(weight or 0.0), 6),
                 "_absolute_internal": absolute,
                 "position_count": sum(int(row.get("position_count") or 1) for row in group),

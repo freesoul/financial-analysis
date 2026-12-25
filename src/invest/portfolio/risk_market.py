@@ -271,6 +271,7 @@ def _fx_rate_on_or_before(market_data: dict, currency: str, base_currency: str, 
 
 def _price_series_for_asset(market_data: dict, position: dict, instrument_metadata: dict | None = None) -> list[dict]:
     prices = market_data.get("prices") or {}
+    meta = instrument_metadata if isinstance(instrument_metadata, dict) else {}
     keys = [
         position.get("listing_id"),
         position.get("listing_id") and str(position["listing_id"]).upper(),
@@ -279,6 +280,13 @@ def _price_series_for_asset(market_data: dict, position: dict, instrument_metada
         position.get("instrument_id"),
         str(position.get("instrument_id") or "").upper(),
     ]
+    for field in ("price_symbol", "symbol", "ticker"):
+        value = meta.get(field)
+        if value:
+            keys.extend([value, str(value).upper()])
+    for alias in meta.get("aliases") or []:
+        if alias:
+            keys.extend([alias, str(alias).upper()])
     for key in keys:
         if key and key in prices and prices[key]:
             return prices[key]

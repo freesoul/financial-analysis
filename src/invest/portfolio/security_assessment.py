@@ -87,7 +87,6 @@ def _method_dispersion(valuation: dict) -> dict:
     )
 
 
-
 def _financial_performance_component(analysis: dict) -> dict:
     """Distinguish financial statements evidence from valuation/research (Milestone 7.5 WP7).
 
@@ -118,6 +117,9 @@ def _financial_performance_component(analysis: dict) -> dict:
                 metrics = numeric
     actuals = inputs.get("actuals") if isinstance(inputs.get("actuals"), dict) else {}
     facts = inputs.get("facts") if isinstance(inputs.get("facts"), dict) else {}
+    if period_count == 0 and history:
+        flat_periods = {str(row.get("period_end")) for row in history if isinstance(row, dict) and row.get("period_end") and (row.get("value_m") is not None or isinstance(row.get("metrics"), dict))}
+        period_count = len(flat_periods)
     for source in (facts, actuals):
         for key, value in source.items():
             number = _num(value)
@@ -136,12 +138,15 @@ def _financial_performance_component(analysis: dict) -> dict:
         "diluted_shares",
     )
     missing_core = [key for key in core if metrics.get(key) is None]
-    state = AVAILABLE if period_count >= 2 and len(missing_core) <= 2 else PARTIAL
+    completeness = package.get("completeness") if isinstance(package.get("completeness"), dict) else None
+    if completeness and completeness.get("usable_for_fundamental_analysis"):
+        state = AVAILABLE
+    elif completeness and completeness.get("status") in {"partially_complete", "usable_not_fully_reconciled"}:
+        state = PARTIAL
+    else:
+        state = AVAILABLE if period_count >= 2 and len(missing_core) <= 2 else PARTIAL
     claim_statuses = (
-        (inputs.get("actuals") or {}).get("claim_statuses")
-        or (inputs.get("actuals") or {}).get("claim_statuses")
-        or (analysis.get("financial_data_quality") or {}).get("claim_statuses")
-        or {}
+        (inputs.get("actuals") or {}).get("claim_statuses") or (inputs.get("actuals") or {}).get("claim_statuses") or (analysis.get("financial_data_quality") or {}).get("claim_statuses") or {}
     )
     claim_buckets: dict[str, int] = {}
     for status in (claim_statuses or {}).values():
@@ -157,6 +162,69 @@ def _financial_performance_component(analysis: dict) -> dict:
         claim_status_buckets=claim_buckets,
         analysis_mode=analysis.get("mode"),
         note="Financial statement observations recovered from cached financial_package; this is statement evidence only, not a completed forecast or valuation.",
+    )
+
+
+def _historical_market_data_component(market_history: dict | None) -> dict:
+    """Propagate engine-level historical market data coverage into an issuer assessment.
+
+    Distinguishes technical presence, currency/listing match, enough observations, enough
+    duration, and separate eligibility for volatility, covariance and reconstructed
+    current-holdings history. It never labels reconstructed history as actual investor
+    performance.
+    """
+    history = market_history if isinstance(market_history, dict) else {}
+    listings = [row for row in (history.get("listings") or []) if isinstance(row, dict)]
+    if not history or not listings:
+        return _component(
+            UNAVAILABLE,
+            reason="historical market data coverage not supplied for this issuer",
+            price_data_present=False,
+            listing_currency_matched=False,
+            sufficient_observations=False,
+            sufficient_duration=False,
+            eligible_for_volatility=False,
+            eligible_for_covariance=False,
+            eligible_for_historical_performance_reconstruction=False,
+            historical_performance_basis=None,
+            actual_historical_investor_performance_available=False,
+        )
+    priceable = [row for row in listings if row.get("price_data_present")]
+    matched = [row for row in listings if row.get("listing_currency_matched")]
+    eligible_listings = [row for row in listings if row.get("eligible_for_covariance")]
+    best_observations = max((int(row.get("observations") or 0) for row in listings), default=0)
+    best_duration = max((int(row.get("duration_days") or 0) for row in listings), default=0)
+    if history.get("not_applicable"):
+        state = NOT_APPLICABLE
+        reason = history.get("reason") or "historical price series not applicable to this holding (nominal cash)"
+    elif eligible_listings or any(row.get("eligible_for_historical_performance_reconstruction") for row in listings):
+        state = AVAILABLE
+        reason = f"historical market data available: {best_observations} observations, {best_duration} days, listing/currency matched"
+    elif priceable:
+        state = PARTIAL
+        reason = f"historical price data present ({best_observations} observations, {best_duration} days) but insufficient duration/observations or listing/currency match for covariance eligibility"
+    else:
+        state = UNAVAILABLE
+        reason = "no matched historical price observations in the market-data panel"
+    note = "Historical series describes the reconstructed current holdings and market prices; it is not actual historical investor performance (which requires transaction history)."
+    return _component(
+        state,
+        reason=reason,
+        note=note,
+        listings=listings,
+        price_data_present=bool(priceable),
+        listing_currency_matched=bool(matched),
+        sufficient_observations=any(bool(row.get("sufficient_observations")) for row in listings),
+        sufficient_duration=any(bool(row.get("sufficient_duration")) for row in listings),
+        eligible_for_volatility=any(bool(row.get("eligible_for_volatility")) for row in listings),
+        eligible_for_covariance=bool(eligible_listings),
+        eligible_for_historical_performance_reconstruction=any(bool(row.get("eligible_for_historical_performance_reconstruction")) for row in listings),
+        observations=best_observations,
+        duration_days=best_duration,
+        reconstructed_current_holdings_history=bool(priceable),
+        actual_historical_investor_performance_available=False,
+        historical_performance_basis="reconstructed_current_holdings_history" if priceable else None,
+        source=history.get("source") or "portfolio risk market-data return panel",
     )
 
 
@@ -179,11 +247,7 @@ def _peers_component(analysis: dict) -> dict:
             continue
         rows = basket.get("peers") if isinstance(basket.get("peers"), list) else []
         included = [row for row in rows if isinstance(row, dict) and row.get("included", True)]
-        useful = [
-            row
-            for row in included
-            if _num(row.get("revenue_m")) is not None and _num(row.get("operating_margin")) is not None
-        ]
+        useful = [row for row in included if _num(row.get("revenue_m")) is not None and _num(row.get("operating_margin")) is not None]
         for row in useful:
             ticker = str(row.get("ticker") or "").strip().upper()
             if ticker:
@@ -343,11 +407,7 @@ def _redflag_component(redflag_item: dict | None) -> dict:
             "statement": finding.get("statement"),
         }
         for finding in findings
-        if isinstance(finding, dict)
-        and (
-            str(finding.get("severity") or "").lower() in {"critical", "serious"}
-            or str(finding.get("status") or "").lower() in {"critical", "serious", "blocked"}
-        )
+        if isinstance(finding, dict) and (str(finding.get("severity") or "").lower() in {"critical", "serious"} or str(finding.get("status") or "").lower() in {"critical", "serious", "blocked"})
     ]
     # A blocked red-flag eligibility is itself a critical gate even when individual findings are
     # not surfaced in the compact list; never let a purchase slip through as "assessed".
@@ -401,6 +461,7 @@ def build_security_assessment(
     inflation: float | None = None,
     base_currency: str = "EUR",
     primary_case: str = "partial",
+    market_history: dict | None = None,
 ) -> dict:
     """Assemble the unified security assessment for one issuer across its listings."""
     analysis = analysis or {}
@@ -450,6 +511,7 @@ def build_security_assessment(
             as_of=analysis.get("as_of"),
             source="company_research_market_price" if market.get("price") is not None else None,
         ),
+        "historical_market_data": _historical_market_data_component(market_history),
         "intrinsic_valuation": (
             _component(
                 UNAVAILABLE,
@@ -522,11 +584,7 @@ def build_security_assessment(
     for position in listing_positions:
         price = _num(position.get("market_price"))
         listing_currency = position.get("currency")
-        currency_mismatch = bool(
-            valuation_currency
-            and listing_currency
-            and str(valuation_currency).upper() != str(listing_currency).upper()
-        )
+        currency_mismatch = bool(valuation_currency and listing_currency and str(valuation_currency).upper() != str(listing_currency).upper())
         base_value = None if (valuation_withheld or currency_mismatch) else _num(valuation.get("base_value_per_share"))
         listings.append(
             {
@@ -545,9 +603,7 @@ def build_security_assessment(
                 "valuation_currency": valuation.get("valuation_currency"),
                 "price_vs_intrinsic_pct": ((base_value / price - 1.0) if base_value and price else None),
                 "valuation_comparison_withheld": bool(valuation_withheld or currency_mismatch),
-                "valuation_comparison_reason": (
-                    "diagnostic_valuation_not_publishable" if valuation_withheld else ("listing_currency_differs_from_valuation_currency" if currency_mismatch else None)
-                ),
+                "valuation_comparison_reason": ("diagnostic_valuation_not_publishable" if valuation_withheld else ("listing_currency_differs_from_valuation_currency" if currency_mismatch else None)),
                 "note": (
                     "Intrinsic valuation comparison withheld: diagnostic valuation is not publishable."
                     if valuation_withheld
@@ -604,21 +660,21 @@ def build_security_assessment(
             "company_specific_return_computable": bool((diagnostic_expected or {}).get("available") or expected.get("company_specific")),
             "company_specific_return_financially_supported": bool(publication["publishable"] and expected.get("company_specific") and expected.get("available")),
             "return_eligible_for_authoritative_optimization": bool(
-                publication["publishable"]
-                and eligibility.get("eligible_for_valuation_driven_allocation") is True
-                and expected.get("company_specific")
-                and expected.get("available")
+                publication["publishable"] and eligibility.get("eligible_for_valuation_driven_allocation") is True and expected.get("company_specific") and expected.get("available")
             ),
             "diagnostic_expected_return_present": diagnostic_expected is not None,
         },
         "listings": listings,
+        "historical_market_data": components["historical_market_data"],
+        "historical_observations": components["historical_market_data"].get("observations"),
         "note": "Reusable per-issuer assessment; a missing component is reported as unavailable, never as a healthy or neutral result.",
     }
 
 
-def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, baseline_return: float, base_currency: str, reason: str) -> dict:
+def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, baseline_return: float, base_currency: str, reason: str, market_history: dict | None = None) -> dict:
     """Assessment for an issuer with no company analysis: explicit insufficiency, not fabrication."""
     fallback = market_baseline_fallback(baseline_return)
+    history_component = _historical_market_data_component(market_history)
     return {
         "issuer_id": issuer.get("issuer_id") if issuer else issuer,
         "ticker": issuer.get("ticker") if issuer else None,
@@ -629,6 +685,7 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
         "components": {
             "intrinsic_valuation": _component(UNAVAILABLE, reason=reason),
             "listing_price": _component(AVAILABLE if positions else UNAVAILABLE, price=(positions[0].get("market_price") if positions else None)),
+            "historical_market_data": history_component,
         },
         "expected_returns": {"status": "insufficient_evidence", "refusal_reason": reason, "confidence": "low", "fallback_basis": "market_baseline"},
         "expected_return_bounded": fallback,
@@ -662,6 +719,8 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
             }
             for p in positions or []
         ],
+        "historical_market_data": history_component,
+        "historical_observations": history_component.get("observations"),
         "note": "No company analysis is available; the holding is assessed as insufficient evidence and keeps its current weight. It is not a fabricated opportunity and is never auto-liquidated.",
     }
 
