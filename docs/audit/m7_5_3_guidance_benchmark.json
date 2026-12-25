@@ -1,0 +1,3785 @@
+{
+  "schema": "m7_5_3_guidance_benchmark_v1",
+  "dataset": "docs/audit/m7_5_3_guidance_benchmark_labels.json",
+  "execution_mode": "VALIDATE",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "labels_origin": "Independently authored from primary source documents; parser output not used as ground truth.",
+  "issuers": [
+    "ADBE",
+    "ASML",
+    "DAL",
+    "JPM",
+    "NFLX",
+    "O",
+    "SAP",
+    "XOM"
+  ],
+  "categories": {
+    "genuine_forward": 31,
+    "currency_neutral": 4,
+    "revision": 2,
+    "mixed_actual_future": 4,
+    "historical_actual": 14,
+    "non_gaap": 5,
+    "long_term_goal": 5,
+    "irrelevant_boilerplate": 6,
+    "different_currency": 2,
+    "retrospective_prior_guidance": 2,
+    "qualitative_aspiration": 3,
+    "reaffirmation": 1
+  },
+  "overall": {
+    "examples": 79,
+    "positive_examples": 53,
+    "negative_examples": 26,
+    "detection": {
+      "true_positive_examples": 53,
+      "false_negative_examples": 0,
+      "false_positive_examples": 0,
+      "true_negative_examples": 26,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "item_level": {
+      "expected_commitment_items": 65,
+      "predicted_commitment_items": 67,
+      "metric_matched_items": 65,
+      "metric_precision": 0.9701,
+      "metric_recall": 1.0,
+      "numerical_accuracy": 1.0,
+      "period_accuracy": 0.9846,
+      "unit_accuracy": 1.0,
+      "accounting_basis_accuracy": 1.0,
+      "fx_basis_accuracy": 1.0,
+      "full_interpretation_accuracy": 0.9846,
+      "false_positive_items": 1,
+      "numerators": {
+        "full_correct": 64,
+        "numerical_correct": 65,
+        "period_correct": 64,
+        "unit_correct": 65,
+        "accounting_basis_correct": 65,
+        "accounting_basis_denominator": 65,
+        "fx_basis_correct": 65
+      }
+    },
+    "issuer_ownership_accuracy": 1.0,
+    "revision_classification": {
+      "labelled_examples": 7,
+      "correct": 7,
+      "accuracy": 1.0
+    },
+    "future_information_leakage": 0
+  },
+  "dev": {
+    "examples": 54,
+    "positive_examples": 37,
+    "negative_examples": 17,
+    "detection": {
+      "true_positive_examples": 37,
+      "false_negative_examples": 0,
+      "false_positive_examples": 0,
+      "true_negative_examples": 17,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "item_level": {
+      "expected_commitment_items": 45,
+      "predicted_commitment_items": 47,
+      "metric_matched_items": 45,
+      "metric_precision": 0.9574,
+      "metric_recall": 1.0,
+      "numerical_accuracy": 1.0,
+      "period_accuracy": 0.9778,
+      "unit_accuracy": 1.0,
+      "accounting_basis_accuracy": 1.0,
+      "fx_basis_accuracy": 1.0,
+      "full_interpretation_accuracy": 0.9778,
+      "false_positive_items": 1,
+      "numerators": {
+        "full_correct": 44,
+        "numerical_correct": 45,
+        "period_correct": 44,
+        "unit_correct": 45,
+        "accounting_basis_correct": 45,
+        "accounting_basis_denominator": 45,
+        "fx_basis_correct": 45
+      }
+    },
+    "issuer_ownership_accuracy": 1.0,
+    "revision_classification": {
+      "labelled_examples": 6,
+      "correct": 6,
+      "accuracy": 1.0
+    },
+    "future_information_leakage": 0
+  },
+  "heldout": {
+    "examples": 25,
+    "positive_examples": 16,
+    "negative_examples": 9,
+    "detection": {
+      "true_positive_examples": 16,
+      "false_negative_examples": 0,
+      "false_positive_examples": 0,
+      "true_negative_examples": 9,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "item_level": {
+      "expected_commitment_items": 20,
+      "predicted_commitment_items": 20,
+      "metric_matched_items": 20,
+      "metric_precision": 1.0,
+      "metric_recall": 1.0,
+      "numerical_accuracy": 1.0,
+      "period_accuracy": 1.0,
+      "unit_accuracy": 1.0,
+      "accounting_basis_accuracy": 1.0,
+      "fx_basis_accuracy": 1.0,
+      "full_interpretation_accuracy": 1.0,
+      "false_positive_items": 0,
+      "numerators": {
+        "full_correct": 20,
+        "numerical_correct": 20,
+        "period_correct": 20,
+        "unit_correct": 20,
+        "accounting_basis_correct": 20,
+        "accounting_basis_denominator": 20,
+        "fx_basis_correct": 20
+      }
+    },
+    "issuer_ownership_accuracy": 1.0,
+    "revision_classification": {
+      "labelled_examples": 1,
+      "correct": 1,
+      "accuracy": 1.0
+    },
+    "future_information_leakage": 0
+  },
+  "future_information_leakage_probe": {
+    "as_of": "2026-12-31",
+    "document_published": "2027-01-15",
+    "commitments_returned": 0,
+    "leakage_detected": false
+  },
+  "acceptance_targets": {
+    "precision_target": 0.95,
+    "recall_target": 0.9,
+    "precision_met": true,
+    "recall_met": true
+  },
+  "failed_examples": [
+    {
+      "id": "GB-047",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_metrics": [
+        "production_volume"
+      ],
+      "predicted_metrics": [
+        "production_volume"
+      ],
+      "failed_items": [
+        {
+          "metric": "production_volume",
+          "period": "FY2027",
+          "low": 1.0,
+          "high": 1.0,
+          "unit": "mboe/d",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": "Guyana"
+        }
+      ],
+      "predicted": [
+        {
+          "metric": "production_volume",
+          "period": "Q12027",
+          "low": 1.0,
+          "high": 1.0,
+          "unit": "mboe/d",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": "Guyana",
+          "commitment_id": "production_volume:Q12027:guyana",
+          "revision_cue": null,
+          "change_type": "level",
+          "published": "2026-12-01",
+          "company_id": "XOM",
+          "source_excerpt": "The company’s 2027 plans include: Increasing Guyana production to more than 1 million gross barrels per day with six FPSOs in operation and growth supported by Uaru ramping up in the first quarter of 2027 and Whiptail starting up in the second half of 2027."
+        }
+      ],
+      "text": "The company’s 2027 plans include: Increasing Guyana production to more than 1 million gross barrels per day with six FPSOs in operation and growth supported by Uaru ramping up in the first quarter of 2027 and Whiptail starting up in the second half of 2027."
+    }
+  ],
+  "item_results": [
+    {
+      "id": "GB-001",
+      "issuer": "NFLX",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 8000.0,
+            "high": 8000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 8000.0,
+            "high": 8000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-01-21",
+            "company_id": "NFLX",
+            "source_excerpt": "For 2025, assuming no material swings in F/X, we expect to generate FCF of about $8B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-002",
+      "issuer": "NFLX",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "FY2025",
+            "low": 43500.0,
+            "high": 44500.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "FY2025",
+            "low": 43500.0,
+            "high": 44500.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:FY2025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-04-17",
+            "company_id": "NFLX",
+            "source_excerpt": "We continue to forecast 2025 revenue of $43.5B-$44.5B, which assumes healthy member growth, higher subscription pricing and a rough doubling of our ad revenue."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-003",
+      "issuer": "NFLX",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "operating_margin"
+      ],
+      "predicted_metrics": [
+        "operating_margin"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "operating_margin",
+            "period": "FY2025",
+            "low": 0.29,
+            "high": 0.29,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "operating_margin",
+            "period": "FY2025",
+            "low": 0.29,
+            "high": 0.29,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "operating_margin:FY2025",
+            "revision_cue": "raise",
+            "change_type": "level",
+            "published": "2025-01-21",
+            "company_id": "NFLX",
+            "source_excerpt": "With the higher revenue forecast, we’re now targeting a 29% operating margin for 2025, based on F/X rates as of January 1, 2025, up from our previous forecast of 28%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-004",
+      "issuer": "NFLX",
+      "split": "heldout",
+      "category": "currency_neutral",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue_growth"
+      ],
+      "predicted_metrics": [
+        "revenue_growth",
+        "revenue_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue_growth",
+            "period": "Q12025",
+            "low": 0.11,
+            "high": 0.11,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue_growth",
+            "period": "Q12025",
+            "low": 0.11,
+            "high": 0.11,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue_growth:Q12025",
+            "revision_cue": null,
+            "change_type": "growth_reported",
+            "published": "2025-01-21",
+            "company_id": "NFLX",
+            "source_excerpt": "In Q1’25, we expect revenue growth of 11% (14% F/X neutral), which is modestly below our full year guidance due to the timing of price changes and the seasonality of our ads business."
+          }
+        },
+        {
+          "expected": {
+            "metric": "revenue_growth",
+            "period": "Q12025",
+            "low": 0.14,
+            "high": 0.14,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue_growth",
+            "period": "Q12025",
+            "low": 0.14,
+            "high": 0.14,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "revenue_growth:Q12025:growth_fx_neutral",
+            "revision_cue": null,
+            "change_type": "growth_fx_neutral",
+            "published": "2025-01-21",
+            "company_id": "NFLX",
+            "source_excerpt": "In Q1’25, we expect revenue growth of 11% (14% F/X neutral), which is modestly below our full year guidance due to the timing of price changes and the seasonality of our ads business."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-005",
+      "issuer": "NFLX",
+      "split": "dev",
+      "category": "currency_neutral",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue_growth"
+      ],
+      "predicted_metrics": [
+        "revenue_growth",
+        "revenue_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue_growth",
+            "period": "Q22025",
+            "low": 0.15,
+            "high": 0.15,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue_growth",
+            "period": "Q22025",
+            "low": 0.15,
+            "high": 0.15,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue_growth:Q22025",
+            "revision_cue": null,
+            "change_type": "growth_reported",
+            "published": "2025-04-17",
+            "company_id": "NFLX",
+            "source_excerpt": "In Q2’25, we expect revenue growth of 15% (+17% F/X neutral) as we see the full quarter benefit from recent price changes and continued growth in membership and advertising revenue."
+          }
+        },
+        {
+          "expected": {
+            "metric": "revenue_growth",
+            "period": "Q22025",
+            "low": 0.17,
+            "high": 0.17,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue_growth",
+            "period": "Q22025",
+            "low": 0.17,
+            "high": 0.17,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "revenue_growth:Q22025:growth_fx_neutral",
+            "revision_cue": null,
+            "change_type": "growth_fx_neutral",
+            "published": "2025-04-17",
+            "company_id": "NFLX",
+            "source_excerpt": "In Q2’25, we expect revenue growth of 15% (+17% F/X neutral) as we see the full quarter benefit from recent price changes and continued growth in membership and advertising revenue."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-006",
+      "issuer": "NFLX",
+      "split": "dev",
+      "category": "revision",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 8000.0,
+            "high": 8500.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 8000.0,
+            "high": 8500.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2025",
+            "revision_cue": "raise",
+            "change_type": "level",
+            "published": "2025-07-17",
+            "company_id": "NFLX",
+            "source_excerpt": "We are increasing our full year 2025 free cash flow forecast to $8B-$8.5B from approximately $8B due to the increase in our revenue and operating margin forecast."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-007",
+      "issuer": "NFLX",
+      "split": "heldout",
+      "category": "mixed_actual_future",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 9000.0,
+            "high": 9000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 9000.0,
+            "high": 9000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2025",
+            "revision_cue": "raise",
+            "change_type": "level",
+            "published": "2025-10-21",
+            "company_id": "NFLX",
+            "source_excerpt": "We now expect 2025 free cash flow of approximately $9B (+/- a few hundred million dollars), up from our prior forecast of $8B-$8.5B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-008",
+      "issuer": "NFLX",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-009",
+      "issuer": "NFLX",
+      "split": "heldout",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-010",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "Q32026",
+            "low": 6670.0,
+            "high": 6720.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "Q32026",
+            "low": 6670.0,
+            "high": 6720.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:Q32026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-06-11",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s third quarter FY2026 targets: Total revenue $6.67 billion to $6.72 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-011",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "non_gaap",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "eps"
+      ],
+      "predicted_metrics": [
+        "eps",
+        "eps"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "Q32026",
+            "low": 4.4,
+            "high": 4.45,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "Q32026",
+            "low": 4.4,
+            "high": 4.45,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:Q32026:reported",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-06-11",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s third quarter FY2026 targets: Earnings per share 1 GAAP: $4.40 to $4.45 Non-GAAP: $6.05 to $6.10."
+          }
+        },
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "Q32026",
+            "low": 6.05,
+            "high": 6.1,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "Q32026",
+            "low": 6.05,
+            "high": 6.1,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:Q32026:non_gaap",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-06-11",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s third quarter FY2026 targets: Earnings per share 1 GAAP: $4.40 to $4.45 Non-GAAP: $6.05 to $6.10."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-012",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 26576.0,
+            "high": 26626.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 26576.0,
+            "high": 26626.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:FY2026",
+            "revision_cue": "update",
+            "change_type": "level",
+            "published": "2026-09-10",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s updated FY2026 targets: Total revenue $26.576 billion to $26.626 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-013",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "long_term_goal",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "operating_cash_flow"
+      ],
+      "predicted_metrics": [
+        "operating_cash_flow"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "operating_cash_flow",
+            "period": "FY2027",
+            "low": 11000.0,
+            "high": 11000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "operating_cash_flow",
+            "period": "FY2027",
+            "low": 11000.0,
+            "high": 11000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "operating_cash_flow:FY2027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-09",
+            "company_id": "ADBE",
+            "source_excerpt": "In FY27, we will invest behind our highest-priority AI and growth initiatives while maintaining financial discipline and targeting approximately $11 billion in operating cash flow."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-014",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "Q12027",
+            "low": 7300.0,
+            "high": 7350.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "Q12027",
+            "low": 7300.0,
+            "high": 7350.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:Q12027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-09",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-015",
+      "issuer": "ADBE",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "arr_growth"
+      ],
+      "predicted_metrics": [
+        "arr_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "arr_growth",
+            "period": "FY2026",
+            "low": 0.102,
+            "high": 0.102,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "arr_growth",
+            "period": "FY2026",
+            "low": 0.102,
+            "high": 0.102,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "arr_growth:FY2026",
+            "revision_cue": "update",
+            "change_type": "growth_reported",
+            "published": "2026-09-10",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s updated FY2026 targets: Total Adobe ending ARR growth 10.2% year over year."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-016",
+      "issuer": "ADBE",
+      "split": "heldout",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-017",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-018",
+      "issuer": "ADBE",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-019",
+      "issuer": "ADBE",
+      "split": "heldout",
+      "category": "non_gaap",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "eps"
+      ],
+      "predicted_metrics": [
+        "eps",
+        "eps"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "Q42026",
+            "low": 4.65,
+            "high": 4.7,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "Q42026",
+            "low": 4.65,
+            "high": 4.7,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:Q42026:reported",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-09-10",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s fourth quarter FY2026 targets: Earnings per share 1 GAAP: $4.65 to $4.70 Non-GAAP: $6.30 to $6.35."
+          }
+        },
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "Q42026",
+            "low": 6.3,
+            "high": 6.35,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "Q42026",
+            "low": 6.3,
+            "high": 6.35,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:Q42026:non_gaap",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-09-10",
+            "company_id": "ADBE",
+            "source_excerpt": "The following table summarizes Adobe’s fourth quarter FY2026 targets: Earnings per share 1 GAAP: $4.65 to $4.70 Non-GAAP: $6.30 to $6.35."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-020",
+      "issuer": "ASML",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "Q42026",
+            "low": 14200.0,
+            "high": 15200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "Q42026",
+            "low": 14200.0,
+            "high": 15200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:Q42026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-14",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%."
+          }
+        },
+        {
+          "expected": {
+            "metric": "gross_margin",
+            "period": "Q42026",
+            "low": 0.57,
+            "high": 0.57,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "gross_margin",
+            "period": "Q42026",
+            "low": 0.57,
+            "high": 0.57,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "gross_margin:Q42026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-14",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-021",
+      "issuer": "ASML",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 44000.0,
+            "high": 45000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 44000.0,
+            "high": 45000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-14",
+            "company_id": "ASML",
+            "source_excerpt": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%."
+          }
+        },
+        {
+          "expected": {
+            "metric": "gross_margin",
+            "period": "FY2026",
+            "low": 0.56,
+            "high": 0.56,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "gross_margin",
+            "period": "FY2026",
+            "low": 0.56,
+            "high": 0.56,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "gross_margin:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-14",
+            "company_id": "ASML",
+            "source_excerpt": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-022",
+      "issuer": "ASML",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "FY2030",
+            "low": 44000.0,
+            "high": 60000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "FY2030",
+            "low": 44000.0,
+            "high": 60000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:FY2030",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-14",
+            "company_id": "ASML",
+            "source_excerpt": "In line with our 2024 Investor Day announcements, we expect a 2030 revenue opportunity of €44 billion to €60 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-023",
+      "issuer": "ASML",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "gross_margin",
+        "revenue_growth"
+      ],
+      "predicted_metrics": [
+        "gross_margin",
+        "revenue_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue_growth",
+            "period": "FY2025",
+            "low": 0.15,
+            "high": 0.15,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue_growth",
+            "period": "FY2025",
+            "low": 0.15,
+            "high": 0.15,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue_growth:FY2025",
+            "revision_cue": null,
+            "change_type": "growth_reported",
+            "published": "2025-10-15",
+            "company_id": "ASML",
+            "source_excerpt": "Full-year 2025 expected total net sales growth around 15% with a gross margin around 52%."
+          }
+        },
+        {
+          "expected": {
+            "metric": "gross_margin",
+            "period": "FY2025",
+            "low": 0.52,
+            "high": 0.52,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "gross_margin",
+            "period": "FY2025",
+            "low": 0.52,
+            "high": 0.52,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "gross_margin:FY2025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-10-15",
+            "company_id": "ASML",
+            "source_excerpt": "Full-year 2025 expected total net sales growth around 15% with a gross margin around 52%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-024",
+      "issuer": "ASML",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "Q22026",
+            "low": 8400.0,
+            "high": 9000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "Q22026",
+            "low": 8400.0,
+            "high": 9000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:Q22026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-04-15",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects Q2 2026 total net sales between €8.4 billion and €9.0 billion, with a gross margin between 51% and 52%."
+          }
+        },
+        {
+          "expected": {
+            "metric": "gross_margin",
+            "period": "Q22026",
+            "low": 0.51,
+            "high": 0.52,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "gross_margin",
+            "period": "Q22026",
+            "low": 0.51,
+            "high": 0.52,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "gross_margin:Q22026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-04-15",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects Q2 2026 total net sales between €8.4 billion and €9.0 billion, with a gross margin between 51% and 52%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-025",
+      "issuer": "ASML",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-026",
+      "issuer": "ASML",
+      "split": "heldout",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-027",
+      "issuer": "ASML",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-028",
+      "issuer": "ASML",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "predicted_metrics": [
+        "gross_margin",
+        "revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue",
+            "period": "Q42025",
+            "low": 9200.0,
+            "high": 9800.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue",
+            "period": "Q42025",
+            "low": 9200.0,
+            "high": 9800.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue:Q42025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-10-15",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects Q4 2025 total net sales between €9.2 billion and €9.8 billion, and a gross margin between 51% and 53%."
+          }
+        },
+        {
+          "expected": {
+            "metric": "gross_margin",
+            "period": "Q42025",
+            "low": 0.51,
+            "high": 0.53,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "gross_margin",
+            "period": "Q42025",
+            "low": 0.51,
+            "high": 0.53,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "gross_margin:Q42025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-10-15",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects Q4 2025 total net sales between €9.2 billion and €9.8 billion, and a gross margin between 51% and 53%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-029",
+      "issuer": "ASML",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "share_repurchases"
+      ],
+      "predicted_metrics": [
+        "share_repurchases"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "share_repurchases",
+            "period": "FY2025",
+            "low": 12000.0,
+            "high": 12000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "share_repurchases",
+            "period": "FY2025",
+            "low": 12000.0,
+            "high": 12000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "share_repurchases:FY2025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-10-15",
+            "company_id": "ASML",
+            "source_excerpt": "ASML expects to return a growing dividend and repurchase shares, with a share buyback program of up to €12 billion to be executed by 2025."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-030",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "currency_neutral",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "cloud_revenue"
+      ],
+      "predicted_metrics": [
+        "cloud_revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "cloud_revenue",
+            "period": "FY2026",
+            "low": 25800.0,
+            "high": 26200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "cloud_revenue",
+            "period": "FY2026",
+            "low": 25800.0,
+            "high": 26200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "cloud_revenue:FY2026:fx_neutral",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-26",
+            "company_id": "SAP",
+            "source_excerpt": "For 2026, SAP expects cloud revenue in a range of €25.8 – 26.2 billion at constant currencies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-031",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "currency_neutral",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "cloud_and_software_revenue"
+      ],
+      "predicted_metrics": [
+        "cloud_and_software_revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "cloud_and_software_revenue",
+            "period": "FY2026",
+            "low": 36300.0,
+            "high": 36800.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "cloud_and_software_revenue",
+            "period": "FY2026",
+            "low": 36300.0,
+            "high": 36800.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "cloud_and_software_revenue:FY2026:fx_neutral",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-26",
+            "company_id": "SAP",
+            "source_excerpt": "For 2026, SAP expects cloud and software revenue of €36.3 – 36.8 billion at constant currencies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-032",
+      "issuer": "SAP",
+      "split": "heldout",
+      "category": "non_gaap",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "operating_income"
+      ],
+      "predicted_metrics": [
+        "operating_income"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "operating_income",
+            "period": "FY2026",
+            "low": 11800.0,
+            "high": 12200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "non_gaap",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "operating_income",
+            "period": "FY2026",
+            "low": 11800.0,
+            "high": 12200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "non_gaap",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "operating_income:FY2026:non_gaap:fx_neutral",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-26",
+            "company_id": "SAP",
+            "source_excerpt": "For 2026, SAP expects operating profit (non-IFRS) of €11.8 billion to €12.2 billion at constant currencies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-033",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "different_currency",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2026",
+            "low": 10000.0,
+            "high": 10000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2026",
+            "low": 10000.0,
+            "high": 10000.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-26",
+            "company_id": "SAP",
+            "source_excerpt": "SAP expects free cash flow of approximately €10 billion for 2026 at actual currencies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-034",
+      "issuer": "SAP",
+      "split": "heldout",
+      "category": "non_gaap",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "tax_rate"
+      ],
+      "predicted_metrics": [
+        "tax_rate"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "tax_rate",
+            "period": "FY2026",
+            "low": 0.29,
+            "high": 0.29,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "tax_rate",
+            "period": "FY2026",
+            "low": 0.29,
+            "high": 0.29,
+            "unit": "pct",
+            "currency": "EUR",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "tax_rate:FY2026:non_gaap",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-26",
+            "company_id": "SAP",
+            "source_excerpt": "For 2026, SAP provides an effective tax rate (non-IFRS) of approximately 29%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-035",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "different_currency",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "cloud_revenue"
+      ],
+      "predicted_metrics": [
+        "cloud_revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "cloud_revenue",
+            "period": "FY2025",
+            "low": 21600.0,
+            "high": 21900.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "cloud_revenue",
+            "period": "FY2025",
+            "low": 21600.0,
+            "high": 21900.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "cloud_revenue:FY2025:fx_neutral",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-03-06",
+            "company_id": "SAP",
+            "source_excerpt": "For 2025, SAP expects cloud revenue in a range between €21.6 billion and €21.9 billion at constant currencies."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-036",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-037",
+      "issuer": "SAP",
+      "split": "heldout",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-038",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "retrospective_prior_guidance",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-039",
+      "issuer": "SAP",
+      "split": "dev",
+      "category": "mixed_actual_future",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "cloud_revenue"
+      ],
+      "predicted_metrics": [
+        "cloud_revenue"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "cloud_revenue",
+            "period": "FY2026",
+            "low": 25800.0,
+            "high": 26200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "cloud_revenue",
+            "period": "FY2026",
+            "low": 25800.0,
+            "high": 26200.0,
+            "unit": "m",
+            "currency": "EUR",
+            "accounting_basis": "reported",
+            "basis": "fx_neutral",
+            "segment": null,
+            "commitment_id": "cloud_revenue:FY2026:fx_neutral",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-26",
+            "company_id": "SAP",
+            "source_excerpt": "For 2026, SAP expects cloud revenue of €25.8 – 26.2 billion at constant currencies (2025: €21.02 billion)."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-040",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "production_volume"
+      ],
+      "predicted_metrics": [
+        "production_volume"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 5.0,
+            "high": 5.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 5.0,
+            "high": 5.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "production_volume:FY2027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "Upstream production increases to approximately 5 million oil-equivalent barrels per day in 2027."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-041",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "production_volume"
+      ],
+      "predicted_metrics": [
+        "production_volume",
+        "production_volume"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 5.0,
+            "high": 5.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 5.0,
+            "high": 5.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "production_volume:FY2027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "Upstream production increases to approximately 5 million oil-equivalent barrels per day in 2027, including 2 million oil-equivalent barrels per day from the Permian."
+          }
+        },
+        {
+          "expected": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 2.0,
+            "high": 2.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": "Permian"
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 2.0,
+            "high": 2.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": "Permian",
+            "commitment_id": "production_volume:FY2027:permian",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "Upstream production increases to approximately 5 million oil-equivalent barrels per day in 2027, including 2 million oil-equivalent barrels per day from the Permian."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-042",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "capex"
+      ],
+      "predicted_metrics": [
+        "capex"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "capex",
+            "period": "FY2027",
+            "low": 28000.0,
+            "high": 30000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "capex",
+            "period": "FY2027",
+            "low": 28000.0,
+            "high": 30000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "capex:FY2027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "Cash capex in 2027 of $28 to $30 billion to develop high-return investments."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-043",
+      "issuer": "XOM",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "share_repurchases"
+      ],
+      "predicted_metrics": [
+        "share_repurchases"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "share_repurchases",
+            "period": "FY2027",
+            "low": 20000.0,
+            "high": 20000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "share_repurchases",
+            "period": "FY2027",
+            "low": 20000.0,
+            "high": 20000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "share_repurchases:FY2027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "Share repurchases of $20 billion in 2027."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-044",
+      "issuer": "XOM",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "earnings_growth_amount"
+      ],
+      "predicted_metrics": [
+        "earnings_growth_amount"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "earnings_growth_amount",
+            "period": "FY2030",
+            "low": 25000.0,
+            "high": 25000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "earnings_growth_amount",
+            "period": "FY2030",
+            "low": 25000.0,
+            "high": 25000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "earnings_growth_amount:FY2030",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "We’re on track to deliver our 2030 plans, including an industry-leading $25 billion in earnings growth versus 2024."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-045",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-046",
+      "issuer": "XOM",
+      "split": "heldout",
+      "category": "qualitative_aspiration",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-047",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "production_volume"
+      ],
+      "predicted_metrics": [
+        "production_volume"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "production_volume",
+            "period": "FY2027",
+            "low": 1.0,
+            "high": 1.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": "Guyana"
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": false,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": false,
+          "predicted": {
+            "metric": "production_volume",
+            "period": "Q12027",
+            "low": 1.0,
+            "high": 1.0,
+            "unit": "mboe/d",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": "Guyana",
+            "commitment_id": "production_volume:Q12027:guyana",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-12-01",
+            "company_id": "XOM",
+            "source_excerpt": "The company’s 2027 plans include: Increasing Guyana production to more than 1 million gross barrels per day with six FPSOs in operation and growth supported by Uaru ramping up in the first quarter of 2027 and Whiptail starting up in the second half of 2027."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-048",
+      "issuer": "XOM",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-049",
+      "issuer": "XOM",
+      "split": "heldout",
+      "category": "reaffirmation",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-050",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "revenue_growth"
+      ],
+      "predicted_metrics": [
+        "revenue_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "revenue_growth",
+            "period": "Q42026",
+            "low": 0.2,
+            "high": 0.2,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "revenue_growth",
+            "period": "Q42026",
+            "low": 0.2,
+            "high": 0.2,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "revenue_growth:Q42026",
+            "revision_cue": null,
+            "change_type": "growth_reported",
+            "published": "2026-10-09",
+            "company_id": "DAL",
+            "source_excerpt": "We expect continued momentum in the December quarter with revenue expected to grow approximately 20 percent."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-051",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "eps"
+      ],
+      "predicted_metrics": [
+        "eps"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "FY2026",
+            "low": 5.1,
+            "high": 5.6,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "FY2026",
+            "low": 5.1,
+            "high": 5.6,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:FY2026:non_gaap",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-09",
+            "company_id": "DAL",
+            "source_excerpt": "We expect adjusted earnings per share of $5.10 to $5.60 for the full year 2026."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-052",
+      "issuer": "DAL",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2026",
+            "low": 2500.0,
+            "high": 2500.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2026",
+            "low": 2500.0,
+            "high": 2500.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-09",
+            "company_id": "DAL",
+            "source_excerpt": "We expect free cash flow of approximately $2.5 billion for the full year 2026."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-053",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "fuel_price"
+      ],
+      "predicted_metrics": [
+        "fuel_price"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "fuel_price",
+            "period": "Q22026",
+            "low": 4.3,
+            "high": 4.3,
+            "unit": "usd/gallon",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fuel_price",
+            "period": "Q22026",
+            "low": 4.3,
+            "high": 4.3,
+            "unit": "usd/gallon",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fuel_price:Q22026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-04-08",
+            "company_id": "DAL",
+            "source_excerpt": "We project an all-in fuel price of approximately $4.30 per gallon for the second quarter."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-054",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "eps",
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "eps",
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "FY2025",
+            "low": 6.5,
+            "high": 7.5,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "FY2025",
+            "low": 6.5,
+            "high": 7.5,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:FY2025:non_gaap",
+            "revision_cue": "reaffirm",
+            "change_type": "level",
+            "published": "2025-07-10",
+            "company_id": "DAL",
+            "source_excerpt": "We are affirming full-year guidance for adjusted earnings per share of $6.50 to $7.50 and free cash flow of $3 to $4 billion."
+          }
+        },
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 3000.0,
+            "high": 4000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2025",
+            "low": 3000.0,
+            "high": 4000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2025",
+            "revision_cue": "reaffirm",
+            "change_type": "level",
+            "published": "2025-07-10",
+            "company_id": "DAL",
+            "source_excerpt": "We are affirming full-year guidance for adjusted earnings per share of $6.50 to $7.50 and free cash flow of $3 to $4 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-055",
+      "issuer": "DAL",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "eps",
+        "fcf"
+      ],
+      "predicted_metrics": [
+        "eps",
+        "fcf"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "FY2026",
+            "low": 6.5,
+            "high": 7.5,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "FY2026",
+            "low": 6.5,
+            "high": 7.5,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-01-13",
+            "company_id": "DAL",
+            "source_excerpt": "We expect full-year 2026 earnings per share of $6.50 to $7.50 and free cash flow of $3 to $4 billion."
+          }
+        },
+        {
+          "expected": {
+            "metric": "fcf",
+            "period": "FY2026",
+            "low": 3000.0,
+            "high": 4000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "fcf",
+            "period": "FY2026",
+            "low": 3000.0,
+            "high": 4000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "fcf:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-01-13",
+            "company_id": "DAL",
+            "source_excerpt": "We expect full-year 2026 earnings per share of $6.50 to $7.50 and free cash flow of $3 to $4 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-056",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "mixed_actual_future",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "eps"
+      ],
+      "predicted_metrics": [
+        "eps",
+        "eps_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "eps",
+            "period": "FY2025",
+            "low": 7.35,
+            "high": 7.35,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "eps",
+            "period": "FY2025",
+            "low": 7.35,
+            "high": 7.35,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "eps:FY2025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-01-10",
+            "company_id": "DAL",
+            "source_excerpt": "2025 guidance for earnings greater than $7.35 per share is more than 10 percent growth over 2024 adjusted earnings per share."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-057",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-058",
+      "issuer": "DAL",
+      "split": "heldout",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-059",
+      "issuer": "DAL",
+      "split": "dev",
+      "category": "qualitative_aspiration",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-060",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "net_interest_income"
+      ],
+      "predicted_metrics": [
+        "net_interest_income"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "net_interest_income",
+            "period": "FY2026",
+            "low": 97200.0,
+            "high": 97200.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "net_interest_income",
+            "period": "FY2026",
+            "low": 97200.0,
+            "high": 97200.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "net_interest_income:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-13",
+            "company_id": "JPM",
+            "source_excerpt": "FY26 implied: Net interest income excluding Markets $71.7B ~$25.5B ~$97.2B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-061",
+      "issuer": "JPM",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "net_interest_income"
+      ],
+      "predicted_metrics": [
+        "net_interest_income"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "net_interest_income",
+            "period": "FY2026",
+            "low": 106200.0,
+            "high": 106200.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "net_interest_income",
+            "period": "FY2026",
+            "low": 106200.0,
+            "high": 106200.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "net_interest_income:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-13",
+            "company_id": "JPM",
+            "source_excerpt": "FY26 implied: Net interest income $78.2B ~$28B ~$106.2B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-062",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "non_gaap",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "operating_expense"
+      ],
+      "predicted_metrics": [
+        "operating_expense"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "operating_expense",
+            "period": "FY2026",
+            "low": 108600.0,
+            "high": 108600.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "operating_expense",
+            "period": "FY2026",
+            "low": 108600.0,
+            "high": 108600.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "non_gaap",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "operating_expense:FY2026:non_gaap",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-13",
+            "company_id": "JPM",
+            "source_excerpt": "FY26 implied: Adjusted expense (excludes Firmwide legal expense) $81.1B ~$27.5B ~$108.6B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-063",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "net_charge_off_rate"
+      ],
+      "predicted_metrics": [
+        "net_charge_off_rate"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "net_charge_off_rate",
+            "period": "FY2026",
+            "low": 0.032,
+            "high": 0.032,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "net_charge_off_rate",
+            "period": "FY2026",
+            "low": 0.032,
+            "high": 0.032,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "net_charge_off_rate:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-13",
+            "company_id": "JPM",
+            "source_excerpt": "2026 outlook: Card Services net charge-off rate ~3.2%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-064",
+      "issuer": "JPM",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "net_interest_income"
+      ],
+      "predicted_metrics": [
+        "net_interest_income"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "net_interest_income",
+            "period": "FY2027",
+            "low": 107000.0,
+            "high": 107000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "net_interest_income",
+            "period": "FY2027",
+            "low": 107000.0,
+            "high": 107000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "net_interest_income:FY2027",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-13",
+            "company_id": "JPM",
+            "source_excerpt": "2027 central case (preliminary analysis): Net interest income excluding Markets of ~$107B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-065",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-066",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-067",
+      "issuer": "JPM",
+      "split": "heldout",
+      "category": "irrelevant_boilerplate",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-068",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-069",
+      "issuer": "JPM",
+      "split": "dev",
+      "category": "mixed_actual_future",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "net_interest_income"
+      ],
+      "predicted_metrics": [
+        "net_interest_income",
+        "net_interest_income"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "net_interest_income",
+            "period": "FY2026",
+            "low": 97200.0,
+            "high": 97200.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "net_interest_income",
+            "period": "FY2026",
+            "low": 97200.0,
+            "high": 97200.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "net_interest_income:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-10-13",
+            "company_id": "JPM",
+            "source_excerpt": "FY26 implied ~$97.2B."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-070",
+      "issuer": "O",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "affo_per_share"
+      ],
+      "predicted_metrics": [
+        "affo_per_share"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "affo_per_share",
+            "period": "FY2026",
+            "low": 4.45,
+            "high": 4.46,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "affo_per_share",
+            "period": "FY2026",
+            "low": 4.45,
+            "high": 4.46,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "affo_per_share:FY2026",
+            "revision_cue": "raise",
+            "change_type": "level",
+            "published": "2026-11-02",
+            "company_id": "O",
+            "source_excerpt": "We are raising our 2026 AFFO per share guidance to $4.45–$4.46."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-071",
+      "issuer": "O",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "investment_volume"
+      ],
+      "predicted_metrics": [
+        "investment_volume"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "investment_volume",
+            "period": "FY2026",
+            "low": 10000.0,
+            "high": 10000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "investment_volume",
+            "period": "FY2026",
+            "low": 10000.0,
+            "high": 10000.0,
+            "unit": "m",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "investment_volume:FY2026",
+            "revision_cue": "raise",
+            "change_type": "level",
+            "published": "2026-11-02",
+            "company_id": "O",
+            "source_excerpt": "We are raising our 2026 investment volume guidance to $10.0 billion."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-072",
+      "issuer": "O",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "same_store_rent_growth"
+      ],
+      "predicted_metrics": [
+        "same_store_rent_growth"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "same_store_rent_growth",
+            "period": "FY2026",
+            "low": 0.011000000000000001,
+            "high": 0.013000000000000001,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "same_store_rent_growth",
+            "period": "FY2026",
+            "low": 0.011000000000000001,
+            "high": 0.013000000000000001,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "same_store_rent_growth:FY2026",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2026-11-02",
+            "company_id": "O",
+            "source_excerpt": "2026 Guidance: Same-store rent growth 1.1% - 1.3%."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-073",
+      "issuer": "O",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "affo_per_share"
+      ],
+      "predicted_metrics": [
+        "affo_per_share"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "affo_per_share",
+            "period": "FY2025",
+            "low": 4.25,
+            "high": 4.27,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "affo_per_share",
+            "period": "FY2025",
+            "low": 4.25,
+            "high": 4.27,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "affo_per_share:FY2025",
+            "revision_cue": null,
+            "change_type": "level",
+            "published": "2025-11-03",
+            "company_id": "O",
+            "source_excerpt": "We tightened our 2025 AFFO per share guidance to $4.25 - $4.27."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-074",
+      "issuer": "O",
+      "split": "dev",
+      "category": "genuine_forward",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "affo_per_share"
+      ],
+      "predicted_metrics": [
+        "affo_per_share"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "affo_per_share",
+            "period": "FY2026",
+            "low": 4.38,
+            "high": 4.42,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "affo_per_share",
+            "period": "FY2026",
+            "low": 4.38,
+            "high": 4.42,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "affo_per_share:FY2026",
+            "revision_cue": "reaffirm",
+            "change_type": "level",
+            "published": "2026-02-24",
+            "company_id": "O",
+            "source_excerpt": "We are reaffirming our 2026 AFFO per share guidance of $4.38 - $4.42."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-075",
+      "issuer": "O",
+      "split": "dev",
+      "category": "revision",
+      "expected_positive": true,
+      "predicted_positive": true,
+      "expected_metrics": [
+        "affo_per_share"
+      ],
+      "predicted_metrics": [
+        "affo_per_share"
+      ],
+      "item_rows": [
+        {
+          "expected": {
+            "metric": "affo_per_share",
+            "period": "FY2026",
+            "low": 4.44,
+            "high": 4.45,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null
+          },
+          "matched": true,
+          "numerical_correct": true,
+          "period_correct": true,
+          "unit_correct": true,
+          "accounting_basis_correct": true,
+          "fx_basis_correct": true,
+          "full_correct": true,
+          "predicted": {
+            "metric": "affo_per_share",
+            "period": "FY2026",
+            "low": 4.44,
+            "high": 4.45,
+            "unit": "usd",
+            "currency": "USD",
+            "accounting_basis": "reported",
+            "basis": "reported",
+            "segment": null,
+            "commitment_id": "affo_per_share:FY2026",
+            "revision_cue": "raise",
+            "change_type": "level",
+            "published": "2026-08-05",
+            "company_id": "O",
+            "source_excerpt": "We are raising our 2026 AFFO per share guidance to $4.44 - $4.45 from our prior guidance of $4.38 - $4.42."
+          }
+        }
+      ]
+    },
+    {
+      "id": "GB-076",
+      "issuer": "O",
+      "split": "dev",
+      "category": "retrospective_prior_guidance",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-077",
+      "issuer": "O",
+      "split": "heldout",
+      "category": "historical_actual",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-078",
+      "issuer": "O",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    },
+    {
+      "id": "GB-079",
+      "issuer": "O",
+      "split": "dev",
+      "category": "qualitative_aspiration",
+      "expected_positive": false,
+      "predicted_positive": false,
+      "expected_metrics": [],
+      "predicted_metrics": [],
+      "item_rows": []
+    }
+  ]
+}

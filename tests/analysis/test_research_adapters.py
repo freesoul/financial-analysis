@@ -150,10 +150,7 @@ DEC_HTML = _exhibit(
     "We expect diluted share count of approximately 380 million for FY2027.",
 )
 
-SEP_HTML = (
-    "<html><body><p>The following table summarizes Acme's FY2027 targets:</p>"
-    "<table><tr><td>Total revenue</td><td>$9.0 billion to $9.5 billion</td></tr></table></body></html>"
-)
+SEP_HTML = "<html><body><p>The following table summarizes Acme's FY2027 targets:</p><table><tr><td>Total revenue</td><td>$9.0 billion to $9.5 billion</td></tr></table></body></html>"
 
 NOV6K_HTML = _exhibit("We expect full-year FY2027 operating income of $1.5 billion to $1.7 billion.")
 JAN_HTML = _exhibit("We expect full-year FY2027 revenue of $99.0 billion to $100.0 billion.")
@@ -191,7 +188,8 @@ class GuidanceAcquisitionTests(unittest.TestCase):
         self.assertEqual(diagnostics["filings_after_as_of_excluded"], 1)
         self.assertEqual(diagnostics["documents_fetched"], 3)
         self.assertEqual(diagnostics["releases_with_guidance"], 3)
-        self.assertEqual(diagnostics["requests_used"], 7)
+        # 7 base requests + 1 SEC filing-index probe used to discover a non-ex_99 release exhibit.
+        self.assertEqual(diagnostics["requests_used"], 8)
         self.assertFalse(diagnostics["truncated"])
         # Post-as_of and non-Item-2.02 filings are never fetched.
         self.assertFalse(any("000000123427000001" in url for url in http.requested))

@@ -225,9 +225,7 @@ def build_structured_guidance(
         )
     superseded = sum(1 for item in flattened if item.get("superseded_by_actual"))
     if superseded:
-        limitations.append(
-            f"{superseded} commitment(s) were superseded by compatible reported actuals and are excluded from forward guidance anchors"
-        )
+        limitations.append(f"{superseded} commitment(s) were superseded by compatible reported actuals and are excluded from forward guidance anchors")
     abandoned = sum(1 for item in flattened if item["abandoned"])
     if abandoned:
         limitations.append(f"{abandoned} commitment(s) were withdrawn/abandoned and are excluded from forward anchors")
@@ -271,13 +269,26 @@ def build_structured_guidance(
 
 def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
     original = commitment.get("original") or {}
-    low = original.get("low")
-    high = original.get("high")
+    revisions = commitment.get("revisions") or []
+    original_low = original.get("low")
+    original_high = original.get("high")
+    low, high = original_low, original_high
+    bound = original.get("bound") or commitment.get("bound")
+    directional = bool(bound or original.get("directional") or commitment.get("directional"))
+    latest_revision_date = None
+    for revision in revisions:
+        if any(revision.get(key) is not None for key in ("low", "high")):
+            if revision.get("low") is not None:
+                low = revision.get("low")
+            if revision.get("high") is not None:
+                high = revision.get("high")
+            bound = revision.get("bound", bound)
+            directional = bool(revision.get("directional", directional))
+            latest_revision_date = revision.get("date")
     metric = commitment.get("metric")
     period = commitment.get("period")
     evidence = commitment.get("evidence") or []
     source_ids = sorted({item.get("evidence_id") for item in evidence if item.get("evidence_id")})
-    bound = original.get("bound") or commitment.get("bound")
     accounting_basis_ok = normalise_accounting_basis(commitment.get("accounting_basis")) in {None, "reported"}
     return {
         "commitment_id": commitment.get("commitment_id") or f"{metric}:{period}",
@@ -287,12 +298,32 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "low": low,
         "high": high,
         "midpoint": _midpoint(low, high),
+        "original_low": original_low,
+        "original_high": original_high,
+        "original_midpoint": _midpoint(original_low, original_high),
+        "latest_low": low,
+        "latest_high": high,
+        "latest_midpoint": _midpoint(low, high),
+        "latest_revision_date": latest_revision_date,
+        "revision_count": len(revisions),
+        "revision_magnitude": (ledger_row or {}).get("revision_magnitude"),
+        "revision_cue": commitment.get("revision_cue") or original.get("revision_cue"),
+        "change_type": commitment.get("change_type") or original.get("change_type"),
+        "original_achieved": (ledger_row or {}).get("original_achieved"),
+        "original_hit": (ledger_row or {}).get("original_hit"),
+        "achieved": (ledger_row or {}).get("achieved"),
+        "within_range": (ledger_row or {}).get("within_range"),
+        "benchmark_outcome": (ledger_row or {}).get("benchmark_outcome"),
+        "latest_hit": (ledger_row or {}).get("latest_hit"),
+        "distance_from_range": (ledger_row or {}).get("distance_from_range"),
+        "midpoint_distance_relative": (ledger_row or {}).get("midpoint_distance_relative"),
+        "range_width_relative": (ledger_row or {}).get("range_width_relative"),
+        "revisions": revisions,
         "unit": original.get("unit"),
         "currency": commitment.get("currency"),
         "basis": commitment.get("basis"),
         "accounting_basis": commitment.get("accounting_basis"),
         "accounting_basis_compatible": accounting_basis_ok,
-        "change_type": commitment.get("change_type") or original.get("change_type"),
         "sign": commitment.get("sign") or original.get("sign"),
         "comparison_reference": commitment.get("comparison_reference") or original.get("comparison_reference"),
         "reference_metric": commitment.get("reference_metric") or original.get("reference_metric"),
@@ -300,7 +331,7 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "source_excerpt": commitment.get("source_excerpt") or ((evidence[0].get("quote")) if evidence else None),
         "published": commitment.get("published"),
         "bound": bound,
-        "directional": bool(bound or original.get("directional") or commitment.get("directional")),
+        "directional": directional,
         "status": _commitment_status(commitment, ledger_row),
         "actual": commitment.get("actual"),
         "actual_period": commitment.get("actual_period"),
@@ -318,7 +349,11 @@ def _commitment_status(commitment: dict, ledger_row: dict | None) -> str:
     if commitment.get("abandoned"):
         return "abandoned"
     if ledger_row and ledger_row.get("evaluated"):
-        return "met" if ledger_row.get("hit") else "missed"
+        if ledger_row.get("hit"):
+            return "met"
+        if ledger_row.get("achieved") and ledger_row.get("directional"):
+            return "met"
+        return "missed"
     return "pending"
 
 
@@ -326,18 +361,29 @@ def _historical_accuracy(ledger: dict, flattened: list[dict]) -> dict:
     counts = ledger.get("counts") or {}
     evaluated_ids = [item["commitment_id"] for item in flattened if item["status"] in {"met", "missed"}]
     evaluated = len(evaluated_ids)
-    hits = sum(1 for item in flattened if item["status"] == "met")
+    hits = sum(1 for item in flattened if item["status"] in {"met", "missed"} and item.get("achieved", item["status"] == "met") is True)
+    original_hits = sum(1 for item in flattened if item.get("original_achieved", item.get("original_hit")) is True)
+    achieved_hits = hits
     return {
         "eligible": int(counts.get("total") or 0),
         "minimum_evaluated_for_credibility": MIN_EVALUATED_FOR_CREDIBILITY,
         "evaluated": evaluated,
         "hits": hits,
+        "latest_hits": achieved_hits,
+        "original_hits": original_hits,
+        "original_evaluated": int(counts.get("original_evaluated", evaluated) or 0),
         "misses": max(0, evaluated - hits),
         "hit_rate": (hits / evaluated) if evaluated else None,
+        "latest_hit_rate": (hits / evaluated) if evaluated else None,
+        "original_hit_rate": (original_hits / evaluated) if evaluated else None,
         "directionally_correct": int(counts.get("directional_hits") or 0),
         "directional_accuracy": ledger.get("directional_accuracy"),
         "optimism_rate": ledger.get("optimism_rate"),
         "evaluated_commitment_ids": evaluated_ids,
+        "range_width": ledger.get("range_width"),
+        "revision_summary": ledger.get("revision_summary"),
+        "wide_range_hits": int(counts.get("wide_range_hits") or 0),
+        "sharpness_weighted_hits": counts.get("sharpness_weighted_hits"),
     }
 
 
@@ -345,7 +391,8 @@ def _credibility(accuracy: dict) -> float | None:
     evaluated = int(accuracy.get("evaluated") or 0)
     if evaluated < MIN_EVALUATED_FOR_CREDIBILITY:
         return None
-    hits = int(accuracy.get("hits") or 0)
+    weighted_hits = accuracy.get("sharpness_weighted_hits")
+    hits = float(weighted_hits) if weighted_hits is not None else float(accuracy.get("hits") or 0)
     return round((hits + 1.0) / (evaluated + 2.0), 4)
 
 
@@ -370,8 +417,6 @@ def _fiscal_year_end_month_from_analysis(analysis: dict | None) -> int | None:
             if 1 <= month <= 12:
                 return month
     return None
-
-
 
 
 def _fiscal_period_end(year: int, kind: str, quarter: int, fiscal_year_end_month: int | None) -> date:
@@ -455,6 +500,8 @@ def _supersede_expired_with_actuals(
             actuals_by_period[period] = values
 
     for item in flattened:
+        if item.get("change_type") not in {None, "level", "growth_reported"}:
+            continue
         period = item.get("period")
         parsed_period = _parse_period(period)
         if parsed_period is not None and cutoff is not None:
@@ -474,14 +521,22 @@ def _supersede_expired_with_actuals(
             item["superseded_reason"] = "period_ended_actual_incompatible_basis_or_unit"
             continue
         if low is not None and high is not None:
-            hit = float(low) - 1e-6 <= actual_value <= float(high) + 1e-6
+            from ..redflags.ledger import _outcome  # pylint: disable=import-outside-toplevel
+
+            achieved, outcome, within = _outcome(actual_value, low, high, metric)
+            hit = within
+            item["benchmark_outcome"] = outcome
+            item["within_range"] = within
+            item["achieved"] = achieved
         elif item.get("midpoint") is not None:
             mid = float(item["midpoint"])
             hit = abs(actual_value - mid) <= max(abs(mid) * 0.01, 1e-6)
+            achieved = hit
         else:
             hit = None
+            achieved = None
         if hit is not None and item.get("status") not in {"met", "missed"}:
-            item["status"] = "met" if hit else "missed"
+            item["status"] = "met" if hit or (achieved and item.get("directional")) else "missed"
         item["actual"] = actual_value
         item["actual_period"] = period
         item["actual_source"] = source

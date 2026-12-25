@@ -69,8 +69,12 @@ def accounting_basis_compatible(guidance_basis, actual_basis) -> tuple[bool, str
 
 
 def _within_range(actual, low, high) -> bool | None:
-    if actual is None or low is None or high is None:
+    if actual is None or (low is None and high is None):
         return None
+    if low is None:
+        return actual <= high
+    if high is None:
+        return actual >= low
     return low <= actual <= high
 
 
@@ -79,6 +83,53 @@ def _directional_hit(actual, low, high) -> bool | None:
         return None
     midpoint = (low + high) / 2.0
     return (actual >= 0) == (midpoint >= 0)
+
+
+_LOWER_IS_BETTER = frozenset({"capex", "operating_expense", "operating_expense_growth", "net_charge_off_rate", "tax_rate", "leverage", "net_debt", "diluted_share_count", "share_count"})
+
+
+def scale_compatible(actual, low, high, metric: str | None = None, unit: str | None = None, tolerance: float = 5.0) -> bool:
+    """Reject comparisons whose magnitudes differ implausibly for a metric/unit misparse.
+
+    Applied only to absolute currency metrics in millions; percentage/ratio guidance can
+    legitimately miss by an order of magnitude and must stay evaluated.
+    """
+    if actual is None or low is None or high is None:
+        return True
+    if metric and (str(metric).endswith("_growth") or str(metric) in {"operating_margin", "gross_margin", "tax_rate", "net_charge_off_rate", "same_store_rent_growth"}):
+        return True
+    if unit is not None and str(unit).lower() not in {"m", "million", "millions", "usd_m", "eur_m"}:
+        return True
+    if actual <= 0 or low <= 0 or high <= 0:
+        return True
+    if actual > max(low, high) * tolerance:
+        return False
+    return not actual < min(low, high) / tolerance
+
+
+def _outcome(actual, low, high, metric: str | None = None) -> tuple[bool | None, str | None, bool | None]:
+    """Classify actual vs a guidance range.
+
+    ``hit``/miss for credibility treats a favourable beat as achieved (revenue above a range,
+    or a cost below its range); ``within_range`` remains separately available and strict.
+    """
+    if actual is None or (low is None and high is None):
+        return None, None, None
+    within = _within_range(actual, low, high)
+    lower_better = str(metric or "") in _LOWER_IS_BETTER or str(metric or "").endswith(("_cost", "_expense"))
+    if within:
+        return True, "within_range", True
+    if lower_better:
+        if low is not None and actual < low:
+            return True, "favourable_beat", within
+        if high is not None and actual > high:
+            return False, "above_range_unfavourable", within
+        return False, "missed", within
+    if high is not None and actual > high:
+        return True, "favourable_beat", within
+    if low is not None and actual < low:
+        return False, "below_range", within
+    return False, "missed", within
 
 
 def _compatible(c: dict) -> tuple[bool, str | None]:
@@ -97,40 +148,174 @@ def _compatible(c: dict) -> tuple[bool, str | None]:
     return True, None
 
 
+def _latest_numeric_values(original: dict, revisions: list[dict]) -> tuple[object, object, dict]:
+    """Return the latest revised range plus the latest numeric revision record.
+
+    Revisions that only change a definition/deadline do not erase the last numeric target.
+    Original guidance is preserved separately for original-versus-revised evaluation.
+    """
+    low, high = original.get("low"), original.get("high")
+    latest = {"low": low, "high": high, "bound": original.get("bound"), "directional": bool(original.get("directional"))}
+    for revision in revisions:
+        if any(revision.get(key) is not None for key in ("low", "high")):
+            if revision.get("low") is not None:
+                low = revision.get("low")
+            if revision.get("high") is not None:
+                high = revision.get("high")
+            latest.update(
+                {
+                    "low": low,
+                    "high": high,
+                    "bound": revision.get("bound", latest.get("bound")),
+                    "directional": bool(revision.get("directional", latest.get("directional"))),
+                    "date": revision.get("date"),
+                }
+            )
+    return low, high, latest
+
+
+def _distance_from_range(actual, low, high) -> float | None:
+    if actual is None or (low is None and high is None):
+        return None
+    if low is not None and actual < low:
+        return low - actual
+    if high is not None and actual > high:
+        return actual - high
+    return 0.0
+
+
+def _relative_range_width(low, high, midpoint) -> float | None:
+    if low is None or high is None or midpoint is None or abs(midpoint) <= 1e-12:
+        return None
+    return abs(high - low) / abs(midpoint)
+
+
+def _revision_magnitude(original: dict, revisions: list[dict]) -> float | None:
+    original_midpoint = None
+    if original.get("low") is not None and original.get("high") is not None:
+        original_midpoint = (original["low"] + original["high"]) / 2.0
+    if original_midpoint is None or abs(original_midpoint) <= 1e-12:
+        return None
+    previous = original_midpoint
+    total = 0.0
+    changed = False
+    for revision in revisions:
+        if revision.get("low") is None or revision.get("high") is None:
+            continue
+        midpoint = (revision["low"] + revision["high"]) / 2.0
+        total += abs(midpoint - previous) / abs(original_midpoint)
+        previous = midpoint
+        changed = True
+    return total if changed else None
+
+
 def evaluate_commitments(commitments: list[dict]) -> dict:
-    """Evaluate a list of commitments and return a ledger with aggregate statistics."""
+    """Evaluate a list of commitments and return a ledger with aggregate statistics.
+
+    Each commitment is evaluated once. Both the original and latest revised targets are measured
+    against comparable actuals; the headline ``hit`` uses the latest revised target (the promise
+    management ultimately stood behind), while ``original_hit`` and ``latest_hit`` expose both.
+    Range width and midpoint distance are retained separately so an unusually wide range does not
+    earn an artificially strong credibility assessment.
+    """
     rows = []
     hits = 0
+    achieved_hits = 0
+    original_hits = 0
     directional = 0
     evaluated = 0
+    original_evaluated = 0
     optimistic = 0
     pessimistic = 0
     definition_changes = 0
     deadline_slips = 0
     abandoned = 0
     misses = []
+    original_misses = []
+    range_widths = []
+    wide_ranges = 0
+    wide_range_hits = 0
+    sharpness_weighted_hits = 0.0
+    revision_counts = []
+    revision_magnitudes = []
+    revised_commitments = 0
     for c in commitments:
         original = c.get("original") or {}
-        low, high = original.get("low"), original.get("high")
+        original_low, original_high = original.get("low"), original.get("high")
         revisions = c.get("revisions") or []
+        low, high, latest = _latest_numeric_values(original, revisions)
         deadline_changed = sum(1 for r in revisions if r.get("deadline") and r.get("deadline") != original.get("deadline"))
         metric_definition_changed = any(r.get("definition") and r["definition"] != original.get("definition") for r in revisions)
         if metric_definition_changed:
             definition_changes += 1
         if c.get("abandoned"):
             abandoned += 1
+        change_type = c.get("change_type") or original.get("change_type")
+        if change_type not in {None, "level", "growth_reported"}:
+            rows.append(
+                {
+                    "commitment_id": c.get("commitment_id"),
+                    "metric": c.get("metric"),
+                    "period": c.get("period"),
+                    "evaluated": False,
+                    "excluded_reason": f"annotation_observation:{change_type} is not a comparable guidance target",
+                    "hit": None,
+                    "original_hit": None,
+                    "latest_hit": None,
+                    "directional_hit": None,
+                    "within_range": None,
+                    "benchmark_outcome": change_type,
+                    "definition_changed": bool(metric_definition_changed),
+                    "deadline_slipped": bool(c.get("deadline_met") is False),
+                    "deadline_moved": deadline_changed > 0,
+                    "abandoned": bool(c.get("abandoned")),
+                    "external_shock": bool(c.get("external_shock")),
+                    "execution_failure": False,
+                    "explanation": c.get("explanation"),
+                }
+            )
+            continue
+        if revisions:
+            revised_commitments += 1
+            revision_counts.append(len(revisions))
+            magnitude = _revision_magnitude(original, revisions)
+            if magnitude is not None:
+                revision_magnitudes.append(magnitude)
         ok, reason = _compatible(c)
         actual = c.get("actual")
-        hit = _within_range(actual, low, high) if ok else None
+        unit_hint = original.get("unit")
+        scale_ok = scale_compatible(actual, low, high, c.get("metric"), unit_hint) if ok else True
+        original_scale_ok = scale_compatible(actual, original_low, original_high, c.get("metric"), unit_hint) if ok else True
+        if not scale_ok:
+            ok = False
+            reason = "implausible_scale_mismatch_excluded_from_credibility"
+        within = _within_range(actual, low, high) if ok else None
+        hit = within
+        achieved, outcome, _ = _outcome(actual, low, high, c.get("metric")) if ok else (None, None, None)
+        original_within = _within_range(actual, original_low, original_high) if (ok and original_scale_ok) else None
+        original_hit = original_within
+        original_achieved, original_outcome, _ = _outcome(actual, original_low, original_high, c.get("metric")) if (ok and original_scale_ok) else (None, None, None)
         direction = _directional_hit(actual, low, high) if ok else None
         midpoint = (low + high) / 2.0 if (low is not None and high is not None) else None
-        # A bias against an incompatible actual/target is meaningless: only a comparable row may
-        # surface one.
+        original_midpoint = (original_low + original_high) / 2.0 if (original_low is not None and original_high is not None) else None
         bias = (actual - midpoint) if (ok and actual is not None and midpoint is not None) else None
+        original_bias = (actual - original_midpoint) if (ok and actual is not None and original_midpoint is not None) else None
+        range_width = _relative_range_width(low, high, midpoint)
+        if range_width is not None:
+            range_widths.append(range_width)
+            if range_width > 1.0:
+                wide_ranges += 1
+        distance = _distance_from_range(actual, low, high) if ok else None
+        original_distance = _distance_from_range(actual, original_low, original_high) if ok else None
         if ok and hit is not None:
             evaluated += 1
             if hit:
                 hits += 1
+            if achieved:
+                achieved_hits += 1
+                if range_width is not None and range_width > 1.0:
+                    wide_range_hits += 1
+                sharpness_weighted_hits += 0.5 if (range_width is not None and range_width > 1.0) else 1.0
             if direction:
                 directional += 1
             if bias is not None:
@@ -138,11 +323,19 @@ def evaluate_commitments(commitments: list[dict]) -> dict:
                     optimistic += 1  # actual below midpoint -> management was optimistic
                 elif bias > 1e-9:
                     pessimistic += 1
-            else:
-                misses.append(abs(bias) if bias is not None else None)
+            if not hit:
+                misses.append(distance)
+            if original_hit is not None:
+                original_evaluated += 1
+                if original_hit:
+                    original_hits += 1
+                if not original_hit:
+                    original_misses.append(original_distance)
         if c.get("deadline_met") is False:
             deadline_slips += 1
         external = bool(c.get("external_shock"))
+        midpoint_error = (abs(actual - midpoint) / abs(midpoint)) if (ok and actual is not None and midpoint is not None and abs(midpoint) > 1e-12) else None
+        original_midpoint_error = abs(actual - original_midpoint) / abs(original_midpoint) if (ok and actual is not None and original_midpoint is not None and abs(original_midpoint) > 1e-12) else None
         rows.append(
             {
                 "commitment_id": c.get("commitment_id"),
@@ -151,14 +344,34 @@ def evaluate_commitments(commitments: list[dict]) -> dict:
                 "evaluated": bool(ok and hit is not None),
                 "excluded_reason": reason,
                 "hit": hit,
+                "achieved": achieved,
+                "within_range": within,
+                "benchmark_outcome": outcome,
+                "original_hit": original_hit,
+                "original_achieved": original_achieved,
+                "original_benchmark_outcome": original_outcome,
+                "latest_hit": hit,
                 "directional_hit": direction,
+                "original_low": original_low,
+                "original_high": original_high,
+                "latest_low": low,
+                "latest_high": high,
+                "latest_revision_date": latest.get("date"),
                 "midpoint_bias": round(bias, 6) if bias is not None else None,
+                "original_midpoint_bias": round(original_bias, 6) if original_bias is not None else None,
+                "midpoint_distance_relative": round(midpoint_error, 6) if midpoint_error is not None else None,
+                "original_midpoint_distance_relative": round(original_midpoint_error, 6) if original_midpoint_error is not None else None,
+                "distance_from_range": round(distance, 8) if distance is not None else None,
+                "original_distance_from_range": round(original_distance, 8) if original_distance is not None else None,
+                "range_width_relative": round(range_width, 6) if range_width is not None else None,
                 "optimistic": (bias is not None and bias < -1e-9) if ok else None,
                 "revision_count": len(revisions),
+                "revision_magnitude": round(_revision_magnitude(original, revisions), 6) if _revision_magnitude(original, revisions) is not None else None,
                 "definition_changed": bool(metric_definition_changed),
                 "deadline_slipped": bool(c.get("deadline_met") is False),
                 "deadline_moved": deadline_changed > 0,
                 "abandoned": bool(c.get("abandoned")),
+                "directional": bool(latest.get("directional") or original.get("directional") or original.get("bound")),
                 "external_shock": external,
                 # Execution failure is only asserted when there is no external shock.
                 "execution_failure": bool(ok and hit is False and not external),
@@ -166,24 +379,56 @@ def evaluate_commitments(commitments: list[dict]) -> dict:
             }
         )
     hit_rate = (hits / evaluated) if evaluated else None
+    original_hit_rate = (original_hits / original_evaluated) if original_evaluated else None
     optimistic_rate = (optimistic / evaluated) if evaluated else None
+    mean_revision_count = (sum(revision_counts) / len(revision_counts)) if revision_counts else 0.0
+    mean_revision_magnitude = (sum(revision_magnitudes) / len(revision_magnitudes)) if revision_magnitudes else None
     return {
         "commitments": rows,
         "counts": {
             "total": len(commitments),
             "evaluated": evaluated,
             "hits": hits,
+            "achieved_hits": achieved_hits,
+            "latest_hits": hits,
+            "latest_achieved_hits": achieved_hits,
+            "original_evaluated": original_evaluated,
+            "original_hits": original_hits,
             "directional_hits": directional,
             "optimistic": optimistic,
             "pessimistic": pessimistic,
             "definition_changes": definition_changes,
             "deadline_slips": deadline_slips,
             "abandoned": abandoned,
+            "revised_commitments": revised_commitments,
+            "wide_ranges": wide_ranges,
+            "wide_range_hits": wide_range_hits,
+            "sharpness_weighted_hits": round(sharpness_weighted_hits, 6),
             "miss_magnitude_mean": round(sum(m for m in misses if m is not None) / len([m for m in misses if m is not None]), 6) if any(m is not None for m in misses) else None,
+            "original_miss_magnitude_mean": round(sum(m for m in original_misses if m is not None) / len([m for m in original_misses if m is not None]), 6)
+            if any(m is not None for m in original_misses)
+            else None,
         },
         "hit_rate": round(hit_rate, 4) if hit_rate is not None else None,
+        "latest_hit_rate": round(hit_rate, 4) if hit_rate is not None else None,
+        "original_hit_rate": round(original_hit_rate, 4) if original_hit_rate is not None else None,
         "directional_accuracy": round(directional / evaluated, 4) if evaluated else None,
         "optimism_rate": round(optimistic_rate, 4) if optimistic_rate is not None else None,
+        "range_width": {
+            "mean_relative_width": round(sum(range_widths) / len(range_widths), 4) if range_widths else None,
+            "median_relative_width": round(sorted(range_widths)[len(range_widths) // 2], 4) if range_widths else None,
+            "wide_threshold": 1.0,
+            "wide_range_commitments": wide_ranges,
+            "wide_range_hits": wide_range_hits,
+            "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility.",
+        },
+        "revision_summary": {
+            "revised_commitments": revised_commitments,
+            "mean_revision_count": round(mean_revision_count, 4),
+            "mean_revision_magnitude": round(mean_revision_magnitude, 4) if mean_revision_magnitude is not None else None,
+            "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately.",
+        },
+        "evaluation_basis": "hit uses the latest revised target; original_hit/latest_hit preserve both; incompatible comparisons are refused.",
         "revision_deduplicated": True,
         "note": (
             "Repeated revisions of one commitment count once (not as independent forecasts). Comparisons "

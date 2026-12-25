@@ -1,0 +1,1645 @@
+{
+  "schema": "m7_5_3_guidance_benchmark_labels_v1",
+  "description": "Independently labelled primary-source excerpts from eight issuers; labels authored from source documents, not parser output.",
+  "items": [
+    {
+      "id": "GB-001",
+      "issuer": "NFLX",
+      "published": "2025-01-21",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "For 2025, assuming no material swings in F/X, we expect to generate FCF of about $8B.",
+      "expected": [
+        {
+          "metric": "fcf",
+          "period": "FY2025",
+          "low": 8.0,
+          "high": 8.0,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-002",
+      "issuer": "NFLX",
+      "published": "2025-04-17",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We continue to forecast 2025 revenue of $43.5B-$44.5B, which assumes healthy member growth, higher subscription pricing and a rough doubling of our ad revenue.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "FY2025",
+          "low": 43500,
+          "high": 44500,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-003",
+      "issuer": "NFLX",
+      "published": "2025-01-21",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "With the higher revenue forecast, we’re now targeting a 29% operating margin for 2025, based on F/X rates as of January 1, 2025, up from our previous forecast of 28%.",
+      "expected": [
+        {
+          "metric": "operating_margin",
+          "period": "FY2025",
+          "low": 29,
+          "high": 29,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-004",
+      "issuer": "NFLX",
+      "published": "2025-01-21",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "heldout",
+      "category": "currency_neutral",
+      "text": "In Q1’25, we expect revenue growth of 11% (14% F/X neutral), which is modestly below our full year guidance due to the timing of price changes and the seasonality of our ads business.",
+      "expected": [
+        {
+          "metric": "revenue_growth",
+          "period": "Q12025",
+          "low": 11,
+          "high": 11,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "revenue_growth",
+          "period": "Q12025",
+          "low": 14,
+          "high": 14,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-005",
+      "issuer": "NFLX",
+      "published": "2025-04-17",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "dev",
+      "category": "currency_neutral",
+      "text": "In Q2’25, we expect revenue growth of 15% (+17% F/X neutral) as we see the full quarter benefit from recent price changes and continued growth in membership and advertising revenue.",
+      "expected": [
+        {
+          "metric": "revenue_growth",
+          "period": "Q22025",
+          "low": 15,
+          "high": 15,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "revenue_growth",
+          "period": "Q22025",
+          "low": 17,
+          "high": 17,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-006",
+      "issuer": "NFLX",
+      "published": "2025-07-17",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "dev",
+      "category": "revision",
+      "text": "We are increasing our full year 2025 free cash flow forecast to $8B-$8.5B from approximately $8B due to the increase in our revenue and operating margin forecast.",
+      "expected": [
+        {
+          "metric": "fcf",
+          "period": "FY2025",
+          "low": 8000,
+          "high": 8500,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "raise"
+    },
+    {
+      "id": "GB-007",
+      "issuer": "NFLX",
+      "published": "2025-10-21",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "heldout",
+      "category": "mixed_actual_future",
+      "text": "We now expect 2025 free cash flow of approximately $9B (+/- a few hundred million dollars), up from our prior forecast of $8B-$8.5B.",
+      "expected": [
+        {
+          "metric": "fcf",
+          "period": "FY2025",
+          "low": 9.0,
+          "high": 9.0,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "raise"
+    },
+    {
+      "id": "GB-008",
+      "issuer": "NFLX",
+      "published": "2025-10-21",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "Operating margin of 28% was below our guidance of 31.5% due to an expense related to an ongoing dispute with Brazilian tax authorities that was not in our forecast.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-009",
+      "issuer": "NFLX",
+      "published": "2025-07-17",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/nflx-release.htm",
+      "split": "heldout",
+      "category": "historical_actual",
+      "text": "Free cash flow 21 in Q2’25 totaled $2.3B vs. $1.2B in Q2’24.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-010",
+      "issuer": "ADBE",
+      "published": "2026-06-11",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "The following table summarizes Adobe’s third quarter FY2026 targets: Total revenue $6.67 billion to $6.72 billion.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "Q32026",
+          "low": 6670,
+          "high": 6720,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-011",
+      "issuer": "ADBE",
+      "published": "2026-06-11",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "non_gaap",
+      "text": "The following table summarizes Adobe’s third quarter FY2026 targets: Earnings per share 1 GAAP: $4.40 to $4.45 Non-GAAP: $6.05 to $6.10.",
+      "expected": [
+        {
+          "metric": "eps",
+          "period": "Q32026",
+          "low": 4.4,
+          "high": 4.45,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "gaap",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "eps",
+          "period": "Q32026",
+          "low": 6.05,
+          "high": 6.1,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-012",
+      "issuer": "ADBE",
+      "published": "2026-09-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "The following table summarizes Adobe’s updated FY2026 targets: Total revenue $26.576 billion to $26.626 billion.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 26576,
+          "high": 26626,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-013",
+      "issuer": "ADBE",
+      "published": "2026-12-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "long_term_goal",
+      "text": "In FY27, we will invest behind our highest-priority AI and growth initiatives while maintaining financial discipline and targeting approximately $11 billion in operating cash flow.",
+      "expected": [
+        {
+          "metric": "operating_cash_flow",
+          "period": "FY2027",
+          "low": 11.0,
+          "high": 11.0,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-014",
+      "issuer": "ADBE",
+      "published": "2026-12-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "The following table summarizes Adobe’s first quarter FY2027 targets: Total revenue $7.30 billion to $7.35 billion.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "Q12027",
+          "low": 7300,
+          "high": 7350,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-015",
+      "issuer": "ADBE",
+      "published": "2026-09-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "The following table summarizes Adobe’s updated FY2026 targets: Total Adobe ending ARR growth 10.2% year over year.",
+      "expected": [
+        {
+          "metric": "arr_growth",
+          "period": "FY2026",
+          "low": 10.2,
+          "high": 10.2,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-016",
+      "issuer": "ADBE",
+      "published": "2026-06-11",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "heldout",
+      "category": "historical_actual",
+      "text": "Adobe achieved record revenue of $6.62 billion in its second quarter of FY2026, which represents 13% year-over-year growth, or 11% in constant currency.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-017",
+      "issuer": "ADBE",
+      "published": "2026-09-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "text": "The following table summarizes Adobe’s fourth quarter FY2026 targets, which assumes current macroeconomic conditions:",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-018",
+      "issuer": "ADBE",
+      "published": "2026-06-11",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "AI-first ARR triples year over year and exceeds $500 million.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-019",
+      "issuer": "ADBE",
+      "published": "2026-09-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/adbe-release.htm",
+      "split": "heldout",
+      "category": "non_gaap",
+      "text": "The following table summarizes Adobe’s fourth quarter FY2026 targets: Earnings per share 1 GAAP: $4.65 to $4.70 Non-GAAP: $6.30 to $6.35.",
+      "expected": [
+        {
+          "metric": "eps",
+          "period": "Q42026",
+          "low": 4.65,
+          "high": 4.7,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "gaap",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "eps",
+          "period": "Q42026",
+          "low": 6.3,
+          "high": 6.35,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-020",
+      "issuer": "ASML",
+      "published": "2026-10-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "Q42026",
+          "low": 14200,
+          "high": 15200,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "gross_margin",
+          "period": "Q42026",
+          "low": 57,
+          "high": 57,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-021",
+      "issuer": "ASML",
+      "published": "2026-10-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 44000,
+          "high": 45000,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "gross_margin",
+          "period": "FY2026",
+          "low": 56,
+          "high": 56,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-022",
+      "issuer": "ASML",
+      "published": "2026-10-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "text": "In line with our 2024 Investor Day announcements, we expect a 2030 revenue opportunity of €44 billion to €60 billion.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "FY2030",
+          "low": 44000,
+          "high": 60000,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-023",
+      "issuer": "ASML",
+      "published": "2025-10-15",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "Full-year 2025 expected total net sales growth around 15% with a gross margin around 52%.",
+      "expected": [
+        {
+          "metric": "revenue_growth",
+          "period": "FY2025",
+          "low": 15,
+          "high": 15,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "gross_margin",
+          "period": "FY2025",
+          "low": 52,
+          "high": 52,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-024",
+      "issuer": "ASML",
+      "published": "2026-04-15",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "ASML expects Q2 2026 total net sales between €8.4 billion and €9.0 billion, with a gross margin between 51% and 52%.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "Q22026",
+          "low": 8400,
+          "high": 9000,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "gross_margin",
+          "period": "Q22026",
+          "low": 51,
+          "high": 52,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-025",
+      "issuer": "ASML",
+      "published": "2026-10-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "In the third quarter we reported a record total net sales of €11.7 billion, towards the high end of our guidance, reflecting the strong execution of our ramp-up.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-026",
+      "issuer": "ASML",
+      "published": "2026-01-28",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "heldout",
+      "category": "historical_actual",
+      "text": "2025 total net sales of €32.7 billion, gross margin of 52.8%, net income of €9.6 billion.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-027",
+      "issuer": "ASML",
+      "published": "2026-10-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "text": "These risks and uncertainties include, without limitation, risks relating to customer demand, semiconductor equipment industry capacity and semiconductor inventory levels.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-028",
+      "issuer": "ASML",
+      "published": "2025-10-15",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "ASML expects Q4 2025 total net sales between €9.2 billion and €9.8 billion, and a gross margin between 51% and 53%.",
+      "expected": [
+        {
+          "metric": "revenue",
+          "period": "Q42025",
+          "low": 9200,
+          "high": 9800,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "gross_margin",
+          "period": "Q42025",
+          "low": 51,
+          "high": 53,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-029",
+      "issuer": "ASML",
+      "published": "2025-10-15",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/asml-release.htm",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "text": "ASML expects to return a growing dividend and repurchase shares, with a share buyback program of up to €12 billion to be executed by 2025.",
+      "expected": [
+        {
+          "metric": "share_repurchases",
+          "period": "FY2025",
+          "low": 12000,
+          "high": 12000,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-030",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "currency_neutral",
+      "text": "For 2026, SAP expects cloud revenue in a range of €25.8 – 26.2 billion at constant currencies.",
+      "expected": [
+        {
+          "metric": "cloud_revenue",
+          "period": "FY2026",
+          "low": 25800,
+          "high": 26200,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-031",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "currency_neutral",
+      "text": "For 2026, SAP expects cloud and software revenue of €36.3 – 36.8 billion at constant currencies.",
+      "expected": [
+        {
+          "metric": "cloud_and_software_revenue",
+          "period": "FY2026",
+          "low": 36300,
+          "high": 36800,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-032",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "heldout",
+      "category": "non_gaap",
+      "text": "For 2026, SAP expects operating profit (non-IFRS) of €11.8 billion to €12.2 billion at constant currencies.",
+      "expected": [
+        {
+          "metric": "operating_income",
+          "period": "FY2026",
+          "low": 11800,
+          "high": 12200,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "non_ifrs",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-033",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "different_currency",
+      "text": "SAP expects free cash flow of approximately €10 billion for 2026 at actual currencies.",
+      "expected": [
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 10000,
+          "high": 10000,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-034",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "heldout",
+      "category": "non_gaap",
+      "text": "For 2026, SAP provides an effective tax rate (non-IFRS) of approximately 29%.",
+      "expected": [
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 29,
+          "high": 29,
+          "unit": "percent",
+          "currency": "EUR",
+          "accounting_basis": "non_ifrs",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-035",
+      "issuer": "SAP",
+      "published": "2025-03-06",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "different_currency",
+      "text": "For 2025, SAP expects cloud revenue in a range between €21.6 billion and €21.9 billion at constant currencies.",
+      "expected": [
+        {
+          "metric": "cloud_revenue",
+          "period": "FY2025",
+          "low": 21600,
+          "high": 21900,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-036",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "IFRS operating profit was up 111% to €9.83 billion, a restructuring expense decline of approximately €3.1 billion compared to full year 2024.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-037",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "heldout",
+      "category": "historical_actual",
+      "text": "For the full year 2025 the contribution of SmartRecruiters was approximately €26 million to revenue, approximately €-17 million to operating profit (IFRS).",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-038",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "retrospective_prior_guidance",
+      "text": "The previous outlook was €11.9 billion to €12.3 billion.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-039",
+      "issuer": "SAP",
+      "published": "2026-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/sap-release.htm",
+      "split": "dev",
+      "category": "mixed_actual_future",
+      "text": "For 2026, SAP expects cloud revenue of €25.8 – 26.2 billion at constant currencies (2025: €21.02 billion).",
+      "expected": [
+        {
+          "metric": "cloud_revenue",
+          "period": "FY2026",
+          "low": 25800,
+          "high": 26200,
+          "unit": "EUR millions",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-040",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "Upstream production increases to approximately 5 million oil-equivalent barrels per day in 2027.",
+      "expected": [
+        {
+          "metric": "production_volume",
+          "period": "FY2027",
+          "low": 5.0,
+          "high": 5.0,
+          "unit": "million boe/day",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-041",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "Upstream production increases to approximately 5 million oil-equivalent barrels per day in 2027, including 2 million oil-equivalent barrels per day from the Permian.",
+      "expected": [
+        {
+          "metric": "production_volume",
+          "period": "FY2027",
+          "low": 5.0,
+          "high": 5.0,
+          "unit": "million boe/day",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "production_volume",
+          "period": "FY2027",
+          "low": 2.0,
+          "high": 2.0,
+          "unit": "million boe/day",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null,
+          "segment": "Permian"
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-042",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "Cash capex in 2027 of $28 to $30 billion to develop high-return investments.",
+      "expected": [
+        {
+          "metric": "capex",
+          "period": "FY2027",
+          "low": 28000,
+          "high": 30000,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-043",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "Share repurchases of $20 billion in 2027.",
+      "expected": [
+        {
+          "metric": "share_repurchases",
+          "period": "FY2027",
+          "low": 20000,
+          "high": 20000,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-044",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "text": "We’re on track to deliver our 2030 plans, including an industry-leading $25 billion in earnings growth versus 2024.",
+      "expected": [
+        {
+          "metric": "earnings_growth_amount",
+          "period": "FY2030",
+          "low": 25.0,
+          "high": 25.0,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-045",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "text": "Actual future results, including financial and operating performance; earnings, cash flow, or shareholder returns, including the timing and amounts of share repurchases, are subject to risks and uncertainties.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-046",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "heldout",
+      "category": "qualitative_aspiration",
+      "text": "Our plans include ambitions to reach Scope 1 and Scope 2 net zero from operated assets by 2050.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-047",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "The company’s 2027 plans include: Increasing Guyana production to more than 1 million gross barrels per day with six FPSOs in operation and growth supported by Uaru ramping up in the first quarter of 2027 and Whiptail starting up in the second half of 2027.",
+      "expected": [
+        {
+          "metric": "production_volume",
+          "period": "FY2027",
+          "low": 1.0,
+          "high": 1.0,
+          "unit": "million boe/day",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null,
+          "segment": "Guyana"
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-048",
+      "issuer": "XOM",
+      "published": "2025-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "Cash capital expenditures were $31.2 billion and we repurchased $22.0 billion of common stock during 2025.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-049",
+      "issuer": "XOM",
+      "published": "2026-12-01",
+      "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1218/exxonmobil-provides-2027-guidance-and-reaffirms-2030-plans",
+      "split": "heldout",
+      "category": "reaffirmation",
+      "text": "ExxonMobil today reaffirmed plans to deliver robust earnings and cash flow growth to 2030.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-050",
+      "issuer": "DAL",
+      "published": "2026-10-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We expect continued momentum in the December quarter with revenue expected to grow approximately 20 percent.",
+      "expected": [
+        {
+          "metric": "revenue_growth",
+          "period": "Q42026",
+          "low": 20,
+          "high": 20,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-051",
+      "issuer": "DAL",
+      "published": "2026-10-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We expect adjusted earnings per share of $5.10 to $5.60 for the full year 2026.",
+      "expected": [
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 5.1,
+          "high": 5.6,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-052",
+      "issuer": "DAL",
+      "published": "2026-10-09",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "We expect free cash flow of approximately $2.5 billion for the full year 2026.",
+      "expected": [
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 2.5,
+          "high": 2.5,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-053",
+      "issuer": "DAL",
+      "published": "2026-04-08",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We project an all-in fuel price of approximately $4.30 per gallon for the second quarter.",
+      "expected": [
+        {
+          "metric": "fuel_price",
+          "period": "Q22026",
+          "low": 4.3,
+          "high": 4.3,
+          "unit": "USD per gallon",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-054",
+      "issuer": "DAL",
+      "published": "2025-07-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We are affirming full-year guidance for adjusted earnings per share of $6.50 to $7.50 and free cash flow of $3 to $4 billion.",
+      "expected": [
+        {
+          "metric": "eps",
+          "period": "FY2025",
+          "low": 6.5,
+          "high": 7.5,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2025",
+          "low": 3000,
+          "high": 4000,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "reaffirm"
+    },
+    {
+      "id": "GB-055",
+      "issuer": "DAL",
+      "published": "2026-01-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "We expect full-year 2026 earnings per share of $6.50 to $7.50 and free cash flow of $3 to $4 billion.",
+      "expected": [
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 6.5,
+          "high": 7.5,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 3000,
+          "high": 4000,
+          "unit": "USD millions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-056",
+      "issuer": "DAL",
+      "published": "2025-01-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "mixed_actual_future",
+      "text": "2025 guidance for earnings greater than $7.35 per share is more than 10 percent growth over 2024 adjusted earnings per share.",
+      "expected": [
+        {
+          "metric": "eps",
+          "period": "FY2025",
+          "low": 7.35,
+          "high": 7.35,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-057",
+      "issuer": "DAL",
+      "published": "2025-07-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "Operating income of $6.0 billion with an operating margin of 9.7 percent.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-058",
+      "issuer": "DAL",
+      "published": "2025-07-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "heldout",
+      "category": "historical_actual",
+      "text": "Operating revenue of $61.6 billion, operating income of $6.0 billion.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-059",
+      "issuer": "DAL",
+      "published": "2025-01-10",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/delta-release.htm",
+      "split": "dev",
+      "category": "qualitative_aspiration",
+      "text": "As we move into 2025, we expect strong demand for travel to continue, with consumers prioritizing travel in their budgets.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-060",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "FY26 implied: Net interest income excluding Markets $71.7B ~$25.5B ~$97.2B.",
+      "expected": [
+        {
+          "metric": "net_interest_income",
+          "period": "FY2026",
+          "low": 97.2,
+          "high": 97.2,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-061",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "FY26 implied: Net interest income $78.2B ~$28B ~$106.2B.",
+      "expected": [
+        {
+          "metric": "net_interest_income",
+          "period": "FY2026",
+          "low": 106.2,
+          "high": 106.2,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-062",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "non_gaap",
+      "text": "FY26 implied: Adjusted expense (excludes Firmwide legal expense) $81.1B ~$27.5B ~$108.6B.",
+      "expected": [
+        {
+          "metric": "operating_expense",
+          "period": "FY2026",
+          "low": 108.6,
+          "high": 108.6,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "adjusted",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-063",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "2026 outlook: Card Services net charge-off rate ~3.2%.",
+      "expected": [
+        {
+          "metric": "net_charge_off_rate",
+          "period": "FY2026",
+          "low": 3.2,
+          "high": 3.2,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-064",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "heldout",
+      "category": "long_term_goal",
+      "text": "2027 central case (preliminary analysis): Net interest income excluding Markets of ~$107B.",
+      "expected": [
+        {
+          "metric": "net_interest_income",
+          "period": "FY2027",
+          "low": 107.0,
+          "high": 107.0,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-065",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "Net income of $8.2B, up 20% YoY; revenue of $22.7B, up 14% YoY.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-066",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "historical_actual",
+      "text": "Net interest income excluding Markets was $24.7 billion, up 6%.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-067",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "heldout",
+      "category": "irrelevant_boilerplate",
+      "text": "This presentation contains forward-looking statements within the meaning of the Private Securities Litigation Reform Act of 1995.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-068",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "text": "Actual results may differ from those set forth in the forward-looking statements.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-069",
+      "issuer": "JPM",
+      "published": "2026-10-13",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000162828026065616/a3q26_earningsxpresentat.htm",
+      "split": "dev",
+      "category": "mixed_actual_future",
+      "text": "3Q26 YTD Net interest income excluding Markets $71.7B; 4Q outlook ~$25.5B; FY26 implied ~$97.2B.",
+      "expected": [
+        {
+          "metric": "net_interest_income",
+          "period": "FY2026",
+          "low": 97.2,
+          "high": 97.2,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-070",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We are raising our 2026 AFFO per share guidance to $4.45–$4.46.",
+      "expected": [
+        {
+          "metric": "affo_per_share",
+          "period": "FY2026",
+          "low": 4.45,
+          "high": 4.46,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "raise"
+    },
+    {
+      "id": "GB-071",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We are raising our 2026 investment volume guidance to $10.0 billion.",
+      "expected": [
+        {
+          "metric": "investment_volume",
+          "period": "FY2026",
+          "low": 10.0,
+          "high": 10.0,
+          "unit": "USD billions",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "raise"
+    },
+    {
+      "id": "GB-072",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "heldout",
+      "category": "genuine_forward",
+      "text": "2026 Guidance: Same-store rent growth 1.1% - 1.3%.",
+      "expected": [
+        {
+          "metric": "same_store_rent_growth",
+          "period": "FY2026",
+          "low": 1.1,
+          "high": 1.3,
+          "unit": "percent",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-073",
+      "issuer": "O",
+      "published": "2025-11-03",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We tightened our 2025 AFFO per share guidance to $4.25 - $4.27.",
+      "expected": [
+        {
+          "metric": "affo_per_share",
+          "period": "FY2025",
+          "low": 4.25,
+          "high": 4.27,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-074",
+      "issuer": "O",
+      "published": "2026-02-24",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "genuine_forward",
+      "text": "We are reaffirming our 2026 AFFO per share guidance of $4.38 - $4.42.",
+      "expected": [
+        {
+          "metric": "affo_per_share",
+          "period": "FY2026",
+          "low": 4.38,
+          "high": 4.42,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "reaffirm"
+    },
+    {
+      "id": "GB-075",
+      "issuer": "O",
+      "published": "2026-08-05",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "revision",
+      "text": "We are raising our 2026 AFFO per share guidance to $4.44 - $4.45 from our prior guidance of $4.38 - $4.42.",
+      "expected": [
+        {
+          "metric": "affo_per_share",
+          "period": "FY2026",
+          "low": 4.44,
+          "high": 4.45,
+          "unit": "USD per share",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "revision_cue": null
+        }
+      ],
+      "expected_revision_cue": "raise"
+    },
+    {
+      "id": "GB-076",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "retrospective_prior_guidance",
+      "text": "Prior 2026 Guidance (1): AFFO per share $4.38 - $4.42.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-077",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "heldout",
+      "category": "historical_actual",
+      "text": "YTD 2026 AFFO per share was $3.35.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-078",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "irrelevant_boilerplate",
+      "text": "Adjusted funds from operations (AFFO) is a non-GAAP financial measure.",
+      "expected": [],
+      "expected_revision_cue": null
+    },
+    {
+      "id": "GB-079",
+      "issuer": "O",
+      "published": "2026-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/o-release.htm",
+      "split": "dev",
+      "category": "qualitative_aspiration",
+      "text": "The company has increased its dividend for 116 consecutive quarterly periods.",
+      "expected": [],
+      "expected_revision_cue": null
+    }
+  ]
+}

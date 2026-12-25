@@ -246,7 +246,11 @@ class RevalidationProvenanceTests(unittest.TestCase):
         result = revalidate_components(document)
         self.assertFalse(result["provenance"]["fx_ads_low_confidence"])
         self.assertNotIn("low_confidence_fx_ads_translation", result["publication_blockers"])
-        self.assertTrue(result["eligibility"]["point_estimate_publishable"])
+        # WP1 (7.5.3): peer-derived claim percentiles are sensitivity-only; the frozen NFLX document
+        # without post-WP1 issuer-specific corroboration is no longer publishable even though the
+        # inappropriate ADS/FX translation refusal is removed.
+        self.assertFalse(result["eligibility"]["point_estimate_publishable"])
+        self.assertTrue(any("unbounded_senior_claims" in item for item in result["eligibility"].get("analytical_blockers") or []))
         provenance, treatment = build_eligibility_provenance(document=document)
         self.assertFalse(provenance["fx_ads_low_confidence"])
         self.assertEqual(treatment["instrument"]["kind"], "ordinary_share")
