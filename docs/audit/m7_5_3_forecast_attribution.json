@@ -1,0 +1,443 @@
+{
+  "schema": "m7_5_3_forecast_attribution_v1",
+  "execution_mode": "RECOMPUTE offline; 0 AI; 0 cost",
+  "businesses": [
+    {
+      "ticker": "NFLX",
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": "structured_guidance",
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": "structured_guidance",
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 38.610308744253615,
+        "combined_value_per_share": 19.5266882717743,
+        "combined_change_pct": -0.4942623121427263,
+        "operating_driver_value_per_share": 38.610308744253615,
+        "guidance_value_per_share": 19.5266882717743
+      },
+      "recomputed_driver_count": 4,
+      "discovered_kinds": [
+        "capex",
+        "deferred_revenue",
+        "fx_neutral_growth",
+        "operating_margin",
+        "revenue",
+        "revenue_growth",
+        "streaming_revenue",
+        "weighted_average_lease_term"
+      ]
+    },
+    {
+      "ticker": "ADBE",
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 327.4199900973943,
+        "combined_value_per_share": 270.5665013682985,
+        "combined_change_pct": -0.1736408602058298,
+        "operating_driver_value_per_share": 327.4199900973943,
+        "guidance_value_per_share": 270.5665013682985
+      },
+      "recomputed_driver_count": 3,
+      "discovered_kinds": [
+        "arr",
+        "capex",
+        "price",
+        "revenue",
+        "rpo",
+        "subscription_revenue"
+      ]
+    },
+    {
+      "ticker": "ASML",
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 402.16865326744346,
+        "combined_value_per_share": 570.9504387815832,
+        "combined_change_pct": 0.4196791175614061,
+        "operating_driver_value_per_share": 402.16865326744346,
+        "guidance_value_per_share": 570.9504387815832
+      },
+      "recomputed_driver_count": 3,
+      "discovered_kinds": [
+        "capex",
+        "revenue",
+        "rpo",
+        "units"
+      ]
+    },
+    {
+      "ticker": "TSM",
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 117.58956963455861,
+        "combined_value_per_share": 136.9315958184337,
+        "combined_change_pct": 0.16448760076242852,
+        "operating_driver_value_per_share": 117.58956963455861,
+        "guidance_value_per_share": 136.9315958184337
+      },
+      "recomputed_driver_count": 0,
+      "discovered_kinds": [
+        "customers",
+        "operating_margin",
+        "revenue"
+      ]
+    }
+  ],
+  "legacy_benchmark_forecast_integration": {
+    "numerator": 24,
+    "denominator": 33,
+    "value": 0.7273,
+    "by_category": {
+      "model": {
+        "numerator": 7,
+        "denominator": 8
+      },
+      "drivers": {
+        "numerator": 8,
+        "denominator": 8
+      },
+      "investment": {
+        "numerator": 3,
+        "denominator": 9
+      },
+      "valuation": {
+        "numerator": 6,
+        "denominator": 8
+      }
+    },
+    "criteria": "model: business-model classification present; drivers: recovered operating driver or guidance metric covering the company's analyst driver theme; investment: standard-history capital-allocation coverage of the item's required field; valuation: valuation method artifact present. Granular specialized metrics absent from standard history are marked failed, not inferred.",
+    "items": [
+      {
+        "item": "NFLX.01.segment",
+        "company": "NFLX",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "NFLX.02.monetization",
+        "company": "NFLX",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['operating_margin', 'revenue', 'revenue_growth', 'subscription_revenue']"
+      },
+      {
+        "item": "NFLX.05.cash_content",
+        "company": "NFLX",
+        "category": "investment",
+        "after_passed": false,
+        "basis": "capital-allocation coverage of required fields ['content_liabilities']"
+      },
+      {
+        "item": "NFLX.14.cash_dcf",
+        "company": "NFLX",
+        "category": "valuation",
+        "after_passed": true,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "ADBE.01.practices",
+        "company": "ADBE",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "ADBE.02.subscription",
+        "company": "ADBE",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['arr', 'price', 'remaining_performance_obligations', 'rpo', 'subscription_revenue']"
+      },
+      {
+        "item": "ADBE.05.rd",
+        "company": "ADBE",
+        "category": "investment",
+        "after_passed": true,
+        "basis": "capital-allocation coverage of required fields ['rd_expense']"
+      },
+      {
+        "item": "ADBE.14.subscription_dcf",
+        "company": "ADBE",
+        "category": "valuation",
+        "after_passed": true,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "XOM.01.segments",
+        "company": "XOM",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "XOM.02.price_mix",
+        "company": "XOM",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['capex', 'production_volume', 'revenue']"
+      },
+      {
+        "item": "XOM.05.cash_capex",
+        "company": "XOM",
+        "category": "investment",
+        "after_passed": true,
+        "basis": "capital-allocation coverage of required fields ['capex']"
+      },
+      {
+        "item": "XOM.14.sotp",
+        "company": "XOM",
+        "category": "valuation",
+        "after_passed": true,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "DAL.01.segments",
+        "company": "DAL",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "DAL.02.yield",
+        "company": "DAL",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['customers', 'fuel_price', 'load_factor', 'price', 'revenue_growth']"
+      },
+      {
+        "item": "DAL.05.aircraft",
+        "company": "DAL",
+        "category": "investment",
+        "after_passed": false,
+        "basis": "capital-allocation coverage of required fields ['aircraft_commitments']"
+      },
+      {
+        "item": "DAL.05.order_book",
+        "company": "DAL",
+        "category": "investment",
+        "after_passed": false,
+        "basis": "capital-allocation coverage of required fields ['aircraft_purchase_commitments']"
+      },
+      {
+        "item": "DAL.14.fleet_dcf",
+        "company": "DAL",
+        "category": "valuation",
+        "after_passed": true,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "ASML.01.systems_services",
+        "company": "ASML",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "ASML.02.mix",
+        "company": "ASML",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['bookings', 'gross_margin', 'production_volume', 'revenue', 'rpo', 'units']"
+      },
+      {
+        "item": "ASML.05.rd",
+        "company": "ASML",
+        "category": "investment",
+        "after_passed": true,
+        "basis": "capital-allocation coverage of required fields ['rd_expense']"
+      },
+      {
+        "item": "ASML.14.cycle_dcf",
+        "company": "ASML",
+        "category": "valuation",
+        "after_passed": true,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "JPM.01.segments",
+        "company": "JPM",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "JPM.02.nii_fees",
+        "company": "JPM",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['deposit_growth', 'net_interest_income', 'provision_credit_losses', 'revenue']"
+      },
+      {
+        "item": "JPM.05.capital",
+        "company": "JPM",
+        "category": "investment",
+        "after_passed": false,
+        "basis": "capital-allocation coverage of required fields ['regulatory_capital']"
+      },
+      {
+        "item": "JPM.14.residual",
+        "company": "JPM",
+        "category": "valuation",
+        "after_passed": false,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "O.01.net_lease",
+        "company": "O",
+        "category": "model",
+        "after_passed": false,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "O.02.rent",
+        "company": "O",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['affo_per_share', 'investment_volume', 'same_store_rent_growth']"
+      },
+      {
+        "item": "O.05.property",
+        "company": "O",
+        "category": "investment",
+        "after_passed": false,
+        "basis": "capital-allocation coverage of required fields ['capex']"
+      },
+      {
+        "item": "O.14.nav",
+        "company": "O",
+        "category": "valuation",
+        "after_passed": false,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      },
+      {
+        "item": "SAP.01.segments",
+        "company": "SAP",
+        "category": "model",
+        "after_passed": true,
+        "basis": "business-model classification present in recomputed profile"
+      },
+      {
+        "item": "SAP.02.cloud_mix",
+        "company": "SAP",
+        "category": "drivers",
+        "after_passed": true,
+        "basis": "recovered drivers/guidance covering theme tokens ['backlog', 'cloud_and_software_revenue', 'cloud_revenue', 'fx_neutral_growth', 'revenue']"
+      },
+      {
+        "item": "SAP.05.rd",
+        "company": "SAP",
+        "category": "investment",
+        "after_passed": false,
+        "basis": "capital-allocation coverage of required fields ['rd_expense']"
+      },
+      {
+        "item": "SAP.14.cloud_dcf",
+        "company": "SAP",
+        "category": "valuation",
+        "after_passed": true,
+        "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+      }
+    ]
+  },
+  "dependency_transmission_example": "[{'scenario': 'GLOBAL_INFLATION_SHOCK', 'dependency_adjustments': [{'year': 1, 'financial_line': 'revenue', 'metric_class': 'revenue', 'tax_basis': 'pre_tax', 'value': -135.2, 'treatment': 'pre_tax_flow'}, {'year': 2, 'financial_line': 'revenue', 'metric_class': 'revenue', 'tax_basis': 'pre_tax', 'value': -67.6, 'treatment': 'pre_tax_flow'}, {'year': 3, 'financial_line': 'revenue', 'metric_class': 'revenue', 'tax_basis': 'pre_tax', 'value': -0.0, 'treatment': 'pre_tax_flow'}, {'year': 4, 'financ",
+  "guidance_forecast_comparison": {},
+  "note": "Historical baseline strips a previously applied driver_forecast block; operating-driver-only trend paths were refused (single-period KPI definitions); guidance+operating combined paths changed forecast assumptions and intrinsic value for four real businesses. Dependency schedules were numerically transmitted to EBIT/FCFF through build_fcff_forecast and are not double counted with operating forecasts."
+}

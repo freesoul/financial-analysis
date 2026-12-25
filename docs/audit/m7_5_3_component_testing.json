@@ -1,0 +1,273 @@
+{
+  "schema": "m7_5_3_component_testing_v1",
+  "execution_mode": "INSPECT/VALIDATE/RECOMPUTE demonstrators; all offline; 0 AI calls; 0 external requests; \u20ac0 marginal cost",
+  "commands": [
+    {
+      "command": "run-stage --ticker ADBE --stage operating_kpis --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 2.627,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "warning",
+        "pass"
+      ],
+      "output_summary": {
+        "driver_count": 3,
+        "discovered_kinds": "['arr', 'capex', 'price', 'revenue', 'rpo', 'subscription_revenue']",
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage guidance --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.21,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "pass",
+        "warning"
+      ],
+      "output_summary": {
+        "commitment_count": 45,
+        "by_metric": "{'arr_growth': {'segment': None, 'commitment_id': 'arr_growth:FY2027', 'period': 'FY2027', 'next_period_low': 0.03, 'next_period_high': 0.03, 'midpoint': 0.03, 'unit': 'pct', 'change_type': 'growth_reported', 'currency': 'USD', 'published': '2026-12-09', 'bound': None, 'directional': True, 'evidence_ids': ['EARN_0000796343-26-000177']}, 'diluted_share_count': {'segment': None, 'commitment_id': 'diluted_share_count:Q12027', 'period': 'Q12027', 'next_period_low': 380.0, 'next_period_high': 380.0, ",
+        "historical_accuracy": "{'eligible': 29, 'minimum_evaluated_for_credibility': 3, 'evaluated': 2, 'hits': 2, 'latest_hits': 2, 'original_hits': 0, 'original_evaluated': 0, 'misses': 0, 'hit_rate': 1.0, 'latest_hit_rate': 1.0, 'original_hit_rate': 0.0, 'directionally_correct': 0, 'directional_accuracy': None, 'optimism_rate': None, 'evaluated_commitment_ids': ['revenue:FY2026', 'revenue:Q42026'], 'range_width': {'mean_relative_width': 0.0039, 'median_relative_width': 0.0019, 'wide_threshold': 1.0, 'wide_range_commitments",
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker ASML --stage guidance_reconciliation --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.14,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "pass",
+        "warning"
+      ],
+      "output_summary": {}
+    },
+    {
+      "command": "run-stage --ticker NFLX --stage management_evidence --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.515,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "warning"
+      ],
+      "output_summary": {
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker NFLX --stage management_redflags --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.725,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "warning",
+        "pass"
+      ],
+      "output_summary": {
+        "management_evidence": "{'available': None, 'evidence_count': 4, 'claims_count': 4, 'historical_indicators': None, 'limitation': None, 'keys': ['assessment_basis', 'claims', 'guidance_evidence_count', 'guidance_evidence_ids'], 'governance_evidence_available': True, 'governance_categories': ['accounting_integrity_covered', 'litigation_covered', 'rpt_covered', 'turnover_covered'], 'capital_allocation_available': True}",
+        "red_flag_assessment": "{'purchase_eligibility': 'partial_coverage', 'coverage_overall': 'partially_assessed', 'finding_count': 35, 'by_status': {'clear': 17, 'unknown': 16, 'informational': 2}, 'by_severity': {'none': 34, 'low': 1}, 'critical_causes': [], 'manual_review_causes': [], 'reduced_confidence_causes': [], 'top_findings': [{'rule_id': 'ACC_ACCRUALS', 'status': 'clear', 'severity': 'none', 'summary': ''}, {'rule_id': 'ACC_AUDITOR_CHANGE', 'status': 'clear', 'severity': 'none', 'summary': ''}, {'rule_id': 'ACC_"
+      }
+    },
+    {
+      "command": "run-stage --ticker MSFT --evidence .cache/reports/research/msft.json --stage capital_allocation --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.064,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "warning"
+      ],
+      "output_summary": {
+        "available": true,
+        "period_count": 5
+      }
+    },
+    {
+      "command": "run-stage --ticker TSM --stage operating_forecast --evidence docs/audit/m7_3_6_1_regression_TSM.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 1.236,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "warning",
+        "pass"
+      ],
+      "output_summary": {
+        "driver_forecast_available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker TSM --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_TSM.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 1.317,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "pass",
+        "pass"
+      ],
+      "output_summary": {
+        "material_attribution": "['guidance', 'combined']"
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage dependency_transmission --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.085,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "pass",
+        "pass"
+      ],
+      "output_summary": {
+        "dependency_edge_count": 3,
+        "forecast_transmission": "[{'scenario': 'GLOBAL_INFLATION_SHOCK', 'dependency_adjustments': [{'year': 1, 'financial_line': 'revenue', 'metric_class': 'revenue', 'tax_basis': 'pre_tax', 'value': -135.2, 'treatment': 'pre_tax_flow'}, {'year': 2, 'financial_line': 'revenue', 'metric_class': 'revenue', 'tax_basis': 'pre_tax', 'value': -67.6, 'treatment': 'pre_tax_flow'}, {'year': 3, 'financial_line': 'revenue', 'metric_class': 'revenue', 'tax_basis': 'pre_tax', 'value': -0.0, 'treatment': 'pre_tax_flow'}, {'year': 4, 'financ"
+      }
+    },
+    {
+      "command": "run-stage --ticker NFLX --stage business_model --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.174,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass"
+      ],
+      "output_summary": {
+        "available": true,
+        "classification": "{'classification': 'media and content business', 'tags': ['media', 'subscription'], 'source': 'revenue_model_deterministic', 'evidence_ids': ['RES_8K_NFLX_2026-10-20_0_cc39751f', 'RES_8K_NFLX_2026-10-20_1_4cf2c619', 'RES_8K_NFLX_2026-10-20_1_dc1e28b0', 'RES_8K_NFLX_2026-10-20_2_7d328235', 'RES_8K_NFLX_2026-10-20_3_93e705c8', 'RES_8K_NFLX_2026-10-20_4_95cf356e', 'RES_SEC_NFLX_10K_2026-01-23_0_15eef3a8', 'RES_SEC_NFLX_10K_2026-01-23_0_2499d9ac', 'RES_SEC_NFLX_10K_2026-01-23_0_375bd22c', 'RES_SEC_N"
+      }
+    },
+    {
+      "command": "run-stage --ticker XOM --stage guidance_document_acquisition --evidence .cache/invest/dev/m736_groupA/xom_quick.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.262,
+      "external_requests": 0,
+      "ai_calls": 0,
+      "estimated_cost_eur": 0.0,
+      "validation_statuses": [
+        "pass",
+        "pass"
+      ],
+      "output_summary": {
+        "commitment_count": 0,
+        "available": true,
+        "disclosure_count": 1
+      }
+    }
+  ],
+  "timing_summary": {
+    "max_stage_seconds": 2.627,
+    "under_five_seconds_all": true,
+    "total_wall_seconds": 7.355
+  },
+  "perturbations": {
+    "guidance_observation_to_commitments": {
+      "before_commitments": 45,
+      "after_commitments": 46,
+      "new_fy2028_revenue": [
+        {
+          "low": 30000.0,
+          "high": 31000.0,
+          "unit": "m"
+        }
+      ],
+      "changed": true
+    },
+    "operating_kpi_observation_to_drivers": {
+      "before_kinds": [
+        "capex",
+        "revenue",
+        "rpo",
+        "subscription_revenue"
+      ],
+      "after_kinds": [
+        "capex",
+        "price",
+        "revenue",
+        "rpo",
+        "subscription_revenue",
+        "units"
+      ],
+      "before_observations": 0,
+      "changed": true
+    },
+    "upstream_guidance_to_intrinsic_valuation": {
+      "before_combined_value_per_share": 270.5665013682985,
+      "after_combined_value_per_share": 168.04121999827586,
+      "before_growth": [
+        0.0509721492,
+        0.0404860746,
+        0.0352430373,
+        0.0326215187,
+        0.0313107593,
+        0.0306553797
+      ],
+      "after_growth": [
+        -0.1930035283,
+        -0.0815017642,
+        -0.0257508821,
+        0.002124559,
+        0.0160622795,
+        0.0230311397
+      ],
+      "changed": true
+    },
+    "peer_claim_to_issuer_corroboration": {
+      "peer_only_refused": true,
+      "issuer_corroborated_refused": false,
+      "peer_estimate_sensitivity_publishable_bound": false,
+      "changed": true
+    },
+    "actual_to_credibility": {
+      "hit": true,
+      "miss_hit": false,
+      "hit_rate_before": 1.0,
+      "hit_rate_after": 0.0,
+      "changed": true
+    }
+  },
+  "component_capability_map": {
+    "business_model_classification": "run-stage --stage business_model",
+    "operating_kpi_discovery_extraction_normalization": "run-stage --stage operating_kpis",
+    "segment_economics": "run-stage --stage segments",
+    "guidance_document_acquisition": "run-stage --stage guidance_document_acquisition",
+    "guidance_extraction": "run-stage --stage guidance",
+    "guidance_to_actual_reconciliation": "run-stage --stage guidance_reconciliation",
+    "management_promise_ledger_credibility": "run-stage --stage management_credibility (aliases guidance with historical_accuracy/credibility)",
+    "governance_evidence_extraction": "run-stage --stage management_evidence",
+    "capital_allocation_analysis": "run-stage --stage capital_allocation",
+    "red_flag_context_construction_and_integration": "run-stage --stage management_redflags",
+    "operating_forecast_construction_and_guidance_application": "run-stage --stage operating_forecast",
+    "forecast_economic_validation": "run-stage --stage reinvestment_validation",
+    "dependency_transmission": "run-stage --stage dependency_transmission",
+    "valuation_impact_attribution": "run-stage --stage valuation_attribution"
+  }
+}
