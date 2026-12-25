@@ -189,6 +189,61 @@ class EligibilityTests(unittest.TestCase):
         base.update(overrides)
         return base
 
+    def _bounded_bounds(self, *, unresolved=None, bound=0.0, material=False, **overrides):
+        unresolved = list(unresolved or ["minority_interest", "preferred_stock"])
+        claim_records = []
+        asset_records = []
+        for item in unresolved:
+            record = {
+                "item": item,
+                "bound": float(bound),
+                "basis": "peer explicit zero bound",
+                "method": "peer_explicit_zero_bound",
+                "role": "asset" if item in {"short_term_investments", "nonoperating_assets"} else "claim",
+                "currency": "USD",
+                "unit": "USD_m",
+            }
+            (asset_records if record["role"] == "asset" else claim_records).append(record)
+        total_claim = sum(record["bound"] for record in claim_records)
+        total_asset = sum(record["bound"] for record in asset_records)
+        base_equity = 10000.0
+        shares = 100.0
+        bounds = {
+            "unresolved_items": unresolved,
+            "claim_bounds": claim_records,
+            "asset_bounds": asset_records,
+            "unbounded_items": [],
+            "total_claim_bound": total_claim,
+            "total_asset_bound": total_asset,
+            "base_equity_value": base_equity,
+            "low_equity_value": base_equity - total_claim,
+            "high_equity_value": base_equity + total_asset,
+            "low_value_per_share": (base_equity - total_claim) / shares,
+            "high_value_per_share": (base_equity + total_asset) / shares,
+            "shares": shares,
+            "shares_evidence": True,
+            "currency": "USD",
+            "unit": "USD_m",
+            "scale": "millions",
+            "materiality_assessed": True,
+            "materiality_threshold": 0.15,
+            "materiality_basis": "total absolute claim bound vs 15% of base equity value",
+            "claim_bounds_material": bool(material),
+            "point_estimate_refused": False,
+            "refusal_reasons": [],
+            "method": "bounded_optional_claims",
+        }
+        bounds.update(overrides)
+        return bounds
+
+    def _bounded_valuation(self):
+        return {
+            "base_value_per_share": 100.0,
+            "methods": [{"template_id": "consolidated_fcff_dcf"}],
+            "valuation_currency": "USD",
+            "unit": "USD_m",
+        }
+
     def test_robust_company_can_be_eligible_without_external_consensus(self):
         result = assess_eligibility(**self._inputs())
         self.assertTrue(result["research_available"])
@@ -221,22 +276,16 @@ class EligibilityTests(unittest.TestCase):
         self.assertFalse(result["eligible_for_valuation_driven_allocation"])
         self.assertTrue(result["manual_review_required"])
 
-    def test_bounded_immaterial_optional_claims_are_publishable_with_manual_review_flag(self):
-        inputs = self._inputs(
-            claims_bounds={
-                "unresolved_items": ["minority_interest", "preferred_stock"],
-                "claim_bounds": [{"item": "minority_interest", "bound": 0.0}, {"item": "preferred_stock", "bound": 0.0}],
-                "unbounded_items": [],
-                "total_claim_bound": 0.0,
-                "base_equity_value": 1000.0,
-                "claim_bounds_material": False,
-                "point_estimate_refused": False,
-                "low_value_per_share": 99.0,
-                "high_value_per_share": 101.0,
-                "method": "bounded_optional_claims",
-            },
-            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+    def _bounded_inputs(self, *, bounds=None, provenance_claims=None):
+        base_inputs = self._inputs()
+        return self._inputs(
+            valuation=self._bounded_valuation(),
+            claims_bounds=bounds if bounds is not None else self._bounded_bounds(),
+            provenance={**base_inputs["provenance"], "claims": provenance_claims or {"bridge_conditional": True}},
         )
+
+    def test_bounded_immaterial_optional_claims_are_publishable_with_manual_review_flag(self):
+        inputs = self._bounded_inputs()
         result = assess_eligibility(**inputs)
         self.assertFalse(result["conditional_valuation"])
         self.assertTrue(result["bounded_claim_uncertainty"])
@@ -251,40 +300,43 @@ class EligibilityTests(unittest.TestCase):
         self.assertEqual(details["unresolved_items"], ["minority_interest", "preferred_stock"])
         self.assertFalse(details["claim_bounds_material"])
         self.assertFalse(details["unbounded"])
+        self.assertTrue(result["claim_bounds_validation"]["valid"])
+        self.assertEqual(result["claim_bounds_validation"]["blockers"], [])
 
     def test_bounded_but_material_claims_remain_conditional_and_unpublishable(self):
-        inputs = self._inputs(
-            claims_bounds={
-                "unresolved_items": ["minority_interest"],
-                "claim_bounds": [{"item": "minority_interest", "bound": 200.0}],
-                "unbounded_items": [],
-                "claim_bounds_material": True,
-                "point_estimate_refused": False,
-            },
-            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+        bounds = self._bounded_bounds(
+            unresolved=["minority_interest"],
+            bound=2000.0,  # 20% of base equity -> material
+            material=True,
+            total_claim_bound=2000.0,
+            total_asset_bound=0.0,
+            low_equity_value=8000.0,
+            high_equity_value=10000.0,
+            low_value_per_share=80.0,
+            high_value_per_share=100.0,
         )
-        result = assess_eligibility(**inputs)
+        result = assess_eligibility(**self._bounded_inputs(bounds=bounds))
         self.assertTrue(result["conditional_valuation"])
         self.assertFalse(result["bounded_claim_uncertainty"])
         self.assertFalse(result["point_estimate_publishable"])
         self.assertIn("conditional_claim_bridge", result["flags"])
+        self.assertIn("material_claim_bound", result["claim_bounds_validation"]["blockers"])
 
     def test_unbounded_or_refused_claims_cannot_be_treated_as_bounded_immaterial(self):
-        inputs = self._inputs(
-            claims_bounds={
-                "unresolved_items": ["minority_interest"],
-                "claim_bounds": [],
-                "unbounded_items": [{"item": "minority_interest"}],
-                "claim_bounds_material": False,
-                "point_estimate_refused": True,
-            },
-            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+        bounds = self._bounded_bounds(
+            unresolved=["minority_interest"],
+            claim_bounds=[],
+            asset_bounds=[],
+            unbounded_items=[{"item": "minority_interest", "bound": None}],
+            total_claim_bound=0.0,
+            point_estimate_refused=True,
         )
-        result = assess_eligibility(**inputs)
+        result = assess_eligibility(**self._bounded_inputs(bounds=bounds))
         self.assertTrue(result["conditional_valuation"])
         self.assertFalse(result["bounded_claim_uncertainty"])
         self.assertFalse(result["point_estimate_publishable"])
         self.assertFalse(result["eligible_for_portfolio_risk_analysis"])
+        self.assertIn("unbounded_claims_present", result["claim_bounds_validation"]["blockers"])
 
     def test_legacy_bridge_without_claim_bounds_remains_conditional(self):
         inputs = self._inputs(
@@ -295,6 +347,81 @@ class EligibilityTests(unittest.TestCase):
         self.assertTrue(result["conditional_valuation"])
         self.assertFalse(result["bounded_claim_uncertainty"])
         self.assertFalse(result["point_estimate_publishable"])
+
+    def test_incomplete_bounds_and_missing_materiality_never_imply_publishable(self):
+        incomplete = self._bounded_bounds()
+        incomplete["claim_bounds"] = incomplete["claim_bounds"][:1]
+        result = assess_eligibility(**self._bounded_inputs(bounds=incomplete))
+        self.assertTrue(result["conditional_valuation"])
+        self.assertFalse(result["point_estimate_publishable"])
+        self.assertIn("applicable_bounds_incomplete", result["claim_bounds_validation"]["blockers"])
+        self.assertTrue(any(blocker.startswith("missing_bounds:") for blocker in result["claim_bounds_validation"]["blockers"]))
+
+        legacy_like = self._bounded_bounds()
+        for key in ("materiality_assessed", "materiality_threshold", "materiality_basis", "claim_bounds_material", "currency", "unit", "scale", "shares"):
+            legacy_like.pop(key, None)
+        for record in legacy_like["claim_bounds"]:
+            record.pop("currency", None)
+            record.pop("unit", None)
+        result = assess_eligibility(**self._bounded_inputs(bounds=legacy_like))
+        self.assertTrue(result["conditional_valuation"])
+        self.assertFalse(result["point_estimate_publishable"])
+        self.assertIn("materiality_assessed_missing", result["claim_bounds_validation"]["blockers"])
+        self.assertIn("claim_bounds_material_missing_or_non_boolean", result["claim_bounds_validation"]["blockers"])
+        self.assertIn("bounds_currency_missing", result["claim_bounds_validation"]["blockers"])
+        self.assertIn("bounds_unit_missing", result["claim_bounds_validation"]["blockers"])
+        self.assertIn("bounds_scale_not_millions", result["claim_bounds_validation"]["blockers"])
+
+    def test_malformed_bounds_identity_scale_and_currency_are_rejected(self):
+        # invalid claim identity
+        invalid_identity = self._bounded_bounds(unresolved=["made_up_claim"])
+        result = assess_eligibility(**self._bounded_inputs(bounds=invalid_identity))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertTrue(any(b.startswith("invalid_or_required_claim_identity") for b in result["claim_bounds_validation"]["blockers"]))
+
+        # non-finite bound
+        non_finite = self._bounded_bounds()
+        non_finite["claim_bounds"][0]["bound"] = float("nan")
+        result = assess_eligibility(**self._bounded_inputs(bounds=non_finite))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertTrue(any("non_finite_or_negative_bound" in b for b in result["claim_bounds_validation"]["blockers"]))
+
+        # negative bound
+        negative = self._bounded_bounds(unresolved=["minority_interest"], bound=-1.0)
+        result = assess_eligibility(**self._bounded_inputs(bounds=negative))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+
+        # unordered equity/per-share range
+        unordered = self._bounded_bounds(low_equity_value=12000.0, low_value_per_share=120.0)
+        result = assess_eligibility(**self._bounded_inputs(bounds=unordered))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertTrue(any("bounds_not_correctly_ordered" in b for b in result["claim_bounds_validation"]["blockers"]))
+
+        # currency mismatch
+        currency = self._bounded_bounds(currency="EUR")
+        result = assess_eligibility(**self._bounded_inputs(bounds=currency))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertTrue(any("bounds_currency_mismatch" in b for b in result["claim_bounds_validation"]["blockers"]))
+
+        # unit/scale mismatch
+        scale = self._bounded_bounds(unit="USD_bn", scale="billions")
+        result = assess_eligibility(**self._bounded_inputs(bounds=scale))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertIn("bounds_scale_not_millions", result["claim_bounds_validation"]["blockers"])
+        self.assertTrue(any("bounds_unit_mismatch" in b for b in result["claim_bounds_validation"]["blockers"]))
+
+        # unresolved required claim cannot be bounded as optional
+        required = self._bounded_bounds(unresolved=["total_debt"])
+        result = assess_eligibility(**self._bounded_inputs(bounds=required))
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertTrue(any("invalid_or_required_claim_identity" in b for b in result["claim_bounds_validation"]["blockers"]))
+
+        # explicit unresolved required claim status also blocks
+        inputs = self._bounded_inputs()
+        inputs["provenance"]["actuals"]["claim_statuses"]["total_debt"] = "missing_unresolved"
+        result = assess_eligibility(**inputs)
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertTrue(any(b.startswith("unresolved_required_claims") for b in result["claim_bounds_validation"]["blockers"]))
 
 
 class EconomicValidationTests(unittest.TestCase):

@@ -10,6 +10,7 @@ Examples
     python scripts/dev.py offline-replay NFLX --cache-dir .cache/invest/dev/analyze --depth deep
     python scripts/dev.py timings                                  # measure L1-L3 tier timings
     python scripts/dev.py ai-cache-check                           # deterministic AI cache hit/miss demo
+    python scripts/dev.py run-stage --ticker ASML --stage geography --offline
 
 All commands run offline (INVEST_OFFLINE=1) unless a live experiment is explicitly requested; any unexpected
 external request raises rather than silently going live. NEVER delete real caches to simulate cold starts —
@@ -238,6 +239,39 @@ def cmd_ai_cache_check(_args) -> int:
     return 0
 
 
+
+def cmd_run_stage(args) -> int:
+    """Execute one production research component independently on frozen evidence (offline)."""
+    from invest.dev.stages import run_stage
+
+    payload = run_stage(
+        args.stage,
+        ticker=args.ticker,
+        evidence=args.evidence,
+        report=args.report,
+        offline=True,
+    )
+    text = json.dumps(payload, indent=2)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+        summary = {
+            "stage": payload["stage"],
+            "ticker": payload.get("ticker"),
+            "validation_status": payload["validation"]["status"],
+            "validation_failures": payload["validation"]["failures"],
+            "elapsed_seconds": payload["elapsed_seconds"],
+            "api_calls": payload["api_calls"],
+            "ai_calls": payload["ai_calls"],
+            "ai_eur": payload["ai_eur"],
+            "out": str(out),
+        }
+        print(json.dumps(summary, indent=2))
+    else:
+        print(text)
+    return 0
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Fast development commands (offline by default).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -298,6 +332,15 @@ def main(argv=None) -> int:
 
     p_ai = sub.add_parser("ai-cache-check", help="Deterministic AI cache hit/miss/invalidation demo.")
     p_ai.set_defaults(func=cmd_ai_cache_check)
+
+    p_stage = sub.add_parser("run-stage", help="Execute one production component independently on frozen evidence (offline).")
+    p_stage.add_argument("--stage", required=True, help="Component stage (see invest.dev.stages.STAGE_ALIASES)")
+    p_stage.add_argument("--ticker", default=None, help="Company ticker (required for company stages)")
+    p_stage.add_argument("--evidence", default=None, help="Explicit frozen analysis document (default: resolve cached/regression artifact)")
+    p_stage.add_argument("--report", default=None, help="Frozen integrated portfolio report for portfolio_coverage")
+    p_stage.add_argument("--offline", action="store_true", help="Offline-only mode (default; external calls are refused)")
+    p_stage.add_argument("--out", default=None, help="Write the full JSON result to this path")
+    p_stage.set_defaults(func=cmd_run_stage)
 
     args = parser.parse_args(argv)
     return args.func(args)

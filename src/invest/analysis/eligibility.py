@@ -2,6 +2,300 @@
 
 from __future__ import annotations
 
+import math
+
+_OPTIONAL_CLAIM_ITEMS = frozenset(
+    {
+        "lease_claim",
+        "finance_lease_liabilities",
+        "operating_lease_liabilities",
+        "short_term_investments",
+        "minority_interest",
+        "preferred_stock",
+        "nonoperating_assets",
+        "other_claims",
+    }
+)
+_ASSET_CLAIM_ITEMS = frozenset({"short_term_investments", "nonoperating_assets"})
+_REQUIRED_CLAIM_ITEMS = frozenset({"cash_and_equivalents", "total_debt", "diluted_shares"})
+_UNRESOLVED_CLAIM_STATUSES = frozenset({"missing_unresolved", "missing_immaterial"})
+
+
+def _is_finite_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _close_enough(left: float, right: float, *, rel: float = 1e-4, absolute: float = 1e-6) -> bool:
+    return abs(left - right) <= max(absolute, rel * max(abs(left), abs(right), 1.0))
+
+
+def validate_bounded_claim_evidence(
+    claims_bounds: dict | None,
+    *,
+    valuation: dict | None = None,
+    provenance: dict | None = None,
+    unresolved_required_claims: list[str] | None = None,
+) -> dict:
+    """Validate affirmative evidence that unresolved claims are completely and immaterially bounded.
+
+    Publication of an unfavourable optional-claim bridge requires positive evidence for: valid
+    claim identities, one complete applicable bound per unresolved claim, finite and correctly
+    ordered bounds/equity/per-share ranges, compatible valuation currency and millions scale,
+    an explicit materiality assessment with a finite threshold and base equity, no unresolved
+    required claims, and no unbounded claims. Missing legacy fields are never treated as
+    immaterial or ordered.
+    """
+    valuation = valuation or {}
+    provenance = provenance or {}
+    blockers: list[str] = []
+    checks: dict = {
+        "claim_identity_valid": False,
+        "applicable_bounds_complete": False,
+        "bounds_finite_nonnegative": False,
+        "bounds_correctly_ordered": False,
+        "currency_compatible": False,
+        "scale_compatible": False,
+        "materiality_explicit": False,
+        "no_unresolved_required_claims": False,
+        "no_unbounded_claims": False,
+    }
+    result = {
+        "valid": False,
+        "blockers": blockers,
+        "checks": checks,
+        "unresolved_items": [],
+        "total_claim_bound": None,
+        "material": True,
+        "bounded_range": None,
+    }
+    if not isinstance(claims_bounds, dict) or not claims_bounds:
+        blockers.append("claim_bounds_missing_or_legacy")
+        return result
+
+    unresolved_raw = claims_bounds.get("unresolved_items")
+    if not isinstance(unresolved_raw, list) or not unresolved_raw:
+        blockers.append("unresolved_items_missing_or_empty")
+        unresolved: list[str] = []
+    else:
+        unresolved = [item for item in unresolved_raw if isinstance(item, str) and item.strip()]
+        if len(unresolved) != len(unresolved_raw):
+            blockers.append("invalid_claim_identity_non_string_or_empty")
+        duplicates = sorted({item for item in unresolved if unresolved.count(item) > 1})
+        if duplicates:
+            blockers.append("duplicate_claim_identity:" + ",".join(duplicates))
+        invalid_items = sorted(
+            {item for item in unresolved if item not in _OPTIONAL_CLAIM_ITEMS or item in _REQUIRED_CLAIM_ITEMS}
+        )
+        if invalid_items:
+            blockers.append("invalid_or_required_claim_identity:" + ",".join(invalid_items))
+        checks["claim_identity_valid"] = bool(unresolved) and not invalid_items and not duplicates and len(unresolved) == len(unresolved_raw)
+    result["unresolved_items"] = unresolved
+
+    # No unresolved required claims: explicit required-claim argument plus claim statuses.
+    required_unresolved = sorted(set(unresolved_required_claims or []) & _REQUIRED_CLAIM_ITEMS)
+    actuals_statuses = ((provenance.get("actuals") or {}).get("claim_statuses") or {}) if isinstance(provenance, dict) else {}
+    if isinstance(actuals_statuses, dict):
+        for key in _REQUIRED_CLAIM_ITEMS:
+            if key in actuals_statuses and str(actuals_statuses.get(key)) in _UNRESOLVED_CLAIM_STATUSES:
+                required_unresolved.append(key)
+    required_unresolved = sorted(set(required_unresolved))
+    if required_unresolved:
+        blockers.append("unresolved_required_claims:" + ",".join(required_unresolved))
+    else:
+        checks["no_unresolved_required_claims"] = True
+
+    # No unbounded claims at all (a materiality verdict for an unbounded claim is impossible).
+    unbounded_items = claims_bounds.get("unbounded_items")
+    if unbounded_items:
+        blockers.append("unbounded_claims_present")
+    else:
+        checks["no_unbounded_claims"] = True
+
+    # Validate complete applicable bounds records.
+    claim_records = claims_bounds.get("claim_bounds")
+    asset_records = claims_bounds.get("asset_bounds")
+    if not isinstance(claim_records, list) or not isinstance(asset_records, list):
+        blockers.append("bound_lists_missing_or_malformed")
+        claim_records = claim_records if isinstance(claim_records, list) else []
+        asset_records = asset_records if isinstance(asset_records, list) else []
+    bounds_currency = str(claims_bounds.get("currency") or "").strip().upper() or None
+    bounds_unit = str(claims_bounds.get("unit") or "").strip() or None
+    bounds_scale = str(claims_bounds.get("scale") or "").strip().lower() or None
+    seen: dict[str, str] = {}
+    record_errors: list[str] = []
+    all_finite_nonnegative = True
+    claim_total = 0.0
+    asset_total = 0.0
+    for list_name, records, expected_role in (("claim_bounds", claim_records, "claim"), ("asset_bounds", asset_records, "asset")):
+        for index, record in enumerate(records):
+            if not isinstance(record, dict):
+                record_errors.append(f"{list_name}[{index}]:not_a_record")
+                all_finite_nonnegative = False
+                continue
+            item = record.get("item")
+            if not isinstance(item, str) or not item.strip() or item not in _OPTIONAL_CLAIM_ITEMS:
+                record_errors.append(f"{list_name}[{index}]:invalid_claim_identity")
+                continue
+            if item in seen:
+                record_errors.append(f"duplicate_bound:{item}")
+                continue
+            seen[item] = expected_role
+            expected_item_role = "asset" if item in _ASSET_CLAIM_ITEMS else "claim"
+            if expected_item_role != expected_role:
+                record_errors.append(f"role_mismatch:{item}:{list_name}")
+            bound = record.get("bound")
+            if not _is_finite_number(bound) or float(bound) < 0:
+                record_errors.append(f"non_finite_or_negative_bound:{item}")
+                all_finite_nonnegative = False
+            else:
+                if expected_role == "asset":
+                    asset_total += float(bound)
+                else:
+                    claim_total += float(bound)
+            method = str(record.get("method") or "").strip()
+            status = str(record.get("status") or "").strip()
+            if method == "unbounded" or status == "unbounded":
+                record_errors.append(f"unbounded_bound_item:{item}")
+            if not method and status != "not_a_claim":
+                record_errors.append(f"missing_bound_method:{item}")
+            if not str(record.get("basis") or "").strip():
+                record_errors.append(f"missing_bound_basis:{item}")
+            record_currency = str(record.get("currency") or "").strip().upper() or None
+            record_unit = str(record.get("unit") or "").strip() or None
+            if not record_currency or (bounds_currency and record_currency != bounds_currency):
+                record_errors.append(f"record_currency_mismatch:{item}")
+            if not record_unit or (bounds_unit and record_unit != bounds_unit):
+                record_errors.append(f"record_unit_mismatch:{item}")
+    if any(err.startswith("unbounded_bound_item:") for err in record_errors) and checks["no_unbounded_claims"]:
+        checks["no_unbounded_claims"] = False
+        if "unbounded_claims_present" not in blockers:
+            blockers.append("unbounded_claims_present")
+    expected_items = set(unresolved)
+    seen_items = set(seen)
+    missing_bounds = sorted(expected_items - seen_items)
+    extra_bounds = sorted(seen_items - expected_items)
+    if missing_bounds:
+        record_errors.append("missing_bounds:" + ",".join(missing_bounds))
+    if extra_bounds:
+        record_errors.append("unexpected_bounds:" + ",".join(extra_bounds))
+    checks["applicable_bounds_complete"] = not missing_bounds and not extra_bounds and bool(unresolved)
+    checks["bounds_finite_nonnegative"] = all_finite_nonnegative and not any(
+        err.startswith(("non_finite_or_negative_bound", "bound", "missing_bound")) and "basis" not in err for err in record_errors if "non_finite" in err or "negative_bound" in err
+    )
+    blockers.extend(record_errors)
+    if not checks["applicable_bounds_complete"]:
+        blockers.append("applicable_bounds_incomplete")
+
+    # Totals, finiteness and ordering / scale consistency.
+    total_claim = claims_bounds.get("total_claim_bound")
+    total_asset = claims_bounds.get("total_asset_bound")
+    base_equity = claims_bounds.get("base_equity_value")
+    low_equity = claims_bounds.get("low_equity_value")
+    high_equity = claims_bounds.get("high_equity_value")
+    low_ps = claims_bounds.get("low_value_per_share")
+    high_ps = claims_bounds.get("high_value_per_share")
+    shares = claims_bounds.get("shares")
+    numeric_fields = {
+        "total_claim_bound": total_claim,
+        "total_asset_bound": total_asset,
+        "base_equity_value": base_equity,
+        "low_equity_value": low_equity,
+        "high_equity_value": high_equity,
+        "low_value_per_share": low_ps,
+        "high_value_per_share": high_ps,
+        "shares": shares,
+    }
+    non_finite_fields = [name for name, value in numeric_fields.items() if not _is_finite_number(value)]
+    if non_finite_fields:
+        blockers.append("non_finite_or_missing_bounds_fields:" + ",".join(sorted(non_finite_fields)))
+    else:
+        result["total_claim_bound"] = float(total_claim)
+        if float(total_claim) < 0 or float(total_asset) < 0:
+            blockers.append("negative_bound_total")
+        if not _close_enough(float(total_claim), claim_total):
+            blockers.append("total_claim_bound_mismatch")
+        if not _close_enough(float(total_asset), asset_total):
+            blockers.append("total_asset_bound_mismatch")
+        if float(base_equity) <= 0 or float(shares) <= 0:
+            blockers.append("base_equity_or_shares_non_positive")
+        ordered = (
+            float(low_equity) <= float(base_equity) + 1e-6
+            and float(base_equity) <= float(high_equity) + 1e-6
+            and float(low_ps) <= float(high_ps) + 1e-9
+        )
+        scale_consistent = (
+            _close_enough(float(low_equity), float(low_ps) * float(shares))
+            and _close_enough(float(high_equity), float(high_ps) * float(shares))
+        )
+        base_ps = valuation.get("base_value_per_share")
+        if _is_finite_number(base_ps):
+            scale_consistent = scale_consistent and _close_enough(float(base_equity), float(base_ps) * float(shares))
+            ordered = ordered and float(low_ps) <= float(base_ps) + 1e-6 and float(base_ps) <= float(high_ps) + 1e-6
+        if not ordered:
+            blockers.append("bounds_not_correctly_ordered")
+        if not scale_consistent:
+            blockers.append("bounds_scale_inconsistent_with_equity_or_shares")
+        checks["bounds_correctly_ordered"] = ordered and scale_consistent
+        result["bounded_range"] = {
+            "low_value_per_share": float(low_ps),
+            "base_value_per_share": float(base_ps) if _is_finite_number(base_ps) else None,
+            "high_value_per_share": float(high_ps),
+            "low_equity_value": float(low_equity),
+            "high_equity_value": float(high_equity),
+        }
+
+    # Currency and scale compatibility with the valuation.
+    valuation_currency = str(valuation.get("valuation_currency") or valuation.get("currency") or "").strip().upper() or None
+    valuation_unit = str(valuation.get("unit") or "").strip() or None
+    expected_unit = valuation_unit or (f"{valuation_currency}_m" if valuation_currency else None)
+    currency_ok = bool(bounds_currency and valuation_currency and bounds_currency == valuation_currency)
+    if not bounds_currency:
+        blockers.append("bounds_currency_missing")
+    if not valuation_currency:
+        blockers.append("valuation_currency_missing")
+    if bounds_currency and valuation_currency and bounds_currency != valuation_currency:
+        blockers.append(f"bounds_currency_mismatch:{bounds_currency}!={valuation_currency}")
+    checks["currency_compatible"] = currency_ok
+    scale_ok = bool(bounds_unit and expected_unit and bounds_unit == expected_unit and bounds_scale in {"million", "millions", "m"})
+    if not bounds_unit or not expected_unit:
+        blockers.append("bounds_unit_missing")
+    if bounds_scale not in {"million", "millions", "m"}:
+        blockers.append("bounds_scale_not_millions")
+    if bounds_unit and expected_unit and bounds_unit != expected_unit:
+        blockers.append(f"bounds_unit_mismatch:{bounds_unit}!={expected_unit}")
+    checks["scale_compatible"] = scale_ok
+
+    # Explicit materiality assessment (missing must never imply immaterial).
+    materiality_assessed = claims_bounds.get("materiality_assessed")
+    threshold = claims_bounds.get("materiality_threshold")
+    materiality_basis = str(claims_bounds.get("materiality_basis") or "").strip()
+    material_flag = claims_bounds.get("claim_bounds_material")
+    materiality_problems: list[str] = []
+    if materiality_assessed is not True:
+        materiality_problems.append("materiality_assessed_missing")
+    if not _is_finite_number(threshold) or not (0 < float(threshold) < 1):
+        materiality_problems.append("materiality_threshold_invalid")
+    if not materiality_basis:
+        materiality_problems.append("materiality_basis_missing")
+    if not isinstance(material_flag, bool):
+        materiality_problems.append("claim_bounds_material_missing_or_non_boolean")
+    explicit_materiality = not materiality_problems
+    if explicit_materiality and _is_finite_number(base_equity) and _is_finite_number(total_claim):
+        computed_material = abs(float(total_claim)) > max(1e-6, float(threshold) * abs(float(base_equity)))
+        if material_flag is not computed_material:
+            materiality_problems.append("claim_bounds_material_inconsistent_with_threshold")
+            explicit_materiality = False
+        material = bool(computed_material)
+    else:
+        material = True
+    result["material"] = material
+    checks["materiality_explicit"] = explicit_materiality
+    blockers.extend(materiality_problems)
+    if explicit_materiality and material:
+        blockers.append("material_claim_bound")
+
+    result["valid"] = bool(not blockers and all(checks.values()))
+    return result
 
 def assess_eligibility(  # pylint: disable=too-many-locals
     *,
@@ -36,24 +330,25 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     cost_cap_refused = bool(valuation_reliability.get("central_estimate_refused"))
     bridge_conditional = bool((provenance.get("claims") or {}).get("bridge_conditional"))
     material_claim = bool(claims_bounds.get("claim_bounds_material"))
-    # WP5 (Milestone 7.5): an unresolved optional claim is only a conditional publication
-    # blocker when its bridge is material or unbounded. When the claim-bridge layer explicitly
-    # bounded every unresolved optional claim to an immaterial upper bound (below the materiality
-    # threshold, no unbounded items, point estimate not refused), the point estimate remains
-    # publishable with an explicit bounded-claim disclosure and manual-review flag rather than
-    # being withheld outright. Required-claim refusals arrive as point_estimate_refused/refused
-    # and are unaffected.
-    claim_bounds_evaluated = "unresolved_items" in claims_bounds and "point_estimate_refused" in claims_bounds
-    bounded_optional_claims = bool(
-        bridge_conditional
-        and claim_bounds_evaluated
-        and not material_claim
-        and not point_refused
+    # WP5 (Milestone 7.5, hardened): bounded-claim publication requires affirmative, validated
+    # evidence (valid identities, complete finite ordered bounds, compatible currency/scale,
+    # explicit materiality assessment, no unresolved required or unbounded claims). Missing
+    # materiality/bound fields never imply immateriality. Required-claim refusals arrive as
+    # point_estimate_refused/refused and are unaffected.
+    claim_bounds_validation = validate_bounded_claim_evidence(
+        claims_bounds,
+        valuation=valuation,
+        provenance=provenance,
+        unresolved_required_claims=unresolved_required,
     )
+    bounded_optional_claims = bool(bridge_conditional and claim_bounds_validation["valid"])
+    unresolved_claim_inputs = bool(claims_bounds.get("unresolved_items"))
+    unassessed_unresolved_claims = bool(unresolved_claim_inputs and not claim_bounds_validation["checks"].get("materiality_explicit"))
     conditional_valuation = bool(
         (bridge_conditional and not bounded_optional_claims)
         or material_claim
         or point_refused
+        or unassessed_unresolved_claims
         or provenance.get("fx_ads_low_confidence")
         or cost_cap_refused
     )
@@ -131,6 +426,8 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         flags_for_review.append("bounded_optional_claim_uncertainty")
     elif bridge_conditional:
         flags_for_review.append("conditional_claim_bridge")
+        if claim_bounds_validation["blockers"]:
+            flags_for_review.append("claim_bounds_validation_incomplete")
     if material_claim:
         flags_for_review.append("material_bounded_claim_uncertainty")
     if interim_gap:
@@ -190,6 +487,15 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         "point_estimate_publishable": point_estimate_publishable,
         "diagnostic_value_available": bool(valuation_mathematically_computed and not point_estimate_publishable),
         "conditional_valuation": conditional_valuation,
+        "claim_bounds_validation": {
+            "valid": claim_bounds_validation["valid"],
+            "blockers": list(claim_bounds_validation["blockers"]),
+            "checks": dict(claim_bounds_validation["checks"]),
+            "unresolved_items": list(claim_bounds_validation["unresolved_items"]),
+            "total_claim_bound": claim_bounds_validation["total_claim_bound"],
+            "material": claim_bounds_validation["material"],
+            "bounded_range": claim_bounds_validation["bounded_range"],
+        },
         "bounded_claim_uncertainty": bounded_optional_claims,
         "bounded_claim_uncertainty_details": {
             "unresolved_items": list(claims_bounds.get("unresolved_items") or []),
@@ -269,9 +575,14 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             "point_estimate_publishable": "A central point estimate may be published as an authoritative conclusion; false means any computed value is diagnostic only.",
             "conditional_valuation": "Value remains conditional on material/unbounded claims or low-confidence FX/ADS translation.",
             "bounded_claim_uncertainty": (
-                "Unresolved optional claims are fully bounded to an immaterial upper bound (no unbounded items, "
-                "point estimate not refused); the estimate is publishable with disclosure and manual review rather "
-                "than withheld."
+                "Unresolved optional claims are validated as completely and immaterially bounded (valid identities, "
+                "complete finite ordered bounds, compatible currency/scale, explicit materiality assessment, no "
+                "unresolved required/unbounded claims); the estimate is publishable with disclosure and manual "
+                "review rather than withheld."
+            ),
+            "claim_bounds_validation": (
+                "Structured affirmative validation evidence for bounded optional claims; missing materiality or bound "
+                "fields never imply immateriality."
             ),
             "eligible_for_portfolio_risk_analysis": (
                 "Valuation is financially defensible on reconciled financials (material economic inconsistencies "

@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import math
+
 
 def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valuation: dict) -> dict:
     claims = profile["claims"]
@@ -38,12 +40,25 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         "preferred_stock": lambda peer: _ratio(peer, "preferred_m"),
         "short_term_investments": lambda peer: _ratio(peer, "short_term_investments_m"),
     }
+    valuation_currency = str(valuation.get("valuation_currency") or valuation.get("currency") or profile.get("valuation_currency") or "").strip() or None
+    scale_unit = str(valuation.get("unit") or (f"{valuation_currency}_m" if valuation_currency else "")).strip() or None
     claim_bounds = []
     asset_bounds = []
     unbounded = []
     for key in unresolved:
         if key == "operating_lease_liabilities":
-            claim_bounds.append({"item": key, "bound": 0.0, "basis": "US GAAP operating lease remains operating expense; not an EV claim", "status": "not_a_claim"})
+            claim_bounds.append(
+                {
+                    "item": key,
+                    "bound": 0.0,
+                    "basis": "US GAAP operating lease remains operating expense; not an EV claim",
+                    "status": "not_a_claim",
+                    "method": "not_a_claim_bound",
+                    "role": "claim",
+                    "currency": valuation_currency,
+                    "unit": scale_unit,
+                }
+            )
             continue
         is_asset = key in {"short_term_investments", "nonoperating_assets"}
         stale_value = None
@@ -72,7 +87,10 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         if peer_values:
             ordered_ratios = sorted(peer_values)
             p75 = ordered_ratios[min(len(ordered_ratios) - 1, int(0.75 * (len(ordered_ratios) - 1) + 0.5))]
-            bound = p75 * revenue * 1.25
+            # Peer ratios are dimensionless and company revenue is in reporting currency; convert
+            # the bound into the valuation currency with the same reporting->valuation rate used
+            # for stale observations so bounds, base equity and per-share ranges share one scale.
+            bound = (p75 * revenue * 1.25) / rate if rate and rate > 0 else None
             if bound > 0:
                 basis = f"peer 75th-percentile {key} ratio {p75:.2%} of revenue x company revenue x 1.25 conservatism; peer count {len(peer_values)}"
                 method = "peer_ratio_bound"
@@ -98,6 +116,8 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
             "basis": basis,
             "method": method,
             "role": "asset" if is_asset else "claim",
+            "currency": valuation_currency,
+            "unit": scale_unit,
             "stale_observation": {"source": stale_source, "value": stale_value} if stale_value is not None else None,
             "direction_evidence": "not_used_stale_value_has_no_established_upper_bound_direction" if stale_value is not None and bound is None else None,
         }
@@ -111,13 +131,27 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
             claim_bounds.append(record)
     total_claim_bound = sum(max(0.0, float(row["bound"] or 0.0)) for row in claim_bounds)
     total_asset_bound = sum(max(0.0, float(row["bound"] or 0.0)) for row in asset_bounds)
-    shares = float(profile.get("shares") or 1.0)
-    base_equity = valuation.get("base_equity_value") or (float(valuation.get("base_value_per_share") or 0.0) * shares)
-    low_equity = base_equity - total_claim_bound
-    high_equity = base_equity + total_asset_bound
-    low_ps = low_equity / shares
-    high_ps = high_equity / shares
-    material_bound = abs(total_claim_bound) > max(1e-6, 0.15 * abs(base_equity)) if base_equity else False
+    shares_raw = profile.get("shares")
+    shares = float(shares_raw) if shares_raw is not None and math.isfinite(float(shares_raw)) and float(shares_raw) > 0 else None
+    base_equity_raw = valuation.get("base_equity_value")
+    base_equity = float(base_equity_raw) if base_equity_raw is not None and math.isfinite(float(base_equity_raw)) else None
+    if base_equity is None and shares is not None:
+        base_equity = float(valuation.get("base_value_per_share") or 0.0) * shares
+    materiality_assessed = bool(base_equity is not None and math.isfinite(base_equity) and base_equity > 0)
+    if materiality_assessed:
+        low_equity = base_equity - total_claim_bound
+        high_equity = base_equity + total_asset_bound
+        low_ps = low_equity / shares if shares is not None else None
+        high_ps = high_equity / shares if shares is not None else None
+        material_bound = abs(total_claim_bound) > max(1e-6, 0.15 * abs(base_equity))
+    else:
+        # Missing materiality inputs must not imply immateriality: keep order-safe placeholders
+        # that the eligibility validator rejects, and flag materiality explicitly unassessed.
+        low_equity = None
+        high_equity = None
+        low_ps = None
+        high_ps = None
+        material_bound = True
     refusal = bool(unbounded)
     return {
         "unresolved_items": unresolved,
@@ -131,6 +165,14 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         "high_equity_value": high_equity,
         "low_value_per_share": low_ps,
         "high_value_per_share": high_ps,
+        "shares": shares,
+        "shares_evidence": shares is not None,
+        "currency": valuation_currency,
+        "unit": scale_unit,
+        "scale": "millions",
+        "materiality_assessed": materiality_assessed,
+        "materiality_threshold": 0.15,
+        "materiality_basis": "total absolute claim bound vs 15% of base equity value",
         "claim_bounds_material": material_bound,
         "point_estimate_refused": refusal,
         "refusal_reasons": [f"unbounded_claim:{item['item']}" for item in unbounded] if refusal else [],

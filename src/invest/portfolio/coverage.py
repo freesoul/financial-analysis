@@ -1031,12 +1031,24 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
 
     # 14 publishable valuation (diagnostic != publishable; financials != valuation)
     intrinsic = _comp(assessment, "intrinsic_valuation") or {}
-    withheld = bool(
+    publication_evidence = assessment.get("publication_evidence") or {}
+    publication_publishable = publication_evidence.get("publishable") if isinstance(publication_evidence, dict) else None
+    valuation_withheld = bool(
         intrinsic.get("publication_status") == "withheld_authoritative_point_estimate"
         or intrinsic.get("reason") == "diagnostic_valuation_only_not_publishable"
         or eligibility.get("point_estimate_publishable") is False
-        or any(row.get("valuation_comparison_withheld") for row in listings)
     )
+    if isinstance(publication_publishable, bool):
+        # Affirmative publication evidence (WP1/WP5) governs the authoritative point estimate.
+        # A listing's price-vs-intrinsic comparison can be withheld separately for currency/ADR
+        # reasons without withholding the authoritative valuation itself.
+        withheld = bool(
+            valuation_withheld
+            or publication_evidence.get("withheld") is True
+            or publication_publishable is False
+        )
+    else:
+        withheld = bool(valuation_withheld or any(row.get("valuation_comparison_withheld") for row in listings))
     diagnostic_value = intrinsic.get("diagnostic_value_per_share")
     # Diagnostic-only requires an actual diagnostic artefact, not merely "not publishable".
     diagnostic_only = bool(
