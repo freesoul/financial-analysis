@@ -11,7 +11,7 @@ from pathlib import Path
 
 from invest.portfolio.accounting import compute_portfolio
 from invest.portfolio.costs import transaction_cost
-from invest.portfolio.counterfactuals import compare_alternatives, _plan_costs
+from invest.portfolio.counterfactuals import _plan_costs, compare_alternatives
 from invest.portfolio.decision_engine import _apply_tax_estimate, _effective_plan, _load_issuer_analysis
 from invest.portfolio.expected_returns import market_baseline_fallback
 from invest.portfolio.integrated import build_integrated_analysis
@@ -137,12 +137,8 @@ class CacheFallbackTests(unittest.TestCase):
             }
             (analyses / "fut.json").write_text(json.dumps(document), encoding="utf-8")
             redflags = {"issuers": [{"issuer_id": "FUT", "ticker": "FUT"}]}
-            self.assertIsNone(
-                _load_issuer_analysis(redflags, "FUT", cache_root=Path(tmp) / "cache", analyses_root=analyses, as_of_text="2026-12-25")
-            )
-            self.assertIsNotNone(
-                _load_issuer_analysis(redflags, "FUT", cache_root=Path(tmp) / "cache", analyses_root=analyses, as_of_text="2031-01-01")
-            )
+            self.assertIsNone(_load_issuer_analysis(redflags, "FUT", cache_root=Path(tmp) / "cache", analyses_root=analyses, as_of_text="2026-12-25"))
+            self.assertIsNotNone(_load_issuer_analysis(redflags, "FUT", cache_root=Path(tmp) / "cache", analyses_root=analyses, as_of_text="2031-01-01"))
 
     def test_unknown_future_schema_version_is_incompatible(self):
         document = {
@@ -285,10 +281,7 @@ class BaselineEligibilityAndIdentityTests(unittest.TestCase):
 
     def test_generic_baseline_is_not_valuation_driven_available(self):
         computed = self._computed()
-        assessments = [
-            {"issuer_id": sym, "industry": "Tech", "expected_return_bounded": market_baseline_fallback(0.05)}
-            for sym in ("A", "B")
-        ]
+        assessments = [{"issuer_id": sym, "industry": "Tech", "expected_return_bounded": market_baseline_fallback(0.05)} for sym in ("A", "B")]
         base = build_investable_base(computed, assessments)
         result = optimize_portfolio(base, assessments, baseline_return=0.05, methods=["current"])
         eligibility = result.get("economic_eligibility") or {}

@@ -21,7 +21,6 @@ from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .decision_engine import build_decision_report
 from .factors import economic_factor_exposure_analysis
-from .optimizer import build_investable_base
 from .research_orchestration import build_research_plan, execute_research_plan
 from .selective_inputs import build_selective_invalidation_plan
 from .stress import default_stress_scenarios, stress_test
@@ -155,7 +154,7 @@ def _summarize_stress(stress_result: dict | None, scenarios: list[str] | tuple[s
     }
 
 
-def _summarize_factors(factor_analysis: dict | None) -> dict:
+def _summarize_factors(factor_analysis: dict | None, *, nav: float | None = None) -> dict:
     if not factor_analysis:
         return {"status": "unavailable", "reason": "market data or factor inputs unavailable", "factor_exposures": {}, "shared_factors": []}
     rows = []
@@ -163,12 +162,16 @@ def _summarize_factors(factor_analysis: dict | None) -> dict:
     for factor_id, row in exposures.items():
         if not isinstance(row, dict):
             continue
+        allocated = row.get("allocated_exposure_base")
+        pct_nav = row.get("allocated_exposure_pct_nav")
+        if pct_nav is None and nav and allocated is not None:
+            pct_nav = float(allocated) / float(nav)
         rows.append(
             {
                 "factor_id": factor_id,
                 "label": row.get("label"),
-                "allocated_exposure_base": row.get("allocated_exposure_base"),
-                "allocated_exposure_pct_nav": row.get("allocated_exposure_pct_nav"),
+                "allocated_exposure_base": allocated,
+                "allocated_exposure_pct_nav": _round(pct_nav, 6),
                 "unresolved_risk": row.get("unresolved_risk"),
                 "positions": row.get("positions") or row.get("contributors"),
                 "evidence": row.get("evidence"),
@@ -188,9 +191,7 @@ def _summarize_factors(factor_analysis: dict | None) -> dict:
 
 
 def _company_findings(assessments: list[dict], decisions: dict | None = None) -> dict:
-    decisions_by_issuer = {
-        str(item.get("issuer_id") or item.get("ticker")): item for item in ((decisions or {}).get("decisions") or []) if isinstance(item, dict)
-    }
+    decisions_by_issuer = {str(item.get("issuer_id") or item.get("ticker")): item for item in ((decisions or {}).get("decisions") or []) if isinstance(item, dict)}
     categories: dict[str, dict] = {}
     per_issuer = []
     for assessment in assessments or []:
@@ -241,7 +242,11 @@ def _company_findings(assessments: list[dict], decisions: dict | None = None) ->
     return {
         "categories": {key: value for key, value in sorted(categories.items())},
         "per_issuer": per_issuer,
-        "note": "Red flags, management, guidance, thesis, capital allocation, financial quality, competitive position and economic validation are reported from the same acquisition used for expected returns; unavailable evidence is never treated as healthy.",
+        "note": (
+            "Red flags, management, guidance, thesis, capital allocation, financial quality, "
+            "competitive position and economic validation are reported from the same acquisition "
+            "used for expected returns; unavailable evidence is never treated as healthy."
+        ),
     }
 
 
@@ -267,9 +272,7 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                 "market_price": price.get("price"),
                 "market_price_currency": price.get("currency") or assessment.get("price_currency"),
                 "upside_to_base": _round(
-                    (float(intrinsic.get("base_value_per_share")) / float(price.get("price")) - 1.0)
-                    if _num(intrinsic.get("base_value_per_share")) and _num(price.get("price"))
-                    else None
+                    (float(intrinsic.get("base_value_per_share")) / float(price.get("price")) - 1.0) if _num(intrinsic.get("base_value_per_share")) and _num(price.get("price")) else None
                 ),
                 "uncertainty": {
                     "confidence_label": uncertainty.get("confidence_label"),
@@ -284,7 +287,11 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                 "unresolved_claims": intrinsic.get("unresolved_claims") or [],
             }
         )
-    return {"issuers": len(rows), "rows": rows, "note": "Valuation ranges preserve method dispersion, conditional status and unresolved claims; withheld valuations are not promoted to point estimates."}
+    return {
+        "issuers": len(rows),
+        "rows": rows,
+        "note": "Valuation ranges preserve method dispersion, conditional status and unresolved claims; withheld valuations are not promoted to point estimates.",
+    }
 
 
 def _expected_return_summary(assessments: list[dict], provenance: dict | None) -> dict:
@@ -382,9 +389,12 @@ def _limitations(report: dict, execution: dict, stress_summary: dict) -> list[st
     disclosures = report.get("disclosures") or {}
     fx_conversion = disclosures.get("fx_conversion") or {}
     if fx_conversion.get("status") == "incomplete" or (fx_conversion.get("missing_fx_error_count") or 0) > 0:
+        currencies_text = ", ".join(fx_conversion.get("currencies") or []) or "unknown"
         out.append(
             "FX conversion is incomplete: "
-            f"{fx_conversion.get('missing_fx_error_count')} missing-FX value(s) for currencies {', '.join(fx_conversion.get('currencies') or []) or 'unknown'} were excluded from base-currency NAV/weights; supply --market-data or FX rates. NAV and weights cover included lots only."
+            f"{fx_conversion.get('missing_fx_error_count')} missing-FX value(s) for currencies "
+            f"{currencies_text} were excluded from base-currency NAV/weights; supply --market-data "
+            "or FX rates. NAV and weights cover included lots only."
         )
     reconciliation_errors = [
         row
@@ -399,7 +409,6 @@ def _limitations(report: dict, execution: dict, stress_summary: dict) -> list[st
         out.append(f"{len(disclosures['stale_prices'])} price(s) are stale relative to the freshness threshold.")
     if disclosures.get("restricted_assets"):
         out.append("Restricted/locked assets are preserved and never sold or treated as spendable capital.")
-    coverage = (report.get("research") or {}).get("coverage_denominators") or {}
     root_causes = (report.get("research") or {}).get("missing_coverage_root_causes") or []
     nonempty = [row for row in root_causes if isinstance(row, dict) and row.get("issuers")]
     for row in nonempty[:8]:
@@ -413,7 +422,7 @@ def _limitations(report: dict, execution: dict, stress_summary: dict) -> list[st
         out.append("Integrated stress testing is unavailable because market data was not supplied; no zero-impact assumption is made.")
     provenance = (report.get("counterfactuals") or {}).get("expected_return_provenance") or (report.get("research") or {}).get("expected_return_provenance")
     if isinstance(provenance, dict):
-        company_fraction = (provenance.get("company_specific_weight_fraction") or provenance.get("company_specific_financial_research_weight_fraction"))
+        company_fraction = provenance.get("company_specific_weight_fraction") or provenance.get("company_specific_financial_research_weight_fraction")
         if company_fraction is not None and company_fraction < 0.5:
             out.append(f"Company-specific research covers only {float(company_fraction):.1%} of weighted expected return; the current portfolio is not presented as proven optimal.")
     if not out:
@@ -470,11 +479,7 @@ def build_integrated_analysis(
         base_currency=base_currency,
     )
     if refresh_missing and not force_refresh:
-        missing_ids = [
-            row.get("issuer_id") or row.get("ticker")
-            for row in (plan.get("issuers") or [])
-            if row.get("cache_status") not in {"available_current"}
-        ]
+        missing_ids = [row.get("issuer_id") or row.get("ticker") for row in (plan.get("issuers") or []) if row.get("cache_status") != "available_current"]
         if missing_ids:
             plan = build_research_plan(
                 computed,
@@ -555,7 +560,7 @@ def build_integrated_analysis(
             stress_summary = _summarize_stress(stress_result, selected_scenarios)
         except Exception as exc:  # pylint: disable=broad-except
             stress_summary = {"status": "error", "reason": f"{type(exc).__name__}: {str(exc)[:240]}", "scenarios": {}, "shared_factor_scenarios": {}}
-    factor_summary = _summarize_factors(factor_analysis)
+    factor_summary = _summarize_factors(factor_analysis, nav=_num((report.get("summary") or {}).get("nav")))
 
     # 5. Structured sections (all derived from the same canonical report values).
     assessments = report.get("security_assessments") or []
@@ -605,7 +610,11 @@ def build_integrated_analysis(
     economic_summary = {
         "factors": factor_summary,
         "stress": stress_summary,
-        "note": "Economic exposures and shared-factor stress scenarios are transmitted through the shared factor/dependency graph across all holdings; unresolved sensitivities are reported, never assumed to have zero impact.",
+        "note": (
+            "Economic exposures and shared-factor stress scenarios are transmitted through the "
+            "shared factor/dependency graph across all holdings; unresolved sensitivities are "
+            "reported, never assumed to have zero impact."
+        ),
     }
     strategic_summary = {
         **strategic,
@@ -634,7 +643,9 @@ def build_integrated_analysis(
         "enforcement": optimizer.get("constraint_enforcement"),
         "mandatory_constraints_satisfied": optimizer.get("mandatory_constraints_satisfied"),
         "unsatisfied_mandatory_constraints": optimizer.get("unsatisfied_mandatory_constraints"),
-        "note": "Each constraint has an explicit status: enforced, partially_enforced, unsupported or not_applicable. Unsupported mandatory constraints prevent authoritative recommendation publication.",
+        "note": (
+            "Each constraint has an explicit status: enforced, partially_enforced, unsupported or not_applicable. Unsupported mandatory constraints prevent authoritative recommendation publication."
+        ),
     }
     transaction_summary = report.get("rebalance") or {}
     trades_payload = transaction_summary.get("trades") if isinstance(transaction_summary.get("trades"), dict) else {}
@@ -671,7 +682,23 @@ def build_integrated_analysis(
         "status": report["status"],
         "sections": [{"id": idx, "title": title} for idx, title in REPORT_SECTIONS],
         "executive_summary": {
-            **{k: summary.get(k) for k in ("nav", "available_cash", "restricted_or_locked_value", "research_eligible_nav", "recommended_method", "counterfactual_selection", "counterfactual_status", "counterfactual_reason_code", "mandate_feasible", "feasibility_status", "mandatory_constraints_satisfied", "authoritative_recommendation_eligible")},
+            **{
+                k: summary.get(k)
+                for k in (
+                    "nav",
+                    "available_cash",
+                    "restricted_or_locked_value",
+                    "research_eligible_nav",
+                    "recommended_method",
+                    "counterfactual_selection",
+                    "counterfactual_status",
+                    "counterfactual_reason_code",
+                    "mandate_feasible",
+                    "feasibility_status",
+                    "mandatory_constraints_satisfied",
+                    "authoritative_recommendation_eligible",
+                )
+            },
             "coverage": coverage_overview,
             "research_plan_cost_estimate_eur": (plan.get("summary") or {}).get("estimated_expenditure_eur"),
             "research_execution_status": execution.get("status"),
@@ -705,7 +732,11 @@ def build_integrated_analysis(
             "asset_class_targets": construction.get("asset_class_targets"),
         },
         "fundamental_scenarios": {
-            "note": "Fundamental downside/central/upside scenarios and convergence cases come from the same company research expected-return engine; they are conditional on available distributions and evidence.",
+            "note": (
+                "Fundamental downside/central/upside scenarios and convergence cases come from the "
+                "same company research expected-return engine; they are conditional on available "
+                "distributions and evidence."
+            ),
             "security_assessments": [
                 {
                     "issuer_id": a.get("issuer_id"),
@@ -741,7 +772,9 @@ def build_integrated_analysis(
             "costs": {
                 "total_base": known_cost_total,
                 "trade_count": len(trade_list),
-                "per_trade": [{"symbol": t.get("symbol"), "side": t.get("side"), "cost_base": ((t.get("cost") or {}).get("total_base") if isinstance(t.get("cost"), dict) else None)} for t in trade_list],
+                "per_trade": [
+                    {"symbol": t.get("symbol"), "side": t.get("side"), "cost_base": ((t.get("cost") or {}).get("total_base") if isinstance(t.get("cost"), dict) else None)} for t in trade_list
+                ],
             },
             "tax": transaction_summary.get("tax") or trades_payload.get("tax"),
             "warnings": trades_payload.get("warnings") or transaction_summary.get("warnings"),
@@ -778,7 +811,7 @@ def _next_actions(report: dict, execution: dict, stress_summary: dict) -> list[s
     recommendation = (report.get("counterfactuals") or {}).get("recommendation") or {}
     if recommendation.get("selection") == "do_nothing" and recommendation.get("reason_code") == "insufficient_company_specific_research":
         actions.append("Complete company-specific research for material unresolved holdings before revising portfolio weights.")
-    if (execution.get("remaining_priorities") or []):
+    if execution.get("remaining_priorities") or []:
         actions.append("Resume deferred research in priority order within the remaining budget cap.")
     if (report.get("disclosures") or {}).get("stale_prices"):
         actions.append("Refresh stale prices/sessions before executing any transaction.")
@@ -828,7 +861,7 @@ def _nav(value):
 def render_integrated_markdown(report: dict) -> str:
     """Render the 22-section integrated report as Markdown from the canonical report object."""
     integrated = report.get("integrated") or {}
-    summary = (integrated.get("executive_summary") or {})
+    summary = integrated.get("executive_summary") or {}
     research = integrated.get("research") or {}
     plan = research.get("plan") or {}
     execution = research.get("execution") or {}
@@ -839,7 +872,10 @@ def render_integrated_markdown(report: dict) -> str:
         f"- As of: **{report.get('as_of')}** | Base currency: **{report.get('base_currency')}** | Status: **{report.get('status')}**",
         f"- NAV: **{_nav(summary.get('nav'))}** | Available cash: **{_nav(summary.get('available_cash'))}** | Restricted/locked: **{_nav(summary.get('restricted_or_locked_value'))}**",
         f"- Counterfactual selection: **{summary.get('counterfactual_selection')}** ({summary.get('counterfactual_status')}; {summary.get('counterfactual_reason_code')})",
-        f"- Mandate feasible: **{summary.get('mandate_feasible')}** | Feasibility: **{summary.get('feasibility_status')}** | Authoritative recommendation eligible: **{summary.get('authoritative_recommendation_eligible')}**",
+        (
+            f"- Mandate feasible: **{summary.get('mandate_feasible')}** | Feasibility: **{summary.get('feasibility_status')}** | "
+            f"Authoritative recommendation eligible: **{summary.get('authoritative_recommendation_eligible')}**"
+        ),
         "",
     ]
 
@@ -931,7 +967,7 @@ def render_integrated_markdown(report: dict) -> str:
     lines.append("")
     lines += _table(
         ["Funnel stage", "By issuer/NAV"],
-        [[stage, (funnel.get("stages") or {}).get(stage)] for stage in ((funnel.get("order") or []))],
+        [[stage, (funnel.get("stages") or {}).get(stage)] for stage in (funnel.get("order") or [])],
     )
     root_causes = [row for row in (coverage.get("root_causes") or []) if isinstance(row, dict) and row.get("issuers")]
     if root_causes:
@@ -1003,7 +1039,14 @@ def render_integrated_markdown(report: dict) -> str:
     lines += ["", "## 10. Fundamental scenarios", ""]
     lines.append((integrated.get("fundamental_scenarios") or {}).get("note") or "No fundamental scenarios available.")
     scenarios_rows = [
-        [a.get("issuer_id"), a.get("ticker"), (a.get("expected_return_bounded") or {}).get("downside"), (a.get("expected_return_bounded") or {}).get("expected_return"), (a.get("expected_return_bounded") or {}).get("upside"), (a.get("expected_return_bounded") or {}).get("confidence")]
+        [
+            a.get("issuer_id"),
+            a.get("ticker"),
+            (a.get("expected_return_bounded") or {}).get("downside"),
+            (a.get("expected_return_bounded") or {}).get("expected_return"),
+            (a.get("expected_return_bounded") or {}).get("upside"),
+            (a.get("expected_return_bounded") or {}).get("confidence"),
+        ]
         for a in ((integrated.get("fundamental_scenarios") or {}).get("security_assessments") or [])
     ]
     if scenarios_rows:
@@ -1076,7 +1119,15 @@ def render_integrated_markdown(report: dict) -> str:
         lines += _table(
             ["Scenario", "Loss base", "Loss % NAV", "Applicable", "Shared factor", "Unresolved % NAV", "Factor shocks"],
             [
-                [row.get("label") or name, row.get("loss_base"), row.get("loss_pct_nav"), row.get("applicable"), row.get("shared_factor_scenario"), row.get("unresolved_exposure_pct_nav"), row.get("factor_shocks")]
+                [
+                    row.get("label") or name,
+                    row.get("loss_base"),
+                    row.get("loss_pct_nav"),
+                    row.get("applicable"),
+                    row.get("shared_factor_scenario"),
+                    row.get("unresolved_exposure_pct_nav"),
+                    row.get("factor_shocks"),
+                ]
                 for name, row in stress_rows.items()
             ],
         )
@@ -1106,14 +1157,39 @@ def render_integrated_markdown(report: dict) -> str:
     lines += ["", "## 16. Feasibility and optimization methods", ""]
     lines += _table(
         ["Item", "Value"],
-        [[key, feasibility.get(key)] for key in ("feasibility_status", "mathematical_feasibility", "economic_eligibility", "implementation_feasibility", "recommendation_eligibility", "mandate_feasible", "mandate_infeasible_reasons", "mandatory_constraints_satisfied", "authoritative_recommendation_eligible", "pre_solve_conflicts")],
+        [
+            [key, feasibility.get(key)]
+            for key in (
+                "feasibility_status",
+                "mathematical_feasibility",
+                "economic_eligibility",
+                "implementation_feasibility",
+                "recommendation_eligibility",
+                "mandate_feasible",
+                "mandate_infeasible_reasons",
+                "mandatory_constraints_satisfied",
+                "authoritative_recommendation_eligible",
+                "pre_solve_conflicts",
+            )
+        ],
     )
     method_rows = ((feasibility.get("methods") or {}).items()) if isinstance(feasibility.get("methods"), dict) else []
     if method_rows:
         lines += [""]
         lines += _table(
             ["Method", "Expected return", "Volatility", "Turnover", "Cash", "Feasible", "Authoritative"],
-            [[name, m.get("expected_return"), m.get("volatility"), m.get("turnover_vs_current"), m.get("cash_weight"), m.get("feasible") if m.get("feasible") is not None else m.get("feasibility_status"), m.get("authoritative_recommendation_eligible")] for name, m in method_rows],
+            [
+                [
+                    name,
+                    m.get("expected_return"),
+                    m.get("volatility"),
+                    m.get("turnover_vs_current"),
+                    m.get("cash_weight"),
+                    m.get("feasible") if m.get("feasible") is not None else m.get("feasibility_status"),
+                    m.get("authoritative_recommendation_eligible"),
+                ]
+                for name, m in method_rows
+            ],
         )
 
     # 17 Constraints
@@ -1240,7 +1316,15 @@ def _integrated_sheets(report: dict) -> list[dict]:
             "name": "Research Plan",
             "rows": [["Rank", "Issuer", "Depth", "Cache status", "Priority score", "Estimated cost EUR", "Reason"]]
             + [
-                [row.get("priority_rank"), row.get("issuer_id") or row.get("ticker"), row.get("planned_depth"), row.get("cache_status"), row.get("priority_score"), (row.get("estimated") or {}).get("cost_eur"), row.get("priority_reason")]
+                [
+                    row.get("priority_rank"),
+                    row.get("issuer_id") or row.get("ticker"),
+                    row.get("planned_depth"),
+                    row.get("cache_status"),
+                    row.get("priority_score"),
+                    (row.get("estimated") or {}).get("cost_eur"),
+                    row.get("priority_reason"),
+                ]
                 for row in ((integrated.get("research") or {}).get("plan", {}).get("issuers") or [])
             ],
         },
@@ -1265,7 +1349,16 @@ def _integrated_sheets(report: dict) -> list[dict]:
             "name": "Expected Returns",
             "rows": [["Issuer", "Ticker", "Annual", "Downside", "Upside", "Basis", "Company specific", "Confidence"]]
             + [
-                [row.get("issuer_id"), row.get("ticker"), row.get("expected_return_annual"), row.get("downside"), row.get("upside"), row.get("canonical_return_basis"), row.get("company_specific"), row.get("confidence")]
+                [
+                    row.get("issuer_id"),
+                    row.get("ticker"),
+                    row.get("expected_return_annual"),
+                    row.get("downside"),
+                    row.get("upside"),
+                    row.get("canonical_return_basis"),
+                    row.get("company_specific"),
+                    row.get("confidence"),
+                ]
                 for row in ((integrated.get("expected_returns") or {}).get("rows") or [])
             ],
         },
@@ -1288,10 +1381,7 @@ def _integrated_sheets(report: dict) -> list[dict]:
         {
             "name": "Constraints",
             "rows": [["Constraint", "Status", "Mandatory", "Mechanism", "Reason"]]
-            + [
-                [key, row.get("status"), row.get("mandatory"), row.get("mechanism"), row.get("reason")]
-                for key, row in (((integrated.get("constraints") or {}).get("enforcement") or {}).items())
-            ],
+            + [[key, row.get("status"), row.get("mandatory"), row.get("mechanism"), row.get("reason")] for key, row in (((integrated.get("constraints") or {}).get("enforcement") or {}).items())],
         },
         {
             "name": "Counterfactuals",
@@ -1303,8 +1393,7 @@ def _integrated_sheets(report: dict) -> list[dict]:
         },
         {
             "name": "Provenance",
-            "rows": [["Item", "Value"]]
-            + [[key, value] for key, value in ((integrated.get("reproducibility") or {}).items()) if key not in {"selective_invalidation"}],
+            "rows": [["Item", "Value"]] + [[key, value] for key, value in ((integrated.get("reproducibility") or {}).items()) if key != "selective_invalidation"],
         },
     ]
     return sheets
@@ -1315,7 +1404,7 @@ def export_integrated_report(report: dict, path: str | Path, output_format: str 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     fmt = str(output_format or target.suffix.lstrip(".") or "json").casefold()
-    if fmt in {"json"}:
+    if fmt == "json":
         target.write_text(report_to_json(report), encoding="utf-8")
     elif fmt in {"md", "markdown"}:
         target.write_text(render_integrated_markdown(report), encoding="utf-8")
@@ -1335,7 +1424,7 @@ def write_integrated_reports(report: dict, *, out_dir: str | Path = ".cache/rebu
     base = "portfolio-analyze"
     paths: dict[str, str] = {}
     for output_format in formats:
-        if output_format in {"json"}:
+        if output_format == "json":
             path = out / f"{base}.json"
             path.write_text(report_to_json(report), encoding="utf-8")
         elif output_format in {"md", "markdown"}:

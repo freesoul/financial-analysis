@@ -1150,9 +1150,10 @@ def compute_portfolio(
         cash_by_key[key] = cash
     for key, cash in cash_by_key.items():
         currency = key[1]
-        if not str(cash.get("currency") or "").strip():
-            if any(abs(float(cash.get(field) or 0.0)) > 0 for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")):
-                issues.append(
+        if not str(cash.get("currency") or "").strip() and any(
+            abs(float(cash.get(field) or 0.0)) > 0 for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")
+        ):
+            issues.append(
                     {
                         "severity": "warning",
                         "type": "missing_cash_currency",

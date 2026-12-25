@@ -60,10 +60,7 @@ def transaction_cost(
     spread = notional * half_spread_bps / 10000.0
     slippage = notional * (_num(profile.get("slippage_bps")) or 0.0) / 10000.0
     fx_cost = 0.0
-    needs_fx = bool(
-        (trade_currency and currency and str(trade_currency).upper() != str(currency).upper())
-        or (base_currency and currency and str(base_currency).upper() != str(currency).upper())
-    )
+    needs_fx = bool((trade_currency and currency and str(trade_currency).upper() != str(currency).upper()) or (base_currency and currency and str(base_currency).upper() != str(currency).upper()))
     if needs_fx:
         fx_cost = notional * (_num(profile.get("fx_conversion_bps")) or 0.0) / 10000.0
     tax = notional * (_num(profile.get("transaction_tax_bps")) or 0.0) / 10000.0

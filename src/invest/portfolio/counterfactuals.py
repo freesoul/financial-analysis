@@ -179,11 +179,7 @@ def _return_basis_provenance(weights: dict[str, float], expected_returns: dict[s
             "weight": round(weight, 6),
             "weight_fraction": round(weight / total_weight, 6) if total_weight > 0 else None,
             "expected_return_contribution": (round(contribution, 6) if contribution is not None else None),
-            "share_of_covered_expected_return": (
-                round(contribution / covered_expected, 6)
-                if contribution is not None and abs(covered_expected) > 1e-9
-                else None
-            ),
+            "share_of_covered_expected_return": (round(contribution / covered_expected, 6) if contribution is not None and abs(covered_expected) > 1e-9 else None),
         }
     return {
         "basis": "weight_and_expected_return_contribution_by_provenance",
@@ -206,8 +202,7 @@ def _return_basis_provenance(weights: dict[str, float], expected_returns: dict[s
             for basis, weight in sorted(basis_weight.items())
         },
         "note": (
-            "Generic fallback and asset-class assumptions are labelled provenance, never company-specific research. "
-            "Unresolved exposures contribute no expected return (contribution None, never zero)."
+            "Generic fallback and asset-class assumptions are labelled provenance, never company-specific research. Unresolved exposures contribute no expected return (contribution None, never zero)."
         ),
     }
 
@@ -392,8 +387,7 @@ def _alternative_availability(mode: str, base: dict) -> tuple[bool, str | None, 
         if amount is None or amount <= 0:
             return (
                 False,
-                "contributions not provided: no positive contributions amount in base; "
-                "contributions_only requires new contributions (cash_only covers deploying existing available cash)",
+                ("contributions not provided: no positive contributions amount in base; contributions_only requires new contributions (cash_only covers deploying existing available cash)"),
                 "unavailable_no_contributions",
             )
         return True, None, "deploy_contributions_only_never_sell"
@@ -401,8 +395,7 @@ def _alternative_availability(mode: str, base: dict) -> tuple[bool, str | None, 
         if _strategic_targets(base) is None:
             return (
                 False,
-                "strategic target weights absent: base['strategic_target_weights'] not provided; "
-                "no strategic target manufactured",
+                ("strategic target weights absent: base['strategic_target_weights'] not provided; no strategic target manufactured"),
                 "unavailable_no_strategic_target",
             )
         return True, None, "explicit_strategic_target_weights"
@@ -503,7 +496,7 @@ def _reconstruct_post_trade(base: dict, current_weights: dict[str, float], plan:
     for sell in plan.get("sells") or []:
         asset_id = sell.get("asset_id")
         value = abs(_num(sell.get("value_base")) or 0.0)
-        cost = (_num((sell.get("cost") or {}).get("total_base")) if (sell.get("cost") or {}).get("total_base") is not None else (_num((sell.get("cost") or {}).get("total")) or 0.0))
+        cost = _num((sell.get("cost") or {}).get("total_base")) if (sell.get("cost") or {}).get("total_base") is not None else (_num((sell.get("cost") or {}).get("total")) or 0.0)
         known_tax = _num(((sell.get("tax") or {}).get("estimate") or {}).get("tax")) or 0.0
         weights[asset_id] = max(0.0, (_num(weights.get(asset_id)) or 0.0) - value / effective_nav)
         raised += value - cost - max(0.0, known_tax)
@@ -511,7 +504,7 @@ def _reconstruct_post_trade(base: dict, current_weights: dict[str, float], plan:
     for buy in plan.get("funded_buys") or []:
         asset_id = buy.get("asset_id")
         value = _num(buy.get("value_base")) or 0.0
-        cost = (_num((buy.get("cost") or {}).get("total_base")) if (buy.get("cost") or {}).get("total_base") is not None else (_num((buy.get("cost") or {}).get("total")) or 0.0))
+        cost = _num((buy.get("cost") or {}).get("total_base")) if (buy.get("cost") or {}).get("total_base") is not None else (_num((buy.get("cost") or {}).get("total")) or 0.0)
         weights[asset_id] = (_num(weights.get(asset_id)) or 0.0) + value / effective_nav
         spent += value + cost
         executed += 1
@@ -770,9 +763,10 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
         unresolved = scenario.get("unresolved_weight") or 0.0
         # Annualised uncertainty proxy for the improvement margin: expected-return uncertainty via vol
         # scaled by the horizon (1-sigma wealth) is too coarse; use the vol contribution to the delta.
-        improvement_margin = float(_pol("min_improvement_base", DEFAULT_POLICY["min_improvement_base"])) + float(
-            _pol("min_improvement_per_uncertainty", DEFAULT_POLICY["min_improvement_per_uncertainty"])
-        ) * (vol or 0.0) * math.sqrt(HORIZON_YEARS) * 0.1
+        improvement_margin = (
+            float(_pol("min_improvement_base", DEFAULT_POLICY["min_improvement_base"]))
+            + float(_pol("min_improvement_per_uncertainty", DEFAULT_POLICY["min_improvement_per_uncertainty"])) * (vol or 0.0) * math.sqrt(HORIZON_YEARS) * 0.1
+        )
         eligible = bool(scenario.get("recommendation_eligible", True))
         implemented = (scenario.get("executed_trades") or 0) > 0
         delta = (wealth - base_wealth) if (wealth is not None and base_wealth is not None) else None
@@ -877,7 +871,11 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
                 "estimates require explicit user review"
             )
             if not do_nothing_feasible:
-                reason_text += ". Current holdings also violate at least one hard constraint; feasible rebalancing solutions exist but cannot be recommended without sufficient company-specific research, so the violations require analyst review"
+                reason_text += (
+                    ". Current holdings also violate at least one hard constraint; feasible rebalancing solutions exist "
+                    "but cannot be recommended without sufficient company-specific research, so the violations require "
+                    "analyst review"
+                )
             if compat_reason:
                 reason_text += f". Additionally, material weights mix incompatible expected-return bases ({compat_reason}); no distributions are fabricated to force compatibility"
             return {
@@ -904,11 +902,7 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
             }
         active_modes = [mode for mode in rows if mode not in NO_ACTION_ALTERNATIVES]
         company_fraction = base_company_fraction
-        implemented_rows = [
-            rows[mode]
-            for mode in active_modes
-            if rows[mode]["available"] and rows[mode]["feasible"] and rows[mode]["implemented"] and rows[mode]["recommendation_eligible"]
-        ]
+        implemented_rows = [rows[mode] for mode in active_modes if rows[mode]["available"] and rows[mode]["feasible"] and rows[mode]["implemented"] and rows[mode]["recommendation_eligible"]]
         best_net_delta = max((row["delta_vs_no_action"] for row in implemented_rows if row["delta_vs_no_action"] is not None), default=None)
         best_gross_delta = None
         if best_net_delta is not None:
@@ -934,8 +928,7 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
         elif best_net_delta is not None and best_net_delta <= 0 and best_gross_delta is not None and best_gross_delta > 0:
             reason_code = "costs_exceed_expected_benefits"
             reason = (
-                "no feasible, eligible, implementable alternative improves NET wealth beyond the policy margin and risk "
-                "limits; transaction costs and known taxes exceed the expected gross benefits."
+                "no feasible, eligible, implementable alternative improves NET wealth beyond the policy margin and risk limits; transaction costs and known taxes exceed the expected gross benefits."
             )
         elif best_net_delta is not None and best_net_delta > 0:
             reason_code = "improvements_economically_insignificant"
@@ -951,10 +944,7 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
             )
         else:
             reason_code = "current_portfolio_preferable"
-            reason = (
-                "no feasible, eligible, implementable alternative improves NET wealth beyond the policy margin and risk "
-                "limits; the current portfolio is preferable on net wealth and risk."
-            )
+            reason = "no feasible, eligible, implementable alternative improves NET wealth beyond the policy margin and risk limits; the current portfolio is preferable on net wealth and risk."
         return {
             "selection": "do_nothing",
             "status": "feasible_do_nothing",

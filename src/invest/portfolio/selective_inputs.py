@@ -35,7 +35,7 @@ class ConsumerSpec:
     ai_role: bool = False
 
     @classmethod
-    def from_dict(cls, payload: dict) -> "ConsumerSpec":
+    def from_dict(cls, payload: dict) -> ConsumerSpec:
         """Build a spec from a JSON-serializable declaration."""
         issuers = payload.get("issuer_ids")
         factors = payload.get("factor_ids")
@@ -68,6 +68,7 @@ def default_consumers() -> list[dict]:
         {"consumer_key": "ai_role:adversarial_review", "kinds": ["price_only", "company_evidence", "corporate_action"], "scope": "portfolio", "ai_role": True},
         {"consumer_key": "ai_role:dependency", "kinds": ["macro_factor", "company_evidence"], "scope": "issuer_factor", "ai_role": True},
     ]
+
 
 SCHEMA = "m7_4_selective_invalidation_v1"
 
@@ -220,11 +221,7 @@ def build_selective_invalidation_plan(
     ai_reusable = sorted(entry["consumer_key"] for entry in unaffected if entry.get("ai_role"))
     ai_by_issuer = {}
     for issuer in issuers or []:
-        required = sorted(
-            entry["consumer_key"]
-            for entry in affected
-            if entry.get("ai_role") and (entry.get("affected_issuer_ids") is None or str(issuer) in entry.get("affected_issuer_ids", []))
-        )
+        required = sorted(entry["consumer_key"] for entry in affected if entry.get("ai_role") and (entry.get("affected_issuer_ids") is None or str(issuer) in entry.get("affected_issuer_ids", [])))
         all_roles = sorted(entry["consumer_key"] for entry in [*affected, *unaffected] if entry.get("ai_role"))
         ai_by_issuer[str(issuer)] = {
             "reanalysis_required_roles": required,

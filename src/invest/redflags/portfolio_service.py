@@ -1735,11 +1735,7 @@ def build_portfolio_report(
         # The unified research orchestrator already applied depth, budget and per-issuer
         # isolation; reuse its outcomes rather than acquiring a second time.
         outcomes = {
-            issuer["issuer_id"]: dict(
-                preacquired_outcomes.get(issuer["issuer_id"])
-                or {"analysis": None, "limitation": "research plan returned no analysis for this issuer."}
-            )
-            for issuer in eligible
+            issuer["issuer_id"]: dict(preacquired_outcomes.get(issuer["issuer_id"]) or {"analysis": None, "limitation": "research plan returned no analysis for this issuer."}) for issuer in eligible
         }
     else:
         outcomes = _acquire_analyses(

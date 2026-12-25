@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 import statistics
 import unittest
-from datetime import date
 
 from invest.portfolio.optimizer import build_investable_base, optimize_portfolio
 from invest.portfolio.security_covariance import build_security_covariance
@@ -109,8 +108,8 @@ class RiskUnitTests(unittest.TestCase):
         self.assertAlmostEqual(_portfolio_volatility(weights, {}, covariance), expected, places=12)
 
     def test_optimizer_consumes_security_covariance_key_from_decision_engine(self):
-        values_a = [100.0 * (1.02 ** i) for i in range(36)]
-        values_b = [50.0 * (1.01 ** i) for i in range(36)]
+        values_a = [100.0 * (1.02**i) for i in range(36)]
+        values_b = [50.0 * (1.01**i) for i in range(36)]
         rows_a = _monthly_closes(values_a)
         rows_b = _monthly_closes(values_b)
         positions = []

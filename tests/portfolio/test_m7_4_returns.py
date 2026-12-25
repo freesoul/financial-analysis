@@ -45,10 +45,7 @@ def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, 
     ev = sum(fcff[k] / df[k] for k in range(n)) + tv / df[-1]
     equity = ev - net_debt
     value_ps = equity / shares
-    rows = [
-        {"year": k + 1, "fcff": fcff[k], "nopat": fcff[k] * 0.8, "depreciation_amortization": fcff[k] * 0.2, "revenue": 100.0 * (1.02**k), "share_dilution_pct": 0.0}
-        for k in range(n)
-    ]
+    rows = [{"year": k + 1, "fcff": fcff[k], "nopat": fcff[k] * 0.8, "depreciation_amortization": fcff[k] * 0.2, "revenue": 100.0 * (1.02**k), "share_dilution_pct": 0.0} for k in range(n)]
     bridge = {"enterprise_value": ev, "equity_value": equity, "total_debt": net_debt, "diluted_shares": shares, "value_per_share": value_ps}
     eligibility = {"valuation_available": True}
     eligibility.update(eligibility_extra or {})
@@ -226,14 +223,10 @@ class CanonicalBasisTests(unittest.TestCase):
     def test_bounded_paths_carry_canonical(self):
         price_only = bounded_expected_return(investment_return_scenarios(_shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0)))
         self.assertEqual(price_only["canonical_return_basis"], "price_only_return")
-        verified = bounded_expected_return(
-            investment_return_scenarios(_shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.03))
-        )
+        verified = bounded_expected_return(investment_return_scenarios(_shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, dividend_yield=0.03)))
         self.assertEqual(verified["canonical_return_basis"], "verified_total_return")
         conditional = bounded_expected_return(
-            investment_return_scenarios(
-                _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, cost_of_equity=0.09, allow_implied_payout=True)
-            )
+            investment_return_scenarios(_shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.02, shares=100.0, cost_of_equity=0.09, allow_implied_payout=True))
         )
         self.assertEqual(conditional["canonical_return_basis"], "conditional_total_return")
         refused = bounded_expected_return({"status": "insufficient_evidence"})
@@ -243,9 +236,7 @@ class CanonicalBasisTests(unittest.TestCase):
 
 class HorizonTests(unittest.TestCase):
     def test_all_horizons_annualized_and_cumulative_with_uncertainty(self):
-        scenarios = investment_return_scenarios(
-            _shareholder_analysis(fcff=[8.0, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, dividend_yield=0.03)
-        )
+        scenarios = investment_return_scenarios(_shareholder_analysis(fcff=[8.0, 8.4, 8.8, 9.2, 9.6], wacc=0.08, terminal_growth=0.02, shares=100.0, dividend_yield=0.03))
         self.assertEqual(scenarios["horizons_supported"], [1, 3, 5, 10])
         self.assertEqual(scenarios["canonical_return_basis"], "verified_total_return")
         for horizon in (1, 3, 5, 10):
@@ -288,9 +279,7 @@ class PublicationInvariantTests(unittest.TestCase):
         self.assertEqual(bounded["canonical_return_basis"], "missing")
 
     def test_diagnostic_valuation_never_used(self):
-        analysis = _shareholder_analysis(
-            fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, eligibility_extra={"point_estimate_publishable": False}
-        )
+        analysis = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, eligibility_extra={"point_estimate_publishable": False})
         analysis["valuation"]["base_value_per_share"] = None
         analysis["diagnostic_valuation"] = {"base_value_per_share": 999.0}
         analysis["base_value_per_share_published"] = None
@@ -300,9 +289,7 @@ class PublicationInvariantTests(unittest.TestCase):
         self.assertFalse(bounded_expected_return(scenarios)["available"])
 
     def test_publishable_true_is_available(self):
-        analysis = _shareholder_analysis(
-            fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, eligibility_extra={"point_estimate_publishable": True}
-        )
+        analysis = _shareholder_analysis(fcff=[8.0] * 5, wacc=0.08, terminal_growth=0.0, shares=100.0, eligibility_extra={"point_estimate_publishable": True})
         bounded = bounded_expected_return(investment_return_scenarios(analysis))
         self.assertTrue(bounded["available"])
         self.assertTrue(bounded["company_specific"])
@@ -579,9 +566,7 @@ class CounterfactualAlternativesTests(unittest.TestCase):
 
     def test_contributions_only_uses_current_weights_and_never_sells(self):
         base, computed, cur = _actionable()
-        cf = _compare(
-            base, computed, cur, cur, {"issuer:A": _legacy_company(0.6, 0.2), "issuer:B": _legacy_company(-0.1, -0.2)}, base_extra={"contributions": 1000.0}
-        )
+        cf = _compare(base, computed, cur, cur, {"issuer:A": _legacy_company(0.6, 0.2), "issuer:B": _legacy_company(-0.1, -0.2)}, base_extra={"contributions": 1000.0})
         scenario = cf["alternatives"]["contributions_only"]
         self.assertTrue(scenario["available"])
         self.assertEqual(scenario["target_weights"], cur)
@@ -589,9 +574,7 @@ class CounterfactualAlternativesTests(unittest.TestCase):
     def test_strategic_adjustment_uses_explicit_targets(self):
         base, computed, cur = _actionable()
         supplied = {"issuer:A": 0.6, "issuer:B": 0.4}
-        cf = _compare(
-            base, computed, cur, cur, {"issuer:A": _legacy_company(0.1, 0.0), "issuer:B": _legacy_company(0.1, 0.0)}, base_extra={"strategic_target_weights": supplied}
-        )
+        cf = _compare(base, computed, cur, cur, {"issuer:A": _legacy_company(0.1, 0.0), "issuer:B": _legacy_company(0.1, 0.0)}, base_extra={"strategic_target_weights": supplied})
         scenario = cf["alternatives"]["strategic_adjustment"]
         self.assertTrue(scenario["available"])
         self.assertEqual(scenario["target_weights"], supplied)
@@ -617,9 +600,7 @@ class CounterfactualAlternativesTests(unittest.TestCase):
                 sell["tax"] = {"estimate": {"status": "unknown", "tax": None}}
             return plan
 
-        cf = _compare(
-            base, computed, cur, target, {"issuer:A": _legacy_company(0.6, 0.2), "issuer:B": _legacy_company(-0.1, -0.2)}, apply_tax=unknown_tax
-        )
+        cf = _compare(base, computed, cur, target, {"issuer:A": _legacy_company(0.6, 0.2), "issuer:B": _legacy_company(-0.1, -0.2)}, apply_tax=unknown_tax)
         apply_scenario = cf["alternatives"]["apply"]
         self.assertFalse(apply_scenario["tax_known"])
         self.assertFalse(apply_scenario["recommendation_eligible"])

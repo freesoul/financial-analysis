@@ -169,16 +169,8 @@ def _is_valuation_withheld(analysis: dict, valuation: dict) -> bool:
         return True
     if publication.get("authoritative_valuation_fields_withheld") is True:
         return True
-    has_diagnostic_calc = (
-        valuation.get("base_value_per_share") is not None
-        or analysis.get("base_value_per_share_conditional") is not None
-        or analysis.get("diagnostic_valuation") is not None
-    )
-    return bool(
-        analysis.get("point_estimate_justified") is False
-        and analysis.get("base_value_per_share_published") is None
-        and has_diagnostic_calc
-    )
+    has_diagnostic_calc = valuation.get("base_value_per_share") is not None or analysis.get("base_value_per_share_conditional") is not None or analysis.get("diagnostic_valuation") is not None
+    return bool(analysis.get("point_estimate_justified") is False and analysis.get("base_value_per_share_published") is None and has_diagnostic_calc)
 
 
 def _confidence_rank(label: str | None) -> float:
@@ -217,9 +209,7 @@ def _share_count_audit(analysis: dict, profile: dict, denominator_shares, denomi
     actuals: dict = {}
     for candidate in (
         profile.get("actuals"),
-        (((analysis.get("financial_package") or {}).get("company_inputs") or {}).get("actuals"))
-        if isinstance(analysis.get("financial_package"), dict)
-        else None,
+        (((analysis.get("financial_package") or {}).get("company_inputs") or {}).get("actuals")) if isinstance(analysis.get("financial_package"), dict) else None,
         analysis.get("actuals"),
     ):
         if isinstance(candidate, dict) and candidate:
@@ -256,16 +246,8 @@ def _share_count_audit(analysis: dict, profile: dict, denominator_shares, denomi
             "must not be described as diluted weighted-average shares."
         )
     note = None
-    if (
-        outstanding is not None
-        and weighted_average is not None
-        and denominator_shares
-        and abs(outstanding - weighted_average) / max(abs(weighted_average), 1e-9) > 0.02
-    ):
-        note = (
-            "Current shares outstanding and the diluted weighted-average valuation denominator differ materially; "
-            "both are preserved separately and are not interchangeable."
-        )
+    if outstanding is not None and weighted_average is not None and denominator_shares and abs(outstanding - weighted_average) / max(abs(weighted_average), 1e-9) > 0.02:
+        note = "Current shares outstanding and the diluted weighted-average valuation denominator differ materially; both are preserved separately and are not interchangeable."
     return {
         "valuation_denominator_shares": denominator_shares,
         "denominator_basis": denominator_basis,

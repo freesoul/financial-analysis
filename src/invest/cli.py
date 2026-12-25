@@ -1548,10 +1548,8 @@ def _portfolio_inputs(args, market_data: dict | None, analysis: dict | None = No
     offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
     raw_for_compute = inject_market_fx(raw, market_data) if market_data else raw
     if not offline and not raw_for_compute.get("fx_rates"):
-        try:
+        with contextlib.suppress(Exception):
             _auto_acquire_fx(raw_for_compute, as_of_date)
-        except Exception:  # pylint: disable=broad-except
-            pass
     computed = compute_portfolio(raw_for_compute, as_of=as_of_date, analysis_results=analysis or {}, market_data=market_data or None)
     return raw_for_compute, computed
 
@@ -1705,7 +1703,6 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
     portfolio_for_compute, computed = _portfolio_inputs(args, market_data or None, analysis)
     portfolio = portfolio_for_compute
     as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
-    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     factor_analysis = None
     try:
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
@@ -1789,7 +1786,6 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
     portfolio, computed = _portfolio_inputs(args, market_data or None, analysis)
     portfolio_for_compute = portfolio
     as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
-    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     factor_analysis = None
     try:
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
@@ -1856,7 +1852,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         report_path = Path(args.report)
         fmt = report_path.suffix.lstrip(".").casefold() or output_format
         export_integrated_report(report, report_path, fmt)
-    if output_format in {"json"}:
+    if output_format == "json":
         text = report_to_json(report)
     elif output_format in {"markdown", "md"}:
         text = render_integrated_markdown(report)

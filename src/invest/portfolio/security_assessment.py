@@ -408,7 +408,11 @@ def build_security_assessment(
                     "Intrinsic valuation comparison withheld: diagnostic valuation is not publishable."
                     if valuation_withheld
                     else (
-                        "Intrinsic valuation comparison withheld: listing currency differs from valuation currency and no verified currency/ADR conversion is available; issuer research reused without transferring price."
+                        (
+                            "Intrinsic valuation comparison withheld: listing currency differs from valuation "
+                            "currency and no verified currency/ADR conversion is available; issuer research reused "
+                            "without transferring price."
+                        )
                         if currency_mismatch
                         else "Listing-specific price/currency/adr ratio preserved; issuer research reused."
                     )

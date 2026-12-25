@@ -255,7 +255,13 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
         unit_base = (value_base / quantity) if quantity > 0 and value_base > 0 else (lots[0].get("market_price") or sell.get("price"))
         if any(lot.get("cost_basis_per_unit") is None for lot in lots):
             unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "cost basis missing for at least one tax lot; tax not assumed zero"}
-            sell["tax"] = {"rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")}, "estimate": unknown, "lot_gains": None, "lot_selection": "fifo", "reason": "insufficient_cost_basis"}
+            sell["tax"] = {
+                "rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")},
+                "estimate": unknown,
+                "lot_gains": None,
+                "lot_selection": "fifo",
+                "reason": "insufficient_cost_basis",
+            }
             tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information"})
             continue
         gain = lot_gains(lots, quantity, unit_base)
@@ -264,7 +270,13 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
         holding = min(months) if months else None
         if not gain["fifo"]["covered"]:
             unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "disposal exceeds documented lot quantity; uncovered gain tax not assumed zero"}
-            sell["tax"] = {"rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")}, "estimate": unknown, "lot_gains": gain, "lot_selection": "fifo", "reason": "insufficient_lot_quantity"}
+            sell["tax"] = {
+                "rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")},
+                "estimate": unknown,
+                "lot_gains": gain,
+                "lot_selection": "fifo",
+                "reason": "insufficient_lot_quantity",
+            }
             tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information", "realized_gain": gain["fifo"]["realized_gain"]})
             continue
         tax = disposal_tax(jurisdiction=jurisdiction, realized_gain=gain["fifo"]["realized_gain"], holding_months=holding, rules=rules)
@@ -377,9 +389,9 @@ def build_decision_report(
             return "legacy_schema", False
         if schema_status in {"incompatible", "incompatible_schema", "unsupported", "invalid"}:
             return "incompatible_schema", False
-        if schema_status in {"superseded"}:
+        if schema_status == "superseded":
             return "superseded_evidence", False
-        if "point_in_time" in rejection or "future" in rejection or "as_of" in rejection and "later" in rejection:
+        if "point_in_time" in rejection or "future" in rejection or ("as_of" in rejection and "later" in rejection):
             return "point_in_time_refused", False
         if "offline" in limitation.casefold():
             return "unavailable_offline", True
@@ -592,16 +604,8 @@ def build_decision_report(
     weight_bounds = _permission_weight_bounds(base, permissions_by_issuer)
     factor_exposure = _factor_exposure_for_base(base, factor_analysis)
     per_broker_cash = _per_broker_cash_weights(computed, _num(base.get("nav")) or 0.0)
-    restricted_assets = {
-        asset_id
-        for asset_id, holding in (base.get("holdings") or {}).items()
-        if isinstance(holding, dict) and (holding.get("restricted") or holding.get("investable") is False)
-    }
-    tradable_map = {
-        asset_id: bool(holding.get("investable", True) and not holding.get("restricted"))
-        for asset_id, holding in (base.get("holdings") or {}).items()
-        if isinstance(holding, dict)
-    }
+    restricted_assets = {asset_id for asset_id, holding in (base.get("holdings") or {}).items() if isinstance(holding, dict) and (holding.get("restricted") or holding.get("investable") is False)}
+    tradable_map = {asset_id: bool(holding.get("investable", True) and not holding.get("restricted")) for asset_id, holding in (base.get("holdings") or {}).items() if isinstance(holding, dict)}
     optimizer_result = optimize_portfolio(
         base,
         assessments,
@@ -720,7 +724,11 @@ def build_decision_report(
             "selection": "do_nothing",
             "status": "infeasible",
             "reason_code": "infeasible_mandate",
-            "reason": "mandate is infeasible: " + "; ".join(str(item) for item in (optimizer_result.get("mandate_infeasible_reasons") or optimizer_result.get("unsatisfied_mandatory_constraints") or ["no portfolio satisfies the hard constraints"]))[:800],
+            "reason": "mandate is infeasible: "
+            + "; ".join(
+                str(item)
+                for item in (optimizer_result.get("mandate_infeasible_reasons") or optimizer_result.get("unsatisfied_mandatory_constraints") or ["no portfolio satisfies the hard constraints"])
+            )[:800],
             "candidates": prior_rec.get("candidates") or {},
             "rejections": prior_rec.get("rejections") or {},
         }
@@ -773,9 +781,7 @@ def build_decision_report(
         as_of=as_of_text,
     )
     er_distribution = expected_return_distribution(assessments, optimizer_result)
-    research = _research_block(
-        assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution, counterfactual=counterfactual
-    )
+    research = _research_block(assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution, counterfactual=counterfactual)
     if research_plan_result is not None:
         research["research_plan"] = research_plan_result
     return {
@@ -814,9 +820,11 @@ def build_decision_report(
                 "proxy_variance": cov.get("proxy_variance"),
                 "fingerprint": correlation_fingerprint(cov) if cov.get("covariance") else None,
                 "stressed": cov.get("stressed", False),
+                "floor_correlation": cov.get("floor_correlation"),
                 "original_fingerprint": cov.get("original_fingerprint"),
                 "changed_pairs": cov.get("changed_pairs"),
             },
+            "stress_correlation": cov.get("floor_correlation") if cov.get("stressed") else None,
             "optimizer": {
                 "actionable": optimizer_result.get("actionable", False),
                 "recommended_method": optimizer_result.get("recommended_method"),
@@ -1249,7 +1257,11 @@ def _disclosures(portfolio: dict, computations: dict, *, as_of: str) -> dict:
                 else "All included lots cash were converted with available FX rates."
             ),
         },
-        "note": "Stale sessions/prices, missing FX conversion, missing transaction history and incomplete tax-lot data are disclosed explicitly; no decision is pretended executable when an input is stale or missing.",
+        "note": (
+            "Stale sessions/prices, missing FX conversion, missing transaction history and incomplete "
+            "tax-lot data are disclosed explicitly; no decision is pretended executable when an input is "
+            "stale or missing."
+        ),
     }
 
 
