@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..ai.pricing import MODEL_PRICING
+from ..ai.benchmark import reconstruct as _reconstruct
+from ..ai.pricing import MODEL_PRICING, compute_cost_usd, usd_to_eur
 from ..ai.usage_ledger import UsageLedger, aggregate
 from ..config import env
 
@@ -96,6 +97,7 @@ def _render_estimate(payload: dict) -> str:
 
 
 def handle_ai_usage(args) -> None:
+    """Print AI usage/expenditure from the ledger, optionally grouped."""
     root = Path(args.usage_root) if getattr(args, "usage_root", None) else default_usage_root()
     records = UsageLedger(root).read()
     result = aggregate(records, group_by=getattr(args, "by", None), period=getattr(args, "period", "all"))
@@ -104,6 +106,7 @@ def handle_ai_usage(args) -> None:
 
 
 def handle_ai_budget(args) -> None:
+    """Print the budget cap vs ledger spend and remaining."""
     root = Path(args.usage_root) if getattr(args, "usage_root", None) else default_usage_root()
     records = UsageLedger(root).read()
     agg = aggregate(records, period=getattr(args, "period", "month"))
@@ -131,6 +134,7 @@ def _cache_stats_from_metrics(metrics_path: Path) -> dict:
 
 
 def handle_ai_cache_stats(args) -> None:
+    """Print local HTTP cache hit rate and AI cache-source counts."""
     cache_dir = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(env("INVEST_CACHE_DIR") or ".cache/invest")
     metrics = {}
     for candidate in (cache_dir / "http" / "metrics.json", cache_dir / "metrics.json", cache_dir / "_ai_cache" / "metrics.json"):
@@ -161,8 +165,6 @@ def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, 
     Uses the per-ticker history from the usage ledger when available (for the requested ticker, nearest depth
     by call count); otherwise a conservative depth default. The upper bound applies ``margin`` to expected.
     """
-    from ..ai.pricing import compute_cost_usd, usd_to_eur
-
     model = model if model in MODEL_PRICING else "gpt-6.1-terra"
     profile = dict(_DEFAULT_DEPTH_PROFILE.get(depth, _DEFAULT_DEPTH_PROFILE["standard"]))
     basis = "depth_default"
@@ -199,12 +201,14 @@ def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, 
 
 
 def handle_ai_estimate(args) -> None:
+    """Print a dry-run cost estimate for a ticker (no billable inference)."""
     root = Path(args.usage_root) if getattr(args, "usage_root", None) else default_usage_root()
     payload = estimate_ticker(args.ticker, getattr(args, "research_depth", "standard"), usage_root=root, model=getattr(args, "model", "gpt-6.1-terra"))
     _emit(payload, output=getattr(args, "output", None), output_format=getattr(args, "output_format", "text"))
 
 
 def handle_ai_diagnostics(args) -> None:
+    """Print AI configuration and ledger diagnostics (privacy-safe)."""
     root = Path(args.usage_root) if getattr(args, "usage_root", None) else default_usage_root()
     ledger_path = UsageLedger(root).path
     records = UsageLedger(root).read()
@@ -225,14 +229,13 @@ def handle_ai_diagnostics(args) -> None:
 
 
 def handle_ai_benchmark(args) -> None:
+    """Reconstruct cost from a stored response cache (offline, no inference)."""
     # Offline: reconstruct from a stored response cache if given; never billable.
-    from scripts.ai_efficiency_benchmark import reconstruct  # type: ignore
-
     cache_root = Path(args.cache_root) if getattr(args, "cache_root", None) else None
     if cache_root is None:
         payload = {"command": "benchmark", "status": "no_cache_root", "note": "Pass --cache-root to reconstruct from stored responses."}
     else:
-        report = reconstruct(cache_root, getattr(args, "model", "gpt-6.1-terra"))
+        report = _reconstruct(cache_root, getattr(args, "model", "gpt-6.1-terra"))
         payload = {"command": "benchmark", **report}
     _emit(payload, output=getattr(args, "output", None), output_format=getattr(args, "output_format", "text"))
 

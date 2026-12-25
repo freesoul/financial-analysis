@@ -2184,14 +2184,11 @@ def _run_ai_roles(
         status["grounding"]["claims_checked"] += stats["claims_checked"]
         status["grounding"]["supported"] += stats["supported"]
 
-    def _cache_key(client: OpenAIClient) -> str:
-        return f"company_roles:{company['company_id']}"
-
     previous_key = getattr(ai_client, "prompt_cache_key", None) if ai_client is not None else None
     previous_stage = getattr(ai_client, "stage", None) if ai_client is not None else None
     previous_ticker = getattr(ai_client, "ticker", None) if ai_client is not None else None
     if ai_client is not None:
-        ai_client.prompt_cache_key = _cache_key(ai_client)
+        ai_client.prompt_cache_key = f"company_roles:{company['company_id']}"
         ai_client.stage = "company_research"
         ai_client.ticker = company.get("company_id")
     try:

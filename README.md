@@ -208,6 +208,32 @@ python3 -m invest providers status
 python3 -m invest replay report.json           # replay a saved report from its frozen manifest
 ```
 
+### AI usage, budget and cost efficiency (Milestone 7.3.5)
+
+AI expenditure and cache reuse are observable without any billable inference:
+
+```bash
+python3 -m invest ai usage                       # calls, tokens (incl. cached/reasoning), cost, retries
+python3 -m invest ai usage --period month --by role
+python3 -m invest ai usage --by stage            # per-analytical-stage cost attribution
+python3 -m invest ai budget                      # cap vs ledger spend and remaining
+python3 -m invest ai cache-stats                 # local HTTP cache hit rate + AI cache-source counts
+python3 -m invest ai estimate NFLX --research-depth deep   # dry-run EUR estimate (no inference)
+python3 -m invest ai diagnostics                 # ledger/model/budget config (privacy-safe)
+python3 -m invest ai benchmark --cache-root <response-cache>  # reconstruct cost offline
+```
+
+`analyze` gains `--estimate-only` (dry-run, constructs no AI client), `--no-ai-cache` (bypass the
+result cache; fresh provider calls), and `--max-ai-calls N` (hard call cap). Each analysis reports an
+`ai_efficiency` block (calls, calls-avoided-by-cache, cached/reasoning tokens, cost, local-cache savings,
+expensive stages, budget remaining). AI spend is tracked in a persistent, concurrency-safe ledger
+(`.cache/invest/ai/usage/ledger.jsonl`, override with `INVEST_AI_USAGE_ROOT`); entries contain only
+role/model/public ticker/tokens/cost — never prompts, evidence text, holdings or credentials. Provider
+prompt caching is exploited by keeping a stable prefix (the company-role shared context) and a stable
+`prompt_cache_key`, and a deterministic result cache keyed by analytical identity serves identical repeats at
+zero cost. `estimate`/`usage` never make billable calls.
+
+
 Most commands accept `--format text|json` (some add `markdown`/`mermaid`),
 `--output <file>` and `--as-of <ISO>` for point-in-time cutoffs. Run
 `invest <command> --help` for the full flag set (tolerances, covariance methods,

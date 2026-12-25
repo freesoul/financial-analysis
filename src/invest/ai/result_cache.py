@@ -23,11 +23,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-try:  # pragma: no cover - platform guard
-    import fcntl
-except ImportError:  # pragma: no cover
-    fcntl = None  # type: ignore[assignment]
-
 CACHE_FORMAT_VERSION = 1
 
 
@@ -37,6 +32,8 @@ def _sha(text: str) -> str:
 
 @dataclass(frozen=True)
 class ResultCacheEntry:
+    """One cached AI result with minimal provenance (privacy-safe)."""
+
     key: str
     role: str
     model: str
@@ -49,17 +46,21 @@ class AIConclusionCache:
     """File-backed, versioned cache of validated AI JSON payloads."""
 
     def __init__(self, root: Path | str) -> None:
+        """Create a cache rooted at ``root`` (entries live under ``ai/results``)."""
         self.root = Path(root) / "ai" / "results"
         self.enabled = True
 
     def key(self, *, model: str, role: str, prompt_version: str | None, system: str, user: str) -> str:
+        """Return the deterministic analytical-identity cache key for a request."""
         material = f"v{CACHE_FORMAT_VERSION}\0{model}\0{role}\0{prompt_version or ''}\0{system}\0{user}"
         return _sha(material)
 
     def _path(self, key: str) -> Path:
+        """Return the on-disk path for a cache key (2-char shard)."""
         return self.root / key[:2] / f"{key}.json"
 
     def get(self, key: str) -> dict | None:
+        """Return the cached payload for ``key`` or ``None`` on miss/corruption."""
         path = self._path(key)
         if not path.exists():
             return None
@@ -73,6 +74,7 @@ class AIConclusionCache:
         return payload if isinstance(payload, dict) else None
 
     def put(self, key: str, *, role: str, model: str, prompt_version: str | None, payload: dict) -> None:
+        """Store a validated payload under ``key`` (atomic, best-effort)."""
         if not self.enabled:
             return
         path = self._path(key)
@@ -93,6 +95,7 @@ class AIConclusionCache:
             pass
 
     def stats(self) -> dict:
+        """Return entry count and total bytes of the cache."""
         if not self.root.exists():
             return {"entries": 0, "bytes": 0}
         entries = 0

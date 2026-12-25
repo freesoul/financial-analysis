@@ -32,6 +32,7 @@ except ImportError:  # pragma: no cover - non-POSIX
 
 
 def utc_now_iso() -> str:
+    """Return the current UTC time as an ISO-8601 string with a Z suffix."""
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
@@ -59,6 +60,7 @@ class LedgerRecord:
     error: str
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the record as a plain dict."""
         return asdict(self)
 
 
@@ -206,7 +208,7 @@ def aggregate(
     }
 
 
-def _group_key(record: LedgerRecord, group_by: str) -> str:
+def _group_key(record: LedgerRecord, group_by: str) -> str:  # pylint: disable=too-many-return-statements
     if group_by == "role":
         return record.role
     if group_by == "model":
