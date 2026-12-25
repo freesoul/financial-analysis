@@ -925,6 +925,8 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
     software_present = bool(_SOFTWARE_RE.search(narrative)) or bool({"software", "cloud"} & tag_set) or bool(_SOFTWARE_INDUSTRY_RE.search(label_text))
     if _STREAMING_MEDIA_RE.search(narrative):
         add("media_streaming", _pattern_excerpt(_STREAMING_MEDIA_RE, narrative), strong=True)
+    elif re.fullmatch(r"\s*(?:streaming|streaming media|video streaming|streaming services?)\s*", narrative, re.IGNORECASE):
+        add("media_streaming", narrative.strip(), strong=True)
     elif "media" in tag_set and ("subscription" in tag_set or _MEDIA_INDUSTRY_RE.search(label_text)) and not software_present:
         add("media_streaming", "media + subscription/membership tags", strong="subscription" in tag_set)
     elif ("media" in tag_set or _MEDIA_INDUSTRY_RE.search(industry_text)) and not software_present:
@@ -1007,7 +1009,13 @@ def _canonical_segment_decision(segments) -> dict:
         if row["revenue_share"] is None and total_revenue > 0 and row["revenue"] is not None:
             row["revenue_share"] = round(row["revenue"] / total_revenue, 6)
         text = " ".join(part for part in (row["name"], row["description"], row["business_model"]) if part)
-        row["canonical_archetype"] = _select_canonical(_canonical_signals(tags=(), revenue_model_text=text, provider_description="", industry=text, business_text=""))[0]
+        signals = _canonical_signals(tags=(), revenue_model_text=text, provider_description="", industry=text, business_text="")
+        # A segment label alone (e.g. a software vendor's "Digital Media" segment) is metadata, not a
+        # mechanism: keep only strong mechanism signals before selecting the segment archetype.
+        for name in list(signals):
+            if not signals[name].get("strong"):
+                del signals[name]
+        row["canonical_archetype"] = _select_canonical(signals)[0]
     shared = [row for row in rows if row["revenue_share"] is not None]
     coverage = sum(float(row["revenue_share"]) for row in shared)
     if not shared or coverage < 0.9:
