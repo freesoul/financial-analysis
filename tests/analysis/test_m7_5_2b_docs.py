@@ -13,6 +13,22 @@ def _load(path: str) -> dict:
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
 
 
+class M752BCorrectnessPassDocumentationTests(unittest.TestCase):
+    def test_correctness_pass_report_matches_json(self):
+        payload = _load("docs/audit/m7_5_2b_correctness_pass.json")
+        report = (ROOT / "docs/audit/m7_5_2b_correctness_pass.md").read_text(encoding="utf-8")
+        before = payload["before_absence_correction"]
+        after = payload["after_absence_correction"]
+        self.assertEqual(before["resolved_claims_depending_solely_on_keyword_absence"]["minority_interest"]["issuers"], 13)
+        self.assertEqual(before["resolved_claims_depending_solely_on_keyword_absence"]["preferred_stock"]["issuers"], 8)
+        self.assertEqual(after["publishable_valuations"], 7)
+        self.assertEqual(after["valuations_withheld_after_absence_correction"], ["ASML", "META", "MSFT"])
+        self.assertEqual(after["minority_resolved"]["issuers"], 28)
+        self.assertEqual(after["preferred_resolved"]["issuers"], 29)
+        for phrase in ("ASML, MSFT, META", "79.35%", "73.09%", "66.55%", "36.68%", "30.43%"):
+            self.assertIn(phrase, report)
+
+
 class M752BDocumentationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

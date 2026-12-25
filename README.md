@@ -104,7 +104,19 @@ Documentation: `docs/02_development_plan/milestone_7.5.2.md`, `docs/audit/m7_5_2
 `m7_5_2_financial_coverage.md`, `m7_5_2_acquisition_root_causes.md`, `m7_5_2_financial_accuracy.md`,
 `m7_5_2_component_testing.md`, `m7_5_2_component_testing_guide.md` and `m7_5_2_publishable_provenance.json`.
 
-insert## Requirements
+insert### Milestone 7.5.2B correctness pass (absence evidence, cutoff, production integration)
+
+Correctness-only pass: absence of claim terminology no longer becomes verified zero/economic inapplicability; absence
+is accepted only when corroborated by complete primary statements/equity composition. Hardcoded `2026-12-25` cutoff
+fallback removed (missing/malformed cutoffs fail explicitly; current mode needs an explicit timestamp). Shared
+production preparation now connects recovery, reconciliation, claim assessment and completeness into ordinary
+`invest analyze`, `acquire-financials` and cached-loading paths. Honest before/after: independent reconciliation
+36/47 (79.35% NAV; 37 grade A plus one reported UNH NCI inconsistency), minority resolved 28 (73.09% NAV), preferred
+resolved 29 (66.55% NAV), conventional FCFF 9/38 applicable (36.68% applicable NAV), publishable valuations 7
+(30.43% NAV); ASML/MSFT/META withheld because previous eligibility relied on absence-only preferred inference.
+Details: `docs/audit/m7_5_2b_correctness_pass.md`.
+
+## Requirements
 
 - Python **3.11+**
 - **No runtime dependencies** — standard library only.

@@ -39,6 +39,7 @@ from .disclosed_sensitivities import extract_disclosed_sensitivities
 from .economic_validation import run_adversarial_review, validate_economic_forecast
 from .eligibility import assess_eligibility
 from .evidence import run_initial_acquisition
+from .financial_reconciliation import prepare_financial_package_evidence
 from .financials import acquire_financial_package
 from .geopolitical import investigate_geopolitical_exposure
 from .guidance import (
@@ -259,7 +260,16 @@ def _valuation_refusal_from_error(exc: ValidationError) -> dict:
 def _unresolved_required_claims(actuals: dict) -> list[str]:
     """Required bridge claims that a verified valuation would refuse (missing is never zero)."""
     statuses = actuals.get("claim_statuses") or {}
-    return [key for key in REQUIRED_CLAIM_KEYS if actuals.get(key) is None or statuses.get(key) in {"missing_unresolved", "missing_immaterial"}]
+    unresolved_statuses = {
+        "missing_unresolved",
+        "missing_immaterial",
+        "no_disclosure_detected",
+        "incomplete_document_extraction",
+        "unresolved_material_uncertainty",
+        "conflicting",
+        "stale",
+    }
+    return [key for key in REQUIRED_CLAIM_KEYS if actuals.get(key) is None or statuses.get(key) in unresolved_statuses]
 
 
 def _missing_claim_refusal(exc: ValidationError, actuals: dict) -> str | None:
@@ -1533,6 +1543,23 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         allow_fmp=bool(market.get("fmp_available", True)),
         reference=reference,
     )
+    # Production integration: newly acquired packages receive the same shared recovery,
+    # non-circular reconciliation, capital-claim assessment and completeness preparation as
+    # cached portfolio research (no duplicate developer-only implementation).
+    _store = getattr(http, "store", None)
+    _cache_root = getattr(_store, "directory", None) or Path(".cache/invest/analyze")
+    _prepared_document, _evidence_assessment = prepare_financial_package_evidence(
+        {
+            "identity": {**identity, "ticker": ticker, "exchange": exchange or market.get("exchange"), "reporting_currency": reporting_currency},
+            "as_of": as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
+            "financial_package": financial_package,
+        },
+        package=financial_package,
+        cache_root=_cache_root,
+        as_of=as_of,
+    )
+    financial_package = _prepared_document["financial_package"]
+    financial_package["financial_evidence_assessment"] = _evidence_assessment
     fq = financial_package["financial_data_quality"]
     reporting_currency_fp = str(financial_package.get("reporting_currency") or "").upper()
     price_currency_fp = str(market.get("price_currency") or "").upper()

@@ -34,6 +34,7 @@ from ..statements.inline_statements import (
     reconcile_inline_statements,
 )
 from ..valuation.data import infer_reporting_currency
+from .financial_reconciliation import prepare_financial_package_evidence
 from .financials import acquire_financial_package
 
 _DEFAULT_SOURCE_PATH = Path(__file__).resolve().parents[3] / "config" / "issuer_report_sources.json"
@@ -44,6 +45,14 @@ _DOCUMENT_URL_FIELDS = ("report_url", "package_url", "json_url", "xhtml_url", "d
 
 def _text(value: Any) -> str:
     return str(value or "").strip()
+
+
+def _cache_root_for(http: CachedHttpClient, cache_dir: str | Path | None) -> Path:
+    if cache_dir:
+        return Path(cache_dir)
+    store = getattr(http, "store", None)
+    directory = getattr(store, "directory", None)
+    return Path(directory) if directory is not None else Path(".cache/invest/analyze")
 
 
 def _norm_key(value: Any) -> str:
@@ -466,11 +475,23 @@ def acquire_financials(
                     allow_fmp=False,
                     statement_mode=statement_mode,
                 )
+                cache_root = _cache_root_for(http, cache_dir)
+                prepared_document, _evidence_assessment = prepare_financial_package_evidence(
+                    {
+                        "identity": identity,
+                        "as_of": as_of_dt.isoformat(),
+                        "financial_package": package,
+                    },
+                    package=package,
+                    cache_root=cache_root,
+                    as_of=as_of_dt,
+                )
+                package = prepared_document["financial_package"]
                 actuals = (package.get("company_inputs") or {}).get("actuals") or {}
-                reconciliation = reconcile_inline_statements(actuals)
+                reconciliation = (package.get("financial_data_quality") or {}).get("statement_reconciliation") or reconcile_inline_statements(actuals)
                 quality = package.setdefault("financial_data_quality", {})
                 quality["statement_reconciliation"] = reconciliation
-                package["completeness"] = assess_statement_completeness(package)
+                package["completeness"] = package.get("completeness") or assess_statement_completeness(package)
                 result["package"] = package
                 result["completeness"] = package["completeness"]
                 result["status"] = (
@@ -612,7 +633,19 @@ def acquire_financials(
                 "instrument_kind": "depositary_receipt" if identity.get("adr") else identity.get("instrument_kind"),
                 "source": "verified issuer identity + primary report metadata",
             }
-            package["completeness"] = assess_statement_completeness(package)
+            cache_root = _cache_root_for(http, cache_dir)
+            prepared_document, _evidence_assessment = prepare_financial_package_evidence(
+                {
+                    "identity": identity,
+                    "as_of": as_of_dt.isoformat(),
+                    "financial_package": package,
+                },
+                package=package,
+                cache_root=cache_root,
+                as_of=as_of_dt,
+            )
+            package = prepared_document["financial_package"]
+            package["completeness"] = package.get("completeness") or assess_statement_completeness(package)
             result["package"] = package
             result["completeness"] = package["completeness"]
             result["status"] = "acquired" if package["completeness"].get("usable_for_fundamental_analysis") else ("partial_statements" if package["completeness"].get("categories") else "unavailable")

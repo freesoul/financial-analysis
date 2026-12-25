@@ -24,6 +24,28 @@ from ..valuation.data import extract_sec_company_inputs
 
 _SEC_FACTOR_TOLERANCE = 0.005
 _MATERIALITY_THRESHOLD = 0.15
+UNRESOLVED_CLAIM_STATUSES = {
+    "missing_unresolved",
+    "missing_and_unresolved",
+    "missing_immaterial",
+    "unavailable_assumed_zero",
+    "conflicting",
+    "stale",
+    "no_disclosure_detected",
+    "incomplete_document_extraction",
+    "unresolved_material_uncertainty",
+}
+RESOLVED_CLAIM_STATUSES = {
+    "directly_verified",
+    "independently_derived",
+    "explicitly_zero",
+    "verified_zero",
+    "verified",
+    "economically_inapplicable",
+    "already_included_elsewhere",
+    "evidence_bounded_immaterial",
+    "independently_corroborated_absence",
+}
 _INDUSTRIAL_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock", "lease_liabilities")
 _BANK_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock")
 _REIT_PRIORITY_CLAIMS = ("minority_interest", "preferred_stock", "lease_liabilities")
@@ -141,34 +163,134 @@ _PREFERRED_ZERO_PATTERNS = (
     r"preferred\s+stock.{0,220}?none\s+(?:issued|outstanding)",
     r"preferred\s+stock.{0,220}?none\s+issued\s+and\s+outstanding",
     r"no\s+preferred\s+shares?\s+(?:are\s+|were\s+)?(?:subscribed|issued|outstanding)",
+    r"no\s+preference\s+shares?\s+(?:are\s+|were\s+)?(?:subscribed|issued|outstanding)",
     r"preferred\s+stock\s*[:\-]\s*(?:none|—|-)",
     r"preferred\s+(?:stock|shares).{0,160}?(?:issued\s+and\s+outstanding|outstanding)\s*[:\-]?\s*(?:none|—|-)",
+    r"preferred\s+(?:stock|shares)[^.]{0,140}?\b(?:none|no\s+shares)\b[^.]{0,80}?(?:issued|outstanding)",
 )
 _NCI_EXPLICIT_ZERO_PATTERNS = (
-    r"no\s+(?:non-?controlling|minority)\s+interests?",
+    r"no\s+(?:non-?controlling|minority|outside)\s+(?:interests?|shareholders?|stockholders?|ownership)",
     r"no\s+(?:non-?controlling|minority)\s+interest\s+(?:in|exists?)",
-    r"(?:does\s+not|do\s+not|did\s+not)\s+have\s+(?:any\s+)?(?:non-?controlling|minority)\s+interests?",
-    r"(?:non-?controlling|minority)\s+interests?[^.]{0,120}(?:were\s+not\s+material|is\s+not\s+material|not\s+material)",
+    r"(?:does\s+not|do\s+not|did\s+not)\s+have\s+(?:any\s+)?(?:non-?controlling|minority)\s+(?:interests?|shareholders?|stockholders?|ownership)",
+    r"(?:non-?controlling|minority)\s+(?:interests?|shareholders?|stockholders?)[^.]{0,120}(?:were\s+not\s+material|is\s+not\s+material|not\s+material)",
 )
+_PREFERRED_FINANCIAL_TERM = re.compile(r"preferred\s+(?:stock|shares|equity)|preference\s+shares?", re.IGNORECASE)
+_NCI_FINANCIAL_TERM = re.compile(
+    r"non-?controlling\s+(?:interests?|shareholders?|stockholders?|ownership|equity)"
+    r"|\bminority\s+(?:interests?|shareholders?|stockholders?)\b"
+    r"|\bNCI\b"
+    r"|redeemable\s+(?:non-?controlling|minority)\s+(?:interests?|equity)"
+    r"|\boutside\s+(?:shareholders?|stockholders?|ownership)\b",
+    re.IGNORECASE,
+)
+
+
+def _statement_completeness_markers(plain_text: str) -> dict:
+    """Detect whether the supplied text contains sufficiently complete primary statements."""
+    balance_sheet = bool(
+        re.search(r"total\s+assets", plain_text, re.IGNORECASE) and re.search(r"total\s+(?:liabilities|equity|shareholders\W{0,2}\s+equity|stockholders\W{0,2}\s+equity)", plain_text, re.IGNORECASE)
+    )
+    income_statement = bool(re.search(r"(?:net\s+income|net\s+loss|profit\s+for\s+the|statements?\s+of\s+(?:operations|income|profit))", plain_text, re.IGNORECASE))
+    cash_flow = bool(re.search(r"cash\s+flows?|operating\s+activities", plain_text, re.IGNORECASE))
+    return {
+        "balance_sheet": balance_sheet,
+        "income_statement": income_statement,
+        "cash_flow": cash_flow,
+        "complete": bool(balance_sheet and income_statement and cash_flow),
+    }
 
 
 def extract_filing_claim_text_evidence(plain_text: str) -> dict:
-    """Deterministically extract preferred/NCI evidence from an audited annual report text."""
+    """Deterministically extract preferred/NCI evidence from audited annual-report text.
+
+    A keyword non-match is never treated as a verified zero or as economic inapplicability. Absence
+    yields either ``independently_corroborated_absence`` (only when the supplied document contains
+    complete primary financial statements and the claim term is absent from the full document),
+    ``incomplete_document_extraction`` when the statement structure is incomplete, or
+    ``no_disclosure_detected`` when the term appears without extractable zero/value evidence.
+    """
     evidence: dict = {}
+    markers = _statement_completeness_markers(plain_text)
+    nci_term_present = bool(_NCI_FINANCIAL_TERM.search(plain_text))
+    preferred_term_present = bool(_PREFERRED_FINANCIAL_TERM.search(plain_text))
+
+    # Equity section detection (used as corroborating composition evidence for preferred claims).
+    equity_mentions = [m.start() for m in re.finditer(r"(?:total\s+)?(?:stockholders|shareholders)\s*'?\s*equity", plain_text, re.IGNORECASE)]
+    section = ""
+    for position in equity_mentions:
+        window = plain_text[max(0, position - 2800) : position + 3200]
+        if re.search(r"common\s+stock|share\s+capital|ordinary\s+shares", window, re.IGNORECASE) and re.search(
+            r"retained\s+earnings|additional\s+paid|share\s+premium|accumulated\s+other", window, re.IGNORECASE
+        ):
+            section = window
+            break
+    if not section and equity_mentions:
+        start = max(0, equity_mentions[-1] - 3500)
+        section = plain_text[start : equity_mentions[-1] + 500]
+    equity_section_complete = bool(section and re.search(r"common\s+stock|share\s+capital|ordinary\s+shares", section, re.IGNORECASE))
+
+    # Preferred stock evidence.
+    matched_zero = False
     for pattern in _PREFERRED_ZERO_PATTERNS:
         match = re.search(pattern, plain_text, re.IGNORECASE)
         if match:
             evidence["preferred_stock"] = {
                 "status": "explicitly_zero",
-                "basis": "annual report disclosure: preferred shares issued/outstanding are zero",
+                "basis": "annual report disclosure: preferred/preference shares issued or outstanding are zero",
                 "snippet": plain_text[max(0, match.start() - 100) : match.end() + 160][:400],
                 "source": "annual_filing_text",
+                "value_m": 0.0,
+                "document_complete": markers["complete"],
             }
+            matched_zero = True
             break
+    if not matched_zero:
+        preferred_in_section = bool(equity_section_complete and _PREFERRED_FINANCIAL_TERM.search(section or ""))
+        preferred_outside = bool(preferred_term_present and not preferred_in_section)
+        if preferred_term_present or preferred_in_section:
+            evidence["preferred_stock"] = {
+                "status": "no_disclosure_detected",
+                "basis": (
+                    "preferred/preference share terminology appears in the annual report"
+                    + (" outside the selected equity section" if preferred_outside else "")
+                    + " but no explicit zero or outstanding value evidence was extracted"
+                ),
+                "snippet": (section or plain_text)[:350],
+                "source": "annual_filing_text",
+                "value_m": None,
+                "term_outside_equity_section": preferred_outside,
+                "document_complete": markers["complete"],
+            }
+        elif not markers["complete"] or not equity_section_complete:
+            evidence["preferred_stock"] = {
+                "status": "incomplete_document_extraction",
+                "basis": ("preferred share term absent from incomplete document/equity-section extraction; absence cannot establish zero or inapplicability"),
+                "snippet": (section or plain_text)[:300],
+                "source": "annual_filing_text_absence_review",
+                "value_m": None,
+                "document_complete": markers["complete"],
+                "equity_section_complete": equity_section_complete,
+            }
+        else:
+            evidence["preferred_stock"] = {
+                "status": "independently_corroborated_absence",
+                "basis": (
+                    "complete audited primary statements and balance-sheet equity composition contain no "
+                    "preferred/preference share class or term; absence corroborated by complete disclosure structure, "
+                    "not treated as a verified numeric zero"
+                ),
+                "snippet": section[:350],
+                "source": "annual_filing_text_complete_disclosure_review",
+                "value_m": None,
+                "document_complete": True,
+                "equity_section_complete": True,
+            }
+
+    # Minority / non-controlling interest evidence.
+    matched_nci_zero = False
     for pattern in _NCI_EXPLICIT_ZERO_PATTERNS:
         match = re.search(pattern, plain_text, re.IGNORECASE)
         if match:
-            # "not material" is qualitative, not a numeric zero.
             snippet = plain_text[max(0, match.start() - 100) : match.end() + 160][:400]
             if "not material" in snippet.casefold():
                 evidence["minority_interest"] = {
@@ -177,6 +299,7 @@ def extract_filing_claim_text_evidence(plain_text: str) -> dict:
                     "snippet": snippet,
                     "source": "annual_filing_text",
                     "value_m": None,
+                    "document_complete": markers["complete"],
                 }
             else:
                 evidence["minority_interest"] = {
@@ -185,56 +308,44 @@ def extract_filing_claim_text_evidence(plain_text: str) -> dict:
                     "snippet": snippet,
                     "source": "annual_filing_text",
                     "value_m": 0.0,
+                    "document_complete": markers["complete"],
                 }
+            matched_nci_zero = True
             break
-    if "minority_interest" not in evidence:
-        nci_present = bool(re.search(r"non-?controlling\s+interests?|\bminority\s+interests\b", plain_text, re.IGNORECASE))
-        if not nci_present:
+    if not matched_nci_zero:
+        if nci_term_present:
             evidence["minority_interest"] = {
-                "status": "economically_inapplicable",
-                "basis": "audited annual report text contains no noncontrolling/minority interest line or note; no NCI evidence exists in the financial statements",
+                "status": "no_disclosure_detected",
+                "basis": (
+                    "annual report mentions noncontrolling/minority interest terminology (including possible alternative wording) but no explicit zero, balance, or reconciliation was extracted"
+                ),
+                "snippet": None,
+                "source": "annual_filing_text",
+                "value_m": None,
+                "document_complete": markers["complete"],
+            }
+        elif not markers["complete"]:
+            evidence["minority_interest"] = {
+                "status": "incomplete_document_extraction",
+                "basis": ("noncontrolling/minority interest term absent from incomplete primary-statement extraction; absence cannot establish zero or inapplicability"),
                 "snippet": None,
                 "source": "annual_filing_text_absence_review",
-                "value_m": 0.0,
+                "value_m": None,
+                "document_complete": False,
             }
         else:
-            evidence.setdefault(
-                "minority_interest",
-                {
-                    "status": "missing_and_unresolved",
-                    "basis": "annual report mentions noncontrolling/minority interests but no recoverable balance was extracted",
-                    "source": "annual_filing_text",
-                },
-            )
-    if "preferred_stock" not in evidence:
-        # Look at the equity section of the balance sheet, not unrelated investing text.
-        equity_mentions = [m.start() for m in re.finditer(r"(?:total\s+)?(?:stockholders|shareholders)\s*'?\s*equity", plain_text, re.IGNORECASE)]
-        section = ""
-        for position in equity_mentions:
-            window = plain_text[max(0, position - 2800) : position + 3200]
-            if re.search(r"common\s+stock|share\s+capital|ordinary\s+shares", window, re.IGNORECASE) and re.search(
-                r"retained\s+earnings|additional\s+paid|share\s+premium|accumulated\s+other", window, re.IGNORECASE
-            ):
-                section = window
-                break
-        if not section and equity_mentions:
-            start = max(0, equity_mentions[-1] - 3500)
-            section = plain_text[start : equity_mentions[-1] + 500]
-        if section and not re.search(r"preferred\s+(?:stock|shares)|preference\s+shares", section, re.IGNORECASE):
-            evidence["preferred_stock"] = {
-                "status": "economically_inapplicable",
-                "basis": "audited consolidated balance-sheet equity section presents no preferred/preference share class; absence of an outstanding obligation supported by full statement review",
-                "snippet": section[:350],
-                "source": "annual_filing_text_equity_section_review",
-                "value_m": 0.0,
+            evidence["minority_interest"] = {
+                "status": "independently_corroborated_absence",
+                "basis": (
+                    "complete audited primary statements contain no noncontrolling/minority interest term, line or note; "
+                    "absence corroborated by complete disclosure structure, not treated as a verified numeric zero"
+                ),
+                "snippet": None,
+                "source": "annual_filing_text_complete_disclosure_review",
+                "value_m": None,
+                "document_complete": True,
             }
-        elif re.search(r"authorized\s+(?:share\s+capital\s+includes[^.]{0,120})?preference\s+shares|authorized\s+preferred\s+stock", plain_text, re.IGNORECASE):
-            evidence["preferred_stock"] = {
-                "status": "economically_inapplicable",
-                "basis": "preferred/preference shares are authorized only; no issued or outstanding preferred obligation disclosed",
-                "source": "annual_filing_text_authorized_only_review",
-                "value_m": 0.0,
-            }
+
     if "short_term_investments" not in evidence:
         embedded = re.search(
             r"(?:other\s+current\s+assets[^.]{0,240}short-term\s+investments|short-term\s+investments[^.]{0,240}other\s+current\s+assets)",
@@ -315,7 +426,7 @@ def _merge_actuals(
     for key, status in fresh_statuses.items():
         if key in {"nonoperating_assets", "other_claims"}:
             continue
-        if statuses.get(key) in {None, "missing_unresolved", "missing_immaterial", "unavailable_assumed_zero"} and status:
+        if statuses.get(key) in {None, *UNRESOLVED_CLAIM_STATUSES} and status:
             statuses[key] = status
     fresh_evidence = fresh_actuals.get("claim_evidence") or {}
     evidence = actuals.setdefault("claim_evidence", {})
@@ -343,8 +454,15 @@ def recover_frozen_financial_evidence(
     *,
     package: dict | None = None,
     cache_root: str | Path = ".cache/invest/analyze",
+    as_of: str | datetime | None = None,
+    current_run_timestamp: str | datetime | None = None,
 ) -> tuple[dict, dict]:
-    """Refresh missing observations and claim evidence of a frozen document from cached public facts."""
+    """Refresh missing observations and claim evidence of a frozen document from cached public facts.
+
+    A historical analysis requires its actual supplied analytical cutoff. Missing or malformed
+    cutoffs fail explicitly (no fixed-date fallback). Current-mode callers must provide an
+    explicitly established ``current_run_timestamp``.
+    """
     load_dotenv()
     corrected = copy.deepcopy(document)
     pkg = package if isinstance(package, dict) else corrected.get("financial_package") or {}
@@ -356,21 +474,39 @@ def recover_frozen_financial_evidence(
     ci = pkg.setdefault("company_inputs", {})
     fdq = pkg.setdefault("financial_data_quality", {})
     filing = _filing_document_for_package(pkg)
-    as_of_raw = corrected.get("as_of") or fdq.get("as_of") or "2026-12-25"
-    try:
-        as_of = datetime.fromisoformat(str(as_of_raw))
-        as_of = as_of if as_of.tzinfo else as_of.replace(tzinfo=UTC)
-    except ValueError:
-        as_of = datetime(2026, 12, 25, tzinfo=UTC)
-    cik = _text(identity.get("cik") or ci.get("cik") or filing.get("cik"))
+    as_of_raw = as_of if as_of is not None else (corrected.get("as_of") or fdq.get("as_of"))
+    cutoff_source = "supplied_analytical_cutoff" if as_of is not None else "document_as_of"
+    if as_of_raw is None and current_run_timestamp is not None:
+        as_of_raw = current_run_timestamp
+        cutoff_source = "explicit_current_run_timestamp"
     recovery = {
         "executed": False,
         "cache_root": str(cache_root),
+        "status": "not_started",
         "sec_facts_recovered": [],
         "filing_text_claim_evidence": [],
         "conflicts": [],
         "notes": [],
     }
+    if as_of_raw is None:
+        recovery["status"] = "missing_analytical_cutoff"
+        recovery["notes"].append("missing_analytical_cutoff: no supplied as_of or explicit current_run_timestamp; no fixed-date substitute used")
+        ci["financial_evidence_recovery"] = recovery
+        corrected.setdefault("financial_evidence_recovery", recovery)
+        return corrected, recovery
+    try:
+        cutoff = as_of_raw if isinstance(as_of_raw, datetime) else datetime.fromisoformat(str(as_of_raw))
+        cutoff = cutoff if cutoff.tzinfo else cutoff.replace(tzinfo=UTC)
+    except ValueError:
+        recovery["status"] = "malformed_analytical_cutoff"
+        recovery["notes"].append(f"malformed_analytical_cutoff:{as_of_raw}")
+        ci["financial_evidence_recovery"] = recovery
+        corrected.setdefault("financial_evidence_recovery", recovery)
+        return corrected, recovery
+    recovery["cutoff"] = cutoff.isoformat()
+    recovery["cutoff_source"] = cutoff_source
+    as_of = cutoff
+    cik = _text(identity.get("cik") or ci.get("cik") or filing.get("cik"))
     if cik:
         cache_dir = _find_sec_cache_dir(Path(cache_root), cik)
         if cache_dir is not None:
@@ -403,6 +539,7 @@ def recover_frozen_financial_evidence(
                         },
                     )
                     recovery["executed"] = True
+                    recovery["status"] = "executed"
                     recovery["sec_facts_recovered"] = merge["recovered"]
                     recovery["conflicts"].extend(merge["conflicts"])
                     recovery["sec_cache_dir"] = str(cache_dir)
@@ -432,6 +569,16 @@ def recover_frozen_financial_evidence(
             targets = [ci.setdefault("actuals", {})]
             if isinstance(ci.get("reconciliation_actuals"), dict):
                 targets.append(ci["reconciliation_actuals"])
+
+            def _package_statements_complete(target: dict) -> bool:
+                has_balance = bool(
+                    (target.get("total_assets") is not None or target.get("assets") is not None)
+                    and (target.get("stockholders_equity") is not None or target.get("equity") is not None or target.get("equity_including_nci") is not None)
+                )
+                has_income = bool(target.get("revenue") is not None or target.get("operating_income") is not None) and target.get("net_income") is not None
+                has_cash_flow = target.get("operating_cash_flow") is not None
+                return bool(has_balance and has_income and has_cash_flow)
+
             for target in targets:
                 claim_evidence = target.setdefault("claim_evidence", {})
                 statuses = target.setdefault("claim_statuses", {})
@@ -440,13 +587,45 @@ def recover_frozen_financial_evidence(
                     current_value = target.get(claim)
                     if current_value is not None or current_status in {"verified", "verified_zero", "explicitly_zero", "independently_derived"}:
                         continue
-                    claim_evidence[claim] = {**record, "filing_body": str(body)}
                     status = record.get("status")
+                    effective = dict(record)
+                    if status == "independently_corroborated_absence":
+                        statements_complete = _package_statements_complete(target)
+                        if claim == "preferred_stock":
+                            preferred_tag_present = any(
+                                target.get(key) is not None
+                                for key in (
+                                    "preferred_stock",
+                                    "preferred_stock_shares_authorized",
+                                    "preferred_stock_shares_issued",
+                                    "preferred_stock_shares_outstanding",
+                                )
+                            )
+                            corroborated = bool(statements_complete and not preferred_tag_present)
+                        else:
+                            nci_tag_present = any(
+                                target.get(key) is not None for key in ("minority_interest", "equity_including_nci", "noncontrolling_interest_income", "redeemable_noncontrolling_interest")
+                            )
+                            corroborated = bool(statements_complete and not nci_tag_present)
+                        if not corroborated:
+                            effective["status"] = "no_disclosure_detected" if nci_tag_present or preferred_tag_present else "incomplete_document_extraction"
+                            effective["basis"] = "text absence not corroborated by complete package financial statements/tags; retained as unresolved/no-disclosure instead of zero/inapplicable"
+                            effective["value_m"] = None
+                            status = effective["status"]
+                    claim_evidence[claim] = {**effective, "filing_body": str(body)}
                     if status == "explicitly_zero":
                         target[claim] = 0.0
                         statuses[claim] = "verified_zero"
-                    elif status in {"economically_inapplicable", "evidence_bounded_immaterial"}:
+                    elif status in {
+                        "economically_inapplicable",
+                        "evidence_bounded_immaterial",
+                        "independently_corroborated_absence",
+                        "no_disclosure_detected",
+                        "incomplete_document_extraction",
+                        "unresolved_material_uncertainty",
+                    }:
                         statuses[claim] = status
+                    text_evidence[claim] = effective
             for claim, record in text_evidence.items():
                 recovery["filing_text_claim_evidence"].append({"claim": claim, "status": record.get("status"), "value_m": record.get("value_m")})
             for metric, record in numeric_evidence.items():
@@ -862,10 +1041,16 @@ def _claim_value_and_status(actuals: dict, claim: str) -> tuple[float | None, st
     basis = str(record.get("basis") or "")
     if status in {"explicitly_zero", "verified_zero"}:
         return 0.0, "explicitly_zero", basis
-    if status in {"economically_inapplicable", "already_included_elsewhere"}:
-        return 0.0, status, basis
-    if status == "evidence_bounded_immaterial":
-        return 0.0, "evidence_bounded_immaterial", basis
+    if status in {
+        "economically_inapplicable",
+        "already_included_elsewhere",
+        "evidence_bounded_immaterial",
+        "independently_corroborated_absence",
+        "no_disclosure_detected",
+        "incomplete_document_extraction",
+        "unresolved_material_uncertainty",
+    }:
+        return None, status, basis
     if status == "independently_derived":
         return value, "independently_derived", basis
     if status in {"conflicting", "stale"}:
@@ -888,7 +1073,7 @@ def assess_capital_claims(
     package = document.get("financial_package") if isinstance(document.get("financial_package"), dict) else document_or_package
     package = package if isinstance(package, dict) else {}
     ci = package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {}
-    actuals = ci.get("actuals") if isinstance(ci.get("actuals"), dict) else {}
+    actuals = ci.get("reconciliation_actuals") if isinstance(ci.get("reconciliation_actuals"), dict) else (ci.get("actuals") if isinstance(ci.get("actuals"), dict) else {})
     quality = package.get("financial_data_quality") if isinstance(package.get("financial_data_quality"), dict) else {}
     valuation = valuation if isinstance(valuation, dict) else document.get("valuation") if isinstance(document.get("valuation"), dict) else {}
     if not actuals:
@@ -1031,15 +1216,15 @@ def assess_capital_claims(
 
     # Equity bridge requirement sets by business model.
     priority_keys = _BANK_PRIORITY_CLAIMS if business_model == "bank" else (_REIT_PRIORITY_CLAIMS if business_model == "reit" else _INDUSTRIAL_PRIORITY_CLAIMS)
-    unresolved_priority = [key for key in priority_keys if claims.get(key, {}).get("status") in {"missing_and_unresolved", "conflicting", "stale"}]
+    unresolved_priority = [key for key in priority_keys if claims.get(key, {}).get("status") in UNRESOLVED_CLAIM_STATUSES]
     debt_status = claims["financial_debt"]["status"]
     cash_status = claims["cash_and_equivalents"]["status"]
     short_inv_status = claims["short_term_investments"]["status"]
-    cash_investments_ok = cash_status not in {"missing_and_unresolved", "conflicting"} and (
-        short_inv_status not in {"missing_and_unresolved", "conflicting"} or claims.get("cash_and_investments", {}).get("status") in {"directly_verified", "independently_derived"}
+    cash_investments_ok = cash_status not in UNRESOLVED_CLAIM_STATUSES and (
+        short_inv_status not in UNRESOLVED_CLAIM_STATUSES or claims.get("cash_and_investments", {}).get("status") in {"directly_verified", "independently_derived"}
     )
     bridge_ready = bool(
-        debt_status not in {"missing_and_unresolved", "conflicting"}
+        debt_status not in UNRESOLVED_CLAIM_STATUSES
         and cash_investments_ok
         and not unresolved_priority
         and (actuals.get("shares_outstanding") is not None or actuals.get("diluted_shares") is not None)
@@ -1137,7 +1322,7 @@ def assess_capital_claims(
             raw_total_equity = actuals.get("stockholders_equity") if actuals.get("stockholders_equity") is not None else actuals.get("equity")
     book_equity_total = _num(raw_total_equity)
     book_common_floor = None
-    if book_equity_total is not None and not unresolved_priority and claims["financial_debt"]["status"] not in {"conflicting", "stale"}:
+    if book_equity_total is not None and not unresolved_priority and claims["financial_debt"]["status"] not in UNRESOLVED_CLAIM_STATUSES:
         deductions = 0.0
         for key in ("minority_interest", "preferred_stock"):
             value = _num(claims.get(key, {}).get("value_m"))
@@ -1164,16 +1349,82 @@ def assess_capital_claims(
                 "combined_cash_and_investments_not_added_with_components": claims.get("cash_and_investments", {}).get("value_m") is not None,
                 "restricted_cash_not_in_unrestricted_cash": claims["restricted_cash"]["status"] in {"directly_verified", "explicitly_zero", "economically_inapplicable"},
             },
-            "missing_claims": [key for key, claim in claims.items() if claim.get("status") in {"missing_and_unresolved", "conflicting"} and claim.get("applicable")],
+            "missing_claims": [key for key, claim in claims.items() if claim.get("status") in UNRESOLVED_CLAIM_STATUSES and claim.get("applicable")],
         },
         "materiality": materiality,
         "reconciliation": recon_result,
     }
 
 
+def prepare_financial_package_evidence(
+    document: dict,
+    *,
+    package: dict | None = None,
+    cache_root: str | Path = ".cache/invest/analyze",
+    as_of: str | datetime | None = None,
+    current_run_timestamp: str | datetime | None = None,
+) -> tuple[dict, dict]:
+    """Shared production preparation: recovery + reconciliation + claim assessment + completeness.
+
+    Used by cached research loading and ordinary ``invest analyze`` acquisition so newly acquired
+    packages receive equivalent financial evidence processing without duplicating logic.
+    """
+    corrected, recovery = recover_frozen_financial_evidence(
+        document,
+        package=package,
+        cache_root=cache_root,
+        as_of=as_of,
+        current_run_timestamp=current_run_timestamp,
+    )
+    pkg = corrected.get("financial_package") if isinstance(corrected.get("financial_package"), dict) else (package or {})
+    if not isinstance(pkg, dict) or not pkg:
+        return corrected, {"recovery": recovery, "completeness": {}, "capital_claims": {}, "reconciliation": {}}
+    ci = pkg.get("company_inputs") or {}
+    actuals = ci.get("reconciliation_actuals") if isinstance(ci.get("reconciliation_actuals"), dict) else (ci.get("actuals") or {})
+    reconciliation = reconcile_financial_statements(actuals, package=pkg)
+    claims_package = pkg if actuals is (ci.get("actuals") if isinstance(ci.get("actuals"), dict) else {}) else {**pkg, "company_inputs": {**ci, "actuals": actuals}}
+    claims_document = {**corrected, "financial_package": claims_package}
+    capital_claims = assess_capital_claims(claims_document, valuation=corrected.get("valuation"), reconciliation=reconciliation)
+    from ..statements.inline_statements import assess_statement_completeness  # pylint: disable=import-outside-toplevel
+
+    completeness = assess_statement_completeness(pkg, valuation=corrected.get("valuation"))
+    pkg["completeness"] = completeness
+    pkg.setdefault("financial_data_quality", {})["statement_reconciliation"] = reconciliation
+    pkg["capital_claims"] = capital_claims
+    corrected["financial_evidence_assessment"] = {
+        "recovery": {
+            key: value
+            for key, value in recovery.items()
+            if key
+            in {
+                "executed",
+                "status",
+                "cutoff",
+                "cutoff_source",
+                "sec_facts_recovered",
+                "filing_text_claim_evidence",
+                "filing_text_numeric_observations",
+                "conflicts",
+                "notes",
+                "sec_cache_dir",
+                "filing_body",
+                "specialized_reit_evidence",
+            }
+        },
+        "completeness_status": completeness.get("status"),
+        "balance_sheet_reconciliation_grade": completeness.get("balance_sheet_reconciliation_grade"),
+        "unresolved_priority_claims": capital_claims.get("unresolved_priority_claims"),
+        "equity_bridge_ready": (capital_claims.get("equity_bridge") or {}).get("ready"),
+    }
+    return corrected, corrected["financial_evidence_assessment"]
+
+
 __all__ = [
+    "RESOLVED_CLAIM_STATUSES",
+    "UNRESOLVED_CLAIM_STATUSES",
     "assess_capital_claims",
     "extract_filing_claim_text_evidence",
+    "prepare_financial_package_evidence",
     "reconcile_financial_statements",
     "recover_frozen_financial_evidence",
 ]

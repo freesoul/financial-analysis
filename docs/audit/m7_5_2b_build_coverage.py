@@ -25,6 +25,7 @@ RESOLVED_CLAIM_STATUSES = {
     "economically_inapplicable",
     "already_included_elsewhere",
     "evidence_bounded_immaterial",
+    "independently_corroborated_absence",
 }
 
 

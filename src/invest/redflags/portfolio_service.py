@@ -577,13 +577,14 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
     recovery: dict = {}
     completeness: dict = {}
     try:
-        from ..analysis.financial_reconciliation import recover_frozen_financial_evidence  # pylint: disable=import-outside-toplevel
+        from ..analysis.financial_reconciliation import prepare_financial_package_evidence  # pylint: disable=import-outside-toplevel
         from ..statements.inline_statements import assess_statement_completeness  # pylint: disable=import-outside-toplevel
 
-        corrected, recovery = recover_frozen_financial_evidence(
+        corrected, evidence_assessment = prepare_financial_package_evidence(
             analysis,
             cache_root=cache_root if cache_root is not None else Path(".cache/invest/analyze"),
         )
+        recovery = evidence_assessment.get("recovery") or {}
         package = corrected.get("financial_package") if isinstance(corrected.get("financial_package"), dict) else None
         if package:
             valuation = corrected.get("valuation") if isinstance(corrected.get("valuation"), dict) else None
@@ -596,6 +597,9 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                     if key
                     in {
                         "executed",
+                        "status",
+                        "cutoff",
+                        "cutoff_source",
                         "sec_facts_recovered",
                         "filing_text_claim_evidence",
                         "filing_text_numeric_observations",
@@ -603,6 +607,7 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                         "notes",
                         "sec_cache_dir",
                         "filing_body",
+                        "specialized_reit_evidence",
                     }
                 }
     except (KeyError, TypeError, ValueError):
@@ -620,11 +625,23 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
             "economically_inapplicable",
             "already_included_elsewhere",
             "evidence_bounded_immaterial",
+            "independently_corroborated_absence",
+        }
+        unresolved_statuses = {
+            "missing_unresolved",
+            "missing_and_unresolved",
+            "missing_immaterial",
+            "unavailable_assumed_zero",
+            "conflicting",
+            "stale",
+            "no_disclosure_detected",
+            "incomplete_document_extraction",
+            "unresolved_material_uncertainty",
         }
         profile = corrected.setdefault("profile", {})
         claims = profile.get("claims") if isinstance(profile.get("claims"), dict) else {}
         profile["claims"] = claims
-        unresolved = [str(item) for item in (claims.get("unresolved_claims") or [])]
+        original_unresolved = [str(item) for item in (claims.get("unresolved_claims") or [])]
         statuses = claims.get("claim_statuses") if isinstance(claims.get("claim_statuses"), dict) else {}
         claims["claim_statuses"] = statuses
         recovered_claims: dict = {}
@@ -636,7 +653,15 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
             "debt": "financial_debt",
             "other_long_term_liabilities": "other_claims",
         }
-        for item in unresolved:
+        profile_name_for_claim = {
+            "lease_liabilities": "lease_claim",
+            "minority_interest": "minority_interest",
+            "preferred_stock": "preferred_stock",
+            "short_term_investments": "short_term_investments",
+        }
+        priority_claims = {"minority_interest", "preferred_stock", "lease_liabilities", "short_term_investments"}
+
+        def _apply_claim(item: str) -> None:
             row = claims_rows.get(claim_aliases.get(item, item))
             if isinstance(row, dict) and row.get("status") in resolved_statuses:
                 value = row.get("value_m")
@@ -651,14 +676,67 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                     "overlap_assessment": row.get("overlap_assessment"),
                 }
             else:
-                remaining.append(item)
-        if recovered_claims:
+                if isinstance(row, dict) and row.get("status"):
+                    statuses[item] = row.get("status")
+                if item not in remaining:
+                    remaining.append(item)
+
+        for item in original_unresolved:
+            _apply_claim(item)
+        # Propagate newly unresolved priority claims into the profile (e.g., absence-based
+        # evidence downgraded to no_disclosure_detected) so publication eligibility cannot
+        # silently retain an earlier assumption.
+        for claim_key in priority_claims:
+            row = claims_rows.get(claim_key)
+            if not isinstance(row, dict) or row.get("status") not in unresolved_statuses:
+                continue
+            profile_item = profile_name_for_claim.get(claim_key, claim_key)
+            if profile_item in remaining or profile_item in recovered_claims:
+                continue
+            # Prefer an existing legacy alias already present in profile unresolved list.
+            if profile_item not in original_unresolved:
+                claims[profile_item] = None
+            statuses[profile_item] = row.get("status")
+            remaining.append(profile_item)
+        # Legacy cached peer metrics defaulted missing claim fields to 0.0; do not use those
+        # unsupported zero peers as explicit-zero bounds for unresolved claims.
+        peer_field_map = {
+            "preferred_stock": "preferred_m",
+            "minority_interest": "minority_m",
+            "lease_claim": "leases_m",
+            "lease_liabilities": "leases_m",
+            "short_term_investments": "short_term_investments_m",
+        }
+        peers = corrected.get("peers") if isinstance(corrected.get("peers"), dict) else {}
+        peer_metrics = peers.get("peer_metrics") if isinstance(peers.get("peer_metrics"), dict) else {}
+        removed_legacy_peer_zeros: list[str] = []
+        for item in remaining:
+            field_name = peer_field_map.get(claim_aliases.get(item, item))
+            if not field_name:
+                continue
+            for peer in peer_metrics.values():
+                if not isinstance(peer, dict):
+                    continue
+                value = peer.get(field_name)
+                if isinstance(value, (int, float)) and float(value) == 0.0:
+                    peer[field_name] = None
+                    removed_legacy_peer_zeros.append(field_name)
+        if removed_legacy_peer_zeros:
+            peer_notes = [str(n) for n in (peers.get("notes") or [])]
+            peer_notes.append("legacy_peer_zero_claim_values_removed_for_unresolved_claims:" + ",".join(sorted(set(removed_legacy_peer_zeros))))
+            peers["notes"] = peer_notes
+            corrected.setdefault("financial_evidence_recovery", {})["legacy_peer_zero_claim_values_removed"] = sorted(set(removed_legacy_peer_zeros))
+        changed = bool(recovered_claims) or remaining != original_unresolved
+        if changed:
             claims["unresolved_claims"] = remaining
             claims["bridge_conditional"] = bool(remaining)
             claims["warnings"] = [str(w) for w in (claims.get("warnings") or []) if not any(item in w for item in recovered_claims)]
             valuation = corrected.get("valuation") or {}
             if isinstance(valuation, dict):
                 valuation_unresolved = [str(item) for item in (valuation.get("unresolved_claims") or []) if item not in recovered_claims]
+                for item in remaining:
+                    if item not in valuation_unresolved:
+                        valuation_unresolved.append(item)
                 valuation["unresolved_claims"] = valuation_unresolved
                 if isinstance(valuation.get("claims"), dict):
                     for item, record in recovered_claims.items():
@@ -667,18 +745,19 @@ def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None =
                 valuation["claim_bridge_conditional"] = bool(valuation_unresolved)
                 if not valuation_unresolved:
                     valuation["valuation_status"] = "complete_claims_observed"
-            base_equity = float((corrected.get("valuation") or {}).get("base_equity_value") or 0.0)
-            max_claim = max((abs(float(record.get("value_m") or 0.0)) for record in recovered_claims.values()), default=0.0)
-            corrected.setdefault("financial_evidence_recovery", {})["claim_recovery_assessment"] = {
-                "recovered_claims": recovered_claims,
-                "remaining_unresolved_claims": remaining,
-                "max_recovered_claim_m": max_claim,
-                "max_recovered_claim_pct_of_base_equity": round(100.0 * max_claim / abs(base_equity), 4) if base_equity else None,
-                "materiality_threshold": 0.15,
-                "material_by_legacy_threshold": bool(base_equity and max_claim > 0.15 * abs(base_equity)),
-                "valuation_recomputed": False,
-                "note": "Recovered claim values update eligibility/bridge disclosure; forecast-based valuation values are not recalculated.",
-            }
+            if recovered_claims:
+                base_equity = float((corrected.get("valuation") or {}).get("base_equity_value") or 0.0)
+                max_claim = max((abs(float(record.get("value_m") or 0.0)) for record in recovered_claims.values()), default=0.0)
+                corrected.setdefault("financial_evidence_recovery", {})["claim_recovery_assessment"] = {
+                    "recovered_claims": recovered_claims,
+                    "remaining_unresolved_claims": remaining,
+                    "max_recovered_claim_m": max_claim,
+                    "max_recovered_claim_pct_of_base_equity": round(100.0 * max_claim / abs(base_equity), 4) if base_equity else None,
+                    "materiality_threshold": 0.15,
+                    "material_by_legacy_threshold": bool(base_equity and max_claim > 0.15 * abs(base_equity)),
+                    "valuation_recomputed": False,
+                    "note": "Recovered claim values update eligibility/bridge disclosure; forecast-based valuation values are not recalculated.",
+                }
     try:
         from ..analysis.revalidation import revalidate_components  # pylint: disable=import-outside-toplevel
 

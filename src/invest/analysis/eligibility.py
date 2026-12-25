@@ -83,9 +83,7 @@ def validate_bounded_claim_evidence(
         duplicates = sorted({item for item in unresolved if unresolved.count(item) > 1})
         if duplicates:
             blockers.append("duplicate_claim_identity:" + ",".join(duplicates))
-        invalid_items = sorted(
-            {item for item in unresolved if item not in _OPTIONAL_CLAIM_ITEMS or item in _REQUIRED_CLAIM_ITEMS}
-        )
+        invalid_items = sorted({item for item in unresolved if item not in _OPTIONAL_CLAIM_ITEMS or item in _REQUIRED_CLAIM_ITEMS})
         if invalid_items:
             blockers.append("invalid_or_required_claim_identity:" + ",".join(invalid_items))
         checks["claim_identity_valid"] = bool(unresolved) and not invalid_items and not duplicates and len(unresolved) == len(unresolved_raw)
@@ -218,15 +216,8 @@ def validate_bounded_claim_evidence(
             blockers.append("total_asset_bound_mismatch")
         if float(base_equity) <= 0 or float(shares) <= 0:
             blockers.append("base_equity_or_shares_non_positive")
-        ordered = (
-            float(low_equity) <= float(base_equity) + 1e-6
-            and float(base_equity) <= float(high_equity) + 1e-6
-            and float(low_ps) <= float(high_ps) + 1e-9
-        )
-        scale_consistent = (
-            _close_enough(float(low_equity), float(low_ps) * float(shares))
-            and _close_enough(float(high_equity), float(high_ps) * float(shares))
-        )
+        ordered = float(low_equity) <= float(base_equity) + 1e-6 and float(base_equity) <= float(high_equity) + 1e-6 and float(low_ps) <= float(high_ps) + 1e-9
+        scale_consistent = _close_enough(float(low_equity), float(low_ps) * float(shares)) and _close_enough(float(high_equity), float(high_ps) * float(shares))
         base_ps = valuation.get("base_value_per_share")
         if _is_finite_number(base_ps):
             scale_consistent = scale_consistent and _close_enough(float(base_equity), float(base_ps) * float(shares))
@@ -297,6 +288,7 @@ def validate_bounded_claim_evidence(
     result["valid"] = bool(not blockers and all(checks.values()))
     return result
 
+
 def assess_eligibility(  # pylint: disable=too-many-locals
     *,
     evidence_count: int,
@@ -315,7 +307,16 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     """Compute transparent eligibility flags without requiring optional external consensus."""
     actuals = provenance.get("actuals") or {}
     required_actuals_present = all(actuals.get(key) is not None for key in ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares"))
-    unresolved_required = [key for key in ("cash_and_equivalents", "total_debt", "diluted_shares") if (actuals.get("claim_statuses") or {}).get(key) in {"missing_unresolved", "missing_immaterial"}]
+    unresolved_statuses = {
+        "missing_unresolved",
+        "missing_immaterial",
+        "no_disclosure_detected",
+        "incomplete_document_extraction",
+        "unresolved_material_uncertainty",
+        "conflicting",
+        "stale",
+    }
+    unresolved_required = [key for key in ("cash_and_equivalents", "total_debt", "diluted_shares") if (actuals.get("claim_statuses") or {}).get(key) in unresolved_statuses]
     interim = financial_data_quality.get("interim_reconciliation") or {}
     annual = financial_data_quality.get("annual_filing") or {}
     has_annual = bool(annual)
@@ -345,12 +346,7 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     unresolved_claim_inputs = bool(claims_bounds.get("unresolved_items"))
     unassessed_unresolved_claims = bool(unresolved_claim_inputs and not claim_bounds_validation["checks"].get("materiality_explicit"))
     conditional_valuation = bool(
-        (bridge_conditional and not bounded_optional_claims)
-        or material_claim
-        or point_refused
-        or unassessed_unresolved_claims
-        or provenance.get("fx_ads_low_confidence")
-        or cost_cap_refused
+        (bridge_conditional and not bounded_optional_claims) or material_claim or point_refused or unassessed_unresolved_claims or provenance.get("fx_ads_low_confidence") or cost_cap_refused
     )
     short_window_beta = provenance.get("short_window_beta", False)
     material_ai_instability = bool(stability and stability.get("material_instability_detected"))
@@ -366,20 +362,12 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     economic_failures = [str(item) for item in (economic_validation.get("material_validation_failures") or [])]
     material_valuation_rebuild_failure = bool(economic_failures)
     forecast_checks = economic_validation.get("forecast_checks") or []
-    forecast_material_failure = any(
-        isinstance(check, dict) and (check.get("status") == "material_failure" or check.get("material") is True)
-        for check in forecast_checks
-    )
+    forecast_material_failure = any(isinstance(check, dict) and (check.get("status") == "material_failure" or check.get("material") is True) for check in forecast_checks)
     forecast_economically_supported = not (material_valuation_rebuild_failure or forecast_material_failure)
     missing_core = not (research_available and financially_reconciled)
     valuation_mathematically_computed = bool(valuation_available)
     valuation_financially_defensible = bool(
-        valuation_mathematically_computed
-        and financially_reconciled
-        and forecast_economically_supported
-        and not point_refused
-        and not cost_cap_refused
-        and not valuation.get("refused")
+        valuation_mathematically_computed and financially_reconciled and forecast_economically_supported and not point_refused and not cost_cap_refused and not valuation.get("refused")
     )
     analytical_blockers = []
     if point_refused:
@@ -396,9 +384,7 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         analytical_blockers.append("financial_statements_not_reconciled")
     if not research_available:
         analytical_blockers.append("research_insufficient")
-    point_estimate_publishable = bool(
-        valuation_mathematically_computed and valuation_financially_defensible and not analytical_blockers and not conditional_valuation
-    )
+    point_estimate_publishable = bool(valuation_mathematically_computed and valuation_financially_defensible and not analytical_blockers and not conditional_valuation)
     eligible_risk = bool(valuation_financially_defensible and not missing_core)
     flags_for_review = []
     redflags = redflag_consequences or {}
@@ -529,9 +515,7 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         "eligible": bool(eligible_risk and not restrictions and not conditions and not manual_review),
         "restrictions": restrictions,
         "conditions": conditions,
-        "eligible_for_valuation_driven_allocation": bool(
-            eligible_allocation and point_estimate_publishable and not manual_review and not valuation.get("refused")
-        ),
+        "eligible_for_valuation_driven_allocation": bool(eligible_allocation and point_estimate_publishable and not manual_review and not valuation.get("refused")),
         "eligibility_invariants": {
             "allocation_implies_point_estimate_publishable": True,
             "refused_valuation_implies_not_publishable": True,
@@ -568,10 +552,7 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             "forecast_economically_supported": "Accepted forecast inputs passed economic/reinvestment consistency validation with no material unresolved failure.",
             "valuation_available": "At least one applicable independent valuation method produced a value.",
             "valuation_mathematically_computed": "A valuation value was computed by the selected method(s); this alone does not establish financial defensibility.",
-            "valuation_financially_defensible": (
-                "Valuation is computed on reconciled financials with an economically supported forecast "
-                "and no unbounded/unreliable-input refusal."
-            ),
+            "valuation_financially_defensible": ("Valuation is computed on reconciled financials with an economically supported forecast and no unbounded/unreliable-input refusal."),
             "point_estimate_publishable": "A central point estimate may be published as an authoritative conclusion; false means any computed value is diagnostic only.",
             "conditional_valuation": "Value remains conditional on material/unbounded claims or low-confidence FX/ADS translation.",
             "bounded_claim_uncertainty": (
@@ -580,18 +561,11 @@ def assess_eligibility(  # pylint: disable=too-many-locals
                 "unresolved required/unbounded claims); the estimate is publishable with disclosure and manual "
                 "review rather than withheld."
             ),
-            "claim_bounds_validation": (
-                "Structured affirmative validation evidence for bounded optional claims; missing materiality or bound "
-                "fields never imply immateriality."
-            ),
+            "claim_bounds_validation": ("Structured affirmative validation evidence for bounded optional claims; missing materiality or bound fields never imply immateriality."),
             "eligible_for_portfolio_risk_analysis": (
-                "Valuation is financially defensible on reconciled financials (material economic inconsistencies "
-                "block risk eligibility); usable for risk inventory with flags."
+                "Valuation is financially defensible on reconciled financials (material economic inconsistencies block risk eligibility); usable for risk inventory with flags."
             ),
-            "eligible_for_valuation_driven_allocation": (
-                "Stricter gate: no material conditional claims, beta/AI/peer/adversarial reliability flags, "
-                "and clean reconciliation."
-            ),
+            "eligible_for_valuation_driven_allocation": ("Stricter gate: no material conditional claims, beta/AI/peer/adversarial reliability flags, and clean reconciliation."),
             "manual_review_required": "An analyst must review flagged limitations before downstream portfolio decisions.",
         },
     }

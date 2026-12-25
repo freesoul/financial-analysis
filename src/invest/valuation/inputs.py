@@ -102,6 +102,29 @@ CLAIM_STATUS_VALUES = {
     "immaterial_assumed_zero",
 }
 FINANCIAL_ARCHETYPE_TOKENS = ("bank", "insurer", "insurance", "financial")
+UNRESOLVED_CLAIM_STATUSES = {
+    "missing_unresolved",
+    "missing_immaterial",
+    "unavailable_assumed_zero",
+    "immaterial_assumed_zero",
+    "no_disclosure_detected",
+    "incomplete_document_extraction",
+    "unresolved_material_uncertainty",
+    "conflicting",
+    "stale",
+}
+RESOLVED_NON_DEDUCTING_STATUSES = {
+    "explicitly_zero",
+    "verified_zero",
+    "economically_inapplicable",
+    "evidence_bounded_immaterial",
+    "already_included_elsewhere",
+    "independently_corroborated_absence",
+}
+
+
+def _verified_status(status: str | None) -> bool:
+    return status not in UNRESOLVED_CLAIM_STATUSES and status not in {None, "missing", "unresolved"}
 
 
 def _status(actuals: dict, key: str) -> str:
@@ -115,7 +138,7 @@ def _status(actuals: dict, key: str) -> str:
 
 def _require_verified(actuals: dict, key: str, label: str) -> float:
     status = _status(actuals, key)
-    if status in {"missing_unresolved", "missing_immaterial"} or actuals.get(key) is None:
+    if status in UNRESOLVED_CLAIM_STATUSES or actuals.get(key) is None:
         raise ValidationError(f"{label} is missing/unresolved; refusing an EV-to-equity bridge rather than defaulting to zero")
     return _finite(actuals[key], label)
 
@@ -155,12 +178,12 @@ def build_claims(actuals: dict, shares: float) -> dict:
     cash = _require_verified(actuals, "cash_and_equivalents", "cash_and_equivalents")
     short_inv = actuals.get("short_term_investments")
     short_status = _status(actuals, "short_term_investments")
-    cash_total = cash + _finite(short_inv, "short_term_investments") if short_status in {"verified", "verified_zero"} and short_inv is not None else cash
+    cash_total = cash + _finite(short_inv, "short_term_investments") if _verified_status(short_status) and short_inv is not None else cash
     total_debt = _require_verified(actuals, "total_debt", "total_debt")
     finance_lease = actuals.get("finance_lease_liabilities")
     operating_lease = actuals.get("operating_lease_liabilities")
     if standard == "IFRS":
-        if "lease_liabilities" in actuals and _status(actuals, "lease_liabilities") == "verified":
+        if "lease_liabilities" in actuals and _verified_status(_status(actuals, "lease_liabilities")):
             lease_claim = _finite(actuals["lease_liabilities"], "lease_liabilities")
             lease_status = "verified"
         elif _status(actuals, "lease_liabilities") == "missing_immaterial":
@@ -170,7 +193,7 @@ def build_claims(actuals: dict, shares: float) -> dict:
         debt_claim = total_debt
     else:
         embedded = bool(actuals.get("debt_includes_finance_leases"))
-        if finance_lease is not None and _status(actuals, "finance_lease_liabilities") == "verified":
+        if finance_lease is not None and _verified_status(_status(actuals, "finance_lease_liabilities")):
             lease_claim = 0.0 if embedded else _finite(finance_lease, "finance_lease_liabilities")
             lease_status = "verified" if not embedded else "verified_embedded_in_total_debt"
         elif _status(actuals, "finance_lease_liabilities") == "missing_immaterial":
@@ -196,15 +219,23 @@ def build_claims(actuals: dict, shares: float) -> dict:
     warnings = []
     unresolved_claims = []
     for key, status in statuses.items():
-        if status in {"missing_unresolved", "unavailable_assumed_zero", "missing_immaterial", "immaterial_assumed_zero"}:
+        if status in UNRESOLVED_CLAIM_STATUSES:
             warnings.append(f"claim_status:{key}:{status}")
-        if status == "missing_unresolved" and key not in {"operating_lease_liabilities", "nonoperating_assets", "other_claims"}:
+        if (
+            status in UNRESOLVED_CLAIM_STATUSES
+            and key != "operating_lease_liabilities"
+            and key
+            not in {
+                "nonoperating_assets",
+                "other_claims",
+            }
+        ):
             unresolved_claims.append(key)
     bridge_conditional = bool(unresolved_claims)
     return {
         "excess_cash": cash_total,
         "cash_and_equivalents": cash,
-        "short_term_investments": short_inv if short_status in {"verified", "verified_zero"} else 0.0,
+        "short_term_investments": short_inv if _verified_status(short_status) and short_inv is not None else 0.0,
         "nonoperating_assets": nonoperating,
         "total_debt": debt_claim,
         "leases": lease_claim,
@@ -226,7 +257,7 @@ def build_claims(actuals: dict, shares: float) -> dict:
 
 def _claim_value(actuals: dict, key: str) -> float:
     status = _status(actuals, key)
-    if status in {"missing_unresolved", "missing_immaterial", "unavailable_assumed_zero", "immaterial_assumed_zero"}:
+    if status in UNRESOLVED_CLAIM_STATUSES or status in RESOLVED_NON_DEDUCTING_STATUSES:
         return 0.0
     if actuals.get(key) is None:
         return 0.0
@@ -297,8 +328,7 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
         "denominator_basis": share_basis,
         "shares_outstanding_period_end": shares_outstanding,
         "period_alignment": (
-            "latest reported diluted weighted-average share count is used for the current valuation denominator; "
-            "a stale prior-year weighted average is not substituted for it"
+            "latest reported diluted weighted-average share count is used for the current valuation denominator; a stale prior-year weighted average is not substituted for it"
             if "diluted" in share_basis
             else "shares outstanding used as current denomination basis"
         ),
@@ -309,11 +339,7 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
         ),
     }
     current_diluted = actuals.get("diluted_shares")
-    if (
-        shares_outstanding is not None
-        and current_diluted is not None
-        and abs(float(shares_outstanding) - float(current_diluted)) / max(float(current_diluted), 1e-9) > 0.02
-    ):
+    if shares_outstanding is not None and current_diluted is not None and abs(float(shares_outstanding) - float(current_diluted)) / max(float(current_diluted), 1e-9) > 0.02:
         notes.append(
             f"Share-count basis: valuation uses {shares:.3f}m current diluted weighted-average shares; period-end shares outstanding are "
             f"{float(shares_outstanding):.3f}m. Weighted-average diluted and period-end basic counts are not interchangeable; current count is used "
