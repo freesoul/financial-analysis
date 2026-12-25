@@ -1,4 +1,4 @@
-# pylint: disable=cell-var-from-loop,consider-using-enumerate,expression-not-assigned,import-outside-toplevel,line-too-long,missing-function-docstring,redefined-outer-name,too-many-arguments,too-many-branches,too-many-locals,too-many-return-statements,too-many-statements,unused-argument,use-maxsplit-arg
+# pylint: disable=cell-var-from-loop,consider-using-enumerate,duplicate-code,expression-not-assigned,import-outside-toplevel,line-too-long,missing-function-docstring,redefined-outer-name,too-many-arguments,too-many-branches,too-many-lines,too-many-locals,too-many-return-statements,too-many-statements,unused-argument,use-maxsplit-arg
 """Milestone 7.3B — portfolio construction base and position sizing.
 
 Builds the investable base from a computed portfolio plus the 7.3A security assessments, then
@@ -19,6 +19,16 @@ portfolio is *always* included so the optimizer can never force a change.
 
 The strategic allocation (7.2) is consumed as a conditional policy input; the engine does not
 impose the previously generated equity share.
+
+Milestone 7.4 WP10/WP11: the sleeve arrives via ``base["strategic_sleeve"]`` (the dict returned
+by :func:`invest.portfolio.strategic.equity_sleeve_constraints`), an explicit ``strategic_sleeve``
+argument, or the legacy ``base["strategic_equity_cap"]``.  Hard bands cap the deployable budget
+(upper) and set a minimum total (lower) inside the projection; soft preferences only penalise
+deviation.  Every run reports a WP11 ``constraint_enforcement`` catalog plus separate numerical
+convergence, mathematical feasibility, economic eligibility, implementation feasibility and
+recommendation-eligibility fields.  Unsupported *mandatory* constraints block an authoritative
+recommendation (``actionable=False``) and the current portfolio is retained instead of promoting
+a least-bad infeasible alternative.
 """
 
 from __future__ import annotations
@@ -26,9 +36,13 @@ from __future__ import annotations
 import math
 
 from .optimizer_constraints import (
+    assess_mandatory_constraints,
     asset_class_key,
+    build_constraint_enforcement,
     evaluate_constraints,
+    mandatory_constraints_from_config,
     merge_constraints,
+    pre_solve_group_upper_bounds,
 )
 
 # Default assumptions (deterministic; caller-overridable).
@@ -88,8 +102,13 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
                 "name": position.get("name"),
                 "asset_class": position.get("asset_class"),
                 "sector": position.get("sector"),
-                "region": position.get("country"),
+                "region": position.get("region") or position.get("geography") or position.get("operating_geography") or position.get("country"),
+                "country": position.get("country"),
+                "domicile": position.get("domicile"),
                 "currency": position.get("currency"),
+                "trading_currency": position.get("trading_currency") or position.get("currency"),
+                "economic_currency": position.get("economic_currency") or position.get("exposure_currency") or position.get("currency_exposure"),
+                "liquidity_score": _num(position.get("liquidity_score")) if _num(position.get("liquidity_score")) is not None else _num(position.get("liquidity")),
                 "value_base": 0.0,
                 "quantity": 0.0,
                 "listings": [],
@@ -152,7 +171,18 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
             "asset_class": holding["asset_class"],
             "sector": holding["sector"],
             "region": holding["region"],
+            "country": holding.get("country"),
+            "domicile": holding.get("domicile"),
             "currency": holding["currency"],
+            # Trading currency and economic exposure currency are distinct concepts (WP10):
+            # a EUR-quoted instrument can carry USD economic exposure. Both are preserved.
+            "trading_currency": holding.get("trading_currency") or holding["currency"],
+            "economic_currency": holding.get("economic_currency"),
+            "exposure_currency": holding.get("economic_currency"),
+            "issuer_id": holding.get("issuer_id"),
+            "issuer": holding.get("issuer_id"),
+            "liquidity_score": holding.get("liquidity_score"),
+            "liquidity": holding.get("liquidity_score"),
         }
         for key, holding in holdings.items()
     }
@@ -333,6 +363,9 @@ def _mean_variance_weights(
     turnover_penalty: float = 0.0,
     lower: list[float] | None = None,
     upper: list[float] | None = None,
+    soft_total_target: float | None = None,
+    soft_total_penalty: float = 0.0,
+    min_total: float | None = None,
 ) -> tuple[list[float], dict]:
     """Constrained long-only mean-variance via projected gradient descent.
 
@@ -341,6 +374,11 @@ def _mean_variance_weights(
     gradient step is sized from the objective's Lipschitz constant, so it converges deterministically
     and is robust to badly-scaled inputs.  Negative net-of-risk expected returns legitimately
     allocate zero; the current holdings remain a separate comparison candidate.
+
+    WP10 additions (both default-off, preserving existing behaviour): ``soft_total_target`` adds a
+    quadratic penalty on ``sum(w)`` deviating from the target (soft strategic preference — guides
+    but never constrains), and ``min_total`` projects onto ``sum(w) >= min_total`` (hard strategic
+    lower band) when the caller has verified that bound is reachable within budget/bounds.
     """
     n = len(order)
     if n == 0:
@@ -348,7 +386,7 @@ def _mean_variance_weights(
     # Largest eigenvalue bound for the step size: risk_aversion * max variance + turnover penalty.
     max_var = max((cov[i][i] for i in range(n)), default=0.0) or 1e-6
     lipschitz = max(1e-6, risk_aversion * max_var * n * 0.01 + (turnover_penalty if current is not None else 0.0))
-    step = 1.0 / (risk_aversion * max_var * 2.0 + (turnover_penalty if current is not None else 0.0) + 1e-9)
+    step = 1.0 / (risk_aversion * max_var * 2.0 + (turnover_penalty if current is not None else 0.0) + (soft_total_penalty if soft_total_target is not None else 0.0) + 1e-9)
     step = min(step, 0.5)
     _ = lipschitz
     mu_vec = [_num(mu.get(order[i])) or 0.0 for i in range(n)]
@@ -357,22 +395,24 @@ def _mean_variance_weights(
         ret = sum(mu_vec[i] * vec[i] for i in range(n))
         risk = sum(vec[i] * cov[i][j] * vec[j] for i in range(n) for j in range(n))
         turn = sum((vec[i] - current[i]) ** 2 for i in range(n)) if current is not None else 0.0
-        return ret - 0.5 * risk_aversion * risk - 0.5 * turnover_penalty * turn
+        soft = (sum(vec) - soft_total_target) ** 2 if soft_total_target is not None else 0.0
+        return ret - 0.5 * risk_aversion * risk - 0.5 * turnover_penalty * turn - 0.5 * soft_total_penalty * soft
 
     _init = [budget / n] * n if budget > 0 else [0.0] * n
-    w = _project_long_only_budget(_init, max_single=max_single, budget=budget, lower=lower, upper=upper)
+    w = _project_long_only_budget(_init, max_single=max_single, budget=budget, lower=lower, upper=upper, min_total=min_total)
     prev = None
     iterations = 0
     converged = False
     for _iteration in range(MAX_ITERATIONS):
         iterations = _iteration + 1
         grad = []
+        soft_term = soft_total_penalty * (sum(w) - soft_total_target) if soft_total_target is not None else 0.0
         for i in range(n):
             risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
             turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
-            grad.append(-(mu_vec[i] - risk_term - turn_term))
+            grad.append(-(mu_vec[i] - risk_term - turn_term - soft_term))
         proposal = [w[i] - step * grad[i] for i in range(n)]
-        w = _project_long_only_budget(proposal, max_single=max_single, budget=budget, lower=lower, upper=upper)
+        w = _project_long_only_budget(proposal, max_single=max_single, budget=budget, lower=lower, upper=upper, min_total=min_total)
         if prev is not None and sum(abs(w[i] - prev[i]) for i in range(n)) < 1e-10:
             converged = True
             break
@@ -380,12 +420,13 @@ def _mean_variance_weights(
     # Optimality residual: norm of the projected-gradient step at the solution (0 == KKT-optimal
     # within the active set). Reported separately from constraint feasibility.
     residual_grad = []
+    soft_term = soft_total_penalty * (sum(w) - soft_total_target) if soft_total_target is not None else 0.0
     for i in range(n):
         risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
         turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
-        residual_grad.append(-(mu_vec[i] - risk_term - turn_term))
+        residual_grad.append(-(mu_vec[i] - risk_term - turn_term - soft_term))
     step_vec = [step * g for g in residual_grad]
-    projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget, lower=lower, upper=upper)
+    projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget, lower=lower, upper=upper, min_total=min_total)
     gradient_residual = math.sqrt(sum((projected[i] - w[i]) ** 2 for i in range(n)))
     return w, {
         "method": "projected_gradient_mean_variance",
@@ -397,16 +438,25 @@ def _mean_variance_weights(
         "gradient_residual": gradient_residual,
         "objective": _objective(w),
         "hit_iteration_cap": iterations >= MAX_ITERATIONS and not converged,
+        "soft_total_target": soft_total_target,
+        "soft_total_penalty": soft_total_penalty if soft_total_target is not None else 0.0,
+        "min_total": min_total,
     }
 
 
-def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float, lower=None, upper=None) -> list[float]:
+def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float, lower=None, upper=None, min_total: float | None = None) -> list[float]:
     """Project onto ``{w : lower_i <= w_i <= upper_i, sum(w) <= budget}`` with box bounds.
 
     ``lower``/``upper`` default to ``[0, max_single]`` for every asset.  The projection of ``v`` is
     ``clip(v - shift, lower, upper)`` for the Lagrange multiplier ``shift`` on the budget constraint;
     ``shift`` is found by bisection.  Per-asset upper bounds implement purchase/sale eligibility and
     per-asset lower bounds implement locked holdings directly inside the solve.
+
+    With ``min_total`` (WP10 hard strategic lower band, already feasibility-checked by the caller)
+    the projection instead targets the feasible range ``min_total <= sum(w) <= capped_budget``:
+    an unchanged clipped vector inside the range is returned as-is, otherwise the shift targets
+    the nearest range endpoint.  Without ``min_total`` the historical behaviour (project onto
+    sum == capped budget) is preserved exactly.
     """
     n = len(vector)
     if n == 0:
@@ -415,11 +465,20 @@ def _project_long_only_budget(vector: list[float], *, max_single: float, budget:
     upper = upper or [max_single] * n
     lower = [min(max(0.0, lower[i]), upper[i]) for i in range(n)]
     capped_budget = max(sum(lower), min(budget, sum(upper)))
+    if min_total is not None:
+        effective_min = min(max(float(min_total), sum(lower)), capped_budget)
+        clipped = [min(max(lower[i], vector[i]), upper[i]) for i in range(n)]
+        clipped_total = sum(clipped)
+        if effective_min - 1e-12 <= clipped_total <= capped_budget + 1e-12:
+            return clipped
+        target_total = capped_budget if clipped_total > capped_budget else effective_min
+    else:
+        target_total = capped_budget
     lo, hi = min(value - upper[i] for i, value in enumerate(vector)) - 1.0, max(value - lower[i] for i, value in enumerate(vector)) + 1.0
     for _ in range(120):
         mid = (lo + hi) / 2.0
         total = sum(min(max(lower[i], vector[i] - mid), upper[i]) for i in range(n))
-        if total > capped_budget:
+        if total > target_total:
             lo = mid
         else:
             hi = mid
@@ -455,6 +514,87 @@ def _to_nav_weights(base: dict, investable_weights: dict[str, float]) -> dict[st
     return {asset_id: float(weight) for asset_id, weight in investable_weights.items()}
 
 
+def _derive_sleeve_info(base: dict, strategic_sleeve: dict | None) -> dict:
+    """Normalise strategic sleeve/band inputs from the argument, ``base``, or the legacy cap.
+
+    Supports (in precedence order): an explicit ``strategic_sleeve`` argument;
+    ``base["strategic_sleeve"]``; individual ``base`` keys
+    (``strategic_equity_target``/``strategic_equity_lower``/``strategic_equity_upper``/
+    ``strategic_equity_band``/``soft_equity_target``/``strategic_soft_target``); and the legacy
+    ``base["strategic_equity_cap"]`` written by the decision engine for hard mandates.
+    Bands are fractions of whole-portfolio NAV.  ``*_total`` values are the same band expressed
+    for the *investable* weight sum by subtracting fixed (non-investable) equity weight.
+    """
+    sleeve = strategic_sleeve or base.get("strategic_sleeve") or {}
+    if not isinstance(sleeve, dict):
+        sleeve = {}
+    mode = sleeve.get("mode") or base.get("strategic_mode")
+    nav = _num(base.get("nav")) or 0.0
+    fixed_equity = _num(sleeve.get("fixed_equity_weight"))
+    if fixed_equity is None:
+        fixed_equity = 0.0
+        for holding in (base.get("holdings") or {}).values():
+            if holding.get("investable") is False and asset_class_key(holding.get("asset_class")) == "equities" and nav:
+                fixed_equity += float(holding.get("value_base") or 0.0) / nav
+    band = base.get("strategic_equity_band") if isinstance(base.get("strategic_equity_band"), dict) else {}
+    soft_band = base.get("strategic_soft_band") if isinstance(base.get("strategic_soft_band"), dict) else {}
+
+    def first(*values):
+        for value in values:
+            numeric = _num(value)
+            if numeric is not None:
+                return numeric
+        return None
+
+    hard_lower = first(sleeve.get("equity_lower") if sleeve.get("hard_mandate") else None, base.get("strategic_equity_lower"), band.get("lower"))
+    hard_upper = first(sleeve.get("equity_upper") if sleeve.get("hard_mandate") else None, base.get("strategic_equity_upper"), band.get("upper"), base.get("strategic_equity_cap"))
+    soft_target = first(
+        sleeve.get("soft_equity_target"), base.get("soft_equity_target"), base.get("strategic_soft_target") if _num(base.get("strategic_soft_target")) is not None else None, soft_band.get("target")
+    )
+    if soft_target is None and isinstance(base.get("strategic_soft_target"), dict):
+        soft_target = _num(base["strategic_soft_target"].get("target"))
+    soft_lower = first(sleeve.get("soft_equity_lower"), base.get("soft_equity_lower"), soft_band.get("lower"))
+    soft_upper = first(sleeve.get("soft_equity_upper"), base.get("soft_equity_upper"), soft_band.get("upper"))
+    if sleeve.get("is_soft_preference") or sleeve.get("soft_preference"):
+        soft_dict = sleeve.get("soft_preference") or {}
+        soft_target = first(soft_target, soft_dict.get("target"), sleeve.get("equity_target"))
+        soft_lower = first(soft_lower, soft_dict.get("lower"))
+        soft_upper = first(soft_upper, soft_dict.get("upper"))
+    hard_mandate = sleeve.get("hard_mandate")
+    if hard_mandate is None:
+        hard_mandate = mode in ("implement_strategic_allocation", "user_specified_target") and not (mode == "user_specified_target" and sleeve.get("is_soft_preference"))
+        if hard_mandate is None:
+            hard_mandate = False
+    # Legacy cap alone (existing decision-engine interaction) is a hard upper band.
+    if _num(base.get("strategic_equity_cap")) is not None and not sleeve:
+        hard_mandate = True
+        mode = mode or "implement_strategic_allocation"
+    if hard_mandate and hard_upper is None and sleeve.get("equity_upper") is not None:
+        hard_upper = _num(sleeve.get("equity_upper"))
+    if hard_mandate and hard_lower is None and sleeve.get("equity_lower") is not None:
+        hard_lower = _num(sleeve.get("equity_lower"))
+    target = first(sleeve.get("equity_target"), base.get("strategic_equity_target"), soft_target)
+    return {
+        "mode": mode,
+        "sleeve": sleeve,
+        "hard_mandate": bool(hard_mandate),
+        "is_soft": bool(soft_target is not None and not hard_mandate),
+        "target": target,
+        "hard_lower": hard_lower,
+        "hard_upper": hard_upper,
+        "soft_target": soft_target,
+        "soft_lower": soft_lower,
+        "soft_upper": soft_upper,
+        "fixed_equity_weight": fixed_equity,
+        "hard_lower_investable": (max(0.0, hard_lower - fixed_equity) if hard_lower is not None else None),
+        "hard_upper_investable": (hard_upper - fixed_equity if hard_upper is not None else None),
+        "soft_target_investable": (soft_target - fixed_equity if soft_target is not None else None),
+        "soft_lower_investable": (soft_lower - fixed_equity if soft_lower is not None else None),
+        "soft_upper_investable": (soft_upper - fixed_equity if soft_upper is not None else None),
+        "implementation_gaps": list(sleeve.get("implementation_gaps") or []),
+    }
+
+
 def optimize_portfolio(
     base: dict,
     assessments: list[dict],
@@ -469,8 +609,19 @@ def optimize_portfolio(
     current_weights_override: dict[str, float] | None = None,
     soft_guard: bool = True,
     weight_bounds: dict[str, dict] | None = None,
+    factor_exposure: dict[str, dict[str, float]] | None = None,
+    strategic_sleeve: dict | None = None,
+    per_broker_cash: dict[str, float] | None = None,
+    restricted_assets: set[str] | None = None,
+    tradable: dict[str, bool] | None = None,
 ) -> dict:
-    """Run the configured methodologies and report the comparison."""
+    """Run the configured methodologies and report the comparison.
+
+    New WP10/WP11 inputs are all optional and backward-compatible: ``factor_exposure`` enables
+    factor-limit tightening/checks, ``strategic_sleeve`` carries the full sleeve dict (else
+    ``base["strategic_sleeve"]`` / legacy ``base["strategic_equity_cap"]`` are read),
+    ``per_broker_cash``/``restricted_assets``/``tradable`` feed the enforcement catalog.
+    """
     config = merge_constraints(constraints)
     order = list(base["investable_asset_ids"])
     # The optimization budget is the *currently invested* optimizable-security share of NAV. Excluded
@@ -483,9 +634,14 @@ def optimize_portfolio(
     min_cash = max(float(config.get("min_consolidated_cash") or 0.0), float(base.get("cash_weight") or 0.0))
     budget = max(0.0, min(current_security_share, 1.0 - min_cash - float((base.get("nav_decomposition") or {}).get("excluded_assets") or 0.0)))
     # Strategic allocation: never deploy more equity than the strategic upper band allows.
+    # The legacy base["strategic_equity_cap"] interaction is preserved; a hard sleeve band is
+    # applied on the investable sum (band minus fixed/non-investable equity weight).
+    sleeve_info = _derive_sleeve_info(base, strategic_sleeve)
     strategic_cap = _num(base.get("strategic_equity_cap"))
     if strategic_cap is not None:
         budget = min(budget, max(0.0, strategic_cap))
+    if sleeve_info["hard_mandate"] and sleeve_info["hard_upper_investable"] is not None:
+        budget = min(budget, max(0.0, sleeve_info["hard_upper_investable"]))
     max_single = float(config.get("max_single_position") or 1.0)
     mu_rows = expected_overrides or _expected_returns(base, assessments, baseline_return=baseline_return if baseline_return is not None else base.get("baseline_return", 0.05))
     mu = {a: row["expected_return"] for a, row in mu_rows.items()}
@@ -517,11 +673,137 @@ def optimize_portfolio(
     for i, a in enumerate(order):
         if (_bounds.get(a) or {}).get("locked"):
             lower_vec[i] = upper_vec[i] = min(current_vector_nav[i], budget)
+    # --- WP11 pre-solve tightening (necessary bounds inside the projection) ---------------------
+    # Group limits (issuer/sector/geo/currency/asset-class/factor/user-specified) tighten the
+    # per-asset upper bound to the asset's group limit: necessary, not sufficient for the group
+    # total, hence reported as partially_enforced.  A tightening that would violate an existing
+    # lower bound (locked/sale-blocked) is NOT silently applied — it is recorded as a conflict
+    # and the post-solve hard evaluation will flag the resulting infeasibility.
+    metadata_map = base.get("metadata") or {}
+    pre_solve_conflicts: list[dict] = []
+    pre_solve_applied: set[str] = set()
+    if config.get("no_leverage", True) and config.get("long_only", True):
+        pre_solve_applied.add("no_leverage")
+    if max_single:
+        pre_solve_applied.add("position_limits")
+    group_candidates = pre_solve_group_upper_bounds(order, metadata_map, config, factor_exposure=factor_exposure)
+    for sid, candidate in group_candidates.items():
+        i = order.index(sid)
+        if candidate < upper_vec[i] - 1e-12:
+            if candidate >= lower_vec[i] - 1e-9:
+                upper_vec[i] = max(candidate, 0.0)
+            else:
+                pre_solve_conflicts.append({"constraint": "group_limit_conflicts_with_lower_bound", "security": sid, "group_limit": candidate, "lower_bound": lower_vec[i]})
+    if group_candidates:
+        # Which canonicals contributed is re-derived by the catalog builder from config/metadata;
+        # mark the group family as pre-solve touched (status stays partially_enforced).
+        for canonical in (
+            "issuer_concentration",
+            "sector_concentration",
+            "geographic_exposure",
+            "currency_exposure",
+            "shared_economic_factor_exposure",
+            "asset_class_limits",
+            "user_specified_constraints",
+        ):
+            pre_solve_applied.add(canonical)
+    # Liquidity: below-threshold assets cannot be increased inside the solve.
+    liq_threshold = _num(config.get("min_liquidity_score")) or _num(config.get("min_liquidity"))
+    if liq_threshold is not None:
+        touched = False
+        for i, a in enumerate(order):
+            score = _num((metadata_map.get(a) or {}).get("liquidity_score")) or _num((metadata_map.get(a) or {}).get("liquidity"))
+            if score is not None and score < liq_threshold - 1e-12:
+                candidate = current_vector_nav[i]
+                if candidate >= lower_vec[i] - 1e-9:
+                    if candidate < upper_vec[i]:
+                        upper_vec[i] = candidate
+                        touched = True
+                else:
+                    pre_solve_conflicts.append({"constraint": "liquidity_no_increase_conflicts_with_lower_bound", "security": a, "lower_bound": lower_vec[i]})
+        if touched:
+            pre_solve_applied.add("liquidity_requirements")
+    # Turnover: |delta_i| <= 2*max_turnover is a necessary per-asset bound. Lower tightening is
+    # only applied when the resulting lower bounds still fit the deployable budget.
+    turnover_touched = False
+    max_turnover_pre = _num(config.get("max_turnover"))
+    if max_turnover_pre is not None:
+        delta_cap = 2.0 * max_turnover_pre
+        candidate_lower = list(lower_vec)
+        candidate_upper = list(upper_vec)
+        conflict = False
+        for i in range(len(order)):
+            lo_i = max(0.0, current_vector_nav[i] - delta_cap)
+            hi_i = current_vector_nav[i] + delta_cap
+            if lo_i > candidate_upper[i] + 1e-9 or hi_i < candidate_lower[i] - 1e-9:
+                conflict = True
+                pre_solve_conflicts.append({"constraint": "turnover_bound_conflicts_with_permission_bounds", "security": order[i]})
+                continue
+            candidate_lower[i] = max(candidate_lower[i], lo_i)
+            candidate_upper[i] = min(candidate_upper[i], hi_i)
+        if not conflict and sum(candidate_lower) <= budget + 1e-9:
+            lower_vec, upper_vec = candidate_lower, candidate_upper
+            turnover_touched = True
+        elif not conflict:
+            # Keep only the upper tightening; forcing the lowers would breach the budget/cash floor.
+            upper_vec = candidate_upper
+            turnover_touched = True
+            pre_solve_conflicts.append({"constraint": "turnover_lower_bounds_exceed_budget_not_applied", "budget": budget, "sum_lower": sum(candidate_lower)})
+    if turnover_touched:
+        pre_solve_applied.add("turnover_limits")
+    if any((_bounds.get(a) or {}).get("locked") for a in order):
+        pre_solve_applied.add("locked_positions")
+    if any(("upper" in (_bounds.get(a) or {}) or (_bounds.get(a) or {}).get("locked")) for a in order):
+        pre_solve_applied.add("purchase_restrictions")
+    # Hard strategic lower band must be reachable within budget and per-asset upper bounds;
+    # otherwise the mandate is explicitly infeasible (never silently relaxed).
+    mandate_infeasible_reasons: list[str] = []
+    hard_lower_inv = sleeve_info["hard_lower_investable"] if sleeve_info["hard_mandate"] else None
+    if sleeve_info["hard_mandate"] and hard_lower_inv is not None:
+        if hard_lower_inv > budget + 1e-9:
+            mandate_infeasible_reasons.append("strategic_lower_band_exceeds_deployable_budget")
+        if hard_lower_inv > sum(upper_vec) + 1e-9:
+            mandate_infeasible_reasons.append("strategic_lower_band_exceeds_sum_of_upper_bounds")
+    # Generic group-vs-lower conflicts surface as post-solve hard violations on the methods;
+    # only an unreachable hard band (above) makes the mandate itself infeasible.
+    mandate_infeasible = bool(mandate_infeasible_reasons)
+    # Range projection (min_total set) is used for hard bands and for soft preferences: the
+    # historical sum==budget equality projection would absorb a uniform soft-total gradient
+    # entirely and make the soft target meaningless.  Without a band/soft target the historical
+    # projection is preserved (min_total=None).
+    if sleeve_info["hard_mandate"] and not mandate_infeasible:
+        mv_min_total = hard_lower_inv if hard_lower_inv is not None else 0.0
+    elif sleeve_info["is_soft"]:
+        mv_min_total = 0.0
+    else:
+        mv_min_total = None
+    soft_target_inv = sleeve_info["soft_target_investable"] if sleeve_info["is_soft"] else None
+    soft_penalty = float(((config.get("soft_settings") or {}).get("strategic_soft_penalty") if isinstance(config.get("soft_settings"), dict) else 2.0) or 0.0) if soft_target_inv is not None else 0.0
+    # The enforcement catalog is built once (pre-solve aware) and shared by every method.
+    # Strategic band keys are injected so asset_class_limits reflects the band.
+    catalog_config = dict(config)
+    if sleeve_info["hard_mandate"]:
+        catalog_config["strategic_equity_lower"] = hard_lower_inv
+        catalog_config["strategic_equity_upper"] = sleeve_info["hard_upper_investable"]
+        pre_solve_applied.add("asset_class_limits")
+    enforcement_catalog = build_constraint_enforcement(
+        constraints=catalog_config,
+        metadata=metadata_map,
+        factor_exposure=factor_exposure,
+        per_broker_cash=per_broker_cash,
+        restricted_assets=restricted_assets,
+        tradable=tradable,
+        weight_bounds=weight_bounds,
+        pre_solve_applied=pre_solve_applied,
+        base=base,
+    )
+    mandatory_satisfied, unsatisfied_mandatory = assess_mandatory_constraints(enforcement_catalog, config)
     # For weight-level hard constraints (turnover, min-trade), compare against the current investable
     # weights (same basis as the solution weights), not the full NAV book.
     current_optimizable_for_eval = dict(current_nav)
     # Solver vector scaled to the deployable budget (used only as the turnover-penalty anchor/init).
     current_scaled = _current_vector(order, current_nav, budget)
+    mv_band_kwargs = {"soft_total_target": soft_target_inv, "soft_total_penalty": soft_penalty, "min_total": mv_min_total}
     results = {}
     requested = methods or ["current", "risk_budget", "mean_variance", "downside", "uncertainty_adjusted", "turnover_penalized"]
     for method in requested:
@@ -531,17 +813,31 @@ def optimize_portfolio(
         elif method == "risk_budget":
             weights = _weights_dict(order, _risk_budget_weights(order, cov, budget=budget, max_single=max_single))
         elif method == "mean_variance":
-            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
+            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec, **mv_band_kwargs)
             weights = _weights_dict(order, wvec)
         elif method == "downside":
-            wvec, solver_meta = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
+            wvec, solver_meta = _mean_variance_weights(
+                order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec, **mv_band_kwargs
+            )
             weights = _weights_dict(order, wvec)
         elif method == "uncertainty_adjusted":
-            wvec, solver_meta = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
+            wvec, solver_meta = _mean_variance_weights(
+                order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec, **mv_band_kwargs
+            )
             weights = _weights_dict(order, wvec)
         elif method == "turnover_penalized":
             wvec, solver_meta = _mean_variance_weights(
-                order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty, lower=lower_vec, upper=upper_vec
+                order,
+                mu,
+                cov,
+                budget=budget,
+                max_single=max_single,
+                risk_aversion=risk_aversion,
+                current=current_scaled,
+                turnover_penalty=turnover_penalty,
+                lower=lower_vec,
+                upper=upper_vec,
+                **mv_band_kwargs,
             )
             weights = _weights_dict(order, wvec)
         else:
@@ -549,11 +845,30 @@ def optimize_portfolio(
         cash_weight = max(0.0, 1.0 - sum(weights.values()))
         evaluation = evaluate_constraints(
             weights,
-            constraints={**config, "max_turnover": None},  # turnover checked against current below
+            constraints={
+                **config,
+                "max_turnover": None,  # turnover checked against current below
+                "strategic_equity_lower": hard_lower_inv if sleeve_info["hard_mandate"] else None,
+                "strategic_equity_upper": sleeve_info["hard_upper_investable"] if sleeve_info["hard_mandate"] else None,
+                "strategic_soft_target": sleeve_info["soft_target_investable"] if sleeve_info["is_soft"] else None,
+                "strategic_soft_lower": sleeve_info["soft_lower_investable"] if sleeve_info["is_soft"] else None,
+                "strategic_soft_upper": sleeve_info["soft_upper_investable"] if sleeve_info["is_soft"] else None,
+            },
             current_weights=current_optimizable_for_eval,
             metadata=base.get("metadata") or {},
+            factor_exposure=factor_exposure,
             cash_weight=cash_weight,
+            per_broker_cash=per_broker_cash,
+            restricted_assets=restricted_assets,
+            tradable=tradable,
+            weight_bounds=weight_bounds,
+            base=base,
         )
+        # Replace the standalone (post-solve only) catalog with the pre-solve-aware catalog.
+        evaluation["constraint_enforcement"] = dict(enforcement_catalog)
+        evaluation["mandatory_constraints_satisfied"] = mandatory_satisfied
+        evaluation["unsatisfied_mandatory_constraints"] = list(unsatisfied_mandatory)
+        evaluation["authoritative_recommendation_eligible"] = bool(mandatory_satisfied and evaluation.get("feasible", False) and not mandate_infeasible)
         stats = _portfolio_stats(weights, order, mu_unadjusted, cov)
         nav_weights = _to_nav_weights(base, weights)
         # Turnover is measured only over the optimizable securities (excluded holdings, cash and
@@ -561,6 +876,24 @@ def optimize_portfolio(
         # exactly zero turnover regardless of how much non-optimizable NAV is held.
         current_optimizable = base.get("current_investable_weights") or {}
         turnover = _optimizable_turnover(nav_weights, current_optimizable)
+        actual_total_equity = sum(weights.values()) + sleeve_info["fixed_equity_weight"]
+        band_status = {
+            "mode": sleeve_info["mode"],
+            "hard_mandate": bool(sleeve_info["hard_mandate"]),
+            "is_soft_preference": bool(sleeve_info["is_soft"]),
+            "equity_target_total": sleeve_info["target"],
+            "hard_lower_total": sleeve_info["hard_lower"] if sleeve_info["hard_mandate"] else None,
+            "hard_upper_total": sleeve_info["hard_upper"] if sleeve_info["hard_mandate"] else None,
+            "soft_target_total": sleeve_info["soft_target"] if sleeve_info["is_soft"] else None,
+            "soft_lower_total": sleeve_info["soft_lower"] if sleeve_info["is_soft"] else None,
+            "soft_upper_total": sleeve_info["soft_upper"] if sleeve_info["is_soft"] else None,
+            "actual_total_equity": actual_total_equity,
+            "fixed_equity_weight": sleeve_info["fixed_equity_weight"],
+            "hard_satisfied": (actual_total_equity >= (sleeve_info["hard_lower"] or 0.0) - 1e-9 and (sleeve_info["hard_upper"] is None or actual_total_equity <= sleeve_info["hard_upper"] + 1e-9))
+            if sleeve_info["hard_mandate"]
+            else None,
+            "soft_deviation": (actual_total_equity - sleeve_info["soft_target"]) if (sleeve_info["is_soft"] and sleeve_info["soft_target"] is not None) else None,
+        }
         results[method] = {
             "weights": weights,
             "nav_weights": nav_weights,
@@ -571,6 +904,10 @@ def optimize_portfolio(
             "volatility": stats["volatility"],
             "risk_contributions": stats["risk_contributions"],
             "constraints": evaluation,
+            "constraint_enforcement": dict(enforcement_catalog),
+            "feasible": bool(evaluation.get("feasible", False)),
+            "strategic_band_status": band_status,
+            "authoritative_recommendation_eligible": bool(mandatory_satisfied and evaluation.get("feasible", False) and not mandate_infeasible),
         }
     # Turnover constraint applied to the whole comparison (current has zero turnover by definition).
     max_turnover = config.get("max_turnover")
@@ -584,11 +921,14 @@ def optimize_portfolio(
                 result["constraints"]["hard_violations"].append({"constraint": "max_turnover", "severity": "hard", "limit": float(max_turnover), "turnover": turnover})
                 result["constraints"]["feasible"] = False
                 result["constraints"]["binding_constraints"] = sorted(set(result["constraints"]["binding_constraints"] + ["max_turnover"]))
+                result["feasible"] = False
+                result["authoritative_recommendation_eligible"] = False
+                result["constraints"]["authoritative_recommendation_eligible"] = False
     recommended = _recommend(results)
     if not recommended.get("method"):
         # No method improves on current holdings: the unchanged portfolio is retained as the
         # recommendation, but its feasibility is NOT fabricated.
-        current_eval = results["current"]["constraints"]
+        current_eval = (results.get("current") or {}).get("constraints") or {}
         if current_eval.get("feasible", True):
             recommended = {"method": "current", "reason": recommended.get("reason") or "current holdings are retained"}
         else:
@@ -597,11 +937,59 @@ def optimize_portfolio(
                 "reason": "no feasible plan improves on current holdings; current holdings violate hard constraints and must not be traded automatically",
                 "feasible": False,
             }
+    # --- WP11 separation of statuses -----------------------------------------------------------
+    # Numerical convergence (solver), mathematical feasibility (hard constraints on a candidate),
+    # economic eligibility (available company-specific returns), implementation feasibility
+    # (instruments/bounds/budget can realise the mandate) and recommendation eligibility
+    # (mandatory enforcement + feasibility) are distinct and reported separately.
+    solver_converged = all((result.get("solver") or {}).get("converged") in (True, None) for result in results.values())
+    any_feasible = any(bool(result["constraints"].get("feasible", False)) for result in results.values())
+    blocking_gaps = [g for g in sleeve_info["implementation_gaps"] if isinstance(g, dict) and g.get("blocking") is True]
+    implementation_feasible = not mandate_infeasible and not blocking_gaps and not any(c.get("constraint") == "strategic_lower_band_exceeds_deployable_budget" for c in pre_solve_conflicts)
+    if mandate_infeasible:
+        feasibility_status = "infeasible_mandate"
+    elif any_feasible:
+        feasibility_status = "feasible"
+    else:
+        feasibility_status = "infeasible"
+    available_returns = sum(1 for a in order if (mu_rows.get(a) or {}).get("available"))
+    economic_eligibility = {
+        "valuation_driven_eligible": available_returns > 0,
+        "assets_with_available_expected_return": available_returns,
+        "total_assets": len(order),
+        "note": "economic eligibility (company-specific expected returns) is separate from mathematical feasibility; market-baseline assets are not valuation-driven evidence",
+    }
+    blocked_reasons: list[str] = []
+    if not mandatory_satisfied:
+        blocked_reasons.append("mandatory constraints not enforced: " + ", ".join(unsatisfied_mandatory))
+    if mandate_infeasible:
+        blocked_reasons.append("infeasible mandate: " + ", ".join(mandate_infeasible_reasons))
+    if blocked_reasons:
+        # Never promote a least-bad infeasible/unsupported alternative: retain the current
+        # portfolio as the genuine alternative and block authoritative publication.
+        recommended = {
+            "method": "current",
+            "reason": "authoritative recommendation blocked: " + "; ".join(blocked_reasons) + "; current portfolio retained as the genuine alternative, no least-bad infeasible alternative promoted",
+            "feasibility_status": feasibility_status,
+            "mandatory_constraints_satisfied": mandatory_satisfied,
+            "authoritative_recommendation_eligible": False,
+        }
+        for result in results.values():
+            result["authoritative_recommendation_eligible"] = False
+            result["constraints"]["authoritative_recommendation_eligible"] = False
     chosen = recommended.get("method") or "current"
     for method, result in results.items():
-        result.setdefault("actionable", bool(result["constraints"].get("feasible", False)) and method != "current")
+        result.setdefault("actionable", bool(result["constraints"].get("feasible", False)) and method != "current" and mandatory_satisfied and not mandate_infeasible)
     # Actionable only when the chosen method is a real, feasible rebalance (not the "current" fallback).
-    actionable = chosen != "current" and bool(results.get(chosen, {}).get("constraints", {}).get("feasible", False))
+    actionable = chosen != "current" and bool(results.get(chosen, {}).get("constraints", {}).get("feasible", False)) and mandatory_satisfied and not mandate_infeasible
+    chosen_feasible = bool(results.get(chosen, {}).get("constraints", {}).get("feasible", False)) if chosen in results else False
+    authoritative_eligible = bool(mandatory_satisfied and not mandate_infeasible and chosen_feasible)
+    recommended["feasibility_status"] = feasibility_status
+    recommended["mandatory_constraints_satisfied"] = mandatory_satisfied
+    recommended["unsatisfied_mandatory_constraints"] = list(unsatisfied_mandatory)
+    recommended["authoritative_recommendation_eligible"] = authoritative_eligible
+    if blocked_reasons:
+        recommended["blocked_reasons"] = list(blocked_reasons)
     return {
         "asset_order": order,
         "budget": budget,
@@ -613,10 +1001,60 @@ def optimize_portfolio(
         "methods": results,
         "recommended_method": recommended,
         "actionable": actionable,
+        "constraint_enforcement": enforcement_catalog,
+        "mandatory_constraints": mandatory_constraints_from_config(config),
+        "mandatory_constraints_satisfied": mandatory_satisfied,
+        "unsatisfied_mandatory_constraints": list(unsatisfied_mandatory),
+        "authoritative_recommendation_eligible": authoritative_eligible,
+        "authoritative_recommendation_blocked_reasons": list(blocked_reasons),
+        "recommendation_blocked_reasons": list(blocked_reasons),
+        "feasibility_status": feasibility_status,
+        "mandate_feasible": (not mandate_infeasible) if sleeve_info["hard_mandate"] else None,
+        "mandate_infeasible_reasons": list(mandate_infeasible_reasons),
+        "numerical_convergence": solver_converged,
+        "mathematical_feasibility": feasibility_status == "feasible",
+        "economic_eligibility": economic_eligibility,
+        "implementation_feasibility": implementation_feasible,
+        "implementation_feasible": implementation_feasible,
+        "recommendation_eligibility": {
+            "eligible": authoritative_eligible,
+            "mandatory_constraints_satisfied": mandatory_satisfied,
+            "unsatisfied_mandatory_constraints": list(unsatisfied_mandatory),
+            "feasibility_status": feasibility_status,
+            "reasons": list(blocked_reasons),
+        },
+        "pre_solve_conflicts": pre_solve_conflicts,
+        "strategic_mode": sleeve_info["mode"],
+        "strategic_sleeve": sleeve_info["sleeve"] or None,
+        "strategic_band": {
+            "mode": sleeve_info["mode"],
+            "hard_mandate": bool(sleeve_info["hard_mandate"]),
+            "is_soft_preference": bool(sleeve_info["is_soft"]),
+            "target": sleeve_info["target"],
+            "hard_lower": sleeve_info["hard_lower"] if sleeve_info["hard_mandate"] else None,
+            "hard_upper": sleeve_info["hard_upper"] if sleeve_info["hard_mandate"] else None,
+            "soft_target": sleeve_info["soft_target"] if sleeve_info["is_soft"] else None,
+            "soft_lower": sleeve_info["soft_lower"] if sleeve_info["is_soft"] else None,
+            "soft_upper": sleeve_info["soft_upper"] if sleeve_info["is_soft"] else None,
+            "fixed_equity_weight": sleeve_info["fixed_equity_weight"],
+            "mandate_infeasible": mandate_infeasible,
+            "mandate_infeasible_reasons": list(mandate_infeasible_reasons),
+        },
         "convergence": {
-            "solver_converged": all((result.get("solver") or {}).get("converged") in (True, None) for result in results.values()),
+            "solver_converged": solver_converged,
+            "numerical_convergence": solver_converged,
             "all_feasible": all(result["constraints"]["feasible"] for result in results.values()),
-            "note": "solver_converged is the numerical optimisation status; all_feasible is constraint satisfaction; recommendation_eligible is separate (see recommended_method).",
+            "mathematical_feasibility": feasibility_status == "feasible",
+            "feasibility_status": feasibility_status,
+            "mandatory_constraints_satisfied": mandatory_satisfied,
+            "authoritative_recommendation_eligible": authoritative_eligible,
+            "implementation_feasibility": implementation_feasible,
+            "economic_eligibility": economic_eligibility,
+            "note": (
+                "solver_converged is the numerical optimisation status; all_feasible/feasibility_status is constraint satisfaction; "
+                "economic eligibility, implementation feasibility and recommendation eligibility are separate "
+                "(see top-level fields and recommended_method)."
+            ),
         },
         "optimality_diagnostics": {
             "solver_meta": {method: result.get("solver") for method, result in results.items()},
@@ -629,9 +1067,15 @@ def optimize_portfolio(
                 "turnover cap",
             ],
             "turnover_feasible": turnover_feasible,
+            "pre_solve_conflicts": pre_solve_conflicts,
+            "constraint_enforcement": enforcement_catalog,
         },
         "current_weights": base.get("current_investable_weights"),
-        "note": "Current holdings are the mandatory comparison candidate; the optimiser never forces a change. Unreliable expected returns are shrunk and capped.",
+        "note": (
+            "Current holdings are the mandatory comparison candidate; the optimiser never forces a change. "
+            "Unreliable expected returns are shrunk and capped. WP11: a constraint is only 'enforced' when the solve guarantees it; "
+            "group limits are partially_enforced; unsupported mandatory constraints block an authoritative recommendation."
+        ),
     }
 
 
