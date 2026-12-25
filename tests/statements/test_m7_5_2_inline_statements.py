@@ -10,7 +10,7 @@ from pathlib import Path
 
 from invest.analysis.financial_acquisition import acquire_financials
 from invest.analysis.statement_components import reconstruct_cash, reconstruct_debt
-from invest.statements.inline_statements import extract_inline_statements
+from invest.statements.inline_statements import assess_statement_completeness, extract_inline_statements
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,6 +51,7 @@ def _inline_xhtml(currencies: dict[str, float], *, conflict_profit: bool = True)
             non_frac("ifrs-full:NoncurrentBorrowingsAndLeaseLiabilities", values["noncurrent_debt"], instant=True),
             non_frac("ifrs-full:CashFlowsFromUsedInOperatingActivities", values["ocf"]),
             non_frac("ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", values["capex"]),
+            non_frac("ifrs-full:DepreciationAndAmortisationExpense", values["da"]),
             non_frac("ifrs-full:NumberOfSharesOutstanding", values["shares"], instant=True, unit="shares"),
         ]
     )
@@ -80,6 +81,7 @@ BASE_VALUES = {
     "noncurrent_debt": 800.0,
     "ocf": 350.0,
     "capex": 100.0,
+    "da": 60.0,
     "shares": 70.0,
 }
 
@@ -114,6 +116,12 @@ class InlineStatementExtractionTests(unittest.TestCase):
         self.assertTrue(completeness["usable_for_fundamental_analysis"])
         self.assertEqual(completeness["status"], "sufficiently_complete_reconciled")
         self.assertEqual(completeness["missing_observations"], [])
+        self.assertTrue(completeness["basic_fundamental_research_ready"])
+        self.assertTrue(completeness["financial_statements_reconciled"])
+        self.assertTrue(completeness["verified_financial_debt"])
+        self.assertFalse(completeness["liabilities_used_as_debt"])
+        self.assertTrue(completeness["cash_flow_complete"])
+        self.assertEqual(actuals["depreciation_amortization"], 60.0)
         # point-in-time: a cutoff before the period end yields no observations
         future_package = extract_inline_statements(document, reporting_currency="EUR", as_of="2024-12-31", source_url="x")
         self.assertEqual(future_package["company_inputs"]["actuals"], {})
@@ -299,6 +307,140 @@ class AcquisitionModeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CapabilitySemanticsTests(unittest.TestCase):
+    """Business-model-aware capabilities; liabilities are never verified financial debt."""
+
+    @staticmethod
+    def _base_package(actuals: dict, *, history: list | None = None, reconciliation: dict | None = None):
+        return {
+            "company_inputs": {
+                "actuals": actuals,
+                "history": history
+                if history is not None
+                else [
+                    {"period_end": "2024-12-31", "metrics": {"operating_cash_flow": actuals.get("operating_cash_flow", 1.0)}},
+                    {"period_end": "2025-12-31", "metrics": {"operating_cash_flow": actuals.get("operating_cash_flow", 1.0)}},
+                ],
+            },
+            "reporting_currency": "EUR",
+            "financial_data_quality": {
+                "annual_report_date": "2025-12-31",
+                "statement_reconciliation": reconciliation
+                or {
+                    "status": "reconciled",
+                    "checks": [{"identity": "Assets = Liabilities + Equity", "status": "reconciled"}],
+                    "material_differences": [],
+                    "derived_observations": [],
+                },
+            },
+        }
+
+    def test_liabilities_do_not_satisfy_verified_financial_debt(self):
+        actuals = {
+            "revenue": 100.0,
+            "operating_income": 20.0,
+            "net_income": 10.0,
+            "assets": 500.0,
+            "liabilities": 300.0,
+            "equity": 200.0,
+            "cash_and_equivalents": 50.0,
+            "short_term_investments": 10.0,
+            "operating_cash_flow": 30.0,
+            "capex": 5.0,
+            "depreciation_amortization": 8.0,
+            "shares_outstanding": 100.0,
+            "minority_interest": 0.0,
+            "preferred_stock": 0.0,
+            "lease_liabilities": 0.0,
+        }
+        package = self._base_package(actuals)
+        result = assess_statement_completeness(package)
+        self.assertEqual(result["business_model"], "industrial")
+        self.assertTrue(result["basic_fundamental_research_ready"])
+        self.assertTrue(result["historical_cash_flow_analysis_ready"])
+        self.assertFalse(result["verified_financial_debt"])
+        self.assertFalse(result["verified_cash_and_debt"])
+        self.assertFalse(result["liabilities_used_as_debt"])
+        self.assertIn("total_debt", result["missing_observations"])
+        self.assertFalse(result["conventional_fcff_valuation_ready"])
+        self.assertIn("verified_financial_debt", result["conventional_fcff_missing"])
+        # With verified financial debt, FCFF readiness requires reconciliation/cash flow/claims.
+        actuals["total_debt"] = 120.0
+        ready = assess_statement_completeness(self._base_package(actuals))
+        self.assertTrue(ready["verified_financial_debt"])
+        self.assertTrue(ready["verified_cash_and_debt"])
+        self.assertTrue(ready["conventional_fcff_valuation_ready"])
+
+    def test_bank_and_reit_do_not_inherit_industrial_capex_requirements(self):
+        bank_actuals = {
+            "revenue": 100.0,
+            "operating_income": 30.0,
+            "net_income": 20.0,
+            "assets": 1000.0,
+            "liabilities": 900.0,
+            "equity": 100.0,
+            "cash_and_equivalents": 200.0,
+            "operating_cash_flow": 40.0,
+            "total_debt": 150.0,
+            "shares_outstanding": 10.0,
+            "customer_deposits": 700.0,
+            "loans_and_advances_to_customers": 600.0,
+            "debt_securities": 120.0,
+            "interest_income": 50.0,
+        }
+        bank = assess_statement_completeness(self._base_package(bank_actuals))
+        self.assertEqual(bank["business_model"], "bank")
+        self.assertTrue(bank["cash_flow_complete"])
+        self.assertTrue(bank["historical_cash_flow_analysis_ready"])
+        self.assertTrue(bank["specialized_methodology_ready"])
+        self.assertFalse(bank["conventional_fcff_applicable"])
+        self.assertNotIn("capex", bank["missing_observations"])
+        self.assertNotIn("depreciation_amortization", bank["missing_observations"])
+
+        reit_actuals = {
+            "revenue": 200.0,
+            "operating_income": 80.0,
+            "net_income": 50.0,
+            "assets": 2000.0,
+            "liabilities": 1200.0,
+            "equity": 800.0,
+            "cash_and_equivalents": 100.0,
+            "cash_and_investments": 100.0,
+            "operating_cash_flow": 120.0,
+            "depreciation_amortization": 60.0,
+            "total_debt": 900.0,
+            "shares_outstanding": 100.0,
+        }
+        reit = assess_statement_completeness(self._base_package(reit_actuals))
+        self.assertEqual(reit["business_model"], "reit")
+        self.assertTrue(reit["cash_flow_complete"])
+        self.assertTrue(reit["historical_cash_flow_analysis_ready"])
+        self.assertFalse(reit["specialized_methodology_ready"])
+        self.assertIn("ffo", reit["specialized_methodology_missing"])
+        self.assertNotIn("capex", reit["missing_observations"])
+        self.assertFalse(reit["conventional_fcff_applicable"])
+
+    def test_derived_liabilities_are_not_independent_reconciliation(self):
+        from invest.statements.inline_statements import reconcile_inline_statements
+
+        actuals = {
+            "revenue": 100.0,
+            "operating_income": 20.0,
+            "net_income": 10.0,
+            "assets": 500.0,
+            "equity": 200.0,  # liabilities missing -> derived 300
+            "cash_and_equivalents": 50.0,
+            "shares_outstanding": 100.0,
+        }
+        reconciliation = reconcile_inline_statements(actuals)
+        self.assertEqual(reconciliation["status"], "reconciled")
+        result = assess_statement_completeness(self._base_package(actuals, reconciliation=reconciliation))
+        self.assertTrue(result["basic_fundamental_research_ready"])
+        self.assertFalse(result["financial_statements_reconciled"])
+        self.assertEqual(result["reconciliation_basis"], "reconciled_with_derived_liabilities")
+        self.assertFalse(result["usable_for_fundamental_analysis"] is None)
 
 
 class AccuracyFixtureRegressionTests(unittest.TestCase):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..statements.inline_statements import assess_statement_completeness, reconcile_inline_statements
+from ..statements.inline_statements import assess_statement_completeness, detect_business_model, reconcile_inline_statements
 
 
 def _value(actuals: dict, *keys: str) -> tuple[float | None, str | None]:
@@ -37,20 +37,14 @@ def _claim_state(actuals: dict, statuses: dict, keys: tuple[str, ...], *, suppre
     return {"state": "missing_and_unresolved", "source_key": None}
 
 
-def _business_model(actuals: dict) -> str:
-    if any(actuals.get(key) is not None for key in ("customer_deposits", "loans_and_advances_to_customers", "debt_securities")):
-        return "bank"
-    if actuals.get("revenues_from_continuing_activities") is not None and actuals.get("gross_operating_income_from_continuing_activities") is not None:
-        return "bank"
-    if any("real_estate" in str(actuals.get(key) or "").lower() for key in ("sector", "industry")) or "reit" in str(actuals.get("business_model") or "").lower():
-        return "reit"
-    return "industrial"
+def _business_model(actuals: dict, package: dict | None = None) -> str:
+    return detect_business_model(actuals, package)
 
 
-def reconstruct_debt(actuals: dict, statuses: dict | None = None) -> dict:
+def reconstruct_debt(actuals: dict, statuses: dict | None = None, package: dict | None = None) -> dict:
     """Reconstruct financial debt claims and reconcile components to reported total debt."""
     statuses = statuses if isinstance(statuses, dict) else actuals.get("claim_statuses") or {}
-    business_model = _business_model(actuals)
+    business_model = _business_model(actuals, package)
     current, current_key = _value(actuals, "current_financial_debt", "short_term_borrowings", "short_term_debt")
     long_term, long_term_key = _value(actuals, "long_term_financial_debt", "long_term_debt_total", "long_term_debt_noncurrent", "long_term_debt")
     leases, lease_key = _value(actuals, "lease_liabilities", "operating_lease_liabilities", "finance_lease_liabilities")

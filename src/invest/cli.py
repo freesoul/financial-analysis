@@ -1528,6 +1528,7 @@ def _portfolio_document_for_redflags(args) -> dict:
     document = load_portfolio(Path(args.portfolio)) if getattr(args, "portfolio", None) else _consolidated_portfolio(args)
     if "positions" in document:
         return document
+    _attach_restricted_declarations(document, args)
     as_of_date = date.fromisoformat(str(args.as_of)[:10]) if getattr(args, "as_of", None) else None
     if not getattr(args, "portfolio_offline", False) and not document.get("fx_rates"):
         _auto_acquire_fx(document, as_of_date)
@@ -1872,10 +1873,16 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
 
 
 def _portfolio_raw_for_redflags(args) -> dict:
-    """Return the raw consolidated portfolio document (not the computed overview)."""
-    if getattr(args, "portfolio", None):
-        return load_portfolio(Path(args.portfolio))
-    return _consolidated_portfolio(args)
+    """Return the raw consolidated portfolio document (not the computed overview).
+
+    Restricted/frozen/inaccessible declarations are attached here so every integrated
+    analysis path (not only the legacy overview command) preserves accounting NAV while
+    excluding acknowledged restricted assets from investable/research denominators.
+    """
+    raw = load_portfolio(Path(args.portfolio)) if getattr(args, "portfolio", None) else _consolidated_portfolio(args)
+    if isinstance(raw, dict) and not ("positions" in raw and "totals" in raw):
+        _attach_restricted_declarations(raw, args)
+    return raw
 
 
 def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements,too-many-return-statements

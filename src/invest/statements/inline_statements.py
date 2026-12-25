@@ -62,9 +62,16 @@ _IFRS_CONCEPT_TO_METRIC: dict[str, tuple[str, ...]] = {
     "operating_cash_flow": ("CashFlowsFromUsedInOperatingActivities",),
     "depreciation_amortization": (
         "DepreciationDepletionAndAmortization",
+        "DepreciationDepletionAndAmortisationExpense",
         "DepreciationAndAmortization",
         "DepreciationAndAmortisationExpense",
     ),
+    "depreciation_amortization_intangible_assets": (
+        "AdjustmentsForAmortisationAndImpairmentOfIntangibleAssets",
+        "AdjustmentsForAmortizationAndImpairmentOfIntangibleAssets",
+    ),
+    "depreciation_amortization_ppe": ("AdjustmentsForDepreciationAndImpairmentOfPropertyPlantAndEquipment",),
+    "depreciation_amortization_right_of_use_assets": ("AdjustmentsForDepreciationAndImpairmentOfRightOfUseAssets",),
     "capex": (
         "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
         "PurchaseOfPropertyPlantAndEquipment",
@@ -409,6 +416,22 @@ def extract_inline_statements(
     if actuals.get("long_term_financial_debt") is None and actuals.get("noncurrent_debt_and_leases") is not None:
         actuals["long_term_financial_debt"] = actuals["noncurrent_debt_and_leases"]
         periods["long_term_financial_debt"] = "instant"
+    if actuals.get("depreciation_amortization") is None:
+        da_component_keys = (
+            "depreciation_amortization_intangible_assets",
+            "depreciation_amortization_ppe",
+            "depreciation_amortization_right_of_use_assets",
+        )
+        da_parts = [actuals.get(key) for key in da_component_keys if actuals.get(key) is not None]
+        if da_parts:
+            actuals["depreciation_amortization"] = sum(float(value) for value in da_parts)
+            periods["depreciation_amortization"] = "derived"
+            observation_detail["depreciation_amortization"] = {
+                "derived": "sum of disclosed cash-flow depreciation/amortisation adjustments",
+                "components": [key for key in da_component_keys if actuals.get(key) is not None],
+                "value_m": actuals["depreciation_amortization"],
+                "basis": "derived_from_disclosed_depreciation_amortisation_components",
+            }
     if actuals.get("shares_outstanding") is None and actuals.get("diluted_shares") is None:
         eps = actuals.get("eps_diluted") or actuals.get("eps_basic")
         attributable = actuals.get("net_income_attributable") if actuals.get("net_income_attributable") is not None else actuals.get("net_income")
@@ -597,10 +620,169 @@ def reconcile_inline_statements(actuals: dict, detail: dict | None = None) -> di
     }
 
 
-def assess_statement_completeness(package: dict) -> dict:
-    """Distinguish missing, partial, reconciled and usable financial statements.
+def detect_business_model(
+    actuals: dict,
+    package: dict | None = None,
+    *,
+    business_model: str | None = None,
+    sector: str | None = None,
+) -> str:
+    """Return the applicable financial business model for requirement selection.
 
-    Presence of a ``financial_package`` object is never treated as completeness.
+    Explicit metadata (business_model/sector) wins; otherwise bank/insurer are identified from
+    business-model-specific statement observations. A REIT inference is used only when the
+    package lacks explicit real-estate metadata but shows the characteristic REIT statement
+    signature (no industrial capex, no inventory/PPE/cost-of-revenue, substantial depreciation
+    and operating cash flow).
+    """
+    package = package if isinstance(package, dict) else {}
+    quality = package.get("financial_data_quality") if isinstance(package.get("financial_data_quality"), dict) else {}
+
+    def normalise(value: str | None) -> str | None:
+        text = str(value or "").strip().casefold()
+        if not text or text in {"unknown", "n/a", "na", "none"}:
+            return None
+        if any(token in text for token in ("bank", "deposit", "financial institution")):
+            return "bank"
+        if any(token in text for token in ("insur", "underwrit")):
+            return "insurer"
+        if any(token in text for token in ("reit", "real estate", "real_estate", "property trust")):
+            return "reit"
+        if any(token in text for token in ("industrial", "general", "manufactur", "non_financial")):
+            return "industrial"
+        return None
+
+    explicit = normalise(business_model) or normalise(package.get("business_model")) or normalise(quality.get("business_model"))
+    explicit = explicit or normalise(sector) or normalise(package.get("sector")) or normalise(quality.get("sector"))
+    if explicit:
+        return explicit
+
+    def has(key: str) -> bool:
+        return actuals.get(key) is not None
+
+    if has("customer_deposits") or has("loans_and_advances_to_customers") or has("debt_securities"):
+        return "bank"
+    if has("insurance_contract_liabilities"):
+        return "insurer"
+    if (
+        has("interest_expense")
+        and has("revenue")
+        and not has("operating_income")
+        and (has("short_term_borrowings") or has("short_term_debt"))
+        and not any(has(key) for key in ("inventory", "ppe", "cost_of_revenue", "gross_profit", "capex"))
+    ):
+        return "bank"
+    if (
+        not has("capex")
+        and not has("capital_expenditure")
+        and has("depreciation_amortization")
+        and has("operating_cash_flow")
+        and has("operating_income")
+        and not any(has(key) for key in ("inventory", "ppe", "cost_of_revenue", "gross_profit"))
+    ):
+        return "reit"
+    return "industrial"
+
+
+# Capability requirement groups: each tuple is a group of acceptable alternative concepts.
+_BUSINESS_MODEL_REQUIREMENTS: dict[str, dict] = {
+    "industrial": {
+        "income": (("revenue",), ("operating_income",), ("net_income",)),
+        "balance": (("assets",), ("liabilities",), ("equity",)),
+        "cash_flow": (("operating_cash_flow",), ("capex", "capital_expenditure"), ("depreciation_amortization",)),
+        "financial_debt": (("total_debt",),),
+        "conventional_fcff_applicable": True,
+        "specialized": (),
+    },
+    "bank": {
+        "income": (
+            ("revenue", "revenues_from_continuing_activities", "net_interest_income"),
+            ("operating_income", "gross_operating_income_from_continuing_activities", "pretax_income"),
+            ("net_income",),
+        ),
+        "balance": (("assets",), ("liabilities",), ("equity",)),
+        "cash_flow": (("operating_cash_flow",),),
+        "financial_debt": (("total_debt",),),
+        "conventional_fcff_applicable": False,
+        "specialized": (
+            ("customer_deposits",),
+            ("loans_and_advances_to_customers", "loans_to_customers"),
+            ("debt_securities",),
+            ("interest_income", "net_interest_income", "fee_commission_income"),
+        ),
+    },
+    "reit": {
+        "income": (("revenue",), ("operating_income",), ("net_income",)),
+        "balance": (("assets",), ("liabilities",), ("equity",)),
+        "cash_flow": (("operating_cash_flow",), ("depreciation_amortization",)),
+        "financial_debt": (("total_debt",),),
+        "conventional_fcff_applicable": False,
+        "specialized": (("ffo", "affo", "net_operating_income"),),
+    },
+    "insurer": {
+        "income": (("revenue", "insurance_revenue"), ("operating_income", "net_income")),
+        "balance": (("assets",), ("liabilities",), ("equity",)),
+        "cash_flow": (("operating_cash_flow",),),
+        "financial_debt": (("total_debt",),),
+        "conventional_fcff_applicable": False,
+        "specialized": (
+            ("insurance_contract_liabilities",),
+            ("investment_income", "net_investment_income", "insurance_revenue"),
+        ),
+    },
+}
+
+
+def _group_missing(actuals: dict, groups: tuple[tuple[str, ...], ...]) -> tuple[list[str], list[str]]:
+    missing: list[str] = []
+    present: list[str] = []
+    for group in groups:
+        matched = next((key for key in group if actuals.get(key) is not None), None)
+        if matched is None:
+            missing.append(group[0])
+        else:
+            present.append(matched)
+    return present, missing
+
+
+def _history_period_stats(history: list, company_inputs: dict) -> tuple[int, int]:
+    """Return (distinct_history_periods, periods_with_cash_flow_observation)."""
+    periods: set[str] = set()
+    cash_flow_periods: set[str] = set()
+    for row in history:
+        if not isinstance(row, dict):
+            continue
+        period = str(row.get("period_end") or "")
+        if not period:
+            continue
+        metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
+        metric = str(row.get("metric") or "")
+        value_present = row.get("value_m") is not None or any(value is not None for value in metrics.values())
+        if not value_present:
+            continue
+        periods.add(period)
+        if metrics.get("operating_cash_flow") is not None or (metric == "operating_cash_flow" and row.get("value_m") is not None):
+            cash_flow_periods.add(period)
+    statement_history = company_inputs.get("financial_statement_history") if isinstance(company_inputs.get("financial_statement_history"), dict) else None
+    if statement_history:
+        for period in statement_history.get("period_ends") or []:
+            if period:
+                periods.add(str(period))
+    return len(periods), len(cash_flow_periods)
+
+
+def assess_statement_completeness(
+    package: dict,
+    *,
+    business_model: str | None = None,
+    sector: str | None = None,
+) -> dict:
+    """Distinguish statement presence, reconciliation and methodology-specific readiness.
+
+    Presence of a ``financial_package`` object is never treated as completeness. The basic
+    research-readiness flag preserves useful preliminary coverage; reconciliation, historical
+    cash-flow analysis, conventional FCFF and specialized methodology readiness are separate.
+    Total liabilities are never treated as verified financial debt.
     """
     company_inputs = package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {}
     raw_actuals = dict(company_inputs.get("actuals") if isinstance(company_inputs.get("actuals"), dict) else {})
@@ -623,35 +805,149 @@ def assess_statement_completeness(package: dict) -> dict:
                 raw_actuals[key] = value
     actuals, derived_observations = _normalized_actuals_view(raw_actuals)
     quality = package.get("financial_data_quality") if isinstance(package.get("financial_data_quality"), dict) else {}
+    model = detect_business_model(actuals, package, business_model=business_model, sector=sector)
+    requirements = _BUSINESS_MODEL_REQUIREMENTS[model]
     periods = company_inputs.get("statement_periods") or quality.get("metric_periods") or {}
-    categories: dict[str, dict] = {}
-    for category, metrics in _CORE_CATEGORIES.items():
-        present = [metric for metric in metrics if actuals.get(metric) is not None]
-        missing = [metric for metric in metrics if actuals.get(metric) is None]
-        categories[category] = {
-            "required": list(metrics),
+
+    def category(name: str, groups: tuple[tuple[str, ...], ...]) -> dict:
+        present, missing = _group_missing(actuals, groups)
+        required = [group[0] for group in groups]
+        return {
+            "required": required,
             "present": present,
             "missing": missing,
             "complete": not missing,
             "status": "complete" if not missing else ("partial" if present else "missing"),
         }
-    balance = actuals.get("assets") is not None and actuals.get("liabilities") is not None and actuals.get("equity") is not None
-    has_cash_or_debt = actuals.get("cash_and_equivalents") is not None and (actuals.get("total_debt") is not None or actuals.get("liabilities") is not None)
+
+    income_cat = category("income", requirements["income"])
+    balance_cat = category("balance", requirements["balance"])
+    cash_flow_cat = category("cash_flow", requirements["cash_flow"])
+    share_groups = (("shares_outstanding", "diluted_shares"),)
+    present_shares, missing_shares = _group_missing(actuals, share_groups)
+    share_cat = {
+        "required": ["shares_outstanding"],
+        "present": present_shares,
+        "missing": missing_shares,
+        "complete": not missing_shares,
+        "status": "complete" if not missing_shares else ("partial" if present_shares else "missing"),
+    }
+    debt_cat = category("financial_debt", requirements["financial_debt"])
+    cash_invest_groups = (("cash_and_equivalents",), ("short_term_investments", "cash_and_investments"))
+    cash_invest_cat = category("cash_and_investments", cash_invest_groups)
+    categories = {
+        "income": income_cat,
+        "balance": balance_cat,
+        "cash_flow": cash_flow_cat,
+        "share_basis": share_cat,
+        "financial_debt": debt_cat,
+        "cash_and_investments": cash_invest_cat,
+    }
+
     has_currency = bool(package.get("reporting_currency") or quality.get("reporting_currency"))
     has_period = bool(quality.get("annual_report_date") or (company_inputs.get("annual_filing") or {}).get("period_end"))
-    has_shares = actuals.get("shares_outstanding") is not None or actuals.get("diluted_shares") is not None
+    verified_currency_period = bool(has_currency and has_period)
     shares_basis = "reported_shares_outstanding" if actuals.get("shares_outstanding") is not None else ("derived_eps_profit" if actuals.get("diluted_shares") is not None else None)
-    has_income = actuals.get("revenue") is not None and (actuals.get("operating_income") is not None or actuals.get("net_income") is not None)
-    usable = bool(has_income and balance and has_cash_or_debt and has_currency and has_period and has_shares)
-    missing_all = sorted({metric for row in categories.values() for metric in row["missing"] if not (metric == "shares_outstanding" and has_shares)})
+    # Preliminary research readiness: usable income + balance + cash + share basis + currency/period.
+    # It deliberately does not require complete cash-flow history, reconciliation, or financial debt.
+    basic_ready = bool(income_cat["complete"] and balance_cat["complete"] and actuals.get("cash_and_equivalents") is not None and share_cat["complete"] and verified_currency_period)
+
     reconciliation = quality.get("statement_reconciliation") or quality.get("annual_reconciliation") or quality.get("reconciliations") or {}
     if isinstance(reconciliation, dict) and not reconciliation.get("checks"):
         reconciliation = quality.get("statement_reconciliation") or {}
+    if not isinstance(reconciliation, dict) or not reconciliation.get("checks"):
+        reconciliation = reconcile_inline_statements(raw_actuals)
     derived_inputs = bool(isinstance(reconciliation, dict) and any(row.get("metric") in {"liabilities", "total_liabilities"} for row in (reconciliation.get("derived_observations") or [])))
     reconciled = bool(isinstance(reconciliation, dict) and reconciliation.get("status") == "reconciled" and not reconciliation.get("material_differences"))
-    if usable and reconciled:
+    independent_reconciliation_ready = bool(reconciled and not derived_inputs)
+    reconciliation_basis = (
+        "independent_identities"
+        if independent_reconciliation_ready
+        else ("reconciled_with_derived_liabilities" if reconciled else ("material_difference" if isinstance(reconciliation, dict) and reconciliation.get("material_differences") else "not_checked"))
+    )
+
+    history_period_count, cash_flow_history_periods = _history_period_stats(history, company_inputs)
+    historical_cash_flow_ready = bool(basic_ready and cash_flow_cat["complete"] and cash_flow_history_periods >= 2)
+
+    # Verified financial debt must come from a debt observation/derived debt components, never
+    # from total liabilities. Track the basis explicitly.
+    observation_detail = company_inputs.get("observation_detail") if isinstance(company_inputs.get("observation_detail"), dict) else {}
+    debt_detail = observation_detail.get("total_debt") if isinstance(observation_detail.get("total_debt"), dict) else {}
+    if actuals.get("total_debt") is not None:
+        verified_financial_debt = True
+        financial_debt_basis = "derived_from_reported_debt_components" if debt_detail.get("derived") else "reported_total_debt"
+    else:
+        verified_financial_debt = False
+        financial_debt_basis = "missing_and_unresolved"
+    verified_cash = actuals.get("cash_and_equivalents") is not None
+    verified_cash_and_debt = bool(verified_cash and verified_financial_debt)
+    cash_investments_basis = (
+        "reported_short_term_investments"
+        if actuals.get("short_term_investments") is not None
+        else ("reported_cash_and_investments" if actuals.get("cash_and_investments") is not None else "missing_and_unresolved")
+    )
+    verified_cash_and_investments = bool(verified_cash and cash_invest_cat["complete"])
+
+    # Priority claims for conventional FCFF: missing claims are reported as unresolved, not zero.
+    claim_statuses = actuals.get("claim_statuses") if isinstance(actuals.get("claim_statuses"), dict) else {}
+
+    def claim_state(keys: tuple[str, ...]) -> str:
+        for key in keys:
+            if actuals.get(key) is not None:
+                return "explicit_zero" if float(actuals[key]) == 0.0 else "verified"
+            status = str(claim_statuses.get(key) or "").casefold()
+            if status in {"reported_zero", "verified_zero", "explicit_zero", "not_applicable", "economically_inapplicable"}:
+                return status
+        return "missing_and_unresolved"
+
+    minority_state = claim_state(("minority_interest",))
+    preferred_state = claim_state(("preferred_stock", "preferred_equity"))
+    lease_state = claim_state(("lease_liabilities", "operating_lease_liabilities", "finance_lease_liabilities"))
+    priority_claims = {
+        "minority_interest": minority_state,
+        "preferred_stock": preferred_state,
+        "lease_liabilities": lease_state,
+        "financial_debt": "verified" if verified_financial_debt else "missing_and_unresolved",
+        "short_term_investments": "verified" if cash_invest_cat["complete"] else "missing_and_unresolved",
+    }
+    unresolved_priority_claims = [key for key in ("minority_interest", "preferred_stock", "lease_liabilities") if priority_claims[key] == "missing_and_unresolved"]
+
+    fcff_applicable = bool(requirements["conventional_fcff_applicable"])
+    fcff_missing: list[str] = []
+    if not basic_ready:
+        fcff_missing.append("basic_fundamental_research")
+    if not independent_reconciliation_ready:
+        fcff_missing.append("financial_statement_reconciliation")
+    if not historical_cash_flow_ready:
+        fcff_missing.append("historical_cash_flow_analysis")
+    if not verified_financial_debt:
+        fcff_missing.append("verified_financial_debt")
+    if not verified_cash_and_investments:
+        fcff_missing.append("verified_cash_and_investments")
+    if not share_cat["complete"]:
+        fcff_missing.append("share_basis")
+    for claim in unresolved_priority_claims:
+        fcff_missing.append(f"priority_claim:{claim}")
+    conventional_fcff_ready = bool(fcff_applicable and not fcff_missing)
+
+    specialized_groups = requirements["specialized"]
+    specialized_applicable = bool(specialized_groups)
+    specialized_missing: list[str] = []
+    if specialized_applicable:
+        _spec_present, specialized_missing = _group_missing(actuals, specialized_groups)
+        if not basic_ready:
+            specialized_missing.append("basic_fundamental_research")
+        if not independent_reconciliation_ready:
+            specialized_missing.append("financial_statement_reconciliation")
+    specialized_ready = bool(specialized_applicable and not specialized_missing)
+
+    missing_observations = sorted(
+        {metric for metric in (income_cat["missing"] + balance_cat["missing"] + cash_flow_cat["missing"] + share_cat["missing"] + debt_cat["missing"]) if metric}
+        | ({"cash_and_equivalents"} if not verified_cash else set())
+    )
+    if basic_ready and independent_reconciliation_ready:
         status = "sufficiently_complete_reconciled"
-    elif usable:
+    elif basic_ready:
         status = "usable_not_fully_reconciled"
     elif any(row["present"] for row in categories.values()):
         status = "partially_complete"
@@ -659,27 +955,69 @@ def assess_statement_completeness(package: dict) -> dict:
         status = "missing"
     return {
         "status": status,
-        "usable_for_fundamental_analysis": usable,
+        "business_model": model,
+        "applicable_requirements": {
+            "income": income_cat["required"],
+            "balance": balance_cat["required"],
+            "cash_flow": cash_flow_cat["required"],
+            "financial_debt": debt_cat["required"],
+            "specialized": [group[0] for group in specialized_groups],
+            "conventional_fcff_applicable": fcff_applicable,
+        },
+        "usable_for_fundamental_analysis": basic_ready,
+        "basic_fundamental_research_ready": basic_ready,
+        "financial_statements_reconciled": independent_reconciliation_ready,
+        "historical_cash_flow_analysis_ready": historical_cash_flow_ready,
+        "conventional_fcff_valuation_ready": conventional_fcff_ready,
+        "conventional_fcff_applicable": fcff_applicable,
+        "conventional_fcff_missing": sorted(set(fcff_missing)),
+        "specialized_methodology_ready": specialized_ready,
+        "specialized_methodology_applicable": specialized_applicable,
+        "specialized_methodology_missing": sorted(set(specialized_missing)),
+        "capabilities": {
+            "basic_fundamental_research": {"ready": basic_ready},
+            "financial_statement_reconciliation": {"ready": independent_reconciliation_ready, "basis": reconciliation_basis},
+            "historical_cash_flow_analysis": {
+                "ready": historical_cash_flow_ready,
+                "history_periods": history_period_count,
+                "cash_flow_history_periods": cash_flow_history_periods,
+                "missing": cash_flow_cat["missing"],
+            },
+            "conventional_fcff_valuation": {
+                "applicable": fcff_applicable,
+                "ready": conventional_fcff_ready,
+                "missing": sorted(set(fcff_missing)),
+            },
+            "specialized_methodology": {
+                "applicable": specialized_applicable,
+                "ready": specialized_ready,
+                "missing": sorted(set(specialized_missing)),
+            },
+        },
         "reconciled": reconciled,
-        "reconciliation_basis": (
-            "independent_identities"
-            if reconciled and not derived_inputs
-            else (
-                "reconciled_with_derived_liabilities" if reconciled else ("material_difference" if isinstance(reconciliation, dict) and reconciliation.get("material_differences") else "not_checked")
-            )
-        ),
+        "reconciliation_basis": reconciliation_basis,
         "categories": categories,
-        "missing_observations": missing_all,
-        "verified_currency_and_period": bool(has_currency and has_period),
-        "verified_shares": has_shares,
+        "missing_observations": missing_observations,
+        "verified_currency_and_period": verified_currency_period,
+        "verified_shares": share_cat["complete"],
         "shares_basis": shares_basis,
         "derived_observations": derived_observations,
-        "verified_cash_and_debt": has_cash_or_debt,
-        "income_statement_complete": categories["income"]["complete"],
-        "balance_sheet_complete": categories["balance"]["complete"],
-        "cash_flow_complete": categories["cash_flow"]["complete"],
+        "verified_cash": verified_cash,
+        "verified_financial_debt": verified_financial_debt,
+        "financial_debt_basis": financial_debt_basis,
+        "liabilities_used_as_debt": False,
+        "verified_cash_and_debt": verified_cash_and_debt,
+        "verified_cash_and_investments": verified_cash_and_investments,
+        "cash_and_investments_basis": cash_investments_basis,
+        "priority_claims": priority_claims,
+        "unresolved_priority_claims": unresolved_priority_claims,
+        "income_statement_complete": income_cat["complete"],
+        "balance_sheet_complete": balance_cat["complete"],
+        "cash_flow_complete": cash_flow_cat["complete"],
         "statement_history": package.get("financial_statement_history") or {},
         "period_details": periods,
+        "history_period_count": history_period_count,
+        "cash_flow_history_periods": cash_flow_history_periods,
     }
 
 
