@@ -1,21 +1,24 @@
 """Controlled OpenAI research client with budget, usage and citation validation."""
 
+import contextlib
 import json
 import re
+import threading
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..ai.pricing import MODEL_PRICING, compute_cost_usd, known_model, usd_to_eur
+from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 from ..config import env
 from ..data.http import CachedHttpClient
 from ..data.policies import DEFAULT_PROVIDER_POLICIES
 from ..errors import AuthenticationError, ProviderError, ValidationError
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-MODEL_PRICES_USD_PER_M = {
-    "gpt-6.1-terra": (1.00, 5.00),
-    "gpt-6.1-sol": (1.00, 5.00),
-}
+# Backward-compatible view for callers/tests that import this name; canonical table lives in ai.pricing.
+MODEL_PRICES_USD_PER_M = {name: (pricing.input_usd_per_m, pricing.output_usd_per_m) for name, pricing in MODEL_PRICING.items()}
 
 
 class BudgetExceededError(ValidationError):
@@ -257,6 +260,14 @@ class AICallRecord:
     cost_usd: float
     cost_eur: float
     error: str = ""
+    cached_input_tokens: int = 0
+    reasoning_tokens: int = 0
+    cache_source: str = "none"  # local_cache | provider_prompt_cache | none
+    latency_ms: float = 0.0
+    stage: str | None = None
+    ticker: str | None = None
+    prompt_version: str | None = None
+    repair: bool = False
 
     def to_dict(self) -> dict:
         """Return a serializable call record."""
@@ -265,9 +276,17 @@ class AICallRecord:
             "model": self.model,
             "status": self.status,
             "input_tokens": self.input_tokens,
+            "cached_input_tokens": self.cached_input_tokens,
             "output_tokens": self.output_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
             "cost_usd": self.cost_usd,
             "cost_eur": self.cost_eur,
+            "cache_source": self.cache_source,
+            "latency_ms": self.latency_ms,
+            "stage": self.stage,
+            "ticker": self.ticker,
+            "prompt_version": self.prompt_version,
+            "repair": self.repair,
             "error": self.error,
         }
 
@@ -305,15 +324,30 @@ class OpenAIClient:
         http: CachedHttpClient | None = None,
         cache_dir: Path | None = None,
         max_output_tokens: int = 2500,
+        usage_root: Path | None = None,
+        prompt_cache_key: str | None = None,
+        reasoning_effort: str | None = None,
+        verbosity: str | None = None,
     ) -> None:
         self.api_key = (api_key or env("OPENAI_API_KEY") or "").strip()
         self.model = model
+        if not known_model(model):  # Fail visibly on a misconfigured (unpriced / pre-GPT-6) model.
+            raise ValueError(f"unsupported or unpriced AI model {model!r}; configured models: {', '.join(sorted(MODEL_PRICING))}")
         self.budget_eur = float(budget_eur if budget_eur is not None else env("INVEST_AI_ALLOWANCE_EUR", "15"))
         self.eur_per_usd = eur_per_usd
         self.max_output_tokens = max_output_tokens
         self.calls: list[AICallRecord] = []
         self.spent_eur = 0.0
         self.auth_failed = False
+        # Thread-safe reservation so concurrent in-flight calls cannot jointly exceed the budget.
+        self._budget_lock = threading.Lock()
+        self._reserved_eur = 0.0
+        # Per-call context set by callers to attribute cost to a stage/ticker without changing signatures.
+        self.stage: str | None = None
+        self.ticker: str | None = None
+        self.prompt_cache_key = prompt_cache_key
+        self.reasoning_effort = reasoning_effort
+        self.verbosity = verbosity
         if http is None:
             http = CachedHttpClient(
                 cache_dir=cache_dir,
@@ -322,35 +356,61 @@ class OpenAIClient:
                 min_interval_seconds=0,
             )
         self.http = http
+        root = usage_root if usage_root is not None else cache_dir
+        self.ledger = UsageLedger(root) if root is not None else None
 
     def usage_summary(self) -> dict:
-        """Return token usage and estimated cost totals for this run."""
+        """Return token usage, cache breakdown and estimated cost totals for this run."""
         input_tokens = sum(call.input_tokens for call in self.calls)
+        cached_input_tokens = sum(call.cached_input_tokens for call in self.calls)
         output_tokens = sum(call.output_tokens for call in self.calls)
+        reasoning_tokens = sum(call.reasoning_tokens for call in self.calls)
         cost_usd = sum(call.cost_usd for call in self.calls)
         cost_eur = sum(call.cost_eur for call in self.calls)
+        local_cache_calls = sum(1 for c in self.calls if c.cache_source == "local_cache")
+        prompt_cache_calls = sum(1 for c in self.calls if c.cache_source == "provider_prompt_cache")
+        # "savings" = what would have been spent if locally-cached calls were billed at the exact same usage.
+        local_cache_savings_eur = round(sum(c.cost_eur for c in self.calls if c.cache_source == "local_cache"), 6)
         return {
             "model": self.model,
             "calls": len(self.calls),
             "successful_calls": sum(1 for c in self.calls if c.status in {"ok", "cached"}),
             "cached_calls": sum(1 for c in self.calls if c.status == "cached"),
+            "local_cache_calls": local_cache_calls,
+            "provider_prompt_cache_calls": prompt_cache_calls,
             "input_tokens": input_tokens,
+            "cached_input_tokens": cached_input_tokens,
             "output_tokens": output_tokens,
+            "reasoning_tokens": reasoning_tokens,
             "total_tokens": input_tokens + output_tokens,
+            "cached_input_share": round(cached_input_tokens / input_tokens, 4) if input_tokens else 0.0,
             "estimated_cost_usd": round(cost_usd, 6),
             "estimated_cost_eur": round(cost_eur, 6),
+            "local_cache_savings_eur": local_cache_savings_eur,
             "budget_eur": self.budget_eur,
-            "pricing_note": ("Estimated with configured per-million token prices and EUR/USD rate; verify against provider invoice."),
+            "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
             "call_records": [call.to_dict() for call in self.calls],
         }
 
     def _reserve_eur(self, estimated_input_tokens: int, max_output_tokens: int | None = None) -> float:
-        input_price, output_price = MODEL_PRICES_USD_PER_M.get(self.model, (1.00, 5.00))
         output_tokens = max_output_tokens or self.max_output_tokens
-        worst_usd = estimated_input_tokens / 1_000_000 * input_price + output_tokens / 1_000_000 * output_price
-        return worst_usd * self.eur_per_usd
+        worst_usd = compute_cost_usd(self.model, input_tokens=max(1, estimated_input_tokens), output_tokens=output_tokens)
+        return usd_to_eur(worst_usd, self.eur_per_usd)
 
-    def chat_json(self, role: str, system: str, user: str, *, max_output_tokens: int = 700) -> dict:
+    def _acquire_budget(self, reserve: float) -> None:
+        """Atomically reserve worst-case cost against the budget (accounts for in-flight calls)."""
+        with self._budget_lock:
+            if self.spent_eur + self._reserved_eur + reserve > self.budget_eur:
+                raise BudgetExceededError(f"AI budget guard: spent €{self.spent_eur:.4f} + reserved €{self._reserved_eur:.4f} + reserve €{reserve:.4f} exceeds cap €{self.budget_eur:.2f}")
+            self._reserved_eur += reserve
+
+    def _release_budget(self, reserve: float, actual_eur: float) -> None:
+        """Release a reservation, converting it to actual spend."""
+        with self._budget_lock:
+            self._reserved_eur = max(0.0, self._reserved_eur - reserve)
+            self.spent_eur += actual_eur
+
+    def chat_json(self, role: str, system: str, user: str, *, max_output_tokens: int = 700, repair: bool = False, prompt_version: str | None = None) -> dict:
         """Call OpenAI and return parsed JSON; validates budget before requesting."""
         if not self.api_key:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
@@ -358,8 +418,7 @@ class OpenAIClient:
             raise AuthenticationError("previous OpenAI authentication failed")
         estimated_input_tokens = max(1, (len(system) + len(user)) // 4)
         reserve = self._reserve_eur(estimated_input_tokens, max_output_tokens)
-        if self.spent_eur + reserve > self.budget_eur:
-            raise BudgetExceededError(f"AI budget guard: spent €{self.spent_eur:.4f} + reserve €{reserve:.4f} exceeds cap €{self.budget_eur:.2f}")
+        self._acquire_budget(reserve)
         payload = {
             "model": self.model,
             "messages": [
@@ -369,6 +428,13 @@ class OpenAIClient:
             "response_format": {"type": "json_object"},
             "max_completion_tokens": max_output_tokens,
         }
+        if self.prompt_cache_key:
+            payload["prompt_cache_key"] = self.prompt_cache_key
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
+        if self.verbosity:
+            payload["verbosity"] = self.verbosity
+        started = time.monotonic()
         try:
             response = self.http.post_json(
                 OPENAI_URL,
@@ -376,27 +442,97 @@ class OpenAIClient:
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 provider="openai",
             )
+            latency_ms = (time.monotonic() - started) * 1000.0
             if response.status in (401, 403):
                 self.auth_failed = True
                 raise AuthenticationError("OpenAI authentication failed (401/403)")
             if response.status != 200:
                 raise ProviderError(f"OpenAI HTTP {response.status}")
             data = response.json()
-            usage = data.get("usage", {})
-            input_tokens = int(usage.get("prompt_tokens", 0))
-            output_tokens = int(usage.get("completion_tokens", 0))
-            input_price, output_price = MODEL_PRICES_USD_PER_M.get(self.model, (1.00, 5.00))
-            cached = bool(getattr(response, "from_cache", False))
-            cost_usd = 0.0 if cached else input_tokens / 1_000_000 * input_price + output_tokens / 1_000_000 * output_price
-            cost_eur = 0.0 if cached else cost_usd * self.eur_per_usd
-            self.spent_eur += cost_eur
-            self.calls.append(AICallRecord(role, self.model, "cached" if cached else "ok", input_tokens, output_tokens, cost_usd, cost_eur))
+            usage = data.get("usage", {}) or {}
+            input_tokens = int(usage.get("prompt_tokens", 0) or 0)
+            output_tokens = int(usage.get("completion_tokens", 0) or 0)
+            prompt_details = usage.get("prompt_tokens_details") or {}
+            completion_details = usage.get("completion_tokens_details") or {}
+            cached_input_tokens = int(prompt_details.get("cached_tokens", 0) or 0)
+            reasoning_tokens = int(completion_details.get("reasoning_tokens", 0) or 0)
+            local_cache = bool(getattr(response, "from_cache", False))
+            if local_cache:
+                cache_source = "local_cache"
+                cost_usd = 0.0  # never billed when served from the local HTTP cache within TTL
+            else:
+                cost_usd = compute_cost_usd(
+                    self.model,
+                    input_tokens=input_tokens,
+                    cached_input_tokens=cached_input_tokens,
+                    output_tokens=output_tokens,
+                    reasoning_tokens=reasoning_tokens,
+                )
+                cache_source = "provider_prompt_cache" if cached_input_tokens > 0 else "none"
+            cost_eur = 0.0 if local_cache else usd_to_eur(cost_usd, self.eur_per_usd)
+            self._release_budget(reserve, cost_eur)
+            record = AICallRecord(
+                role,
+                self.model,
+                "cached" if local_cache else "ok",
+                input_tokens,
+                output_tokens,
+                cost_usd,
+                cost_eur,
+                cached_input_tokens=cached_input_tokens,
+                reasoning_tokens=reasoning_tokens,
+                cache_source=cache_source,
+                latency_ms=round(latency_ms, 2),
+                stage=self.stage,
+                ticker=self.ticker,
+                prompt_version=prompt_version,
+                repair=repair,
+            )
+            self.calls.append(record)
+            self._record_ledger(record, purpose=role)
             content = data["choices"][0]["message"]["content"]
             return json.loads(content)
+        except BudgetExceededError:
+            # Raised before the request; nothing was reserved.
+            raise
         except AuthenticationError as exc:
             self.auth_failed = True
-            self.calls.append(AICallRecord(role, self.model, "auth_error", 0, 0, 0.0, 0.0, str(exc)))
+            self._release_budget(reserve, 0.0)
+            record = AICallRecord(role, self.model, "auth_error", 0, 0, 0.0, 0.0, str(exc), stage=self.stage, ticker=self.ticker, prompt_version=prompt_version, repair=repair)
+            self.calls.append(record)
+            self._record_ledger(record, purpose=role)
             raise
         except (ProviderError, KeyError, json.JSONDecodeError, ValidationError) as exc:
-            self.calls.append(AICallRecord(role, self.model, "error", 0, 0, 0.0, 0.0, str(exc)))
+            self._release_budget(reserve, 0.0)
+            record = AICallRecord(role, self.model, "error", 0, 0, 0.0, 0.0, str(exc), stage=self.stage, ticker=self.ticker, prompt_version=prompt_version, repair=repair)
+            self.calls.append(record)
+            self._record_ledger(record, purpose=role)
             raise
+
+    def _record_ledger(self, record: AICallRecord, *, purpose: str | None) -> None:
+        """Persist a call to the cross-run usage ledger (privacy-safe), if configured."""
+        if self.ledger is None:
+            return
+        with contextlib.suppress(OSError):  # ledger is best-effort; never break analysis
+            self.ledger.append(
+                LedgerRecord(
+                    timestamp=utc_now_iso(),
+                    role=record.role,
+                    model=record.model,
+                    status=record.status,
+                    ticker=record.ticker,
+                    stage=record.stage,
+                    purpose=purpose,
+                    input_tokens=record.input_tokens,
+                    cached_input_tokens=record.cached_input_tokens,
+                    output_tokens=record.output_tokens,
+                    reasoning_tokens=record.reasoning_tokens,
+                    cost_usd=record.cost_usd,
+                    cost_eur=record.cost_eur,
+                    cache_source=record.cache_source,
+                    latency_ms=record.latency_ms,
+                    prompt_version=record.prompt_version,
+                    repair=record.repair,
+                    error=record.error,
+                )
+            )
