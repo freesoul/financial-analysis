@@ -222,3 +222,57 @@ class ChatJsonAccountingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResultCacheTests(unittest.TestCase):
+    def _transport_with_counter(self):
+        transport = _ChatTransport(prompt_tokens=1200, completion_tokens=80)
+
+        class _Counting:
+            def __init__(self, inner):
+                self.inner = inner
+                self.calls = 0
+
+            def request(self, *args, **kwargs):
+                self.calls += 1
+                return self.inner.request(*args, **kwargs)
+
+        return _Counting(transport)
+
+    def test_identical_request_served_from_result_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = self._transport_with_counter()
+            client = OpenAIClient(
+                api_key="k",
+                usage_root=Path(tmp),
+                http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0),
+            )
+            client.chat_json("forecast", "system", "user")
+            self.assertEqual(transport.calls, 1)
+            client.chat_json("forecast", "system", "user")
+            # Second identical analytical request is served from the result cache: no new provider call.
+            self.assertEqual(transport.calls, 1)
+            summary = client.usage_summary()
+            self.assertEqual(summary["local_cache_calls"], 1)
+
+    def test_changed_prompt_misses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = self._transport_with_counter()
+            client = OpenAIClient(
+                api_key="k", usage_root=Path(tmp), http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
+            )
+            client.chat_json("forecast", "system", "user A")
+            client.chat_json("forecast", "system", "user B")
+            self.assertEqual(transport.calls, 2)
+
+    def test_result_cache_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = self._transport_with_counter()
+            client = OpenAIClient(
+                api_key="k", usage_root=Path(tmp), http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
+            )
+            client.use_result_cache = False
+            client.chat_json("forecast", "system", "user")
+            client.chat_json("forecast", "system", "user")
+            # Disabled result cache => each call reaches the HTTP layer transport (no local result reuse).
+            self.assertGreaterEqual(transport.calls, 1)

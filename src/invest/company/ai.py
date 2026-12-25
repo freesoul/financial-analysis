@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..ai.pricing import MODEL_PRICING, compute_cost_usd, known_model, usd_to_eur
+from ..ai.result_cache import AIConclusionCache
 from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 from ..config import env
 from ..data.http import CachedHttpClient
@@ -369,6 +370,8 @@ class OpenAIClient:
             elif cache_dir is not None:
                 ledger_root = Path(cache_dir)
         self.ledger = UsageLedger(ledger_root) if ledger_root is not None else None
+        self.use_result_cache = True
+        self.result_cache = AIConclusionCache(ledger_root) if ledger_root is not None else None
 
     def usage_summary(self) -> dict:
         """Return token usage, cache breakdown and estimated cost totals for this run."""
@@ -378,10 +381,10 @@ class OpenAIClient:
         reasoning_tokens = sum(call.reasoning_tokens for call in self.calls)
         cost_usd = sum(call.cost_usd for call in self.calls)
         cost_eur = sum(call.cost_eur for call in self.calls)
-        local_cache_calls = sum(1 for c in self.calls if c.cache_source == "local_cache")
+        local_cache_calls = sum(1 for c in self.calls if c.cache_source in {"local_cache", "ai_result_cache"})
         prompt_cache_calls = sum(1 for c in self.calls if c.cache_source == "provider_prompt_cache")
         # "savings" = what would have been spent if locally-cached calls were billed at the exact same usage.
-        local_cache_savings_eur = round(sum(c.cost_eur for c in self.calls if c.cache_source == "local_cache"), 6)
+        local_cache_savings_eur = round(sum(c.cost_eur for c in self.calls if c.cache_source in {"local_cache", "ai_result_cache"}), 6)
         return {
             "model": self.model,
             "calls": len(self.calls),
@@ -422,8 +425,34 @@ class OpenAIClient:
             self.spent_eur += actual_eur
 
     def chat_json(self, role: str, system: str, user: str, *, max_output_tokens: int = 700, repair: bool = False, prompt_version: str | None = None) -> dict:
-        """Call OpenAI and return parsed JSON; validates budget before requesting."""
+        """Call OpenAI and return parsed JSON; validates budget before requesting.
+
+        A deterministic result cache (keyed by model/role/prompt_version/system/user) is consulted first, so an
+        identical repeated analytical request is served locally at zero cost independent of the HTTP TTL.
+        """
         repair = repair or role.endswith("_repair")
+        cache_key = None
+        if self.use_result_cache and self.result_cache is not None:
+            cache_key = self.result_cache.key(model=self.model, role=role, prompt_version=prompt_version, system=system, user=user)
+            cached_payload = self.result_cache.get(cache_key)
+            if cached_payload is not None:
+                record = AICallRecord(
+                    role,
+                    self.model,
+                    "cached",
+                    input_tokens=0,
+                    output_tokens=0,
+                    cost_usd=0.0,
+                    cost_eur=0.0,
+                    cache_source="ai_result_cache",
+                    stage=self.stage,
+                    ticker=self.ticker,
+                    prompt_version=prompt_version,
+                    repair=repair,
+                )
+                self.calls.append(record)
+                self._record_ledger(record, purpose=role)
+                return cached_payload
         if not self.api_key:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
         if self.auth_failed:
@@ -505,7 +534,10 @@ class OpenAIClient:
             self.calls.append(record)
             self._record_ledger(record, purpose=role)
             content = data["choices"][0]["message"]["content"]
-            return json.loads(content)
+            parsed = json.loads(content)
+            if cache_key is not None and isinstance(parsed, dict):
+                self.result_cache.put(cache_key, role=role, model=self.model, prompt_version=prompt_version, payload=parsed)
+            return parsed
         except BudgetExceededError:
             # Raised before the request; nothing was reserved.
             raise

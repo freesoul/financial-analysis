@@ -2065,6 +2065,8 @@ def _handle_analyze(args) -> None:
         usage_root=usage_root,
         max_calls=getattr(args, "max_ai_calls", None),
     )
+    if getattr(args, "no_ai_cache", False):
+        ai_client.use_result_cache = False
     stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
     refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
     if args.stability_runs > 1 and not stability_tickers:
