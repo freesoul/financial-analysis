@@ -506,7 +506,7 @@ def _run_r9_research_loop(*, depth: str, state: dict, as_of, acquisition=None, h
         return result
 
     def guidance_adapter(_gap, _state, _budget):
-        guidance = build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"))
+        guidance = build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=(identity or {}).get("company_id"))
         return {"state_updates": {"guidance": guidance}, "resolved": bool(guidance.get("available")), "requests": 0, "cost_eur": 0.0}
 
     def classification_adapter(_gap, _state, _budget):
@@ -1024,10 +1024,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     loop_state = {
         "company_id": company_id,
         "classification": classification.to_dict(),
-        "guidance": build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency")),
+        "guidance": build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=company_id),
         "peers": peers,
         "dependencies": dependencies,
-        "operating_drivers": extract_operating_drivers(classification=classification.to_dict(), segment_financials=profile.get("segment_financials") or {}, evidence=evidence, as_of=as_of),
+        "operating_drivers": extract_operating_drivers(classification=classification.to_dict(), segment_financials=profile.get("segment_financials") or {}, evidence=evidence, as_of=as_of, subject_id=company_id),
         "segmentation": segmentation,
         "geopolitical": {
             "assessment": initial_geo,
@@ -1103,6 +1103,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         segment_financials=profile.get("segment_financials") or {},
         evidence=evidence,
         as_of=as_of,
+        subject_id=company_id,
     )
     profile["operating_drivers"] = {
         "available": operating_drivers.get("available"),
@@ -1168,6 +1169,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         {"evidence": evidence, "financial_package": financial_package},
         as_of=as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
         currency=profile.get("reporting_currency"),
+        subject_id=company_id,
     )
     guidance_hints = guidance_assumption_hints(structured_guidance)
     structured_guidance["hint_block"] = {

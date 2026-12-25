@@ -44,6 +44,7 @@ from datetime import date
 
 from ..redflags.ledger import evaluate_commitments
 from ..redflags.promise_ledger import build_ledger_inputs
+from .evidence_scope import subject_evidence
 
 MIN_EVALUATED_FOR_CREDIBILITY = 3
 MIN_EVALUATED_FOR_QUALITY = 3
@@ -85,6 +86,7 @@ def build_structured_guidance(
     currency: str | None = None,
     disclosures: list[dict] | None = None,
     commitments: list[dict] | None = None,
+    subject_id: str | None = None,
 ) -> dict:
     """Build the structured guidance object from an analysis payload or pre-built commitments.
 
@@ -117,7 +119,11 @@ def build_structured_guidance(
         raw = list(commitments)
         built = {"commitments": raw, "sources": [], "limitations": []}
     else:
-        built = build_ledger_inputs(analysis, as_of=str(as_of), disclosures=disclosures)
+        # Ownership enforcement: only subject-owned disclosures may produce management guidance.
+        scoped_analysis = analysis
+        if subject_id is not None and isinstance(analysis, dict) and isinstance(analysis.get("evidence"), list):
+            scoped_analysis = {**analysis, "evidence": subject_evidence(analysis["evidence"], subject_id=subject_id)}
+        built = build_ledger_inputs(scoped_analysis, as_of=str(as_of), disclosures=disclosures)
         raw = list(built.get("commitments") or [])
 
     ledger = evaluate_commitments(raw)

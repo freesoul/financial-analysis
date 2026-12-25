@@ -51,6 +51,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from .evidence_scope import subject_evidence
+
 RECONCILIATION_TOLERANCE = 0.05
 CONTRADICTION_TOLERANCE = 0.01
 
@@ -406,7 +408,7 @@ class _RawFact:
 # --- public extraction --------------------------------------------------------------------
 
 
-def extract_operating_drivers(*, classification: dict, segment_financials: dict, evidence: list[dict], as_of) -> dict:
+def extract_operating_drivers(*, classification: dict, segment_financials: dict, evidence: list[dict], as_of, subject_id: str | None = None) -> dict:
     """Extract and validate business-specific operating drivers from evidence.
 
     ``classification`` is the classification payload (``segment_classifications`` is used as a
@@ -447,7 +449,10 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     cutoff = _as_date(as_of)
     segment_rows, consolidated_revenue = _normalise_segment_rows(classification, segment_financials)
     segment_names = [row["name"] for row in segment_rows]
-    usable_evidence = _usable_evidence(evidence, cutoff)
+    raw_evidence = list(evidence or [])
+    owned_evidence = subject_evidence(raw_evidence, subject_id=subject_id)
+    excluded_by_owner = len(raw_evidence) - len(owned_evidence)
+    usable_evidence = _usable_evidence(owned_evidence, cutoff)
     candidates: list[_Candidate] = []
     for evidence_id, record in usable_evidence:
         candidates.extend(_candidates_from_record(evidence_id, record, cutoff, segment_names))
@@ -478,6 +483,10 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
         limitations.extend(pair["limitations"])
 
     refusals = [*conflict_refusals, *pair_refusals]
+    if excluded_by_owner:
+        limitations.append(
+            f"{excluded_by_owner} non-subject evidence record(s) (peer/macro/benchmark/external) were excluded from operating-metric extraction; only subject-owned observations may become company metrics"
+        )
     if driver_count == 0:
         detail = (
             f"no numeric operating-driver value with a parseable period and unit reached validated/partial status across "
@@ -502,6 +511,8 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
             "reconciliation_tolerance": RECONCILIATION_TOLERANCE,
             "contradiction_tolerance": CONTRADICTION_TOLERANCE,
             "evidence_count": len(usable_evidence),
+            "evidence_excluded_by_ownership": excluded_by_owner,
+            "subject_id": (str(subject_id).lower() if subject_id else None),
             "segment_count": len(segment_rows),
             "consolidated_revenue": consolidated_revenue,
             "consolidated_revenue_source": "explicit" if isinstance(segment_financials, dict) and segment_financials.get("consolidated_revenue") is not None else "sum_of_segments_or_single_segment",
