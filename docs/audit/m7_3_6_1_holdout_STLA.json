@@ -1,0 +1,147 @@
+{
+  "mode": "unified_generic_analysis_report",
+  "run_status": "failed",
+  "as_of": "2026-12-20T23:59:59Z",
+  "tickers": [
+    "STLA"
+  ],
+  "results": [],
+  "errors": [
+    {
+      "ticker": "STLA",
+      "error": "ValidationError: STLA: generic analyze requires positive historical revenue and operating income; loss-making turnaround path is refused without explicit financing/turnaround evidence"
+    }
+  ],
+  "comparison_table": "# Consolidated Investment Research Comparison\n\n| Ticker | Company | Price / ccy | Base value | Upside/(downside) | Global contraction / Base / Stronger growth (shared scenarios; company outcome varies) | WACC / COE (β) | TV % EV | Peer basket count | Quant. dep. edges | External target (internal vs target) | Claim status | Confidence | Data / Model / Business | Risk eligible | Allocation eligible | Manual review |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|\n\n**Notes:** Confidence is separate from business risk, data quality and investment attractiveness. All valuations are independent internal estimates frozen before external analyst retrieval; external targets are comparison context only and never feed back into assumptions. Conditional claim status means unresolved optional/senior claims are bounded in the range; refused means an unbounded claim prevented point-estimate publication.\n\n",
+  "shared_factor_reuse_verification": {
+    "companies_analyzed": [],
+    "companies_with_shared_factor_registry": 0,
+    "common_shared_registry_factor_count": 0,
+    "common_shared_registry_factor_ids": [],
+    "scenario_factor_paths_common_across": 0,
+    "common_scenario_factor_ids": [],
+    "quantitative_edge_factor_reuse": {},
+    "quantitative_edges_reused_across_multiple_companies": {},
+    "quantitative_transmission_by_company": {},
+    "quantitative_valuation_transmission_reused_across_companies": {},
+    "qualitative_factor_ids_by_company": {},
+    "verification": "Shared-factor registry IDs and shared scenario paths are necessary but NOT sufficient evidence of quantitative integration. Quantitative transmission is verified separately through compiled active edges, financial-statement effects, isolated-factor schedules without generic overlays, and actual valuation scenario audits. If registry IDs match but no factor appears in quantitative_valuation_transmission_reused_across_companies, the shared factor was not demonstrated to transmit numerically into valuation for multiple companies."
+  },
+  "ai_usage_main": {
+    "model": "gpt-6.1-terra",
+    "calls": 3,
+    "successful_calls": 3,
+    "cached_calls": 0,
+    "local_cache_calls": 0,
+    "provider_prompt_cache_calls": 0,
+    "input_tokens": 18402,
+    "cached_input_tokens": 0,
+    "output_tokens": 7530,
+    "reasoning_tokens": 1372,
+    "total_tokens": 25932,
+    "cached_input_share": 0.0,
+    "estimated_cost_usd": 0.056052,
+    "estimated_cost_eur": 0.052351,
+    "local_cache_savings_eur": null,
+    "budget_eur": 0.5,
+    "pricing_note": "Estimated from provider-reported token usage with configured prices and EUR/USD rate; cached input billed at the cached rate. Verify against the provider invoice.",
+    "call_records": [
+      {
+        "role": "research_planner:stla",
+        "model": "gpt-6.1-terra",
+        "status": "ok",
+        "input_tokens": 4338,
+        "cached_input_tokens": 0,
+        "output_tokens": 1566,
+        "reasoning_tokens": 374,
+        "cost_usd": 0.012168,
+        "cost_eur": 0.011364527878957692,
+        "cache_source": "none",
+        "latency_ms": 18648.19,
+        "stage": null,
+        "ticker": null,
+        "prompt_version": null,
+        "repair": false,
+        "error": ""
+      },
+      {
+        "role": "estimation_planner:stla",
+        "model": "gpt-6.1-terra",
+        "status": "ok",
+        "input_tokens": 10492,
+        "cached_input_tokens": 0,
+        "output_tokens": 4077,
+        "reasoning_tokens": 952,
+        "cost_usd": 0.030877,
+        "cost_eur": 0.02883814327075745,
+        "cache_source": "none",
+        "latency_ms": 45317.53,
+        "stage": null,
+        "ticker": null,
+        "prompt_version": null,
+        "repair": false,
+        "error": ""
+      },
+      {
+        "role": "classification_analyst",
+        "model": "gpt-6.1-terra",
+        "status": "ok",
+        "input_tokens": 3572,
+        "cached_input_tokens": 0,
+        "output_tokens": 1887,
+        "reasoning_tokens": 46,
+        "cost_usd": 0.013007000000000001,
+        "cost_eur": 0.012148127393294109,
+        "cache_source": "none",
+        "latency_ms": 22181.37,
+        "stage": null,
+        "ticker": null,
+        "prompt_version": null,
+        "repair": false,
+        "error": ""
+      }
+    ]
+  },
+  "ai_usage_stability": {
+    "calls": 0,
+    "estimated_cost_eur": 0.0
+  },
+  "ai_usage_total": {
+    "calls": 3,
+    "estimated_cost_eur": 0.052351
+  },
+  "ai_efficiency": {
+    "calls": 3,
+    "calls_avoided_local_cache": 0,
+    "input_tokens": 18402,
+    "cached_input_tokens": 0,
+    "cached_input_share": 0.0,
+    "output_tokens": 7530,
+    "reasoning_tokens": 1372,
+    "estimated_cost_eur": 0.052351,
+    "local_cache_savings_eur": null,
+    "provider_prompt_cache_calls": 0,
+    "budget_eur": 0.5,
+    "budget_remaining_eur": 0.447649,
+    "expensive_stages": [
+      {
+        "stage": "estimation_planner:stla",
+        "cost_eur": 0.028838
+      },
+      {
+        "stage": "classification_analyst",
+        "cost_eur": 0.012148
+      },
+      {
+        "stage": "research_planner:stla",
+        "cost_eur": 0.011365
+      }
+    ],
+    "duration_seconds": 134.754
+  },
+  "budget_eur": 0.5,
+  "cache_root": ".cache/invest/dev/m736_1/holdout",
+  "refresh": false,
+  "refresh_tickers": [],
+  "research_depth": "quick"
+}

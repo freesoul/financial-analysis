@@ -282,6 +282,11 @@ def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str)
 
 
 _INLINE_XBRL_ACCOUNTING_KEYS = (
+    "short_term_borrowings",
+    "short_term_securitization_borrowings",
+    "long_term_debt_current",
+    "long_term_debt_noncurrent",
+    "long_term_debt_total",
     "content_production",
     "content_amortization",
     "content_liability_change",
@@ -347,7 +352,39 @@ def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict
             inline_resolved_keys.add(key)
         elif not _inline_xbrl_values_close(existing, value):
             issues.append(f"{key}: inline XBRL value {value:.3f}m conflicts with existing actual {existing}; kept existing")
+    if actuals.get("total_debt") is None:
+        # Rebuild total debt from mutually exclusive balance-sheet debt components when the
+        # standard total-debt tag is absent or stale (common after issuer taxonomy changes).
+        short_term = float(actuals.get("short_term_borrowings") or 0.0)
+        securitization = float(actuals.get("short_term_securitization_borrowings") or 0.0)
+        lt_total = actuals.get("long_term_debt_total")
+        lt_current = actuals.get("long_term_debt_current")
+        lt_noncurrent = actuals.get("long_term_debt_noncurrent")
+        if lt_current is not None and lt_noncurrent is not None:
+            long_term = float(lt_current) + float(lt_noncurrent)
+        elif lt_total is not None:
+            long_term = float(lt_total)
+        elif lt_noncurrent is not None:
+            long_term = float(lt_noncurrent)
+        else:
+            long_term = None
+        if (short_term > 0 or securitization > 0 or long_term is not None) and long_term is not None:
+            total_debt = short_term + securitization + float(long_term)
+            if total_debt > 0:
+                actuals["total_debt"] = total_debt
+                actuals["_inline_debt_derived"] = True
+                actuals["total_debt_components"] = {
+                    "short_term_borrowings": short_term,
+                    "short_term_securitization_borrowings": securitization,
+                    "long_term_debt": float(long_term),
+                    "basis": "sum_of_mutually_exclusive_balance_sheet_debt_components_from_inline_xbrl",
+                }
+                inline_resolved_keys.add("total_debt")
     if inline_resolved_keys:
+        claim_statuses = dict(actuals.get("claim_statuses") or {})
+        if actuals.get("_inline_debt_derived") and actuals.get("total_debt") is not None:
+            claim_statuses["total_debt"] = "verified" if float(actuals["total_debt"]) != 0 else "verified_zero"
+        actuals["claim_statuses"] = claim_statuses
         # Structured inline XBRL facts supersede heuristic table-parser ambiguity/missing issues for
         # the same observation; otherwise a clean XBRL value would still be reported unavailable.
         prior_issues = list(actuals.get("_accounting_observation_issues") or [])
@@ -1068,6 +1105,7 @@ def _extract_6k_row(text: str, patterns: list[str], *, annual_end: date | None =
             years4 = years[-4:]
             max_year = max(years4)
             is_ytd = bool(re.search(r"nine months|9m\b|six months|6m\b", before, flags=re.IGNORECASE))
+            is_annual = bool(re.search(r"twelve months|12 months|12m\b|fiscal\s+year(?:\s+ended)?|years?\s+ended", before, flags=re.IGNORECASE)) and not is_ytd
             quarter_headers = re.findall(r"\b([1-4])Q(\d{2})\b", before[-1200:])
             if len(quarter_headers) >= 2:
                 q1 = int(quarter_headers[0][1]) * 4 + int(quarter_headers[0][0])
@@ -1076,19 +1114,19 @@ def _extract_6k_row(text: str, patterns: list[str], *, annual_end: date | None =
                     current_q, prior_q = 0, 1
                 else:
                     current_q, prior_q = 1, 0
-                current_ytd = 2 if is_ytd else None
-                prior_ytd = 3 if is_ytd else None
+                current_ytd = 2 if (is_ytd or is_annual) else None
+                prior_ytd = 3 if (is_ytd or is_annual) else None
             elif years4[0] == max_year and years4[1] != max_year:
                 current_q, prior_q, current_ytd, prior_ytd = 0, 1, 2, 3
             else:
                 prior_q, current_q, prior_ytd, current_ytd = 0, 1, 2, 3
             current_q_value = values[current_q]
             prior_q_value = values[prior_q]
-            current_ytd_value = values[current_ytd] if is_ytd else None
-            prior_ytd_value = values[prior_ytd] if is_ytd else None
+            current_ytd_value = values[current_ytd] if (is_ytd or is_annual) else None
+            prior_ytd_value = values[prior_ytd] if (is_ytd or is_annual) else None
             if current_q_value <= 0 or prior_q_value <= 0:
                 continue
-            if is_ytd and (current_ytd_value is None or prior_ytd_value is None or current_ytd_value <= 0 or prior_ytd_value <= 0):
+            if (is_ytd or is_annual) and (current_ytd_value is None or prior_ytd_value is None or current_ytd_value <= 0 or prior_ytd_value <= 0):
                 continue
             header = _release_header_context(text, match.start(), annual_end, filing_date)
             return {
@@ -1097,7 +1135,8 @@ def _extract_6k_row(text: str, patterns: list[str], *, annual_end: date | None =
                 "prior_q": prior_q_value,
                 "current_ytd": current_ytd_value,
                 "prior_ytd": prior_ytd_value,
-                "has_ytd": is_ytd,
+                "has_ytd": is_ytd or is_annual,
+                "is_annual_full_year": is_annual,
                 "match": match.group(0),
                 "match_start": match.start(),
                 **header,
@@ -1519,15 +1558,24 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         # (possibly annual) statement or a document-level "first quarter" mention cannot classify it.
         if revenue.get("duration") == "ytd":
             use_ytd = True
+            use_annual = False
         elif revenue.get("duration") == "quarter":
             use_ytd = False
+            use_annual = False
+        elif revenue.get("duration") == "annual" and bool(revenue.get("is_annual_full_year")) and "annual" in revenue.get("header_durations", []):
+            # A fourth-quarter earnings release reports the full audited-equivalent fiscal year
+            # directly ("Twelve Months Ended"); it replaces the prior-year annual anchor when
+            # the reported period end is one fiscal year after the annual anchor.
+            use_ytd = False
+            use_annual = True
         else:
             rejection_reason = rejection_reason or "periodicity_ambiguous"
             continue
         income_rows = {"revenue": revenue, "operating_income": operating}
         if net_income is not None:
             income_rows["net_income"] = net_income
-        if any(row.get("duration") != revenue["duration"] or bool(row.get("has_ytd")) != use_ytd for row in income_rows.values()):
+        expected_has_ytd = bool(use_ytd or use_annual)
+        if any(row.get("duration") != revenue["duration"] or bool(row.get("has_ytd")) != expected_has_ytd for row in income_rows.values()):
             rejection_reason = rejection_reason or "periodicity_ambiguous"
             continue
         if use_ytd and "quarter" not in revenue.get("header_durations", []):
@@ -1543,11 +1591,13 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         if not annual_end < period_end <= cutoff.date():
             continue
         days_after_annual = (period_end - annual_end).days
-        if not 0 < days_after_annual <= 370:
+        if use_annual and not 300 <= days_after_annual <= 400:
             continue
-        if not use_ytd and days_after_annual > 110:
+        if use_ytd and not 0 < days_after_annual <= 370:
             continue
-        if use_ytd:
+        if not use_ytd and not use_annual and not 0 < days_after_annual <= 110:
+            continue
+        if use_ytd or use_annual:
             if revenue.get("current_ytd") is None or revenue.get("prior_ytd") is None or operating.get("current_ytd") is None or operating.get("prior_ytd") is None:
                 continue
             if revenue["current_ytd"] < revenue["current_q"] or revenue["prior_ytd"] < revenue["prior_q"]:
@@ -1559,7 +1609,32 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             result["units_assumed_millions"] = statement_local
             rejection_reason = rejection_reason or ("unit_ambiguous" if statement_local else "unit_not_statement_local")
             continue
-        if use_ytd:
+        if use_annual:
+            ttm_revenue = float(revenue["current_ytd"]) * scale
+            ttm_operating = float(operating["current_ytd"]) * scale
+            ttm_net = float(net_income["current_ytd"]) * scale if net_income is not None and net_income.get("current_ytd") is not None else None
+            bridge_formula = "full-year period reported directly in the earnings release (current and prior-year comparatives); unfinalised full-year results replace the prior annual anchor"
+            ytd_current = {
+                "revenue_m": float(revenue["current_ytd"]) * scale,
+                "operating_income_m": float(operating["current_ytd"]) * scale,
+                "net_income_m": float(net_income["current_ytd"]) * scale if net_income is not None and net_income.get("current_ytd") is not None else None,
+            }
+            ytd_prior = {
+                "revenue_m": float(revenue["prior_ytd"]) * scale,
+                "operating_income_m": float(operating["prior_ytd"]) * scale,
+                "net_income_m": float(net_income["prior_ytd"]) * scale if net_income is not None and net_income.get("prior_ytd") is not None else None,
+            }
+            quarter_current = {
+                "revenue_m": float(revenue["current_q"]) * scale,
+                "operating_income_m": float(operating["current_q"]) * scale,
+                "net_income_m": float(net_income["current_q"]) * scale if net_income is not None else None,
+            }
+            quarter_prior = {
+                "revenue_m": float(revenue["prior_q"]) * scale,
+                "operating_income_m": float(operating["prior_q"]) * scale,
+                "net_income_m": float(net_income["prior_q"]) * scale if net_income is not None else None,
+            }
+        elif use_ytd:
             ttm_revenue = float(actuals["revenue"]) + float(revenue["current_ytd"]) * scale - float(revenue["prior_ytd"]) * scale
             ttm_operating = float(actuals["operating_income"]) + float(operating["current_ytd"]) * scale - float(operating["prior_ytd"]) * scale
             ttm_net = (
@@ -1618,7 +1693,21 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         material_metrics = []
         for metric, ttm_value in (("revenue", ttm_revenue), ("operating_income", ttm_operating), ("net_income", ttm_net)):
             anchor_value = actuals.get(metric)
-            if anchor_value is None or ttm_value is None:
+            if ttm_value is None:
+                continue
+            if use_annual:
+                prior_comparative = (ytd_prior or {}).get(f"{metric}_m")
+                yoy = (ttm_value - float(prior_comparative)) / abs(float(prior_comparative)) if prior_comparative else None
+                row = {
+                    "metric": metric,
+                    "prior_year_comparative_m": float(prior_comparative) if prior_comparative is not None else None,
+                    "current_full_year_m": ttm_value,
+                    "relative_difference_vs_prior_year": yoy,
+                    "comparison_basis": "release_prior_year_comparative",
+                }
+                reconciliation.append(row)
+                continue
+            if anchor_value is None:
                 continue
             difference = (ttm_value - float(anchor_value)) / abs(float(anchor_value)) if anchor_value else None
             row = {"metric": metric, "annual_anchor_m": float(anchor_value), "ttm_m": ttm_value, "relative_difference": difference}
@@ -1642,10 +1731,12 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             # A cash-flow row from a different statement period cannot be bridged with this income statement.
             cash_flow = None
         ttm_operating_cash_flow = None
-        if cash_flow is not None and cash_flow.get("has_ytd") == use_ytd and actuals.get("operating_cash_flow") is not None:
-            if use_ytd and cash_flow.get("current_ytd") is not None and cash_flow.get("prior_ytd") is not None:
+        if cash_flow is not None and cash_flow.get("has_ytd") == expected_has_ytd and actuals.get("operating_cash_flow") is not None:
+            if use_annual and cash_flow.get("current_ytd") is not None:
+                ttm_operating_cash_flow = float(cash_flow["current_ytd"]) * scale
+            elif use_ytd and cash_flow.get("current_ytd") is not None and cash_flow.get("prior_ytd") is not None:
                 ttm_operating_cash_flow = float(actuals["operating_cash_flow"]) + float(cash_flow["current_ytd"]) * scale - float(cash_flow["prior_ytd"]) * scale
-            elif not use_ytd and cash_flow.get("current_q") is not None and cash_flow.get("prior_q") is not None:
+            elif not use_ytd and not use_annual and cash_flow.get("current_q") is not None and cash_flow.get("prior_q") is not None:
                 ttm_operating_cash_flow = float(actuals["operating_cash_flow"]) + float(cash_flow["current_q"]) * scale - float(cash_flow["prior_q"]) * scale
         if ttm_operating_cash_flow is not None and actuals.get("operating_cash_flow") is not None:
             ttm["operating_cash_flow_m"] = ttm_operating_cash_flow
@@ -1661,13 +1752,16 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "requires_review": bool(material_metrics),
             "ttm_supersedes_annual": True,
             "ttm_days_after_annual": days_after_annual,
-            "anchor_basis": "ttm_income_from_earnings_release_preliminary",
+            "anchor_basis": (
+                "unaudited_preliminary_annual_results_from_earnings_release" if use_annual else "ttm_income_from_earnings_release_preliminary"
+            ),
             "latest_ytd": {
                 "period_end": period_end.isoformat(),
                 "revenue_m": float(revenue["current_ytd"]) * scale,
                 "operating_income_m": float(operating["current_ytd"]) * scale,
+                "scope": "annual" if use_annual else "ytd",
             }
-            if use_ytd
+            if (use_ytd or use_annual)
             else None,
             "filing": {
                 "form": release_filing.get("form"),
@@ -1910,6 +2004,12 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             if inline_issues:
                 existing_issues = actuals.get("_accounting_observation_issues") or []
                 actuals["_accounting_observation_issues"] = list(dict.fromkeys([*existing_issues, *inline_issues]))
+            # Inline facts from the current annual filing supersede stale companyfacts candidates
+            # for the same metric; do not keep reporting the resolved metric as stale/missing.
+            if inputs.get("stale_metrics"):
+                inputs["stale_metrics"] = {key: value for key, value in inputs["stale_metrics"].items() if actuals.get(key) is None}
+            if inputs.get("missing_metrics"):
+                inputs["missing_metrics"] = [key for key in inputs["missing_metrics"] if actuals.get(key) is None]
     # Bounded latest-10-Q inline XBRL: one additional primary document, only when it postdates
     # the annual anchor and only on the subject CIK (not a predecessor fallback). Offline cache
     # misses are recorded, never raised, and interim values never overwrite the annual anchor.
@@ -1972,6 +2072,13 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             vals = annual_text_fallback["values"]
             fallback_statuses = actuals.setdefault("claim_statuses", {})
             for key, value in vals.items():
+                if key == "total_debt" and actuals.get("_inline_debt_derived") and value is not None:
+                    actuals[key] = value
+                    fallback_statuses[key] = "verified_20f_text_fallback"
+                    actuals.pop("_inline_debt_derived", None)
+                    actuals.pop("total_debt_components", None)
+                    fallback_log.append({"field": "total_debt", "source": annual_text_fallback.get("filing"), "status": "20f_text_fallback_supersedes_inline_debt_component_synthesis"})
+                    continue
                 if actuals.get(key) is None or key == "reporting_standard":
                     actuals[key] = value
                     if key not in {"reporting_standard", "cash_tax_rate"}:
@@ -2119,20 +2226,52 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             and (not anchor_period_end or not preliminary_period_end or preliminary_period_end > anchor_period_end)
         )
         if reliable:
+            preliminary_anchor_basis = str(earnings_release_preliminary.get("anchor_basis") or "ttm_income_from_earnings_release_preliminary")
+            preliminary_is_annual = preliminary_anchor_basis == "unaudited_preliminary_annual_results_from_earnings_release"
             bridged_metrics = ["revenue", "operating_income"]
             actuals["_audited_anchor"] = {"period": "annual", "annual_report_date": annual_report_date, **annual_anchor_actuals}
             actuals["revenue"] = preliminary_ttm["revenue_m"]
             actuals["operating_income"] = preliminary_ttm["operating_income_m"]
-            metric_periods["revenue"] = "ttm_preliminary"
-            metric_periods["operating_income"] = "ttm_preliminary"
+            metric_periods["revenue"] = "annual_preliminary" if preliminary_is_annual else "ttm_preliminary"
+            metric_periods["operating_income"] = "annual_preliminary" if preliminary_is_annual else "ttm_preliminary"
             if preliminary_ttm.get("net_income_m") is not None:
                 actuals["net_income"] = preliminary_ttm["net_income_m"]
-                metric_periods["net_income"] = "ttm_preliminary"
+                metric_periods["net_income"] = "annual_preliminary" if preliminary_is_annual else "ttm_preliminary"
                 bridged_metrics.append("net_income")
             if preliminary_ttm.get("operating_cash_flow_m") is not None:
                 actuals["operating_cash_flow"] = preliminary_ttm["operating_cash_flow_m"]
-                metric_periods["operating_cash_flow"] = "ttm_preliminary"
+                metric_periods["operating_cash_flow"] = "annual_preliminary" if preliminary_is_annual else "ttm_preliminary"
                 bridged_metrics.append("operating_cash_flow")
+            if preliminary_is_annual:
+                # A fourth-quarter release reporting the completed fiscal year becomes the latest
+                # annual history row so forecast base-period alignment and historical ratios use
+                # the current fiscal year rather than the prior year.
+                new_metrics = {
+                    "revenue": preliminary_ttm["revenue_m"],
+                    "operating_income": preliminary_ttm["operating_income_m"],
+                }
+                if preliminary_ttm.get("net_income_m") is not None:
+                    new_metrics["net_income"] = preliminary_ttm["net_income_m"]
+                if preliminary_ttm.get("operating_cash_flow_m") is not None:
+                    new_metrics["operating_cash_flow"] = preliminary_ttm["operating_cash_flow_m"]
+                history = [row for row in history if str(row.get("period_end") or "")[:10] != preliminary_period_end]
+                history.append(
+                    {
+                        "period_end": preliminary_period_end,
+                        "metrics": new_metrics,
+                        "sources": {
+                            metric: {
+                                "tag": "earnings_release_preliminary",
+                                "source": "earnings_release_8k_or_6k",
+                                "filed": str(earnings_release_preliminary.get("filing_date") or ""),
+                            }
+                            for metric in new_metrics
+                        },
+                        "preliminary": True,
+                    }
+                )
+                history.sort(key=lambda row: str(row.get("period_end") or ""))
+                inputs["history"] = history
             structured_interim = {
                 "source": interim.get("source"),
                 "available": interim.get("available"),
@@ -2145,7 +2284,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             for structured_key in ("sec_10q_bridge", "foreign_6k_fallback", "alternative_sec_10q_bridge", "reason", "foreign_or_missing_note"):
                 if structured_key in interim:
                     structured_interim[structured_key] = interim[structured_key]
-            anchor_basis = "ttm_income_from_earnings_release_preliminary"
+            anchor_basis = preliminary_anchor_basis
             earnings_release_preliminary.update(
                 {
                     "structured_interim": structured_interim,
@@ -2153,8 +2292,15 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                     "valuation_anchor_applied": True,
                     "bridged_metrics": bridged_metrics,
                     "valuation_anchor_note": (
-                        "Unaudited/preliminary TTM from the post-anchor earnings release supersedes the structured anchor for the bridged metrics; "
-                        "audited annual values remain available in actuals['_audited_anchor'] and the prior structured interim is preserved in structured_interim."
+                        (
+                            "Unaudited/preliminary full-year results from the post-anchor earnings release supersede the prior-year annual anchor for the bridged metrics; "
+                            "prior audited annual values remain available in actuals['_audited_anchor'] and history, and the release is retained as the newest history row."
+                        )
+                        if preliminary_is_annual
+                        else (
+                            "Unaudited/preliminary TTM from the post-anchor earnings release supersedes the structured anchor for the bridged metrics; "
+                            "audited annual values remain available in actuals['_audited_anchor'] and the prior structured interim is preserved in structured_interim."
+                        )
                     ),
                 }
             )
@@ -2179,8 +2325,15 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                         "requires_review": earnings_release_preliminary.get("requires_review"),
                     },
                     "note": (
-                        "A newer earnings release was parsed deterministically and its unaudited/preliminary TTM figures now update the analytical baseline "
-                        "for the bridged metrics. The figures remain distinguishable from the audited annual statements, which are preserved in actuals['_audited_anchor']."
+                        (
+                            "A newer earnings release reported the completed fiscal year; its unaudited/preliminary annual figures now update the analytical baseline "
+                            "and the latest history row. Prior audited annual statements remain preserved in actuals['_audited_anchor']."
+                        )
+                        if preliminary_is_annual
+                        else (
+                            "A newer earnings release was parsed deterministically and its unaudited/preliminary TTM figures now update the analytical baseline "
+                            "for the bridged metrics. The figures remain distinguishable from the audited annual statements, which are preserved in actuals['_audited_anchor']."
+                        )
                     ),
                 }
             )

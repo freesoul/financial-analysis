@@ -344,7 +344,7 @@ def research_policy_for_depth(depth: str, *, budget_overrides: dict | None = Non
             "min_material_voi": 0.02,
             "max_actions": 4,
             "max_http_requests": 12,
-            "max_document_bytes": 8_000_000,
+            "max_document_bytes": 32_000_000,
             "max_ai_cost_eur": 0.75,
             "max_actions_per_gap": 1,
         },
@@ -353,7 +353,7 @@ def research_policy_for_depth(depth: str, *, budget_overrides: dict | None = Non
             "min_material_voi": 0.01,
             "max_actions": 8,
             "max_http_requests": 20,
-            "max_document_bytes": 14_000_000,
+            "max_document_bytes": 40_000_000,
             "max_ai_cost_eur": 1.5,
             "max_actions_per_gap": 2,
         },
@@ -362,7 +362,7 @@ def research_policy_for_depth(depth: str, *, budget_overrides: dict | None = Non
             "min_material_voi": 0.005,
             "max_actions": 12,
             "max_http_requests": 28,
-            "max_document_bytes": 18_000_000,
+            "max_document_bytes": 48_000_000,
             "max_ai_cost_eur": 3.0,
             "max_actions_per_gap": 3,
         },
@@ -608,6 +608,11 @@ def _guidance_gap(state: dict, scope: str) -> ResearchGap | None:
     elif guidance.get("refused"):
         status = "refused"
         reason = "management_guidance_refused"
+    elif guidance.get("available") and guidance.get("coverage_complete") is False:
+        # Presence of one guidance document (often only the annual filing) does not establish
+        # complete guidance coverage; keep the gap open so the bounded earnings-release adapter runs.
+        status = "open"
+        reason = "guidance_presence_does_not_establish_complete_coverage"
     elif guidance.get("available"):
         status = "resolved"
         reason = None

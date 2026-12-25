@@ -1073,6 +1073,9 @@ def propose_driver_forecast(
     forward_guidance: dict | None = None,
     management_guidance: dict | None = None,
     structured_guidance: dict | None = None,
+    base_revenue_override: float | None = None,
+    base_year_override: int | None = None,
+    subsequent_growth: list[float] | None = None,
 ) -> dict:
     """Derive revenue-growth and operating-margin paths from drivers/guidance, or refuse.
 
@@ -1150,7 +1153,16 @@ def propose_driver_forecast(
     two_factor, refusals, two_factor_limitations = _two_factor_forecast(drivers, history, horizon, combined_guidance, limitations)
     if two_factor is not None:
         return _attach_margin_path(two_factor, drivers, history, horizon, combined_guidance, two_factor_limitations)
-    growth, growth_refusal = _growth_forecast(drivers, history, horizon, combined_guidance, two_factor_limitations)
+    growth, growth_refusal = _growth_forecast(
+        drivers,
+        history,
+        horizon,
+        combined_guidance,
+        two_factor_limitations,
+        base_revenue_override=base_revenue_override,
+        base_year_override=base_year_override,
+        subsequent_growth=subsequent_growth,
+    )
     if growth is not None:
         return _attach_margin_path(growth, drivers, history, horizon, combined_guidance, two_factor_limitations)
     all_refusals = list(refusals)
@@ -3641,12 +3653,99 @@ def _resolve_structured_entry_values(entry: dict, horizon: int, start_year: int,
     return [float(value) for value in values], None
 
 
-def _growth_forecast(drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str]) -> tuple[dict | None, dict | None]:
+_SUBSEQUENT_TERMINAL_GROWTH = 0.03
+
+
+def _clean_rate(value, *, fallback: float | None = None) -> float | None:
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    if not math.isfinite(rate) or rate <= -0.9 or rate > 2.0:
+        return fallback
+    return rate
+
+
+def _fill_subsequent_rates(
+    *,
+    first_rate: float,
+    count: int,
+    start_offset: int,
+    horizon: int,
+    subsequent_growth: list[float] | None,
+    start_year: int,
+) -> tuple[list[float], list[dict], str]:
+    """Rates for years not covered by a single-period guidance observation.
+
+    Uses the independent baseline assumption path when available (the AI/fallback path
+    that existed before guidance was applied). Only when no independent path is supplied
+    does it apply an explicit damped fade toward terminal growth. A single annual guidance
+    observation is never broadcast unchanged across the horizon.
+    """
+    supplied: list[float] = []
+    if isinstance(subsequent_growth, (list, tuple)):
+        supplied = [rate for rate in (_clean_rate(value) for value in subsequent_growth) if rate is not None]
+    rates: list[float] = []
+    basis: list[dict] = []
+    source = "independent_assumption_path" if len(supplied) >= start_offset + count else "damped_fade_to_terminal_growth"
+    previous = float(first_rate)
+    target = _SUBSEQUENT_TERMINAL_GROWTH
+    for offset in range(start_offset, start_offset + count):
+        from_supplied = offset < len(supplied)
+        if from_supplied:
+            rate = supplied[offset]
+        else:
+            # Halve the distance to the terminal rate each year (never a constant broadcast).
+            previous = target + (previous - target) * 0.5
+            rate = previous
+        rates.append(round(float(rate), 10))
+        basis.append(
+            {
+                "year": start_year + offset,
+                "growth": round(float(rate), 10),
+                "growth_kind": "independent_subsequent_assumption" if from_supplied else "damped_fade_to_terminal_growth",
+                "source": "independent baseline forecast path (not guidance)" if from_supplied else "explicit damped fade to 3% terminal growth (no later-year guidance)",
+            }
+        )
+    return rates, basis, source
+
+
+def _growth_forecast(
+    drivers: dict,
+    history: list[dict],
+    horizon: int,
+    forward_guidance,
+    limitations: list[str],
+    *,
+    base_revenue_override: float | None = None,
+    base_year_override: int | None = None,
+    subsequent_growth: list[float] | None = None,
+) -> tuple[dict | None, dict | None]:
     limitations = list(limitations)
     base = _growth_base(drivers, history)
     if base is None:
-        return None, _refusal("base_revenue_unavailable", "a growth-based forecast requires historical revenue or a validated revenue driver to anchor the path", stage="forecast")
+        if base_revenue_override is not None and base_year_override is not None:
+            base = (float(base_revenue_override), int(base_year_override), None)
+        else:
+            return None, _refusal("base_revenue_unavailable", "a growth-based forecast requires historical revenue or a validated revenue driver to anchor the path", stage="forecast")
     base_revenue, base_year, base_currency = base
+    history_base_revenue = float(base_revenue)
+    if base_revenue_override is not None and float(base_revenue_override) > 0:
+        override = float(base_revenue_override)
+        ratio = override / history_base_revenue if history_base_revenue > 0 else 0.0
+        if 0.2 <= ratio <= 5.0:
+            base_revenue = override
+            if abs(ratio - 1.0) > 0.02:
+                limitations.append(
+                    f"revenue-level guidance baseline reconciled to current reported/TTM revenue {override:,.1f} instead of historical fiscal-year revenue {history_base_revenue:,.1f} (ratio {ratio:.3f}) to avoid applying annual guidance growth to a stale base"
+                )
+        else:
+            limitations.append(
+                f"current reported revenue {override:,.1f} differs from historical base {history_base_revenue:,.1f} by x{ratio:.2f}; baseline override refused as scale-inconsistent"
+            )
+    if base_year_override is not None and int(base_year_override) != base_year:
+        base_year = int(base_year_override)
+    base = (base_revenue, base_year, base_currency)
     start_year = base_year + 1
 
     reported, reported_refusal = _resolve_growth_component(forward_guidance, "revenue_growth", horizon, start_year)
@@ -3656,8 +3755,21 @@ def _growth_forecast(drivers: dict, history: list[dict], horizon: int, forward_g
         source = reported["source"]
         basis_rows = [{"year": start_year + offset, "growth": round(rate, 10), "growth_kind": "revenue_growth", "source": source} for offset, rate in enumerate(rates)]
         limitations.append("revenue growth is sourced from validated forward revenue-growth guidance; forward volume/price values are not fabricated and historical trends are not extrapolated")
-        if reported.get("single_period"):
-            limitations.append("single-period guidance is broadcast across the forecast horizon; no later-year guidance was supplied")
+        if reported.get("single_period") and horizon > 1:
+            first = rates[0]
+            filled, sub_basis, sub_source = _fill_subsequent_rates(
+                first_rate=first,
+                count=horizon - 1,
+                start_offset=1,
+                horizon=horizon,
+                subsequent_growth=subsequent_growth,
+                start_year=start_year,
+            )
+            rates = [first, *filled]
+            basis_rows = [basis_rows[0], *sub_basis]
+            limitations.append(
+                f"single-period revenue-growth guidance applies to forecast year {start_year} only; later years use the {sub_source.replace('_', ' ')}"
+            )
         return (
             _growth_result(
                 rates=rates,
@@ -3694,6 +3806,13 @@ def _growth_forecast(drivers: dict, history: list[dict], horizon: int, forward_g
             evidence_ids = set(neutral["evidence_ids"])
             limitations.append("revenue growth is sourced from validated FX-neutral forward growth; no FX effect was supplied, so zero FX is not assumed as a sourced component")
         basis_rows = [{"year": start_year + offset, "growth": round(rate, 10), "growth_kind": growth_kind, "source": source} for offset, rate in enumerate(rates)]
+        if neutral.get("single_period") and horizon > 1:
+            filled, sub_basis, sub_source = _fill_subsequent_rates(
+                first_rate=rates[0], count=horizon - 1, start_offset=1, horizon=horizon, subsequent_growth=subsequent_growth, start_year=start_year
+            )
+            rates = [rates[0], *filled]
+            basis_rows = [basis_rows[0], *sub_basis]
+            limitations.append(f"single-period FX-neutral growth applies to forecast year {start_year} only; later years use the {sub_source.replace('_', ' ')}")
         return (
             _growth_result(
                 rates=rates,
@@ -3713,7 +3832,9 @@ def _growth_forecast(drivers: dict, history: list[dict], horizon: int, forward_g
 
     first_refusal: dict | None = None
     for helper in (_revenue_level_guidance_forecast, _segment_guidance_forecast, _kpi_growth_guidance_forecast):
-        result, refusal = helper(drivers, history, horizon, forward_guidance, limitations, base)
+        result, refusal = helper(
+            drivers, history, horizon, forward_guidance, limitations, base, subsequent_growth=subsequent_growth
+        )
         if result is not None:
             return result, None
         if first_refusal is None and refusal is not None:
@@ -3753,7 +3874,9 @@ def _reconcile_level_base_scale(base_revenue: float, first_level: float) -> tupl
     return float(base_revenue) * best[1], best[1]
 
 
-def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str], base) -> tuple[dict | None, dict | None]:
+def _revenue_level_guidance_forecast(
+    drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str], base, *, subsequent_growth: list[float] | None = None
+) -> tuple[dict | None, dict | None]:
     entries = _forward_entries(forward_guidance, "revenue", None, 1)
     if not entries:
         return None, None
@@ -3804,35 +3927,13 @@ def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon
         for offset in range(horizon):
             year = start_year + offset
             raw = mapping.get(year, mapping.get(str(year)))
-            if raw is not None:
-                converted = normalise(raw)
-                if converted is None:
-                    return None, _refusal("guidance_values_invalid", "forward revenue-level guidance contains a non-numeric value", stage="forecast", kind="revenue", factor="growth")
-                levels.append(float(converted))
-                continue
-            # Partial horizon path: the forecast periods covered by guidance are used directly;
-            # later years are extrapolated under an explicit documented policy using the last
-            # implied guided growth rate (held constant, never invented from unsourced trends).
-            if len(levels) < 2 and len(ordered_years) < 2:
-                return None, _refusal(
-                    "forward_path_missing_year",
-                    f"forward revenue-level guidance does not cover forecast year {year} and has fewer than two guided annual levels for explicit extrapolation",
-                    stage="forecast",
-                    kind="revenue",
-                    factor="growth",
-                )
-            if len(levels) >= 2 and levels[-2] > 0:
-                last_growth = levels[-1] / levels[-2] - 1.0
-            else:
-                first_level = normalise(mapping.get(ordered_years[0], mapping.get(str(ordered_years[0]))))
-                second_level = normalise(mapping.get(ordered_years[1], mapping.get(str(ordered_years[1]))))
-                if first_level is None or second_level is None or first_level <= 0:
-                    return None, _refusal("forward_path_missing_year", f"forward revenue-level guidance cannot extrapolate forecast year {year}", stage="forecast", kind="revenue", factor="growth")
-                last_growth = float(second_level) / float(first_level) - 1.0
-            if not math.isfinite(last_growth) or last_growth <= -0.5 or last_growth > 0.5:
-                return None, _refusal("forward_growth_rate_invalid", "last guided annual growth is implausible for explicit horizon extrapolation", stage="forecast", kind="revenue", factor="growth")
-            levels.append(levels[-1] * (1.0 + last_growth))
-            extrapolated = True
+            if raw is None:
+                extrapolated = True
+                break
+            converted = normalise(raw)
+            if converted is None:
+                return None, _refusal("guidance_values_invalid", "forward revenue-level guidance contains a non-numeric value", stage="forecast", kind="revenue", factor="growth")
+            levels.append(float(converted))
     elif isinstance(entry.get("values"), list) and entry["values"]:
         entry_start = int(entry.get("start_year") or start_year)
         if entry_start > start_year:
@@ -3869,13 +3970,28 @@ def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon
             return None, _refusal(
                 "forward_growth_rate_invalid", "forward revenue-level guidance implies an implausible year-1 growth rate against base revenue", stage="forecast", kind="revenue", factor="growth"
             )
-        rates = [round(first_growth, 10)] * horizon
-        basis_rows = [{"year": start_year + offset, "growth": rates[offset], "growth_kind": "revenue_level_guidance", "source": source} for offset in range(horizon)]
+        rates = [round(first_growth, 10)]
+        basis_rows = [{"year": start_year, "growth": rates[0], "growth_kind": "revenue_level_guidance", "source": source}]
         basis_kind = "structured_guidance" if entry.get("_origin") == "structured" else "growth"
         local_limitations = list(limitations)
-        local_limitations.append(
-            "revenue growth is derived from forward revenue-level guidance converted against base revenue; single-period guidance growth is broadcast across the horizon with no later-year levels supplied"
-        )
+        if horizon > 1:
+            filled, sub_basis, sub_source = _fill_subsequent_rates(
+                first_rate=first_growth,
+                count=horizon - 1,
+                start_offset=1,
+                horizon=horizon,
+                subsequent_growth=subsequent_growth,
+                start_year=start_year,
+            )
+            rates = [*rates, *filled]
+            basis_rows = [*basis_rows, *sub_basis]
+            local_limitations.append(
+                f"single-period revenue-level guidance applies only to forecast year {start_year}; later years use the {sub_source.replace('_', ' ')} rather than broadcasting the guidance growth rate"
+            )
+        else:
+            local_limitations.append(
+                "revenue growth is derived from forward revenue-level guidance converted against the reconciled current revenue baseline"
+            )
         if base_scale_factor != 1.0:
             local_limitations.append(f"base revenue was scale-reconciled by x{base_scale_factor:g} to the guidance level magnitude (history and guidance use different monetary scales)")
         return (
@@ -3896,6 +4012,7 @@ def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon
                     "guidance_metric": entry.get("_guidance_metric") or "revenue",
                     "levels": [float(converted)],
                     "base_scale_factor": base_scale_factor,
+                    "single_period_year": start_year,
                 },
             ),
             None,
@@ -3903,9 +4020,10 @@ def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon
     else:
         return None, _refusal("forward_path_values_missing", "forward revenue-level guidance carries no usable level values", stage="forecast", kind="revenue", factor="growth")
     rates = []
+    basis_rows: list[dict] = []
     effective_base, base_scale_factor = _reconcile_level_base_scale(float(base_revenue), float(levels[0]))
     previous = effective_base
-    for level in levels:
+    for offset, level in enumerate(levels):
         if not math.isfinite(level) or level <= 0:
             return None, _refusal("forward_path_nonpositive", "forward revenue-level guidance contains a nonpositive level", stage="forecast", kind="revenue", factor="growth")
         growth = level / previous - 1.0
@@ -3914,17 +4032,27 @@ def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon
                 "forward_growth_rate_invalid", "forward revenue-level guidance implies an implausible growth rate against the prior-year level", stage="forecast", kind="revenue", factor="growth"
             )
         rates.append(round(growth, 10))
+        basis_rows.append({"year": start_year + offset, "growth": rates[-1], "growth_kind": "revenue_level_guidance", "source": source})
         previous = level
-    basis_rows = [{"year": start_year + offset, "growth": rate, "growth_kind": "revenue_level_guidance", "source": source} for offset, rate in enumerate(rates)]
+    if extrapolated:
+        # Uncovered years use the independent baseline path or an explicit damped fade,
+        # never a constant extrapolation of the last guided growth rate.
+        filled, sub_basis, sub_source = _fill_subsequent_rates(
+            first_rate=rates[-1],
+            count=horizon - len(rates),
+            start_offset=len(rates),
+            horizon=horizon,
+            subsequent_growth=subsequent_growth,
+            start_year=start_year,
+        )
+        rates = [*rates, *filled]
+        basis_rows = [*basis_rows, *sub_basis]
+        coverage_note = f"guidance covers only part of the forecast horizon: years beyond the last guided annual level use the {sub_source.replace('_', ' ')}"
+    else:
+        coverage_note = "revenue growth is derived from forward revenue-level guidance converted year by year against base/prior-year revenue; range midpoints are used only where both bounds were supplied"
     basis_kind = "structured_guidance" if entry.get("_origin") == "structured" else "growth"
     local_limitations = list(limitations)
-    local_limitations.append(
-        "revenue growth is derived from forward revenue-level guidance converted year by year against base/prior-year revenue; range midpoints are used only where both bounds were supplied"
-    )
-    if extrapolated:
-        local_limitations.append(
-            "guidance covers only part of the forecast horizon: years beyond the last guided annual level are extrapolated at the last implied guided growth rate held constant (explicit extrapolation policy)"
-        )
+    local_limitations.append(coverage_note)
     if base_scale_factor != 1.0:
         local_limitations.append(f"base revenue was scale-reconciled by x{base_scale_factor:g} to the guidance level magnitude (history and guidance use different monetary scales)")
     return (
@@ -3944,7 +4072,7 @@ def _revenue_level_guidance_forecast(drivers: dict, history: list[dict], horizon
                 "origin": entry.get("_origin") or "legacy",
                 "guidance_metric": entry.get("_guidance_metric") or "revenue",
                 "levels": [round(float(level), 6) for level in levels],
-                "extrapolation_policy": "constant_last_guided_growth" if extrapolated else None,
+                "extrapolation_policy": "independent_subsequent_assumption" if extrapolated else None,
             },
         ),
         None,
@@ -3968,7 +4096,9 @@ def _segment_weights(drivers: dict) -> dict[str, tuple[str, float]]:
     return {slug: (name, revenue / total) for slug, (name, revenue) in weights.items()}
 
 
-def _segment_guidance_forecast(drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str], base) -> tuple[dict | None, dict | None]:
+def _segment_guidance_forecast(
+    drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str], base, *, subsequent_growth: list[float] | None = None
+) -> tuple[dict | None, dict | None]:
     structured_entries, _structured_limitations = _structured_normalized_entries(forward_guidance)
     seg_entries = [entry for entry in structured_entries if entry.get("kind") == "segment_revenue_growth"]
     if not seg_entries:
@@ -4089,7 +4219,9 @@ def _segment_guidance_forecast(drivers: dict, history: list[dict], horizon: int,
     )
 
 
-def _kpi_growth_guidance_forecast(drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str], base) -> tuple[dict | None, dict | None]:
+def _kpi_growth_guidance_forecast(
+    drivers: dict, history: list[dict], horizon: int, forward_guidance, limitations: list[str], base, *, subsequent_growth: list[float] | None = None
+) -> tuple[dict | None, dict | None]:
     structured_entries, _structured_limitations = _structured_normalized_entries(forward_guidance)
     volume_kinds = {"subscribers_growth", "customers_growth"}
     volume_entries = [entry for entry in structured_entries if entry.get("kind") in volume_kinds]

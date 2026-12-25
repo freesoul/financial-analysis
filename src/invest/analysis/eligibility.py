@@ -48,8 +48,43 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     data_quality = ((confidence.get("category_assessment") or {}).get("financial_data_quality") or {}).get("label")
     business_risk = ((confidence.get("category_assessment") or {}).get("company_business_risk") or {}).get("label")
     economic_revisions = economic_validation.get("revisions") or []
+    economic_failures = [str(item) for item in (economic_validation.get("material_validation_failures") or [])]
+    material_valuation_rebuild_failure = bool(economic_failures)
+    forecast_checks = economic_validation.get("forecast_checks") or []
+    forecast_material_failure = any(
+        isinstance(check, dict) and (check.get("status") == "material_failure" or check.get("material") is True)
+        for check in forecast_checks
+    )
+    forecast_economically_supported = not (material_valuation_rebuild_failure or forecast_material_failure)
     missing_core = not (research_available and financially_reconciled)
-    eligible_risk = bool(valuation_available and financially_reconciled and not point_refused and not cost_cap_refused and not missing_core)
+    valuation_mathematically_computed = bool(valuation_available)
+    valuation_financially_defensible = bool(
+        valuation_mathematically_computed
+        and financially_reconciled
+        and forecast_economically_supported
+        and not point_refused
+        and not cost_cap_refused
+        and not valuation.get("refused")
+    )
+    analytical_blockers = []
+    if point_refused:
+        analytical_blockers.append("unbounded_senior_claims_point_estimate_refused")
+    if cost_cap_refused:
+        analytical_blockers.append("cost_of_capital_reliability_refused")
+    if valuation.get("refused"):
+        analytical_blockers.append(f"valuation_refused:{valuation.get('refusal_reason') or 'unspecified'}")
+    for failure in economic_failures:
+        analytical_blockers.append(f"economic_validation:{failure}")
+    if forecast_material_failure:
+        analytical_blockers.append("forecast_material_validation_failure")
+    if not financially_reconciled:
+        analytical_blockers.append("financial_statements_not_reconciled")
+    if not research_available:
+        analytical_blockers.append("research_insufficient")
+    point_estimate_publishable = bool(
+        valuation_mathematically_computed and valuation_financially_defensible and not analytical_blockers and not conditional_valuation
+    )
+    eligible_risk = bool(valuation_financially_defensible and not missing_core)
     flags_for_review = []
     redflags = redflag_consequences or {}
     critical_causes = redflags.get("critical_causes") or []
@@ -96,6 +131,9 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         flags_for_review.append("reconciliation_warnings")
     if economic_revisions:
         flags_for_review.append("economic_validation_revisions")
+    for blocker in analytical_blockers:
+        if blocker.startswith("economic_validation:") or blocker == "forecast_material_validation_failure":
+            flags_for_review.append(blocker)
     # External analyst consensus is intentionally NOT required here.
     eligible_allocation = bool(
         eligible_risk
@@ -114,10 +152,31 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     )
     manual_review = bool((not eligible_risk) or flags_for_review or business_risk == "high")
     return {
+        "execution_completed": True,
         "research_available": research_available,
         "financially_reconciled": financially_reconciled,
+        "financial_statements_reconciled": financially_reconciled,
+        "research_sufficient": bool(research_available),
+        "forecast_economically_supported": forecast_economically_supported,
         "valuation_available": valuation_available,
+        "valuation_mathematically_computed": valuation_mathematically_computed,
+        "valuation_financially_defensible": valuation_financially_defensible,
+        "point_estimate_publishable": point_estimate_publishable,
+        "diagnostic_value_available": bool(valuation_mathematically_computed and not point_estimate_publishable),
         "conditional_valuation": conditional_valuation,
+        "analytical_blockers": analytical_blockers,
+        "analytical_validity": {
+            "execution_completed": True,
+            "financial_statements_reconciled": financially_reconciled,
+            "research_sufficient": bool(research_available),
+            "forecast_economically_supported": forecast_economically_supported,
+            "valuation_mathematically_computed": valuation_mathematically_computed,
+            "valuation_financially_defensible": valuation_financially_defensible,
+            "point_estimate_publishable": point_estimate_publishable,
+            "diagnostic_calculation_visible_with_warnings": bool(valuation_mathematically_computed and not point_estimate_publishable),
+            "manual_review_required": bool(manual_review),
+            "blockers": analytical_blockers,
+        },
         "eligible_for_portfolio_risk_analysis": eligible_risk,
         # ``eligible`` is investment-initiation eligibility: a serious finding (manual review)
         # or incomplete red-flag coverage must never read as eligible even when the risk-inventory
@@ -153,11 +212,24 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         },
         "definitions": {
             "research_available": "Sufficient public evidence and basic financial facts exist to research the company.",
-            "financially_reconciled": "Annual anchor exists, required bridge facts are present, and newer interim disclosures are reconciled into the TTM anchor when available.",
+            "financial_statements_reconciled": "Annual anchor exists, required bridge facts are present, and newer interim disclosures are reconciled into the TTM anchor when available.",
+            "forecast_economically_supported": "Accepted forecast inputs passed economic/reinvestment consistency validation with no material unresolved failure.",
             "valuation_available": "At least one applicable independent valuation method produced a value.",
+            "valuation_mathematically_computed": "A valuation value was computed by the selected method(s); this alone does not establish financial defensibility.",
+            "valuation_financially_defensible": (
+                "Valuation is computed on reconciled financials with an economically supported forecast "
+                "and no unbounded/unreliable-input refusal."
+            ),
+            "point_estimate_publishable": "A central point estimate may be published as an authoritative conclusion; false means any computed value is diagnostic only.",
             "conditional_valuation": "Value remains conditional on bounded/unresolved claims or low-confidence FX/ADS translation.",
-            "eligible_for_portfolio_risk_analysis": "Valuation available on reconciled financials without unbounded claim refusal; usable for risk inventory with flags.",
-            "eligible_for_valuation_driven_allocation": "Stricter gate: no material conditional claims, beta/AI/peer/adversarial reliability flags, and clean reconciliation.",
+            "eligible_for_portfolio_risk_analysis": (
+                "Valuation is financially defensible on reconciled financials (material economic inconsistencies "
+                "block risk eligibility); usable for risk inventory with flags."
+            ),
+            "eligible_for_valuation_driven_allocation": (
+                "Stricter gate: no material conditional claims, beta/AI/peer/adversarial reliability flags, "
+                "and clean reconciliation."
+            ),
             "manual_review_required": "An analyst must review flagged limitations before downstream portfolio decisions.",
         },
     }

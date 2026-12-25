@@ -26,7 +26,7 @@ from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
 from ..errors import ProviderError, ValidationError
 from ..valuation.decision import freeze_valuation
-from ..valuation.engine import value_company
+from ..valuation.engine import methodology_audit_for, value_company
 from ..valuation.external import compare_frozen_to_external, fetch_external_analyst_checks
 from ..valuation.forecast_ai import propose_forecast_assumptions
 from ..valuation.inputs import build_cost_of_capital, build_profile
@@ -365,10 +365,14 @@ def _value_company_with_refusal(
         if not (
             "is missing/unresolved" in message
             or message.startswith("missing forecast assumptions:")
-            or message == "bank archetype requires common equity and an explicit ROE path; refusing generic DCF fallback"
+            or "requires common equity and an explicit ROE path" in message
+            or "requires reported FFO or real-estate depreciation" in message
+            or "requires sourced recurring/maintenance capex" in message
         ):
             raise
-        return _valuation_refusal_from_error(exc)
+        refusal = _valuation_refusal_from_error(exc)
+        refusal["methodology_audit"] = methodology_audit_for(profile, refusal)
+        return refusal
 
 
 def _analysis_status(
@@ -462,6 +466,84 @@ def _is_specialized_archetype(archetype: str) -> bool:
     return is_specialized(archetype)
 
 
+def _apply_publication_gate(result: dict) -> dict:
+    """Withhold authoritative point-estimate publication when eligibility is not publishable.
+
+    Eligibility computes the full state model late in the pipeline; this gate ensures the
+    published field and analysis status cannot contradict ``point_estimate_publishable``.
+    Diagnostic values remain visible via ``base_value_per_share_conditional``.
+    """
+    eligibility = result.get("eligibility") or {}
+    published = result.get("base_value_per_share_published")
+    if eligibility.get("point_estimate_publishable") is False and published is not None:
+        result["base_value_per_share_published"] = None
+        result["point_estimate_justified"] = False
+        reasons = list(result.get("point_estimate_refusal_reasons") or [])
+        for blocker in eligibility.get("analytical_blockers") or []:
+            if blocker not in reasons:
+                reasons.append(blocker)
+        if eligibility.get("conditional_valuation") and "conditional_valuation_not_publishable_as_point_estimate" not in reasons:
+            reasons.append("conditional_valuation_not_publishable_as_point_estimate")
+        if not eligibility.get("valuation_financially_defensible") and "valuation_not_financially_defensible" not in reasons:
+            reasons.append("valuation_not_financially_defensible")
+        result["point_estimate_refusal_reasons"] = reasons
+        status = dict(result.get("analysis_status") or {})
+        status["status"] = "conditional_valuation"
+        status["label"] = "Conditional / diagnostic valuation"
+        status["reason"] = (
+            "valuation was mathematically computed but is not publishable as an authoritative point estimate: "
+            + "; ".join(reasons[:5])
+        )
+        result["analysis_status"] = status
+    return result
+
+
+def _issuer_domicile_from_evidence(evidence: list[dict]) -> dict | None:
+    """Extract issuer domicile from primary filing text, not the listing venue.
+
+    Foreign private issuers frequently trade as ADRs in the United States, and provider
+    profiles report the listing country ("United States") as the company country. The
+    issuer's own cover/business text ("incorporated in", "organized under the laws of",
+    "headquartered in <city>, <country>") is stronger evidence of economic domicile.
+    """
+    from .geopolitical import _canonical_geography_loose  # pylint: disable=import-outside-toplevel
+
+    patterns = (
+        (3, re.compile(r"\b(?:incorporated|organized|domiciled)\s+(?:in|under the laws of)\s+(?:the\s+)?((?:[A-Z][A-Za-z]+\s*){1,3})(?=[\s.,;]|$)")),
+        (2, re.compile(r"\bheadquartered\s+in\s+(?:[^.;\n]{0,80}?,\s*)?(?:the\s+)?((?:[A-Z][A-Za-z]+\s*){1,3})(?=[\s.,;]|$)")),
+        (1, re.compile(r"\bprincipal executive offices?\s+(?:are\s+)?(?:located\s+)?(?:in|at)\s+(?:[^.;\n]{0,80}?,\s*)?(?:the\s+)?((?:[A-Z][A-Za-z]+\s*){1,3})(?=[\s.,;]|$)")),
+    )
+    candidates: list[tuple[int, str, str]] = []
+    for record in evidence or []:
+        if record.get("kind") not in {"filing_excerpt", "earnings_release_excerpt"}:
+            continue
+        text = str(record.get("text") or "")
+        if not text:
+            continue
+        for priority, pattern in patterns:
+            for match in pattern.finditer(text):
+                subject_context = re.split(r"[.!?]", text[max(0, match.start() - 120) : match.start()])[-1].lower()
+                if re.search(r"\b(?:subsidiar(?:y|ies)|affiliate|joint venture|portfolio company|investee|predecessor)\b", subject_context):
+                    continue
+                raw = re.sub(r"\s+", " ", match.group(1)).strip(" .,;:")
+                canonical = _canonical_geography_loose(raw)
+                if not canonical or canonical in {"Rest of world", "Other", "Other countries", "Other regions", "Other geographies", "EMEA", "Asia", "Europe", "Americas", "Asia Pacific"}:
+                    continue
+                candidates.append((priority, canonical, str(record.get("evidence_id") or "")))
+                break
+            if candidates and candidates[-1][0] == priority:
+                break
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: -item[0])
+    top_priority = candidates[0][0]
+    unique = list(dict.fromkeys(canonical for priority, canonical, _eid in candidates if priority == top_priority))
+    if len(unique) != 1:
+        # Contradictory domicile statements: do not override the profile country silently.
+        return None
+    return {"country": unique[0], "basis": "issuer_filing_text", "evidence_id": candidates[0][2]}
+
+
 def _segment_decision(classification, profile: dict) -> dict:
     """Decide SOTP vs consolidated for a possibly multi-business company.
 
@@ -470,31 +552,81 @@ def _segment_decision(classification, profile: dict) -> dict:
     sourced, returns a disclosed consolidated decision — segments are never
     fabricated to force a SOTP.
     """
-    from ..valuation.segments import Segment, SegmentPlan, assess_segmentation
+    from ..valuation.segments import Segment, SegmentPlan, assess_segmentation, reconcile_segment_identities
 
-    hints = getattr(classification, "segment_hints", []) or []
-    sourced = profile.get("segment_financials") or {}
-    normalized_sourced = {re.sub(r"[^a-z0-9]+", " ", str(key).lower()).strip(): value for key, value in sourced.items() if isinstance(value, dict)}
-    segments = []
-    for hint in hints:
-        name = str((hint or {}).get("name") or "").strip()
-        if not name:
+    hints = [hint for hint in (getattr(classification, "segment_hints", []) or []) if isinstance(hint, dict)]
+    sourced = {str(key): value for key, value in (profile.get("segment_financials") or {}).items() if isinstance(value, dict)}
+    sourced_classifications = {
+        str(row.get("name") or ""): row
+        for row in (getattr(classification, "segment_classifications", []) or [])
+        if isinstance(row, dict) and row.get("name")
+    }
+    # Reconcile narrative segment identities to source XBRL member names before matching revenue.
+    generic_hint = re.compile(
+        r"^(?:single|one|sole|only)\s+(?:reportable\s+|operating\s+)?segment$|^(?:all\s+other|other|corporate)\s*(?:segment)?$",
+        re.IGNORECASE,
+    )
+    meaningful_hints = [h for h in hints if str(h.get("name") or "").strip() and not generic_hint.match(str(h.get("name") or "").strip())]
+    identity = reconcile_segment_identities([str(h.get("name") or "") for h in meaningful_hints], list(sourced))
+    segments: list[Segment] = []
+    used_sources: set[str] = set()
+    for hint in meaningful_hints:
+        hint_name = str(hint.get("name") or "")
+        match = identity["matches"].get(hint_name)
+        source_name = match["source"] if match else None
+        fin: dict = {}
+        if source_name:
+            fin = sourced.get(source_name) or {}
+            used_sources.add(source_name)
+        elif hint_name in sourced:
+            fin = sourced.get(hint_name) or {}
+            source_name = hint_name
+            used_sources.add(source_name)
+        segments.append(
+            Segment(
+                name=hint_name,
+                business_model=str(hint.get("business_model") or "unknown"),
+                revenue=fin.get("revenue"),
+                ebitda=fin.get("ebitda"),
+            )
+        )
+    # Retain sourced segment rows that had no narrative hint (e.g. a stale "single reportable
+    # segment" hint while inline-XBRL discloses multiple reportable segments). Sourced rows keep
+    # their raw identity and are never invented.
+    for source_name, fin in sourced.items():
+        if source_name in used_sources or not isinstance(fin, dict):
             continue
-        fin = sourced.get(name)
-        if not isinstance(fin, dict):
-            fin = normalized_sourced.get(re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()) or {}
-        segments.append(Segment(name=name, business_model=str((hint or {}).get("business_model") or "unknown"), revenue=fin.get("revenue"), ebitda=fin.get("ebitda")))
+        if fin.get("revenue") is None and fin.get("ebitda") is None:
+            continue
+        row_meta = sourced_classifications.get(source_name) or {}
+        segments.append(
+            Segment(
+                name=source_name,
+                business_model=str(row_meta.get("business_model") or row_meta.get("archetype") or "unknown"),
+                revenue=fin.get("revenue"),
+                ebitda=fin.get("ebitda"),
+            )
+        )
     plan = SegmentPlan(
         primary_archetype=str(profile.get("archetype") or "operating company"),
-        secondary_archetypes=[h.get("business_model") for h in hints if isinstance(h, dict) and h.get("business_model")],
+        secondary_archetypes=[h.get("business_model") for h in meaningful_hints if h.get("business_model")],
         segments=segments,
     )
-    consolidated = {
-        "revenue": profile.get("segment_consolidated_revenue")
-        if profile.get("segment_consolidated_revenue") is not None
-        else (profile.get("actuals") or {}).get("revenue")
+    decision = assess_segmentation(
+        plan,
+        {
+            "revenue": profile.get("segment_consolidated_revenue")
+            if profile.get("segment_consolidated_revenue") is not None
+            else (profile.get("actuals") or {}).get("revenue")
+        },
+    )
+    decision["segment_identity_reconciliation"] = {
+        "matches": identity["matches"],
+        "unmatched_hints": identity["unmatched_hints"],
+        "unmatched_sources": identity["unmatched_sources"],
+        "conflicts": identity["conflicts"],
     }
-    return assess_segmentation(plan, consolidated)
+    return decision
 
 
 def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package: dict) -> dict:
@@ -521,6 +653,32 @@ def _acquire_specialized_inputs(archetype: str, profile: dict, financial_package
     if family == "utility":
         inputs["opex"] = actuals.get("operating_expense")
         inputs["tax_rate"] = actuals.get("cash_tax_rate")
+    if family == "reit":
+        # Assemble an explicitly-sourced REIT base from statements already acquired. Reported
+        # FFO/AFFO reconciliations are non-GAAP and usually absent from XBRL; when they are not
+        # available, valuation refuses on named inputs instead of fabricating AFFO.
+        existing_reit = dict(profile.get("reit_inputs") or {})
+        dep = actuals.get("depreciation_amortization")
+        if dep is None:
+            history_dep = None
+            for row in reversed(financial_package.get("company_inputs", {}).get("history") or []):
+                history_dep = (row.get("metrics") or {}).get("depreciation_amortization")
+                if history_dep is not None:
+                    break
+            if history_dep is not None:
+                fx_rate = float(profile.get("reporting_to_valuation_rate") or financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
+                dep = float(history_dep) / fx_rate if fx_rate > 0 else None
+        operating_income = actuals.get("operating_income")
+        derived: dict = {
+            "net_income_common": actuals.get("net_income"),
+            "depreciation_amortization": dep,
+        }
+        if operating_income is not None and dep is not None:
+            derived["adjusted_ebitda"] = float(operating_income) + float(dep)
+            derived["adjusted_ebitda_basis"] = "operating_income_plus_depreciation_amortization_proxy"
+        derived.update(existing_reit)
+        profile["reit_inputs"] = derived
+        inputs["reit_inputs"] = derived
     inputs["net_debt"] = (claims.get("total_debt") or 0.0) - (claims.get("excess_cash") or 0.0)
     return inputs
 
@@ -618,6 +776,13 @@ def _geo_period(financial_package: dict) -> str | None:
     return f"FY{report_date[:4]}" if len(report_date) >= 4 else None
 
 
+def _is_business_segment_axis(axis: str) -> bool:
+    text = str(axis or "").lower()
+    if not text or "productorservice" in text or "geograph" in text:
+        return False
+    return "businesssegment" in text or "reportablesegment" in text or "segment" in text
+
+
 def _select_inline_group(groups: list, kind: str) -> dict | None:
     """Pick the best reconciled dimensional group for a kind from inline-XBRL output."""
     candidates = []
@@ -630,7 +795,9 @@ def _select_inline_group(groups: list, kind: str) -> dict | None:
         reconciled = (group.get("reconciliation") or {}).get("status") == "reconciled"
         axis = str(group.get("axis") or "").lower()
         if kind == "geography":
+            no_subdimensions = 2 if not group.get("other_dimensions") else 0
             axis_pref = 3 if "geograph" in axis else (1 if "statement" in axis else 0)
+            axis_pref += no_subdimensions
         elif "businesssegment" in axis:
             axis_pref = 4
         elif "segment" in axis:
@@ -653,8 +820,12 @@ def _inline_segment_financials(financial_package: dict) -> dict:
     selected = _select_inline_group(financial_package.get("segment_financials") or [], "segment")
     if not selected:
         return {}
-    rate = float(financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
     group = selected["group"]
+    if not _is_business_segment_axis(group.get("axis") or ""):
+        # Product/service or geographic disaggregation is revenue mix, not reportable operating
+        # segments; using it for SOTP would sum overlapping dimensions.
+        return {}
+    rate = float(financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
     out: dict = {}
     for member in selected["members"]:
         name = str(member.get("member_name") or member.get("member") or "").strip()
@@ -1587,12 +1758,26 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         if row.get("kind") == "news_headline" and (published := _news_date((row.get("metadata") or {}).get("published") or row.get("published"))) and as_of - timedelta(days=90) <= published <= as_of
     ]
     initial_news = assess_news_evidence(items=_news_items_from_evidence(recent_news, company_id), identity=loop_identity, as_of=as_of)
+    initial_guidance = build_structured_guidance(
+        {"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=company_id
+    )
+    annual_filing_date = str(((financial_package.get("company_inputs") or {}).get("annual_filing") or {}).get("filing_date") or "")[:10]
+    release_evidence = []
+    for record in evidence:
+        metadata = record.get("metadata") or {}
+        form = str(metadata.get("form") or "")
+        available = str(record.get("available_at") or record.get("published") or "")[:10]
+        if (
+            record.get("kind") == "earnings_release_excerpt"
+            or (record.get("kind") == "filing_excerpt" and form in {"8-K", "6-K"})
+        ) and available and (not annual_filing_date or available >= annual_filing_date):
+            release_evidence.append(record)
+    initial_guidance["coverage_complete"] = bool(release_evidence)
+    initial_guidance["coverage_gap_reason"] = None if release_evidence else "no_post_annual_earnings_release_guidance_evidence"
     loop_state = {
         "company_id": company_id,
         "classification": classification.to_dict(),
-        "guidance": build_structured_guidance(
-            {"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=company_id
-        ),
+        "guidance": initial_guidance,
         "peers": peers,
         "dependencies": dependencies,
         "operating_drivers": extract_operating_drivers(
@@ -1684,7 +1869,17 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "limitations": operating_drivers.get("limitations"),
     }
     # 8. Cost of capital with peer beta inputs and domicile country exposure.
-    exposures, exposure_basis, exposure_warning = _country_exposure(market, cap_data)
+    domicile = _issuer_domicile_from_evidence(evidence)
+    if domicile:
+        market["domicile_country"] = domicile["country"]
+        market["domicile_country_evidence"] = domicile
+        interventions.append(f"issuer_domicile:{domicile['country']}")
+    exposures, exposure_basis, exposure_warning = _country_exposure(
+        market,
+        cap_data,
+        domicile_country=market.get("domicile_country"),
+        reporting_currency=financial_package.get("reporting_currency"),
+    )
     if exposure_warning:
         interventions.append(f"country_exposure_fallback:{exposure_warning}")
     beta_own = market.get("beta")
@@ -1806,11 +2001,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # The driver path requires validated forward volume AND price paths; absent those (the common case) the
     # function refuses and the model is unchanged + the refusal is recorded. We supply any acquired forward
     # guidance so that, when validated forward driver paths exist, they are used; we never fabricate them.
+    prior_growth_row = next((row for row in base_assumptions if isinstance(row, dict) and row.get("metric") == "revenue_growth" and isinstance(row.get("values"), list)), None)
+    prior_growth_path = [float(value) for value in (prior_growth_row or {}).get("values") or [] if isinstance(value, (int, float))]
+    profile_actual_revenue = (profile.get("actuals") or {}).get("revenue")
+    reporting_to_valuation_rate = float(profile.get("reporting_to_valuation_rate") or financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
+    reporting_actual_revenue = (
+        float(profile_actual_revenue) * reporting_to_valuation_rate
+        if isinstance(profile_actual_revenue, (int, float)) and profile_actual_revenue > 0 and reporting_to_valuation_rate > 0
+        else None
+    )
     driver_forecast = propose_driver_forecast(
         drivers=operating_drivers,
         history=history_rows,
         horizon=horizon,
         forward_guidance=structured_guidance if isinstance(structured_guidance, dict) else None,
+        base_revenue_override=reporting_actual_revenue,
+        subsequent_growth=prior_growth_path or None,
     )
     base_assumptions, driver_apply_meta = apply_driver_forecast(assumptions=base_assumptions, driver_forecast=driver_forecast)
     ai_validation["operating_driver_forecast"] = {
@@ -2114,12 +2320,28 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             if url
         }
     )
-    point_estimate_justified = not valuation.get("refused") and not claims_bounds.get("point_estimate_refused") and not valuation_reliability.get("central_estimate_refused")
+    economic_failures = [str(item) for item in (economic_validation.get("material_validation_failures") or [])]
+    point_estimate_justified = (
+        not valuation.get("refused")
+        and not claims_bounds.get("point_estimate_refused")
+        and not valuation_reliability.get("central_estimate_refused")
+        and not economic_failures
+    )
     point_estimate_refusal_reasons = list(claims_bounds.get("refusal_reasons", [])) + list(valuation_reliability.get("refusal_reasons", []))
+    for failure in economic_failures:
+        reason = f"economic_validation_failure:{failure}"
+        if reason not in point_estimate_refusal_reasons:
+            point_estimate_refusal_reasons.append(reason)
     if valuation.get("refused") and valuation.get("refusal_reason") and valuation["refusal_reason"] not in point_estimate_refusal_reasons:
         point_estimate_refusal_reasons.append(valuation["refusal_reason"])
     # R3: compare structured guidance against the internal model after valuation so absolute capex/revenue
     # levels are available; disagreements are surfaced (agree/differ/incomparable) and never force the model.
+    annual_report_date = str(((financial_package.get("company_inputs") or {}).get("annual_filing") or {}).get("report_date") or "")
+    try:
+        fiscal_year_end_month = int(annual_report_date[5:7])
+    except (TypeError, ValueError):
+        fiscal_year_end_month = None
+    forecast_start_year = (int(driver_forecast["base_year"]) + 1) if isinstance((driver_forecast or {}).get("base_year"), (int, float)) else None
     guidance_comparison = compare_guidance_to_forecast(
         structured_guidance,
         {
@@ -2128,6 +2350,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         },
         horizon=horizon,
         forecast_currency=profile.get("valuation_currency") or profile.get("reporting_currency"),
+        start_year=forecast_start_year,
+        fiscal_year_end_month=fiscal_year_end_month,
     )
     structured_guidance["comparability"] = guidance_comparison.get("comparability")
     structured_guidance["comparison"] = guidance_comparison
@@ -2342,5 +2566,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             confidence["confidence_label"] = "medium"
     result["confidence"] = confidence
     result["eligibility"] = eligibility
+    result["analytical_validity"] = eligibility.get("analytical_validity")
     result["valuation_model"]["uncertainty_confidence"] = confidence
+    _apply_publication_gate(result)
     return result

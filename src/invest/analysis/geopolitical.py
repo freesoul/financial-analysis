@@ -285,6 +285,15 @@ _GEOGRAPHY_ALIASES = {
     "rest of europe": "Rest of Europe",
     "rest of americas": "Rest of Americas",
     "other americas": "Rest of Americas",
+    "western europe": "Europe",
+    "eastern europe": "Europe",
+    "central europe and commonwealth of independent states": "Europe",
+    "central and eastern europe": "Europe",
+    "asia africa oceania and middle east": "Rest of world",
+    "asia-pacific and other": "Asia Pacific",
+    "rest of asia pacific": "Asia Pacific",
+    "greater china region": "Greater China",
+    "north america and south america": "Americas",
     "united states and canada": "North America",
     "us and canada": "North America",
     "u.s. and canada": "North America",
@@ -294,6 +303,66 @@ _GEOGRAPHY_ALIASES = {
     "other regions": "Other regions",
     "other geographies": "Other geographies",
     "all other": "Other",
+}
+
+# ISO 3166-1 alpha-2 codes used by inline-XBRL geographic dimension members (e.g. US, JP,
+# KR, TW, CN, SG). These are admitted only for explicit geography fields / exact uppercase
+# member labels, never as free-text abbreviations (where "IN" or "IT" would be ambiguous).
+_ISO_GEOGRAPHY = {
+    "US": "United States",
+    "CA": "Canada",
+    "MX": "Mexico",
+    "BR": "Brazil",
+    "AR": "Argentina",
+    "CL": "Chile",
+    "CO": "Colombia",
+    "PE": "Peru",
+    "GB": "United Kingdom",
+    "UK": "United Kingdom",
+    "IE": "Ireland",
+    "FR": "France",
+    "DE": "Germany",
+    "NL": "Netherlands",
+    "BE": "Belgium",
+    "LU": "Luxembourg",
+    "CH": "Switzerland",
+    "AT": "Austria",
+    "IT": "Italy",
+    "ES": "Spain",
+    "PT": "Portugal",
+    "SE": "Sweden",
+    "NO": "Norway",
+    "DK": "Denmark",
+    "FI": "Finland",
+    "PL": "Poland",
+    "CZ": "Czechia",
+    "HU": "Hungary",
+    "RO": "Romania",
+    "GR": "Greece",
+    "TR": "Turkey",
+    "RU": "Russia",
+    "UA": "Ukraine",
+    "IL": "Israel",
+    "SA": "Saudi Arabia",
+    "AE": "United Arab Emirates",
+    "ZA": "South Africa",
+    "EG": "Egypt",
+    "NG": "Nigeria",
+    "IN": "India",
+    "PK": "Pakistan",
+    "CN": "China",
+    "HK": "Hong Kong",
+    "TW": "Taiwan",
+    "JP": "Japan",
+    "KR": "South Korea",
+    "SG": "Singapore",
+    "MY": "Malaysia",
+    "TH": "Thailand",
+    "VN": "Vietnam",
+    "ID": "Indonesia",
+    "PH": "Philippines",
+    "AU": "Australia",
+    "NZ": "New Zealand",
 }
 
 _GEOGRAPHY_ALTERNATION = "|".join(re.escape(alias) for alias in sorted(_GEOGRAPHY_ALIASES, key=len, reverse=True))
@@ -519,6 +588,13 @@ def _canonical_geography(value) -> str | None:
     raw = str(value or "").strip()
     if raw in _UPPER_GEOGRAPHY:
         return _UPPER_GEOGRAPHY[raw]
+    if len(raw) == 2 and raw.isalpha() and raw.isupper() and raw in _ISO_GEOGRAPHY:
+        return _ISO_GEOGRAPHY[raw]
+    # Dimension member labels can be qualified (e.g. "country:US" or "srt:JP").
+    if ":" in raw:
+        tail = raw.rsplit(":", 1)[-1].strip()
+        if len(tail) == 2 and tail.isalpha() and tail.isupper() and tail in _ISO_GEOGRAPHY:
+            return _ISO_GEOGRAPHY[tail]
     text = re.sub(r"\s+", " ", raw.lower()).strip(" .,;:")
     if not text:
         return None
@@ -547,6 +623,9 @@ def _canonical_geography_loose(value) -> str | None:
         return exact
     if without_parenthetical.upper() in _UPPER_GEOGRAPHY:
         return _UPPER_GEOGRAPHY[without_parenthetical.upper()]
+    upper_raw = without_parenthetical.strip().upper()
+    if len(upper_raw) == 2 and upper_raw.isalpha() and upper_raw in _ISO_GEOGRAPHY:
+        return _ISO_GEOGRAPHY[upper_raw]
     found = _geographies_in_text(without_parenthetical)
     if len(found) == 1 and len(re.findall(r"[A-Za-z]+", without_parenthetical)) <= 4:
         return found[0]

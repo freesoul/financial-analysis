@@ -126,6 +126,7 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
     departures = []
     revisions = []
     accepted = []
+    material_validation_failures: list[str] = []
     for row in assumptions:
         metric = row.get("metric")
         if metric not in OPERATING_FORECAST_METRICS:
@@ -173,6 +174,8 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
         # Terminal assumptions are validated separately from operating rows.
         if material_reasons:
             mechanism_ok = _mechanism_ok(row)
+            if metric in {"capex_pct_revenue", "dep_amort_pct_revenue", "nwc_pct_incremental_revenue"}:
+                mechanism_ok = mechanism_ok and bool(row.get("evidence_ids"))
             has_capacity = bool(capacity_evidence or pricing_evidence or competitive_evidence or guidance_evidence)
             record = {
                 "metric": metric,
@@ -217,13 +220,16 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
                 else:
                     revisions.append({"metric": metric, "action": "kept_but_flagged_unsubstantiated", "original_values": values, "reasons": material_reasons})
                     accepted.append({**row, "economic_validation_flag": "unsubstantiated_material_departure"})
+                    if metric in {"capex_pct_revenue", "dep_amort_pct_revenue", "nwc_pct_incremental_revenue"}:
+                        # Reinvestment/working-capital inputs with no evidence-backed mechanism are material
+                        # economic inconsistencies: do not publish an authoritative central valuation.
+                        material_validation_failures.append(f"unsubstantiated_{metric}_departure")
             else:
                 accepted.append({**row, "economic_validation_flag": "justified_with_mechanism"})
         else:
             accepted.append({**row, "economic_validation_flag": "within_historical_peer_envelope"})
     # Forward forecast check for incremental ROIC and capital intensity.
     forecast_checks = []
-    material_validation_failures = []
     fc_validation = {row["metric"]: row for row in accepted if row.get("metric") in OPERATING_FORECAST_METRICS}
     if all(metric in fc_validation for metric in ("revenue_growth", "ebit_margin", "cash_tax_rate", "dep_amort_pct_revenue", "capex_pct_revenue", "nwc_pct_incremental_revenue")):
         try:
@@ -268,6 +274,56 @@ def validate_economic_forecast(  # pylint: disable=too-many-branches,too-many-st
                 forecast_checks.append(check)
             if float(forecast.get("metric_safeguards", {}).get("double_tax_guard_violations", 0)) > 0:
                 forecast_checks.append({"name": "double_tax_guard", "status": "warning", "value": forecast.get("metric_safeguards", {})})
+            # Reinvestment/growth consistency: growth ~ reinvestment rate x incremental ROIC.
+            # Report a warning when high growth is paired with implausibly low capital reinvestment
+            # or an extreme implied incremental ROIC, so reviewers see the economic mechanism.
+            growth_values = [float(v) for v in (fc_validation.get("revenue_growth") or {}).get("values") or []]
+            avg_growth = sum(growth_values) / len(growth_values) if growth_values else 0.0
+            capex_intensity_values = [float(v) for v in (fc_validation.get("capex_pct_revenue") or {}).get("values") or []]
+            da_intensity_values = [float(v) for v in (fc_validation.get("dep_amort_pct_revenue") or {}).get("values") or []]
+            avg_capex_intensity = sum(capex_intensity_values) / len(capex_intensity_values) if capex_intensity_values else 0.0
+            avg_da_intensity = sum(da_intensity_values) / len(da_intensity_values) if da_intensity_values else 0.0
+            consistency_status = "pass"
+            consistency_note = None
+            if avg_growth > 0.08 and avg_capex_intensity + 0.01 < avg_da_intensity * 0.6:
+                consistency_status = "reinvestment_below_depreciation_while_growing"
+                consistency_note = (
+                    f"forecast growth {avg_growth:.1%} with capex {avg_capex_intensity:.1%} of revenue below 60% of "
+                    f"D&A {avg_da_intensity:.1%}; capital intensity is not economically consistent without a documented mechanism"
+                )
+            if avg_roic is not None and avg_roic > 1.0 and content_base == 0.0:
+                consistency_status = "implied_incremental_roic_extreme"
+                consistency_note = (
+                    f"implied incremental ROIC {avg_roic:.1%} is implausibly high relative to historical {historical_roic}; "
+                    "verify reinvestment base and growth mechanism"
+                )
+            reinvestment_check = {
+                "name": "reinvestment_growth_consistency",
+                "status": consistency_status,
+                "average_growth": avg_growth,
+                "average_capex_pct_revenue": avg_capex_intensity,
+                "average_da_pct_revenue": avg_da_intensity,
+                "historical_capex_pct_revenue": anchors.get("capex_pct_revenue_median"),
+                "historical_da_pct_revenue": anchors.get("da_pct_revenue_median"),
+                "note": consistency_note,
+            }
+            forecast_checks.append(reinvestment_check)
+            if consistency_status == "reinvestment_below_depreciation_while_growing":
+                evidence_backed = bool(
+                    (fc_validation.get("capex_pct_revenue") or {}).get("mechanism")
+                    and len(str((fc_validation.get("capex_pct_revenue") or {}).get("mechanism") or "")) >= 25
+                    and (fc_validation.get("capex_pct_revenue") or {}).get("evidence_ids")
+                )
+                if not evidence_backed:
+                    material_validation_failures.append("reinvestment_below_depreciation_while_growing")
+            if consistency_status == "implied_incremental_roic_extreme":
+                evidence_backed = bool(
+                    (fc_validation.get("revenue_growth") or {}).get("mechanism")
+                    and len(str((fc_validation.get("revenue_growth") or {}).get("mechanism") or "")) >= 25
+                    and (fc_validation.get("revenue_growth") or {}).get("evidence_ids")
+                )
+                if not evidence_backed:
+                    material_validation_failures.append("implied_incremental_roic_extreme")
         except (ValidationError, ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
             # A rebuild failure means the accepted forecast could not be reconstructed and re-validated,
             # which is a material validation failure (not a recoverable diagnostic): publication must be

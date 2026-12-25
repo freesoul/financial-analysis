@@ -1,0 +1,496 @@
+{
+  "schema_version": 1,
+  "milestone": "7.3.6.1",
+  "independence_statement": "This script imports only the Python standard library and does not call production valuation/forecasting/reporting modules. Observations are primary financial observations with source references; derived proxies are labelled.",
+  "as_of": "2026-12-20",
+  "companies": {
+    "ASML": {
+      "company": "ASML",
+      "primary_observations": {
+        "ttm_revenue_usd_m": 42591.9065,
+        "ttm_revenue_eur_m": 39473.5,
+        "fx_usd_per_eur": 1.079,
+        "fy2026_guidance_low_eur_m": 44000.0,
+        "fy2026_guidance_high_eur_m": 45000.0,
+        "fy2026_guidance_low_usd_m": 47476.0,
+        "fy2026_guidance_high_usd_m": 48555.0,
+        "fy2026_guidance_midpoint_usd_m": 48015.5,
+        "ebit_margin_assumption": 0.385,
+        "tax_rate_assumption": 0.17,
+        "da_pct_ttm": 0.026,
+        "capex_pct_ttm": 0.0413,
+        "nwc_pct_incremental_assumption": 0.05,
+        "net_cash_usd_m": 11013.353,
+        "shares_m": 388.9
+      },
+      "reconstruction": {
+        "label": "ASML independent reconstruction (USD valuation basis, current TTM base)",
+        "currency": "USD_m_unless_stated",
+        "base_revenue": 42591.9065,
+        "wacc": 0.09,
+        "terminal_growth": 0.03,
+        "terminal_revenue": 62987.097,
+        "terminal_value": 281436.848,
+        "pv_explicit_fcff": 64177.336,
+        "pv_terminal": 182914.641,
+        "enterprise_value": 247091.977,
+        "net_debt": -11013.353,
+        "equity_value": 258105.33,
+        "shares": 388.9,
+        "granted_per_share_value": 663.6805,
+        "explicit_rows": [
+          {
+            "year": 1,
+            "revenue": 48015.5,
+            "growth": 0.12734,
+            "ebit_margin": 0.385,
+            "nopat": 15343.353,
+            "da": 1248.403,
+            "capex": 1983.04,
+            "delta_nwc": 271.18,
+            "fcff": 14337.536,
+            "pv_fcff": 13153.703,
+            "reinvestment_rate": 0.06555,
+            "implied_incremental_roic": 1.9425
+          },
+          {
+            "year": 2,
+            "revenue": 52336.895,
+            "growth": 0.09,
+            "ebit_margin": 0.39,
+            "nopat": 16941.453,
+            "da": 1360.759,
+            "capex": 2161.514,
+            "delta_nwc": 216.07,
+            "fcff": 15924.629,
+            "pv_fcff": 13403.441,
+            "reinvestment_rate": 0.06002,
+            "implied_incremental_roic": 1.4995
+          },
+          {
+            "year": 3,
+            "revenue": 56000.478,
+            "growth": 0.07,
+            "ebit_margin": 0.39,
+            "nopat": 18127.355,
+            "da": 1456.012,
+            "capex": 2312.82,
+            "delta_nwc": 183.179,
+            "fcff": 17087.368,
+            "pv_fcff": 13194.583,
+            "reinvestment_rate": 0.05737,
+            "implied_incremental_roic": 1.22013
+          },
+          {
+            "year": 4,
+            "revenue": 58800.502,
+            "growth": 0.05,
+            "ebit_margin": 0.385,
+            "nopat": 18789.7,
+            "da": 1528.813,
+            "capex": 2428.461,
+            "delta_nwc": 140.001,
+            "fcff": 17750.051,
+            "pv_fcff": 12574.584,
+            "reinvestment_rate": 0.05533,
+            "implied_incremental_roic": 0.90366
+          },
+          {
+            "year": 5,
+            "revenue": 61152.522,
+            "growth": 0.04,
+            "ebit_margin": 0.38,
+            "nopat": 19287.505,
+            "da": 1589.966,
+            "capex": 2525.599,
+            "delta_nwc": 117.601,
+            "fcff": 18234.271,
+            "pv_fcff": 11851.025,
+            "reinvestment_rate": 0.05461,
+            "implied_incremental_roic": 0.73251
+          }
+        ]
+      },
+      "counterfactual_broadcast": {
+        "year7_revenue": 283453.717,
+        "per_share_value": 2331.1085,
+        "why_rejected": "Broadcasting a single FY2026 guidance rate (~34.7%) for seven years implies super-normal reinvestment economics and ignores the EUR/USD translation and the FY2026 catch-up embedded in the current TTM base."
+      },
+      "economic_challenges": [
+        "FY2026 guidance is converted from EUR to the USD valuation basis (EUR 44.5bn x 1.079 = USD 48.0155bn) and applied once to year-one; growth is 12.73% over current TTM revenue, not 4.48%.",
+        "Later years use independent fades (9%/7%/5%/4%), not the guidance rate; a fiscal year ending one quarter after the TTM anchor requires a stub-period bridge rather than treating the full year as the first forecast period.",
+        "Capex/D&A ratios are taken from the latest reported statements; a 5% default would contradict disclosed capital intensity.",
+        "Per-share value is in USD; reporting-currency EUR observations must be translated once and the currency basis kept explicit end-to-end."
+      ]
+    },
+    "TSM": {
+      "company": "TSM",
+      "primary_observations": {
+        "ttm_revenue_usd_m": 115216.3944,
+        "ttm_operating_income_usd_m": 58562.9764,
+        "ttm_operating_margin": 0.5083,
+        "tax_rate_assumption": 0.18,
+        "historical_capex_pct_revenue_median": 0.416,
+        "historical_da_pct_revenue_median": 0.219,
+        "net_cash_usd_m": 52476.3582,
+        "ads_equivalent_m": 5186.5049
+      },
+      "reconstruction": {
+        "label": "TSM independent reconstruction with disclosed historical capital intensity",
+        "currency": "USD_m_unless_stated",
+        "base_revenue": 115216.3944,
+        "wacc": 0.1,
+        "terminal_growth": 0.03,
+        "terminal_revenue": 184122.163,
+        "terminal_value": 892077.138,
+        "pv_explicit_fcff": 117459.453,
+        "pv_terminal": 553909.717,
+        "enterprise_value": 671369.17,
+        "net_debt": -52476.358,
+        "equity_value": 723845.528,
+        "shares": 5186.5049,
+        "granted_per_share_value": 139.5633,
+        "explicit_rows": [
+          {
+            "year": 1,
+            "revenue": 133121.022,
+            "growth": 0.1554,
+            "ebit_margin": 0.5,
+            "nopat": 54579.619,
+            "da": 29153.504,
+            "capex": 55378.345,
+            "delta_nwc": 1432.37,
+            "fcff": 26922.407,
+            "pv_fcff": 24474.916,
+            "reinvestment_rate": 0.50673,
+            "implied_incremental_roic": 0.30667
+          },
+          {
+            "year": 2,
+            "revenue": 149641.341,
+            "growth": 0.1241,
+            "ebit_margin": 0.5,
+            "nopat": 61352.95,
+            "da": 32771.454,
+            "capex": 62250.798,
+            "delta_nwc": 1321.626,
+            "fcff": 30551.98,
+            "pv_fcff": 25249.57,
+            "reinvestment_rate": 0.50203,
+            "implied_incremental_roic": 0.2472
+          },
+          {
+            "year": 3,
+            "revenue": 163513.093,
+            "growth": 0.0927,
+            "ebit_margin": 0.49,
+            "nopat": 65699.561,
+            "da": 35809.367,
+            "capex": 68021.447,
+            "delta_nwc": 1109.74,
+            "fcff": 32377.741,
+            "pv_fcff": 24325.876,
+            "reinvestment_rate": 0.50718,
+            "implied_incremental_roic": 0.18277
+          },
+          {
+            "year": 4,
+            "revenue": 173552.797,
+            "growth": 0.0614,
+            "ebit_margin": 0.48,
+            "nopat": 68310.381,
+            "da": 38008.063,
+            "capex": 72197.964,
+            "delta_nwc": 803.176,
+            "fcff": 33317.304,
+            "pv_fcff": 22756.167,
+            "reinvestment_rate": 0.51227,
+            "implied_incremental_roic": 0.11986
+          },
+          {
+            "year": 5,
+            "revenue": 178759.381,
+            "growth": 0.03,
+            "ebit_margin": 0.47,
+            "nopat": 68893.865,
+            "da": 39148.304,
+            "capex": 74363.903,
+            "delta_nwc": 416.527,
+            "fcff": 33261.741,
+            "pv_fcff": 20652.924,
+            "reinvestment_rate": 0.5172,
+            "implied_incremental_roic": 0.058
+          }
+        ]
+      },
+      "counterfactual_low_capex_default": {
+        "per_ads_value": 162.242,
+        "enterprise_value": 788992.719,
+        "first_year_reinvestment_rate": 0.02624,
+        "implied_incremental_roic": 5.92143,
+        "why_rejected": "A 5% capex/D&A ratio implies ~5% reinvestment for ~15% growth and an implausible incremental ROIC; disclosed history shows ~33-42% capex/revenue for a leading-edge foundry. This is a material unsupported reinvestment assumption that blocks publication of an authoritative point estimate."
+      },
+      "economic_challenges": [
+        "Capacity growth requires investment: each year's capex must finance growth and maintenance, not merely match a generic default.",
+        "ADS conversion: 1 ADS = 5 ordinary shares; valuation currency USD and share basis must be explicit end-to-end.",
+        "Domicile is Taiwan (issuer reporting/jurisdiction), not the US ADR listing venue; country-risk premium must not double-count listing and domicile."
+      ]
+    },
+    "ADBE": {
+      "company": "ADBE",
+      "primary_observations": {
+        "fy2026_revenue_usd_m": 26642.0,
+        "fy2026_operating_income_usd_m": 9428.0,
+        "fy2026_operating_margin": 0.35387733653629605,
+        "fy2027_guidance_low_usd_m": 27900.0,
+        "fy2027_guidance_high_usd_m": 28100.0,
+        "fy2027_guidance_midpoint_usd_m": 28000.0,
+        "tax_rate_assumption": 0.21,
+        "da_pct_revenue": 0.029,
+        "capex_pct_revenue": 0.007,
+        "sbc_usd_m_ttm": 2071.0,
+        "net_debt_usd_m": 779.0,
+        "shares_m": 427.0
+      },
+      "reconstruction": {
+        "label": "ADBE independent reconstruction from FY2026 reported full-year baseline and FY2027 guidance",
+        "currency": "USD_m_unless_stated",
+        "base_revenue": 26642.0,
+        "wacc": 0.09,
+        "terminal_growth": 0.03,
+        "terminal_revenue": 35719.678,
+        "terminal_value": 153132.642,
+        "pv_explicit_fcff": 37406.525,
+        "pv_terminal": 99525.71,
+        "enterprise_value": 136932.235,
+        "net_debt": 779.0,
+        "equity_value": 136153.235,
+        "shares": 427.0,
+        "granted_per_share_value": 318.86,
+        "explicit_rows": [
+          {
+            "year": 1,
+            "revenue": 28000.0,
+            "growth": 0.05097,
+            "ebit_margin": 0.354,
+            "nopat": 7830.48,
+            "da": 812.0,
+            "capex": 196.0,
+            "delta_nwc": 40.74,
+            "fcff": 8405.74,
+            "pv_fcff": 7711.688,
+            "reinvestment_rate": -0.07346,
+            "implied_incremental_roic": null
+          },
+          {
+            "year": 2,
+            "revenue": 29960.0,
+            "growth": 0.07,
+            "ebit_margin": 0.36,
+            "nopat": 8520.624,
+            "da": 868.84,
+            "capex": 209.72,
+            "delta_nwc": 58.8,
+            "fcff": 9120.944,
+            "pv_fcff": 7676.916,
+            "reinvestment_rate": -0.07045,
+            "implied_incremental_roic": null
+          },
+          {
+            "year": 3,
+            "revenue": 31757.6,
+            "growth": 0.06,
+            "ebit_margin": 0.365,
+            "nopat": 9157.304,
+            "da": 920.97,
+            "capex": 222.303,
+            "delta_nwc": 53.928,
+            "fcff": 9802.043,
+            "pv_fcff": 7568.976,
+            "reinvestment_rate": -0.07041,
+            "implied_incremental_roic": null
+          },
+          {
+            "year": 4,
+            "revenue": 33345.48,
+            "growth": 0.05,
+            "ebit_margin": 0.37,
+            "nopat": 9746.884,
+            "da": 967.019,
+            "capex": 233.418,
+            "delta_nwc": 47.636,
+            "fcff": 10432.848,
+            "pv_fcff": 7390.893,
+            "reinvestment_rate": -0.07038,
+            "implied_incremental_roic": null
+          },
+          {
+            "year": 5,
+            "revenue": 34679.299,
+            "growth": 0.04,
+            "ebit_margin": 0.37,
+            "nopat": 10136.759,
+            "da": 1005.7,
+            "capex": 242.755,
+            "delta_nwc": 40.015,
+            "fcff": 10859.689,
+            "pv_fcff": 7058.053,
+            "reinvestment_rate": -0.07132,
+            "implied_incremental_roic": null
+          }
+        ]
+      },
+      "economic_challenges": [
+        "FY2026 reported revenue ($26.642bn) replaces the stale TTM base ($25.970bn); FY2027 guidance ($27.9-28.1bn) applies to year-one at ~5.1% growth, not the previous ~11.7% applied to a stale FY2025 base producing ~$29.0bn.",
+        "Operating income already reflects stock-based compensation; the independent path does not add SBC back to cash flow, avoiding a double benefit/dilution mismatch.",
+        "Capitalized software and acquisition intangible amortization require reconciliation to cash flows; a justified no-adjustment decision is recorded where reported cash flows already capture the economics."
+      ]
+    },
+    "NFLX": {
+      "company": "NFLX",
+      "primary_observations": {
+        "ttm_revenue_usd_m": 49734.633,
+        "ttm_operating_income_usd_m": 15564.87,
+        "ttm_operating_margin": 0.3129,
+        "tax_rate_assumption": 0.21,
+        "pp_da_pct_revenue": 0.00788561162198583,
+        "pp_capex_pct_revenue": 0.013837842133066509,
+        "content_cash_spend_9m_derived_proxy_usd_m": 14980.0,
+        "content_cash_spend_annualised_derived_proxy_usd_m": 19973.3,
+        "content_proxy_status": "derived_9m_proxy_annualised_not_directly_disclosed_annual_figure",
+        "net_debt_usd_m": 5429.154999999999,
+        "shares_m": 4343.863
+      },
+      "reconstruction": {
+        "label": "NFLX independent reconstruction (content investment treated as reinvestment; PP&E capex only in explicit FCFF)",
+        "currency": "USD_m_unless_stated",
+        "base_revenue": 49734.633,
+        "wacc": 0.095,
+        "terminal_growth": 0.03,
+        "terminal_revenue": 80089.59,
+        "terminal_value": 306619.915,
+        "pv_explicit_fcff": 66842.009,
+        "pv_terminal": 194773.453,
+        "enterprise_value": 261615.462,
+        "net_debt": 5429.155,
+        "equity_value": 256186.307,
+        "shares": 4343.863,
+        "granted_per_share_value": 58.9766,
+        "explicit_rows": [
+          {
+            "year": 1,
+            "revenue": 56946.155,
+            "growth": 0.145,
+            "ebit_margin": 0.315,
+            "nopat": 14171.051,
+            "da": 449.055,
+            "capex": 788.012,
+            "delta_nwc": 72.115,
+            "fcff": 13759.979,
+            "pv_fcff": 12566.191,
+            "reinvestment_rate": 0.02901,
+            "implied_incremental_roic": 4.99865
+          },
+          {
+            "year": 2,
+            "revenue": 63494.963,
+            "growth": 0.115,
+            "ebit_margin": 0.33,
+            "nopat": 16553.137,
+            "da": 500.697,
+            "capex": 878.633,
+            "delta_nwc": 65.488,
+            "fcff": 16109.712,
+            "pv_fcff": 13435.676,
+            "reinvestment_rate": 0.02679,
+            "implied_incremental_roic": 4.29297
+          },
+          {
+            "year": 3,
+            "revenue": 69209.509,
+            "growth": 0.09,
+            "ebit_margin": 0.34,
+            "nopat": 18589.674,
+            "da": 545.759,
+            "capex": 957.71,
+            "delta_nwc": 57.145,
+            "fcff": 18120.578,
+            "pv_fcff": 13801.608,
+            "reinvestment_rate": 0.02523,
+            "implied_incremental_roic": 3.56658
+          },
+          {
+            "year": 4,
+            "revenue": 74054.175,
+            "growth": 0.07,
+            "ebit_margin": 0.345,
+            "nopat": 20183.465,
+            "da": 583.962,
+            "capex": 1024.75,
+            "delta_nwc": 48.447,
+            "fcff": 19694.231,
+            "pv_fcff": 13698.801,
+            "reinvestment_rate": 0.02424,
+            "implied_incremental_roic": 2.88787
+          },
+          {
+            "year": 5,
+            "revenue": 77756.884,
+            "growth": 0.05,
+            "ebit_margin": 0.35,
+            "nopat": 21499.778,
+            "da": 613.161,
+            "capex": 1075.987,
+            "delta_nwc": 37.027,
+            "fcff": 20999.924,
+            "pv_fcff": 13339.733,
+            "reinvestment_rate": 0.02325,
+            "implied_incremental_roic": 2.15061
+          }
+        ]
+      },
+      "content_heavy_sensitivity": {
+        "per_share_value": 55.0038,
+        "assumption": "+5% of revenue additional annual content reinvestment on top of reported PP&E capex; the $14.98bn nine-month cash-spending figure remains a derived proxy, not a directly disclosed annual number"
+      },
+      "economic_challenges": [
+        "Content cash spending is economically part of the investment base; a DCF that adds back content amortization while deducting only PP&E capex would overstate cash generation.",
+        "The nine-month $14.98bn cash-spending proxy is derived by reconstruction and kept labelled as derived.",
+        "Exceptional termination fees or one-off items must be identified from primary disclosures before normalization; headline-only news is not a quantitative adjustment source."
+      ]
+    },
+    "O": {
+      "company": "O",
+      "primary_observations": {
+        "fy2026_affo_per_share_low_usd": 4.45,
+        "fy2026_affo_per_share_high_usd": 4.46,
+        "fy2026_affo_per_share_midpoint_usd": 4.455,
+        "source": "issuer FY2026 AFFO shareholder guidance (benchmark O.07)"
+      },
+      "affo_multiple_reconstruction": {
+        "method": "normalized AFFO/share x P/AFFO multiple",
+        "sensitivities_per_share_usd": {
+          "11.0x": 49.01,
+          "12.5x": 55.69,
+          "13.5x": 60.14,
+          "15.0x": 66.83
+        },
+        "central_multiple_used": "13.5x (explicit analyst assumption, sensitivity shown)"
+      },
+      "nav_reconstruction": {
+        "status": "not_independently_reconstructed",
+        "reason": "segmented cash NOI, property-level cap rates and pro-rata JV claims are not available in the cached production outputs; manufacturing a NAV from aggregate revenue would be unsupported."
+      },
+      "economic_challenges": [
+        "AFFO is issuer-defined; the reconciliation from FFO must be audited and recurring capex must be sourced, not balanced.",
+        "NAV and P/AFFO sensitivities must be shown separately; interest-rate and refinancing exposure are material.",
+        "Do not publish a point estimate when required AFFO multiple/NOI cap-rate inputs are unresolved; diagnostic refusal preserves the rest of the analysis."
+      ]
+    }
+  },
+  "notes": [
+    "Numerical agreement with production does not establish financial validity; economic assumptions were independently challenged.",
+    "Units: DCF outputs are millions of the company's stated reporting/valuation currency; per-share values follow the stated basis (ordinary shares for ASML/TSM-ADS equivalents noted, ADBE/NFLX shares, O per share).",
+    "Sensitivities are shown for material uncertain inputs; they are not substitutes for resolving unsupported assumptions."
+  ]
+}

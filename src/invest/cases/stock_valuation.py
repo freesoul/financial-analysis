@@ -132,14 +132,54 @@ def _fallback_assumptions(history: list[dict], actuals: dict, horizon: int) -> d
     else:
         tax_rate = float(tax_rate)
     revenue = float(actuals.get("revenue") or 1.0)
+
+    def _history_ratio(metric_name: str) -> float | None:
+        """Median of recent reported ratios for a metric when the latest actual is unavailable.
+
+        Prevents a missing latest-year XBRL fact (common in foreign 20-F filings) from falling
+        back to a generic 5% capex/D&A ratio that contradicts disclosed capital intensity.
+        """
+        ratios = []
+        for row in history or []:
+            m = row.get("metrics") or {}
+            value = m.get(metric_name)
+            row_revenue = m.get("revenue")
+            if value is None or not row_revenue or float(row_revenue) <= 0:
+                continue
+            try:
+                ratio = float(value) / float(row_revenue)
+            except (TypeError, ValueError):
+                continue
+            if ratio > 0:
+                ratios.append((str(row.get("period_end") or ""), ratio))
+        if not ratios:
+            return None
+        ratios.sort(key=lambda item: item[0])
+        recent = [ratio for _period, ratio in ratios[-3:]]
+        return sum(recent) / len(recent)
+
     dep = actuals.get("depreciation_amortization")
-    da_ratio = float(dep) / revenue if dep is not None and dep > 0 else 0.05
-    if dep is None:
-        fallback_notes.append("D&A ratio fallback 5% of revenue")
+    if dep is not None and float(dep) > 0:
+        da_ratio = float(dep) / revenue
+    else:
+        hist_da = _history_ratio("depreciation_amortization")
+        if hist_da is not None:
+            da_ratio = float(hist_da)
+            fallback_notes.append(f"D&A ratio anchored to historical median {da_ratio:.1%} of revenue (latest D&A fact unavailable)")
+        else:
+            da_ratio = 0.05
+            fallback_notes.append("D&A ratio fallback 5% of revenue")
     capex = actuals.get("capex")
-    capex_ratio = float(capex) / revenue if capex is not None and capex > 0 else 0.05
-    if capex is None:
-        fallback_notes.append("capex ratio fallback 5% of revenue")
+    if capex is not None and float(capex) > 0:
+        capex_ratio = float(capex) / revenue
+    else:
+        hist_capex = _history_ratio("capex")
+        if hist_capex is not None:
+            capex_ratio = float(hist_capex)
+            fallback_notes.append(f"capex ratio anchored to historical median {capex_ratio:.1%} of revenue (latest capex fact unavailable)")
+        else:
+            capex_ratio = 0.05
+            fallback_notes.append("capex ratio fallback 5% of revenue")
     receivables = actuals.get("receivables")
     inventory = actuals.get("inventory")
     payables = actuals.get("payables")
@@ -198,8 +238,13 @@ def _classify_archetype(market: dict) -> str:
     return "operating company"
 
 
-def _country_exposure(market: dict, cap_data: dict) -> tuple[dict[str, float], str, str | None]:
-    country = str(market.get("country") or "United States").strip()
+def _country_exposure(
+    market: dict,
+    cap_data: dict,
+    *,
+    domicile_country: str | None = None,
+    reporting_currency: str | None = None,
+) -> tuple[dict[str, float], str, str | None]:
     aliases = {
         "USA": "United States",
         "US": "United States",
@@ -231,13 +276,54 @@ def _country_exposure(market: dict, cap_data: dict) -> tuple[dict[str, float], s
         "BR": "Brazil",
         "MX": "Mexico",
     }
-    country = aliases.get(country, country)
+    # Reporting currency -> issuer jurisdiction fallback for foreign private issuers whose ADR
+    # listing carries a US market-profile country. Never treat a listing venue as domicile.
+    currency_jurisdiction = {
+        "TWD": "Taiwan",
+        "JPY": "Japan",
+        "GBP": "United Kingdom",
+        "CHF": "Switzerland",
+        "CAD": "Canada",
+        "AUD": "Australia",
+        "HKD": "Hong Kong",
+        "CNY": "China",
+        "KRW": "South Korea",
+        "INR": "India",
+        "BRL": "Brazil",
+        "MXN": "Mexico",
+        "SEK": "Sweden",
+        "NOK": "Norway",
+        "DKK": "Denmark",
+        "PLN": "Poland",
+    }
+    market_country = str(market.get("country") or "United States").strip()
+    market_country = aliases.get(market_country, market_country)
+    explicit_domicile = aliases.get(str(domicile_country or "").strip(), str(domicile_country or "").strip())
+    basis = "domicile-based country exposure (FMP profile country), not revenue-weighted"
+    warning = None
+    if explicit_domicile and explicit_domicile not in {"", "United States"}:
+        country = explicit_domicile
+        basis = "domicile-based country exposure extracted from issuer filing text, not revenue-weighted"
+    elif explicit_domicile:
+        country = explicit_domicile
+    elif market_country == "United States" and reporting_currency and str(reporting_currency).upper() not in {"USD", ""}:
+        candidate = currency_jurisdiction.get(str(reporting_currency).upper())
+        if candidate:
+            country = candidate
+            basis = f"reporting-currency domicile fallback ({reporting_currency}); listing country is not economic domicile"
+            warning = f"listing_country_us_override:{reporting_currency}->{candidate}"
+        else:
+            country = market_country
+            basis = f"listing-country fallback; reporting currency {reporting_currency} does not determine a single jurisdiction and issuer domicile evidence is absent"
+            warning = f"multi_country_currency_domicile_unresolved:{reporting_currency}->{country}"
+    else:
+        country = market_country
     table = cap_data["damodaran"]["ctryprem"]["country_table"]
     if country in table:
-        return {country: 1.0}, "domicile-based country exposure (FMP profile country), not revenue-weighted", None
+        return {country: 1.0}, basis, warning
     fallback = "United States"
     if fallback in table:
-        return {fallback: 1.0}, "fallback to United States country exposure because FMP profile country was not in Damodaran country table", f"country_exposure_fallback:{country}->United States"
+        return {fallback: 1.0}, "fallback to United States country exposure because profile country was not in Damodaran country table", f"country_exposure_fallback:{country}->United States"
     raise ValidationError(f"country {country!r} not found in Damodaran country risk table")
 
 
@@ -337,7 +423,12 @@ def run_stock_valuation(  # pylint: disable=too-many-locals,too-many-statements,
     archetype = _classify_archetype(market)
     assumptions_fixture["archetype"] = archetype
     interventions.extend([f"fallback: {note}" for note in assumptions_fixture.get("fallback_notes", [])])
-    country_exposures, exposure_basis, exposure_warning = _country_exposure(market, cap_data)
+    country_exposures, exposure_basis, exposure_warning = _country_exposure(
+        market,
+        cap_data,
+        domicile_country=market.get("domicile_country"),
+        reporting_currency=reporting_currency,
+    )
     if exposure_warning:
         interventions.append(f"fallback: {exposure_warning}")
     company = {

@@ -386,12 +386,27 @@ class CompanyClassification:
 # The regexes describe generic economic mechanisms (what is produced/sold/made, to whom), never
 # company names or tickers.
 
-_ACTIVITY_ARCHETYPE_ORDER = ("bank", "insurer", "equity REIT", "regulated utility", "commodity producer", "operating company")
+_ACTIVITY_ARCHETYPE_ORDER = (
+    "managed care",
+    "bank",
+    "insurer",
+    "equity REIT",
+    "regulated utility",
+    "railroad",
+    "airline",
+    "semiconductor foundry",
+    "commodity producer",
+    "operating company",
+)
 
 
 def _phrase_pattern(*phrases: str) -> re.Pattern:
-    """Compile phrases into a word-boundary regex (plural/gerund tolerant)."""
-    parts = [r"[\s\-&/]+".join(re.escape(word) for word in phrase.split()) for phrase in phrases]
+    """Compile phrases into a word-boundary regex (plural/gerund/*and*/*&* tolerant)."""
+    separator = r"(?:\s+and\s+|\s*&\s*|[\s\-/]+)"
+    parts = []
+    for phrase in phrases:
+        words = [word for word in phrase.split() if word.lower() not in {"and", "&"}]
+        parts.append(separator.join(re.escape(word) for word in words))
     return re.compile(r"(?<![^\W_])(?:" + "|".join(parts) + r")(?:s|es|ing)?(?![^\W_])", re.IGNORECASE)
 
 
@@ -421,6 +436,82 @@ _ACTIVITY_PATTERNS = (
             "lending activities",
             "extends loans",
             "loan portfolio",
+            "bank and financial holding",
+            "financial holding company",
+        ),
+    ),
+    (
+        "managed care",
+        _phrase_pattern(
+            "managed care",
+            "health maintenance organization",
+            "medical loss ratio",
+            "medical care ratio",
+            "health benefits",
+            "health care benefits",
+            "healthcare benefits",
+            "health care coverage",
+            "healthcare coverage",
+            "medical coverage",
+            "medicare advantage",
+            "people served",
+            "individuals served",
+            "members served",
+            "medical claims",
+            "health plan",
+            "health plans",
+            "healthcare plans",
+            "medical service plans",
+            "hospital and medical service plans",
+        ),
+    ),
+    (
+        "railroad",
+        _phrase_pattern(
+            "railroad",
+            "railroads",
+            "rail transportation",
+            "freight railroad",
+            "freight rail",
+            "rail network",
+            "line-haul",
+            "intermodal",
+            "carload",
+            "trainload",
+        ),
+    ),
+    (
+        "airline",
+        _phrase_pattern(
+            "airline",
+            "airlines",
+            "air transportation",
+            "scheduled air transportation",
+            "passenger airline",
+            "passenger airlines",
+            "available seat miles",
+            "revenue passenger miles",
+            "load factor",
+            "aircraft fleet",
+            "airfare",
+            "commercial aviation",
+        ),
+    ),
+    (
+        "semiconductor foundry",
+        _phrase_pattern(
+            "semiconductor foundry",
+            "semiconductor wafer fabrication",
+            "wafer fabrication",
+            "wafer foundry",
+            "semiconductor manufacturing",
+            "semiconductor manufacturer",
+            "semiconductor production",
+            "chip manufacturing",
+            "integrated circuit manufacturing",
+            "contract chipmaker",
+            "pure-play foundry",
+            "process technologies",
         ),
     ),
     (
@@ -491,6 +582,52 @@ _STRONG_ACTIVITY_PATTERNS = {
         "depositor",
     ),
     "insurer": _phrase_pattern("insurance premiums", "premium income", "underwriting", "policyholder", "reinsur"),
+    "managed care": _phrase_pattern(
+        "managed care",
+        "medical loss ratio",
+        "medical care ratio",
+        "health benefits",
+        "health care benefits",
+        "healthcare benefits",
+        "health care coverage",
+        "healthcare coverage",
+        "medicare advantage",
+        "medical service plans",
+        "hospital and medical service plans",
+    ),
+    "railroad": _phrase_pattern(
+        "railroad",
+        "railroads",
+        "rail transportation",
+        "freight railroad",
+        "freight rail",
+        "rail network",
+        "line-haul",
+        "intermodal",
+    ),
+    "airline": _phrase_pattern(
+        "airline",
+        "air transportation",
+        "scheduled air transportation",
+        "passenger airline",
+        "available seat miles",
+        "revenue passenger miles",
+        "aircraft fleet",
+        "commercial aviation",
+    ),
+    "semiconductor foundry": _phrase_pattern(
+        "semiconductor foundry",
+        "semiconductor wafer fabrication",
+        "wafer fabrication",
+        "wafer foundry",
+        "semiconductor manufacturing",
+        "semiconductor manufacturer",
+        "semiconductor production",
+        "chip manufacturing",
+        "integrated circuit manufacturing",
+        "contract chipmaker",
+        "pure-play foundry",
+    ),
     "equity REIT": _phrase_pattern("reit", "real estate investment trust", "rental income", "rent revenue", "property rentals", "rents properties", "rents its properties"),
     "regulated utility": _phrase_pattern(
         "regulated utility",
@@ -527,6 +664,9 @@ _COMMODITY_TERM_RE = _phrase_pattern(
     "commodities",
     "commodity",
     "refined products",
+    "petroleum",
+    "oil and gas",
+    "oil & gas",
 )
 _PRODUCTION_CONTEXT_RE = re.compile(
     r"\b(?:produc(?:e|es|ed|ing|tion)|producers?|extract(?:s|ed|ing|ion)|min(?:e|es|ed|ing)|miners?|drill(?:s|ed|ing)?|refin(?:e|es|ed|ing)|"
@@ -537,8 +677,8 @@ _PRODUCTION_CONTEXT_RE = re.compile(
 # Contexts in which an industry token names a customer, supplier, input or exposure instead of the
 # issuer's own activity ("sells equipment to oil companies", "exposed to the price of gas", ...).
 _EXPOSURE_OBJECT_RE = re.compile(
-    r"\b(?:purchas(?:e|es|ing)|buys?|buying|inputs?|exposed to|exposure to|demand (?:for|from)|price(?:s)? of|"
-    r"sales? (?:to|into)|used (?:in|by|for)|use in|serv(?:e|es|ing|ic\w*)|customers?|clients?|suppliers?)\b[^.;]{0,40}$",
+    r"\b(?:producers?\s+and\s+consumers?|consumers?\s+of|purchas(?:e|es|ing)|buys?|buying|inputs?|exposed to|exposure to|demand (?:for|from)|price(?:s)? of|"
+    r"sales? (?:to|into)|used (?:in|by|for)|use in|serv(?:e|es|ing|ic\w*)|customers?|clients?|suppliers?|we\s+(?:carry|transport|haul|ship|move))\b[^.;]{0,50}$",
     re.IGNORECASE,
 )
 # Macro / monetary-authority / risk-factor context: a token here is NOT the issuer's own activity, even
@@ -546,7 +686,9 @@ _EXPOSURE_OBJECT_RE = re.compile(
 # inflation, including raising interest rates"). This keeps risk-factor boilerplate out of classification.
 _NON_ISSUER_CONTEXT_RE = re.compile(
     r"\b(?:central banks?|monetary (?:policy|authorit)|inflation|interest rates?|recession|geopolitical|"
-    r"risk factors?|may (?:be )?(?:adversely|materially)|could (?:be )?adversely|uncertaint\w*|macroeconomic|"
+    r"risk factors?|may (?:be )?(?:adversely|materially)|could (?:be )?adversely|could (?:materially )?impair|"
+    r"material adverse effect|(?:may|might|could|will|would)\s+(?:adversely\s+)?affect\b|"
+    r"impair the value|uncertaint\w*|macroeconomic|"
     r"self-insurance|self insurance|health insurance|medical insurance|dental insurance|employee benefits?|"
     r"insurance (?:costs?|coverage|premiums? paid|expense)|restricted cash|"
     r"blood bank|data bank|food bank|memory bank|gene bank|bank accounts?|security deposits?|deposits? (?:with|at|held)|"
@@ -561,9 +703,10 @@ _EXPOSURE_OFFERING_RE = re.compile(
     re.IGNORECASE,
 )
 _EXPOSURE_AFTER_RE = re.compile(
-    r"^\s*(?:(?:[&/,\-]|and)\s*)?(?:\w+\s+){0,1}?(?:production|extraction|drilling|refining|exploration)?\s*"
+    r"^\s*(?:we\s+)?(?:(?:carry|transport|haul|ship|move)\b|"
+    r"(?:(?:[&/,\-]|and)\s*)?(?:\w+\s+){0,1}?(?:production|extraction|drilling|refining|exploration)?\s*"
     r"(?:equipment|machinery|machine|services?|supplies|suppliers?|tools?|instruments?|components?|systems?|software|platforms?|technology|customers?|clients?|"
-    r"brokers?|brokerage|agencies|advisory|distributors?|retailers?|vehicles?|engines?|turbines?|generators?|motors?|pumps?|valves?)\b",
+    r"brokers?|brokerage|agencies|advisory|distributors?|retailers?|vehicles?|engines?|turbines?|generators?|motors?|pumps?|valves?)\b)",
     re.IGNORECASE,
 )
 
@@ -623,9 +766,14 @@ def _mentions_as_exposure(text: str, start: int, end: int) -> bool:
 # ("self-insurance", "customer deposits invoiced") would contaminate classification.
 _PROVIDER_NOUN_PATTERNS = (
     ("bank", _phrase_pattern("bank", "banks", "banking")),
+    ("managed care", _phrase_pattern("managed care", "healthcare plans", "health plans", "medical service plans", "hospital and medical service plans")),
+    ("railroad", _phrase_pattern("railroad", "railroads", "rail transportation", "line-haul operating", "line-haul")),
+    ("airline", _phrase_pattern("airline", "airlines", "air transportation", "scheduled air transportation")),
+    ("semiconductor foundry", _phrase_pattern("semiconductor foundry", "semiconductor manufacturing", "semiconductors and related devices")),
     ("insurer", _phrase_pattern("insurance", "insurer", "insurers", "reinsurance")),
     ("equity REIT", _phrase_pattern("reit", "real estate investment trust")),
     ("regulated utility", _phrase_pattern("utilities", "electric utility", "gas utility", "water utility", "regulated utility")),
+    ("commodity producer", _phrase_pattern("oil & gas integrated", "oil & gas e&p", "oil & gas production", "petroleum refining", "mining", "metals", "commodities")),
 )
 
 
@@ -680,8 +828,29 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
             matches[archetype] = excerpts
     if noun_phrases:
         for archetype, pattern in _PROVIDER_NOUN_PATTERNS:
-            if archetype not in matches and pattern.search(sample):
-                matches[archetype] = [_excerpt(sample, *pattern.search(sample).span())]
+            if archetype in matches:
+                continue
+            match = pattern.search(sample)
+            if match is None or _mentions_as_exposure(sample, match.start(), match.end()):
+                continue
+            matches[archetype] = [_excerpt(sample, *match.span())]
+    # Semiconductor manufacturing *equipment/materials* suppliers are operating-company
+    # toolmakers, not wafer foundries. Require foundry/wafer fabrication evidence rather than
+    # the bare "semiconductor manufacturing" substring.
+    if "semiconductor foundry" in matches:
+        kept_foundry = [
+            excerpt
+            for excerpt in matches["semiconductor foundry"]
+            if not (
+                re.search(r"\b(?:equipment|materials|machinery|tools)\b", excerpt, re.IGNORECASE)
+                and not re.search(r"\b(?:foundry|wafer|fabrication)\b", excerpt, re.IGNORECASE)
+            )
+        ]
+        if kept_foundry:
+            matches["semiconductor foundry"] = kept_foundry
+        else:
+            matches.pop("semiconductor foundry", None)
+            strong.discard("semiconductor foundry")
     commodity = _commodity_excerpts(sample, noun_phrases=noun_phrases)
     if commodity:
         matches["commodity producer"] = commodity
@@ -795,6 +964,10 @@ CANONICAL_BUSINESS_ARCHETYPES = (
     "industrial_equipment",
     "commodity_producer",
     "bank",
+    "managed_care",
+    "railroad",
+    "airline",
+    "semiconductor_foundry",
     "insurer",
     "reit",
     "utility",
@@ -805,10 +978,14 @@ CANONICAL_BUSINESS_ARCHETYPES = (
 # Fixed precedence when several mechanisms are present. Specialized financial/real-asset
 # mechanisms first, then recurring-revenue models, then product/consumer models.
 _CANONICAL_PRIORITY = (
+    "managed_care",
     "bank",
+    "railroad",
     "insurer",
     "reit",
     "utility",
+    "airline",
+    "semiconductor_foundry",
     "commodity_producer",
     "media_streaming",
     "software_saas",
@@ -820,6 +997,10 @@ _CANONICAL_PRIORITY = (
 
 _RECONCILE_TO_CANONICAL = {
     "bank": "bank",
+    "managed care": "managed_care",
+    "railroad": "railroad",
+    "airline": "airline",
+    "semiconductor foundry": "semiconductor_foundry",
     "insurer": "insurer",
     "equity REIT": "reit",
     "regulated utility": "utility",
@@ -881,9 +1062,13 @@ _EQUIPMENT_INDUSTRY_RE = re.compile(
 
 _AI_ARCHETYPE_PATTERNS = (
     ("bank", _phrase_pattern("bank", "banking", "lender", "deposit-taking", "depositary")),
+    ("managed_care", _phrase_pattern("managed care", "health insurer", "health insurance", "health benefits", "health plan")),
+    ("railroad", _phrase_pattern("railroad", "railroads", "rail transportation", "freight rail")),
     ("insurer", _phrase_pattern("insurer", "insurance", "underwriter", "reinsurance")),
     ("reit", _phrase_pattern("reit", "real estate investment trust")),
     ("utility", _phrase_pattern("utility", "regulated utility", "electric utility", "gas utility")),
+    ("airline", _phrase_pattern("airline", "airlines", "air transportation", "passenger airline")),
+    ("semiconductor_foundry", _phrase_pattern("semiconductor foundry", "semiconductor manufacturer", "wafer fabrication", "semiconductor manufacturing")),
     ("commodity_producer", _phrase_pattern("commodity producer", "oil and gas producer", "oil and gas production", "mining company", "upstream oil")),
     ("media_streaming", _phrase_pattern("streaming", "media", "entertainment", "content business", "content production")),
     ("software_saas", _phrase_pattern("software", "saas", "cloud")),
@@ -968,6 +1153,7 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
     # Specialized economic mechanisms (bank/insurer/REIT/utility/commodity) reuse the
     # customer/supplier-aware activity detector: a machinery maker selling to oil and gas
     # producers must not become a commodity producer.
+    provider_activity = _activity_evidence(industry_text, noun_phrases=True)
     for source_name, text, noun_phrases in (
         ("revenue_model", revenue, False),
         ("business_text", business, False),
@@ -981,10 +1167,15 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
         if canonical_name is None:
             continue
         excerpts = activity["matches"].get(activity["archetype"]) or []
+        corroborated = (
+            source_name in {"revenue_model", "business_text"}
+            and provider_activity.get("archetype") == activity["archetype"]
+            and activity["archetype"] != "operating company"
+        )
         add(
             canonical_name,
             excerpts[0] if excerpts else text[:160],
-            strong=activity["archetype"] in activity["strong"] and source_name != "industry",
+            strong=(activity["archetype"] in activity["strong"] and source_name != "industry") or corroborated,
         )
     return signals
 
@@ -1330,6 +1521,22 @@ _OPERATING_OPEN_TOKENS = {
         {"consumer", "consumer goods", "consumer staples", "food", "foods", "beverage", "beverages", "household", "personal care", "retail", "brand", "branded", "grocery", "supermarket", "tobacco"},
         ("media", "streaming", "software", "bank", "insurance", "reit", "utility", "pharmaceutical", "restaurant", "commodity", "oil and gas", "mining", "equipment", "machinery"),
     ),
+    "managed_care": (
+        {"managed care", "health", "healthcare", "health care", "medical", "benefits", "insurance", "health plan", "health plans", "medicare", "medicaid"},
+        ("bank", "banking", "equipment", "machinery", "semiconductor", "airline", "reit", "utility", "commodity", "oil and gas", "mining"),
+    ),
+    "airline": (
+        {"airline", "airlines", "aviation", "air transportation", "passenger", "flight", "aircraft", "travel"},
+        ("bank", "insurance", "reit", "utility", "semiconductor", "software", "pharmaceutical", "restaurant", "commodity", "mining", "equipment", "machinery"),
+    ),
+    "railroad": (
+        {"railroad", "railroads", "rail", "freight", "line-haul", "intermodal", "locomotive", "carload", "transportation"},
+        ("bank", "insurance", "reit", "utility", "semiconductor", "software", "pharmaceutical", "restaurant", "commodity", "mining", "equipment", "machinery"),
+    ),
+    "semiconductor_foundry": (
+        {"semiconductor", "semiconductors", "foundry", "wafer", "chip", "chips", "integrated circuit", "manufacturing", "technology"},
+        ("bank", "insurance", "reit", "utility", "airline", "restaurant", "consumer goods", "consumer staples", "pharmaceutical", "software"),
+    ),
 }
 
 
@@ -1450,7 +1657,9 @@ def _sic_archetype(code: str, description: str) -> str | None:
         return "insurer"
     if major == "49":
         return "regulated utility"
-    if major in {"10", "12", "13", "14"}:
+    if major == "45":
+        return "airline"
+    if major in {"10", "12", "13", "14", "29"}:
         # Equipment/service suppliers in extractive SIC groups are operating companies.
         return "operating company" if description_activity == "operating company" else "commodity producer"
     return description_activity
@@ -1491,7 +1700,14 @@ def reconcile_economic_classification(market: dict | None, *, evidence: list[dic
     primary_text = _primary_activity_text(evidence or [])
     primary = _activity_evidence(primary_text)
     description_activity = _activity_evidence(description, noun_phrases=True)
-    provider = _activity_evidence(" ".join(part for part in (industry, sector) if part), noun_phrases=True)
+    provider_industry = _activity_evidence(industry, noun_phrases=True)
+    provider_sector = _activity_evidence(sector, noun_phrases=True)
+    if provider_industry.get("archetype") and provider_industry["archetype"] != "operating company":
+        provider = provider_industry
+    elif provider_sector.get("archetype") and provider_sector["archetype"] != "operating company":
+        provider = provider_sector
+    else:
+        provider = provider_industry if provider_industry.get("archetype") else provider_sector
     provider_archetype = provider["archetype"]
     description_archetype = description_activity["archetype"]
     sic_archetype = _sic_archetype(sic_code, sic_description)

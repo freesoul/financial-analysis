@@ -18,9 +18,128 @@ cyclical sensitivities. This module:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 from ..errors import ValidationError
+
+# Generic business abbreviations used to reconcile narrative segment names with XBRL
+# dimension member labels (e.g. "Small Ag & Turf" vs "Small Agriculture And Turf").
+_SEGMENT_ABBREVIATIONS = {
+    "ag": "agriculture",
+    "agri": "agriculture",
+    "agr": "agriculture",
+    "fin": "financial",
+    "svc": "services",
+    "svcs": "services",
+    "intl": "international",
+    "tech": "technology",
+    "sys": "systems",
+    "solns": "solutions",
+    "pharma": "pharmaceutical",
+    "med": "medical",
+    "hlth": "health",
+    "mfg": "manufacturing",
+    "equip": "equipment",
+    "prod": "products",
+    "comm": "commercial",
+    "corp": "corporate",
+    "ent": "entertainment",
+    "auto": "automotive",
+    "tel": "telecommunications",
+    "chem": "chemicals",
+    "ind": "industrial",
+}
+_SEGMENT_SUFFIX_TOKENS = {"segment", "segments", "division", "divisions", "reportable", "operating", "the", "and"}
+_GENERIC_SINGLE_SEGMENT_RE = re.compile(
+    r"^(?:single|one|sole|only)\s+(?:reportable\s+|operating\s+)?segment$|^(?:all\s+other|other|corporate)\s*(?:segment)?$",
+    re.IGNORECASE,
+)
+
+
+def normalize_segment_identity(name: str) -> str:
+    """Return a stable comparable key for a raw segment identity (raw name preserved by caller)."""
+    text = str(name or "").strip()
+    if not text:
+        return ""
+    # Split camelCase/concatenated labels before normalising (UnitedHealthcare -> United Healthcare).
+    text = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text)
+    text = text.lower().replace("&", " and ")
+    tokens = [tok for tok in re.findall(r"[a-z0-9]+", text)]
+    expanded = [_SEGMENT_ABBREVIATIONS.get(tok, tok) for tok in tokens]
+    expanded = [tok for tok in expanded if tok not in _SEGMENT_SUFFIX_TOKENS]
+    # Restore "and" only when it is meaningful inside a segment name was already removed; keys are
+    # compared without stopwords so "&" vs "and" never blocks a match.
+    return "".join(expanded)
+
+
+def reconcile_segment_identities(hint_names: list[str], sourced_names: list[str], *, threshold: float = 0.86) -> dict:
+    """Deterministically reconcile narrative/hint segment names to sourced XBRL members.
+
+    Preserves both raw identities, requires a unique best candidate, rejects conflicting
+    many-to-one merges and returns explicit unmatched/conflict records for audit.
+    """
+    normalized_hints = {name: normalize_segment_identity(name) for name in hint_names if str(name or "").strip()}
+    normalized_sources = {name: normalize_segment_identity(name) for name in sourced_names if str(name or "").strip()}
+    scored: list[tuple[float, str, str, str]] = []
+    for hint, hkey in normalized_hints.items():
+        if not hkey:
+            continue
+        for source, skey in normalized_sources.items():
+            if not skey:
+                continue
+            if hkey == skey:
+                score = 1.0
+                basis = "normalized_exact"
+            else:
+                ratio = SequenceMatcher(None, hkey, skey).ratio()
+                # Token containment supports abbreviated/expanded forms ("ag" vs "agriculture")
+                # without merging unrelated segments.
+                contained = hkey in skey or skey in hkey
+                score = max(ratio, 0.9 if contained and min(len(hkey), len(skey)) >= 6 else 0.0)
+                basis = "normalized_fuzzy" if score >= threshold else "below_threshold"
+            if score >= threshold:
+                scored.append((score, hint, source, basis))
+    scored.sort(key=lambda item: (-item[0], item[1], item[2]))
+    # Reject any hint whose best possible source is tied/nearly tied between multiple sourced
+    # members. Greedy lexicographic resolution of an equal-best tie would silently assign revenue
+    # to an arbitrary member.
+    best_for_hint: dict[str, float] = {}
+    for score, hint, _source, _basis in scored:
+        best_for_hint[hint] = max(best_for_hint.get(hint, 0.0), score)
+    ambiguity_tolerance = 0.02
+    ambiguous_hints: dict[str, list[str]] = {}
+    for score, hint, source, _basis in scored:
+        if best_for_hint.get(hint, 0.0) - score <= ambiguity_tolerance:
+            ambiguous_hints.setdefault(hint, []).append(source)
+    matches: dict[str, dict] = {}
+    used_sources: dict[str, str] = {}
+    conflicts: list[dict] = []
+    recorded_ambiguous: set[str] = set()
+    for score, hint, source, basis in scored:
+        if hint in matches or source in used_sources:
+            continue
+        tied_sources = sorted(set(ambiguous_hints.get(hint, [])))
+        if len(tied_sources) > 1:
+            if hint not in recorded_ambiguous:
+                conflicts.append({"hint": hint, "sources": tied_sources, "reason": "ambiguous_source_for_hint"})
+                recorded_ambiguous.add(hint)
+            continue
+        # If another hint has an equal/better claim on this source, flag conflict rather than guess.
+        competing = [row for row in scored if row[2] == source and row[1] != hint and row[0] >= score - 1e-9]
+        if competing:
+            conflicts.append({"source": source, "hints": sorted({hint, *[row[1] for row in competing]}), "reason": "ambiguous_segment_identity"})
+            continue
+        matches[hint] = {"source": source, "score": round(score, 4), "basis": basis, "normalized": normalized_hints[hint]}
+        used_sources[source] = hint
+    return {
+        "matches": matches,
+        "unmatched_hints": [name for name in normalized_hints if name not in matches],
+        "unmatched_sources": [name for name in normalized_sources if name not in used_sources],
+        "conflicts": conflicts,
+        "normalized": {**{f"hint:{k}": v for k, v in normalized_hints.items()}, **{f"source:{k}": v for k, v in normalized_sources.items()}},
+    }
 
 
 @dataclass
@@ -176,5 +295,7 @@ __all__ = [
     "Segment",
     "SegmentPlan",
     "assess_segmentation",
+    "normalize_segment_identity",
+    "reconcile_segment_identities",
     "reconcile_segments_to_consolidated",
 ]

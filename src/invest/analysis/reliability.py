@@ -47,6 +47,7 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
             continue
         is_asset = key in {"short_term_investments", "nonoperating_assets"}
         stale_value = None
+        stale_source = None
         for stale_key in stale_key_map.get(key, (key,)):
             if stale_key in stale_metrics and stale_metrics[stale_key].get("value_m") is not None:
                 stale_value = float(stale_metrics[stale_key]["value_m"]) / rate
@@ -68,11 +69,7 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
             if ratio is not None:
                 peer_reports_field += 1
                 peer_values.append(float(ratio))
-        if stale_value is not None and stale_value > 0:
-            bound = stale_value
-            basis = f"last stale observation ({stale_source}) used as conservative bound; not treated as current verified value"
-            method = "stale_observed_bound"
-        elif peer_values:
+        if peer_values:
             ordered_ratios = sorted(peer_values)
             p75 = ordered_ratios[min(len(ordered_ratios) - 1, int(0.75 * (len(ordered_ratios) - 1) + 0.5))]
             bound = p75 * revenue * 1.25
@@ -83,11 +80,27 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
                 basis = f"all {peer_reports_field} comparable peers that report {key} report an explicit zero; peer-evidence zero bound"
                 method = "peer_explicit_zero_bound"
         else:
-            # Peers either do not exist or do not report this field: missing must not become a zero bound.
+            # A stale historical observation is not an upper bound without positive evidence that
+            # it still bounds the current claim; never label it a conservative bound. Missing stays
+            # unresolved rather than becoming a zero bound.
             bound = None
-            basis = "no stale observation and no peer explicitly reports this item; unresolved (missing != zero)"
+            if stale_value is not None:
+                basis = (
+                    f"stale observation ({stale_source}) retained as historical evidence only; no positive evidence it bounds the "
+                    f"current {key} claim and no peer observation available, therefore unresolved"
+                )
+            else:
+                basis = "no stale observation and no peer explicitly reports this item; unresolved (missing != zero)"
             method = "unbounded"
-        record = {"item": key, "bound": bound, "basis": basis, "method": method, "role": "asset" if is_asset else "claim"}
+        record = {
+            "item": key,
+            "bound": bound,
+            "basis": basis,
+            "method": method,
+            "role": "asset" if is_asset else "claim",
+            "stale_observation": {"source": stale_source, "value": stale_value} if stale_value is not None else None,
+            "direction_evidence": "not_used_stale_value_has_no_established_upper_bound_direction" if stale_value is not None and bound is None else None,
+        }
         if bound is None:
             unbounded.append(record)
         elif is_asset:
@@ -121,7 +134,7 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         "claim_bounds_material": material_bound,
         "point_estimate_refused": refusal,
         "refusal_reasons": [f"unbounded_claim:{item['item']}" for item in unbounded] if refusal else [],
-        "method": "Unresolved optional/senior claims assumed zero in reported analytic point value; bounded range deducts stale/peer-derived upper bound from equity and adds bounded omitted investment assets; unbounded items trigger refusal.",
+        "method": "Unresolved optional/senior claims assumed zero in reported analytic point value; bounded range deducts peer-derived upper bounds or explicit zero bounds only (stale observations are never treated as conservative bounds) and adds bounded omitted investment assets; unbounded items trigger refusal.",
     }
 
 

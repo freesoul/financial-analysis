@@ -9,7 +9,7 @@ import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ..data.fred import FredClient
@@ -403,7 +403,72 @@ class ResearchExecutor:
             "as_of": as_of.isoformat().replace("+00:00", "Z"),
         }
 
-    def _latest_filings(self, cik: str, forms: tuple[str, ...], as_of: datetime, *, max_filings: int = 1) -> tuple[list, dict]:
+    @staticmethod
+    def _known_filings(target: dict, forms: tuple[str, ...], as_of: datetime) -> list:
+        """Return already-resolved annual filings attached to the catalog target.
+
+        Successor registrants can change CIK (for example, a new holding company files the
+        interim reports while the last annual report remains under the predecessor CIK). The
+        submissions feed for the new CIK then lacks the annual filing; the resolved annual
+        filing metadata is supplied by the financial package so business-description, segment
+        and accounting-note evidence is still acquired.
+        """
+        from ..data.sec import SecFiling  # pylint: disable=import-outside-toplevel
+
+        rows = []
+        for raw in target.get("known_filings") or []:
+            if not isinstance(raw, dict):
+                continue
+            form = str(raw.get("form") or "")
+            if form not in forms:
+                continue
+            try:
+                filing_date = date.fromisoformat(str(raw.get("filing_date"))[:10])
+                accepted_raw = str(raw.get("accepted_at") or raw.get("available_at") or raw.get("filing_date") or "")
+                accepted_at = datetime.fromisoformat(accepted_raw)
+                if accepted_at.tzinfo is None:
+                    accepted_at = accepted_at.replace(tzinfo=UTC)
+            except ValueError:
+                continue
+            if accepted_at > as_of:
+                continue
+            primary_document = str(raw.get("primary_document") or raw.get("document") or "")
+            accession = str(raw.get("accession") or "")
+            cik = str(raw.get("cik") or target.get("cik") or "")
+            if not (cik and accession and primary_document) or not primary_document.lower().endswith((".htm", ".html", ".txt")):
+                continue
+            report_date = None
+            if raw.get("report_date"):
+                try:
+                    report_date = date.fromisoformat(str(raw.get("report_date"))[:10])
+                except ValueError:
+                    report_date = None
+            rows.append(
+                SecFiling(
+                    cik=cik,
+                    accession=accession,
+                    form=form,
+                    filing_date=filing_date,
+                    report_date=report_date,
+                    accepted_at=accepted_at,
+                    primary_document=primary_document,
+                    items=str(raw.get("items") or ""),
+                    is_xbrl=bool(raw.get("is_xbrl")),
+                    source_url=str(raw.get("source_url") or ""),
+                )
+            )
+        return rows
+
+    def _latest_filings(
+        self,
+        cik: str,
+        forms: tuple[str, ...],
+        as_of: datetime,
+        *,
+        max_filings: int = 1,
+        known_filings: list | None = None,
+        diversify_forms: bool = False,
+    ) -> tuple[list, dict]:
         sec = SecEdgarClient(self.http)
         payload, response = sec.fetch_submissions(cik)
         snapshot = SecCompanySnapshot({"cik": cik, "submissions": payload})
@@ -412,6 +477,11 @@ class ResearchExecutor:
             for filing in snapshot.filings
             if filing.form in forms and filing.accepted_at <= as_of and filing.primary_document and filing.primary_document.lower().endswith((".htm", ".html", ".txt"))
         ]
+        seen_accessions = {filing.accession for filing in filings}
+        for filing in known_filings or []:
+            if filing.accession not in seen_accessions:
+                filings.append(filing)
+                seen_accessions.add(filing.accession)
         form_priority = {"10-K": 0, "20-F": 0, "10-Q": 1, "8-K": 2, "6-K": 2}
 
         def sort_key(filing):
@@ -420,30 +490,66 @@ class ResearchExecutor:
             return (own_priority, -filing.accepted_at.timestamp(), -filing.filing_date.toordinal(), filing.accession)
 
         filings.sort(key=sort_key)
-        # When multiple forms are requested, keep only filings in the best available form class.
-        if filings:
-            best_priority = form_priority.get(filings[0].form, 9)
-            filings = [filing for filing in filings if form_priority.get(filing.form, 9) == best_priority]
+        if diversify_forms:
+            # Guidance/interim requests need both the annual anchor and the latest filing of each
+            # other form class (e.g. the most recent earnings release), rather than only the
+            # highest-priority annual filing class.
+            selected: list = []
+            seen_classes: set[int] = set()
+            for filing in filings:
+                priority_class = form_priority.get(filing.form, 9)
+                if priority_class in seen_classes:
+                    continue
+                seen_classes.add(priority_class)
+                selected.append(filing)
+                if len(selected) >= max_filings:
+                    break
+            filings = selected
+        else:
+            # When multiple forms are requested, keep only filings in the best available form class.
+            if filings:
+                best_priority = form_priority.get(filings[0].form, 9)
+                filings = [filing for filing in filings if form_priority.get(filing.form, 9) == best_priority]
         return filings[:max_filings], {"submissions_cache_hit": response.from_cache, "submissions_url": response.url}
 
     def _sec_filing_search(self, request: dict, catalog: dict, target: dict, as_of: datetime) -> dict:  # pylint: disable=unused-argument
         terms = [str(term) for term in request.get("query_terms", []) if str(term).strip()][:10]
         forms = tuple(form for form in (request.get("forms") or ["10-K", "20-F"]) if form in ALLOWED_FILING_FORMS) or ("10-K", "20-F")
         max_items = int(request.get("max_items", 3))
-        max_filings = max(1, min(2, int(request.get("max_filings", 1) or 1)))
-        filings, meta = self._latest_filings(target["cik"], forms, as_of, max_filings=max_filings)
+        max_filings = max(1, min(3, int(request.get("max_filings", 1) or 1)))
+        filings, meta = self._latest_filings(
+            target["cik"],
+            forms,
+            as_of,
+            max_filings=max_filings,
+            known_filings=self._known_filings(target, forms, as_of),
+            diversify_forms=bool(request.get("diversify_forms")),
+        )
         evidence = []
         ledger_sources = [meta["submissions_url"]]
         cache_flags = [meta["submissions_cache_hit"]]
+        skipped_filings: list[dict] = []
         bytes_fetched = 0
         for filing in filings:
             sec = SecEdgarClient(self.http)
             try:
-                raw, response = sec.fetch_filing_document(target["cik"], filing.accession, filing.primary_document)
+                raw, response = sec.fetch_filing_document(filing.cik or target["cik"], filing.accession, filing.primary_document)
             except ProviderError as exc:
                 ledger_sources.append(f"error:{exc}")
                 continue
             if len(raw) > self.config.max_document_bytes:
+                skipped_filings.append(
+                    {
+                        "form": filing.form,
+                        "filing_date": filing.filing_date.isoformat(),
+                        "accession": filing.accession,
+                        "source_url": response.url,
+                        "bytes": len(raw),
+                        "max_document_bytes": self.config.max_document_bytes,
+                        "reason": "exceeds_max_document_bytes",
+                    }
+                )
+                ledger_sources.append(f"skipped_size:{filing.accession}:{len(raw)}")
                 continue
             bytes_fetched += len(raw)
             cache_flags.append(response.from_cache)
@@ -480,7 +586,7 @@ class ResearchExecutor:
                         },
                     )
                 )
-        status = "fulfilled" if evidence else "empty"
+        status = "fulfilled" if evidence else ("limited_document_size" if skipped_filings else "empty")
         return {
             "evidence": evidence,
             "series": {},
@@ -495,6 +601,7 @@ class ResearchExecutor:
                 "bytes_fetched": bytes_fetched,
                 "cache_flags": cache_flags,
                 "snippet_count": len(evidence),
+                "skipped_filings": skipped_filings,
             },
         }
 

@@ -197,7 +197,8 @@ def build_structured_guidance(
 
     accuracy = _historical_accuracy(ledger, flattened)
     credibility = _credibility(accuracy)
-    forward = _nearest_forward_by_metric(flattened, as_of=as_of)
+    fiscal_year_end_month = _fiscal_year_end_month_from_analysis(analysis)
+    forward = _nearest_forward_by_metric(flattened, as_of=as_of, fiscal_year_end_month=fiscal_year_end_month)
     history_latest = _history_latest_period_end(analysis)
     effective_currency = _effective_currency(analysis, currency, raw)
 
@@ -250,6 +251,7 @@ def build_structured_guidance(
             "sources": list(built.get("sources") or []),
             "history_latest_period_end": history_latest,
             "forecast_start_year": (int(history_latest[:4]) + 1) if history_latest else None,
+            "fiscal_year_end_month": fiscal_year_end_month,
             "credibility_mapping": "laplace_smoothed_hit_rate=(hits+1)/(evaluated+2) when evaluated>=3; None below the minimum",
         },
     }
@@ -332,7 +334,30 @@ def _credibility(accuracy: dict) -> float | None:
     return round((hits + 1.0) / (evaluated + 2.0), 4)
 
 
-def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
+def _fiscal_year_end_month_from_analysis(analysis: dict | None) -> int | None:
+    """Infer the issuer fiscal year-end month from annual report metadata when available."""
+    if not isinstance(analysis, dict):
+        return None
+    financial_package = analysis.get("financial_package")
+    candidates = []
+    if isinstance(financial_package, dict):
+        quality = financial_package.get("financial_data_quality") or {}
+        candidates.append(quality.get("annual_report_date"))
+        candidates.append(((financial_package.get("company_inputs") or {}).get("annual_filing") or {}).get("report_date"))
+    profile = analysis.get("profile")
+    if isinstance(profile, dict):
+        candidates.append((profile.get("annual_filing") or {}).get("report_date"))
+    for raw in candidates:
+        text = str(raw or "")[:10]
+        match = re.match(r"^\d{4}-(\d{2})-\d{2}$", text)
+        if match:
+            month = int(match.group(1))
+            if 1 <= month <= 12:
+                return month
+    return None
+
+
+def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str, fiscal_year_end_month: int | None = None) -> dict:
     """Return the nearest still-forward, non-abandoned commitment per metric.
 
     One-sided commitments (``bound`` is ``min``/``max``) are kept: their unstated side is ``None``
@@ -350,7 +375,7 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
         ordinal = _period_ordinal(period)
         if ordinal is None:
             continue
-        if not _period_is_forward(period, cutoff=cutoff, fiscal_year_end_month=None):
+        if not _period_is_forward(period, cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month):
             continue
         metric = commitment.get("metric")
         # Segment-scoped guidance for the same metric must not collide in by_metric.

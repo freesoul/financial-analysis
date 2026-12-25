@@ -32,6 +32,22 @@ The design principles enforced throughout the code:
   claim status are preserved; missing material inputs cause a refusal rather
   than a silent zero.
 
+## Milestone 7.3.6.1 status (financial correctness)
+
+The current branch `feat/financial-correctness` repairs the material analytical defects exposed by
+the 7.3.6 independent review and holdouts: REIT missing-assumption crashes now become structured
+named-input refusals; annual 10-K/20-F filings (and latest earnings releases) are acquired instead
+of silently skipped; guidance ranges/actuals/periods and forecast baselines are parsed and aligned
+correctly (no single-year broadcast); economic classification distinguishes managed care, banks,
+airlines, railroads, semiconductor foundries/equipment suppliers and commodity producers; segment
+identities reconcile generically; current inline-XBRL debt components replace stale observations
+(which are never treated as conservative bounds); ISO geography/domicile and ADR currency bases are
+handled explicitly; reinvestment assumptions are anchored to disclosed history and material
+inconsistencies block authoritative point estimates; and execution success, mathematical
+computation, financial defensibility, publication and downstream portfolio eligibility are separate
+machine-readable states. See `docs/02_development_plan/milestone_7.3.6.1.md` and
+`docs/audit/m7_3_6_1_*.md`. Milestone 7.4 is not started.
+
 ## Requirements
 
 - Python **3.11+**

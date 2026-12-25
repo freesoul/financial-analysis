@@ -6,6 +6,8 @@ verified available inputs; fixture integration lives in ``invest.cases.valuation
 
 from __future__ import annotations
 
+import math
+
 import copy
 from collections.abc import Callable
 
@@ -91,6 +93,9 @@ def run_operating_valuation(  # pylint: disable=too-many-locals,too-many-stateme
     methods = [base_method_result]
     # Multi-stage fade
     assumption_map = {row["metric"]: row["values"] for row in base_assumptions}
+    missing_named = [metric for metric in ("revenue_growth", "ebit_margin") if metric not in assumption_map or len(assumption_map[metric] or []) < horizon]
+    if missing_named:
+        raise ValidationError(f"{profile.get('company_id')}: operating valuation is missing/unresolved named assumptions: {', '.join(missing_named)}")
     starting_growth = float(assumption_map["revenue_growth"][0])
     starting_margin = float(assumption_map["ebit_margin"][0])
     mature_margin = float(terminal_margin) if terminal_margin is not None else max(0.05, float(assumption_map["ebit_margin"][-1]))
@@ -582,10 +587,14 @@ def run_bank_valuation(
     shares = profile["shares"]
     price = profile["price"]
     coe = float(cost_cap["cost_of_equity"])
-    roe_path = [float(item) for item in assumptions_fixture["assumptions"]["roe_path"]]
-    terminal_roe = float(assumptions_fixture["assumptions"]["terminal_roe"])
-    terminal_growth = float(assumptions_fixture["assumptions"]["terminal_growth"])
-    payout = float(assumptions_fixture["assumptions"].get("payout_ratio", 0.5))
+    bank_assumptions = (assumptions_fixture or {}).get("assumptions") or {}
+    missing_named = [metric for metric in ("roe_path", "terminal_roe", "terminal_growth") if metric not in bank_assumptions or bank_assumptions.get(metric) in (None, [], ())]
+    if missing_named:
+        raise ValidationError(f"{cid}: bank valuation is missing/unresolved named assumptions: {', '.join(missing_named)}")
+    roe_path = [float(item) for item in bank_assumptions["roe_path"]]
+    terminal_roe = float(bank_assumptions["terminal_roe"])
+    terminal_growth = float(bank_assumptions["terminal_growth"])
+    payout = float(bank_assumptions.get("payout_ratio", 0.5))
     base = bank_residual_income(
         book_value_common_equity=book_equity,
         shares=shares,
@@ -789,6 +798,24 @@ def run_bank_valuation(
     }
 
 
+def _first_assumption_value(assumptions_fixture: dict, metric: str) -> float | None:
+    """Return the first explicit value for ``metric`` from an assumptions fixture, or None."""
+    values = ((assumptions_fixture or {}).get("assumptions") or {}).get(metric)
+    if isinstance(values, (list, tuple)):
+        for value in values:
+            if value is not None:
+                try:
+                    return float(value)
+                except (TypeError, ValueError):
+                    continue
+    elif values is not None:
+        try:
+            return float(values)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def run_reit_valuation(
     profile: dict,
     assumptions_fixture: dict,
@@ -799,12 +826,29 @@ def run_reit_valuation(
     cid = profile.get("company_id")
     actuals = profile["actuals"]
     reit = profile.get("reit_inputs") or {}
-    affo_multiple = float(assumptions_fixture["assumptions"]["affo_multiple"][0])
-    cap_rate = float(assumptions_fixture["assumptions"]["noi_cap_rate"][0])
-    net_income = float(reit.get("net_income_common", actuals.get("net_income", 0.0)))
+    # Named-input validation: a missing assumption must surface as a structured missing-input
+    # refusal naming the absent inputs, never as an unhandled KeyError/IndexError.
+    invalid_assumptions = []
+    affo_multiple = _first_assumption_value(assumptions_fixture, "affo_multiple")
+    cap_rate = _first_assumption_value(assumptions_fixture, "noi_cap_rate")
+    if affo_multiple is None or not math.isfinite(affo_multiple) or affo_multiple <= 0 or affo_multiple > 60:
+        invalid_assumptions.append("affo_multiple")
+    if cap_rate is None or not math.isfinite(cap_rate) or cap_rate <= 0 or cap_rate >= 0.5:
+        invalid_assumptions.append("noi_cap_rate")
+    if invalid_assumptions:
+        raise ValidationError(
+            f"{cid}: REIT valuation is missing/unresolved named assumptions: {', '.join(invalid_assumptions)} (require positive affo_multiple <= 60 and noi_cap_rate in (0, 0.5))"
+        )
+    net_income_raw = reit.get("net_income_common")
+    if net_income_raw is None:
+        net_income_raw = actuals.get("net_income")
+    if net_income_raw is None:
+        raise ValidationError(f"{cid}: REIT FFO requires reported FFO or real-estate depreciation; net_income_common is missing")
+    net_income = float(net_income_raw)
     reported_affo_raw = reit.get("reported_affo")
     reported_ffo = reit.get("reported_ffo")
-    adjusted_ebitda = float(reit.get("adjusted_ebitda", 0.0))
+    adjusted_ebitda_raw = reit.get("adjusted_ebitda")
+    adjusted_ebitda = float(adjusted_ebitda_raw) if adjusted_ebitda_raw is not None else 0.0
     # FFO from the sourced figures: use reported FFO when disclosed, else derive it
     # from net income plus real-estate depreciation less property-sale gains. Never
     # assume FFO == net income (which would ignore depreciation for every REIT).
@@ -1221,6 +1265,69 @@ def _wrap_specialized(template_id: str, result: dict, profile: dict) -> dict:
     }
 
 
+def _methodology_audit(result: dict, *, family: str, profile: dict, selected_template: str) -> dict:
+    """Expose selected vs executed methodology and named input availability for every result."""
+    executed_methods = [str(item.get("template_id")) for item in (result.get("methods") or []) if isinstance(item, dict) and item.get("template_id")]
+    refused = bool(result.get("refused") or result.get("valuation_status") == "refused")
+    executed_template = str(result.get("template_id") or (executed_methods[0] if executed_methods else selected_template))
+    if refused and not executed_methods:
+        executed_template = selected_template
+    required_inputs: list[str] = []
+    try:
+        from .library import build_template_registry  # pylint: disable=import-outside-toplevel
+
+        spec = build_template_registry().get(selected_template).spec
+        required_inputs = list(spec.required_inputs or [])
+    except (ValidationError, KeyError, AttributeError, TypeError):
+        required_inputs = []
+    missing_inputs = list(result.get("missing_inputs") or [])
+    if not missing_inputs and result.get("refused") and result.get("refusal_reason"):
+        reason_text = str(result.get("refusal_reason"))
+        if "missing_inputs:" in reason_text:
+            missing_inputs = [part for part in reason_text.split("missing_inputs:", 1)[1].split(",") if part]
+        elif "missing/unresolved named assumptions:" in reason_text:
+            missing_inputs = [part.strip() for part in reason_text.split("missing/unresolved named assumptions:", 1)[1].split(",") if part.strip()]
+    available_inputs = [item for item in required_inputs if item not in missing_inputs]
+    audit = {
+        "canonical_family": family,
+        "selected_methodology": selected_template,
+        "executed_methodology": executed_template,
+        "selected_equals_executed": bool(selected_template == executed_template or selected_template in executed_methods),
+        "selection_reason": (
+            f"canonical economic family '{family}' routes to specialized template '{selected_template}'"
+            if family != "operating"
+            else "canonical economic family 'operating' routes to consolidated FCFF DCF"
+        ),
+        "required_inputs": required_inputs,
+        "available_inputs": available_inputs,
+        "missing_inputs": missing_inputs,
+        "calculation_status": "refused_missing_inputs" if refused else ("computed_with_warnings" if result.get("warnings") else "computed"),
+        "defensible_fallback": None if not refused else "none: a missing named input produces an explicit refusal rather than a silent conventional DCF substitution",
+        "executed_methods": executed_methods,
+    }
+    return audit
+
+
+_SPECIALIZED_TEMPLATE_BY_FAMILY = {
+    "bank": "bank_residual_income",
+    "reit": "reit_nav_affo",
+    "insurer": "insurer_valuation",
+    "commodity": "commodity_normalized_cycle",
+    "utility": "regulated_utility_valuation",
+}
+
+
+def methodology_audit_for(profile: dict, result: dict) -> dict:
+    """Build the dispatch audit for any valuation result (including refusal envelopes)."""
+    archetype = str(profile.get("archetype") or "operating company")
+    family = canonical_family(archetype)
+    for extra in profile.get("archetype_tags") or []:
+        if family == "operating":
+            family = canonical_family(extra)
+    selected = _SPECIALIZED_TEMPLATE_BY_FAMILY.get(family, "consolidated_fcff_dcf")
+    return _methodology_audit(result, family=family, profile=profile, selected_template=selected)
+
+
 def value_company(
     profile: dict,
     cost_cap: dict,
@@ -1245,12 +1352,18 @@ def value_company(
     for extra in profile.get("archetype_tags") or []:
         if family == "operating":
             family = canonical_family(extra)
+
+    def _audited(result: dict) -> dict:
+        result = dict(result)
+        result["methodology_audit"] = methodology_audit_for(profile, result)
+        return result
+
     if family == "bank":
         if "stockholders_equity" not in profile.get("actuals", {}) or "roe_path" not in assumptions_fixture.get("assumptions", {}):
             raise ValidationError("bank archetype requires common equity and an explicit ROE path; refusing generic DCF fallback")
-        return run_bank_valuation(profile, cost_cap, assumptions_fixture, valuation_assumptions_all, ai_validation)
+        return _audited(run_bank_valuation(profile, cost_cap, assumptions_fixture, valuation_assumptions_all, ai_validation))
     if family == "reit":
-        return run_reit_valuation(profile, assumptions_fixture, valuation_assumptions_all, ai_validation)
+        return _audited(run_reit_valuation(profile, assumptions_fixture, valuation_assumptions_all, ai_validation))
     tags = {family}
     if profile.get("require_specialized"):
         # Caller opted into specialized routing (analyze path). If the family is
@@ -1258,8 +1371,9 @@ def value_company(
         # running an operating DCF on a specialized business.
         specialized = _run_specialized_if_applicable(profile, tags, cost_cap, assumptions_fixture, valuation_assumptions_all, ai_validation, family=family)
         if specialized is not None:
-            return specialized
-        return _specialized_refusal(profile.get("company_id"), f"{family}_specialized", ["applicable_specialized_inputs"], dict(profile.get("specialized_inputs") or {}))
+            return _audited(specialized)
+        refusal = _specialized_refusal(profile.get("company_id"), f"{family}_specialized", ["applicable_specialized_inputs"], dict(profile.get("specialized_inputs") or {}))
+        return _audited(refusal)
     # Not opted in (e.g. the valuation-case demo intentionally models a commodity
     # producer with a consolidated DCF): run the operating DCF, but disclose that a
     # specialized family was present.
@@ -1267,15 +1381,17 @@ def value_company(
         raise ValidationError(f"{family} valuation requires either specialized inputs or validated operating forecast assumptions")
     if not base_assumptions:
         raise ValidationError("operating company valuation requires validated forecast assumptions")
-    return run_operating_valuation(
-        profile,
-        cost_cap,
-        base_assumptions,
-        assumptions_fixture,
-        valuation_assumptions_all,
-        evidence_by_id,
-        peer_metrics,
-        ai_validation,
-        horizon,
-        dependency_schedule_provider=dependency_schedule_provider,
+    return _audited(
+        run_operating_valuation(
+            profile,
+            cost_cap,
+            base_assumptions,
+            assumptions_fixture,
+            valuation_assumptions_all,
+            evidence_by_id,
+            peer_metrics,
+            ai_validation,
+            horizon,
+            dependency_schedule_provider=dependency_schedule_provider,
+        )
     )

@@ -1322,38 +1322,38 @@ class StructuredGuidanceForecastTests(unittest.TestCase):
         self.assertEqual(forecast["basis_kind"], "structured_guidance")
         self.assertEqual(forecast["source_kind"], "structured_guidance")
         self.assertEqual(forecast["confidence"], "medium")
-        self.assertEqual(forecast["revenue_growth"], [0.12, 0.12, 0.12])
+        self.assertEqual(forecast["revenue_growth"], [0.12, 0.075, 0.0525])
         self.assertEqual(forecast["operating_margin"], [0.24, 0.24, 0.24])
         self.assertEqual(forecast["ebit_margin"], [0.24, 0.24, 0.24])
         self.assertEqual(forecast["margin_basis_kind"], "structured_guidance")
         self.assertEqual(forecast["provenance"]["margin"]["evidence_ids"], ["G2"])
-        self.assertTrue(any("single-period guidance is broadcast" in item for item in forecast["limitations"]))
+        self.assertTrue(any("applies to forecast year 2026 only" in item or "damp" in item for item in forecast["limitations"]))
 
         rows, meta = apply_driver_forecast(assumptions=self._assumptions(), driver_forecast=forecast)
         self.assertTrue(meta["applied"])
         self.assertEqual(meta["applied_metrics"], ["revenue_growth", "ebit_margin"])
-        self.assertEqual(rows[0]["values"], [0.12, 0.12, 0.12])
+        self.assertEqual(rows[0]["values"], [0.12, 0.075, 0.0525])
         self.assertEqual(rows[1]["values"], [0.24, 0.24, 0.24])
         self.assertEqual(meta["margin_prior_values"], [0.18, 0.18, 0.18])
         rows2, meta2 = apply_driver_forecast(assumptions=rows, driver_forecast=forecast)
         self.assertFalse(meta2["applied"])
         self.assertTrue(meta2["already_applied"])
         self.assertTrue(meta2["margin_already_applied"])
-        self.assertEqual(rows2[0]["values"], [0.12, 0.12, 0.12])
+        self.assertEqual(rows2[0]["values"], [0.12, 0.075, 0.0525])
         self.assertEqual(rows2[1]["values"], [0.24, 0.24, 0.24])
 
     def test_commitment_range_midpoint_and_nested_management_guidance(self):
         guidance = {"management_guidance": {"forward_guidance": {"revenue_growth": {"period": "FY2026", "low": 0.08, "high": 0.12, "unit": "pct", "currency": "USD", "source_evidence_ids": ["M1"]}}}}
         forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, management_guidance=guidance)
         self.assertTrue(forecast["available"])
-        self.assertEqual(forecast["revenue_growth"], [0.10, 0.10])
+        self.assertEqual(forecast["revenue_growth"], [0.10, 0.065])
         self.assertEqual(forecast["evidence_ids"], ["M1"])
 
     def test_revenue_level_guidance_conversion_and_currency_refusal(self):
         guidance = {"by_metric": {"revenue": {"period": "FY2026", "next_period_low": 1.1, "next_period_high": 1.2, "midpoint": 1.15, "unit": "bn", "currency": "USD", "evidence_ids": ["G3"]}}}
         forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
         self.assertTrue(forecast["available"])
-        self.assertEqual(forecast["revenue_growth"], [0.15, 0.15])
+        self.assertEqual(forecast["revenue_growth"], [0.15, 0.09])
         self.assertEqual(forecast["provenance"]["revenue"]["growth_kind"], "revenue_level_guidance")
 
         mismatched = {"by_metric": {"revenue": {"period": "FY2026", "midpoint": 1.15, "unit": "bn", "currency": "EUR", "evidence_ids": ["G3"]}}}
@@ -1365,7 +1365,7 @@ class StructuredGuidanceForecastTests(unittest.TestCase):
         scaled_history = [{"period_end": "2025-12-31", "revenue": 1000.0, "currency": "USD"}]
         scaled = propose_driver_forecast(drivers=self._base_drivers(), history=scaled_history, horizon=2, forward_guidance=guidance)
         self.assertTrue(scaled["available"])
-        self.assertEqual(scaled["revenue_growth"], [0.15, 0.15])
+        self.assertEqual(scaled["revenue_growth"], [0.15, 0.09])
         self.assertTrue(any("scale-reconciled" in item for item in scaled["limitations"]))
 
     def test_historical_commitments_do_not_block_pending_forward_guidance(self):
@@ -1378,7 +1378,7 @@ class StructuredGuidanceForecastTests(unittest.TestCase):
         }
         forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
         self.assertTrue(forecast["available"])
-        self.assertEqual(forecast["revenue_growth"], [0.12, 0.12])
+        self.assertEqual(forecast["revenue_growth"], [0.12, 0.075])
         self.assertEqual(forecast["evidence_ids"], ["P1"])
 
     def test_incomparable_guidance_is_refused(self):
@@ -1469,7 +1469,7 @@ class StructuredGuidanceForecastTests(unittest.TestCase):
         self.assertEqual(meta["applied_metrics"], ["revenue_growth"])
         self.assertTrue(meta["margin_refused"])
         self.assertIn("ebit_margin_assumption_row_missing", meta["reasons"])
-        self.assertEqual(rows[0]["values"], [0.12, 0.12])
+        self.assertEqual(rows[0]["values"], [0.12, 0.075])
 
     def test_segment_guidance_weighting_and_incomplete_coverage(self):
         segment_financials = _segments(

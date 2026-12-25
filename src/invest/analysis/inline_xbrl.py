@@ -413,6 +413,7 @@ def extract_inline_xbrl_facts(
                 "sign": attrs.get("sign"),
                 "format": attrs.get("format"),
                 "fact_id": fact_id or None,
+                "label_hint": _label_hint_from_html(text, item.get("position", 0)),
                 "order": len(facts),
                 "position": item["position"],
                 "locator": " ".join(locator_parts),
@@ -460,6 +461,11 @@ _FLOW_KEYS = {
     "depreciation_amortization_inline",
 }
 _INSTANT_KEYS = {
+    "short_term_borrowings",
+    "short_term_securitization_borrowings",
+    "long_term_debt_current",
+    "long_term_debt_noncurrent",
+    "long_term_debt_total",
     "content_liabilities",
     "content_liabilities_current",
     "content_liabilities_noncurrent",
@@ -500,6 +506,15 @@ _SEGMENT_AXIS_HINTS = (
 )
 
 
+def _label_hint_from_html(text: str, position: int) -> str:
+    """Return nearby plain-text label preceding an inline fact (for ambiguous/extension tags)."""
+    prefix = text[max(0, position - 1600) : position]
+    plain = re.sub(r"<[^>]+>", " ", prefix)
+    plain = re.sub(r"&#?\w+;|&nbsp;", " ", plain)
+    plain = re.sub(r"\s+", " ", plain).strip()
+    return plain[-220:]
+
+
 def _norm_local(concept: str) -> str:
     local = str(concept or "").split(":")[-1]
     return re.sub(r"[^a-z0-9]", "", local.lower())
@@ -524,7 +539,72 @@ def _classify_accounting(norm: str, fact: dict) -> str | None:
         if "percentage" in norm or "percent" in norm:
             return None
         return "rpo"
-    # Content cash (explicit cash/payments semantics) before accrued additions.
+    # Debt components from balance-sheet line labels/tags. Only balance-sheet debt concepts
+    # qualify; cash-flow proceeds/repayments, maturity schedules, hedges, facilities, leases and
+    # rate/disclosure tags are excluded before any label hint is consulted.
+    label_lower = str(fact.get("label_hint") or "").lower()
+    debt_context = any(token in norm for token in ("debt", "borrow", "secured"))
+    debt_excluded = any(
+        token in norm
+        for token in (
+            "proceeds",
+            "repayment",
+            "maturit",
+            "issuance",
+            "facility",
+            "fairvalue",
+            "hedg",
+            "disposalgroup",
+            "weighted",
+            "interestrate",
+            "lineofcredit",
+            "availableforsale",
+            "securities",
+            "collateral",
+            "pledge",
+            "covenant",
+            "repurchase",
+            "conversion",
+            "gain",
+            "loss",
+            "discount",
+            "premium",
+            "expense",
+            "income",
+            "value",
+            "offering",
+            "creditagreement",
+            "maximum",
+            "remaining",
+        )
+    )
+    if debt_context and not debt_excluded:
+        if norm in {"shorttermborrowings", "shorttermdebt", "shorttermloans"}:
+            return "short_term_borrowings"
+        if norm in {
+            "longtermdebtandfinanceleasesnoncurrent",
+            "longtermdebtandcapitalleaseobligationsnoncurrent",
+            "longtermdebtnoncurrent",
+        }:
+            return "long_term_debt_noncurrent"
+        if norm in {"longtermdebtandfinanceleasescurrent", "longtermdebtandcapitalleaseobligationscurrent", "longtermdebtcurrent"}:
+            return "long_term_debt_current"
+        if norm in {"longtermdebtandfinanceleases", "longtermdebtandcapitalleaseobligations", "longtermdebt", "longtermborrowings"}:
+            return "long_term_debt_total"
+        if norm == "secureddebt" and "securitization" in label_lower and "borrow" in label_lower:
+            return "short_term_securitization_borrowings"
+        if "securitization" in label_lower and "borrow" in label_lower and "short-term" in label_lower:
+            return "short_term_securitization_borrowings"
+        if "including current portion" in label_lower and ("long-term" in label_lower or "long term" in label_lower):
+            return "long_term_debt_total"
+        if "current portion" in label_lower and ("long-term" in label_lower or "long term" in label_lower):
+            return "long_term_debt_current"
+        if ("short-term borrowing" in label_lower or "short term borrowing" in label_lower or "short-term debt" in label_lower) and "securitization" not in label_lower:
+            return "short_term_borrowings"
+        if ("long-term borrowing" in label_lower or "long term borrowing" in label_lower or "long-term debt" in label_lower) and not any(
+            token in label_lower for token in ("current portion", "maturit", "issuance", "fair value", "carrying", "weighted", "rate")
+        ):
+            return "long_term_debt_noncurrent"
     if "content" in norm and ("cashpaid" in norm or "cashpayment" in norm or "payment" in norm):
         if "addition" in norm:
             return "content_cash_additions"

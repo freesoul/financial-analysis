@@ -268,13 +268,20 @@ def _conditions_context(conditions: dict, market: dict) -> dict:
 
 
 def make_research_config(depth: str) -> ResearchConfig:
-    """Build bounded research executor/planner configuration for quick/standard/deep depth."""
+    """Build bounded research executor/planner configuration for quick/standard/deep depth.
+
+    Annual reports (10-K/20-F) are frequently 10-25 MB of inline-XBRL HTML. A smaller byte
+    ceiling silently skipped the entire annual filing at quick depth (and ASML's 20-F at
+    standard depth), losing the business description, segment/geography notes and guidance.
+    The document ceiling therefore accommodates complete primary annual reports while snippet
+    extraction remains bounded.
+    """
     depth = (depth or "standard").lower()
     if depth == "quick":
-        return ResearchConfig(max_requests=4, max_items_per_request=3, max_news_items=2, max_http_requests=12, max_document_bytes=8_000_000, max_snippet_chars=1200)
+        return ResearchConfig(max_requests=4, max_items_per_request=3, max_news_items=2, max_http_requests=12, max_document_bytes=32_000_000, max_snippet_chars=1200)
     if depth == "deep":
-        return ResearchConfig(max_requests=10, max_items_per_request=6, max_news_items=5, max_http_requests=28, max_document_bytes=18_000_000, max_snippet_chars=1600)
-    return ResearchConfig(max_requests=7, max_items_per_request=4, max_news_items=3, max_http_requests=20, max_document_bytes=14_000_000, max_snippet_chars=1400)
+        return ResearchConfig(max_requests=10, max_items_per_request=6, max_news_items=5, max_http_requests=28, max_document_bytes=48_000_000, max_snippet_chars=1600)
+    return ResearchConfig(max_requests=7, max_items_per_request=4, max_news_items=3, max_http_requests=20, max_document_bytes=40_000_000, max_snippet_chars=1400)
 
 
 def initial_research_requests(company_id: str, depth: str = "standard") -> list[dict]:
@@ -351,6 +358,8 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
                 "share count",
             ],
             "max_items": 4,
+            "max_filings": 3,
+            "diversify_forms": True,
             "reason": "Compare management guidance and outlook (incl. ARR/RPO/bookings/segment and margin metrics) with historical delivery.",
             "expected_evidence": "guidance ranges/floors/ceilings by metric and basis, multi-year targets, backlog/visibility",
         },
@@ -371,6 +380,8 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
             "forms": ["10-Q", "8-K", "6-K"],
             "query_terms": ["revenue", "net sales", "operating income", "net income", "quarter", "first nine months", "interim", "outlook", "guidance", "ARR", "remaining performance obligations", "subscription revenue"],
             "max_items": 4,
+            "max_filings": 2,
+            "diversify_forms": True,
             "reason": "Acquire latest interim financial results and subsequent material developments.",
             "expected_evidence": "quarterly/period revenue, profit, guidance updates",
         },
@@ -467,12 +478,13 @@ def initial_research_requests(company_id: str, depth: str = "standard") -> list[
     return base
 
 
-def _catalog(company_id: str, identity: dict, peers: dict) -> dict:
+def _catalog(company_id: str, identity: dict, peers: dict, annual_filing: dict | None = None) -> dict:
     companies = {
         company_id: {
             "name": identity.get("name") or company_id,
             "tickers": identity.get("tickers") or [identity.get("ticker")],
             "cik": str(identity.get("cik")),
+            "known_filings": [annual_filing] if isinstance(annual_filing, dict) and annual_filing else [],
             "reporting_currency": "unknown",
             "region": "unknown",
             "sector_id": "unknown",
@@ -563,7 +575,7 @@ def run_initial_acquisition(
     history = company_inputs.get("history", [])
     facts = _fact_evidence(company_id, str(identity.get("tickers", [identity.get("ticker")])[0]), company_inputs, history, market, financial_package["reporting_currency"])
     peer_facts = _peer_evidence(peers)
-    catalog = _catalog(company_id, identity, peers)
+    catalog = _catalog(company_id, identity, peers, annual_filing=company_inputs.get("annual_filing"))
     requests = initial_research_requests(company_id, depth)
     # Shared conditions evidence is reused through the same executor route.
     requests.append(

@@ -126,13 +126,17 @@ _PCT_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:%|percent\b)", re.IGN
 _BPS_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:bps|basis\s+points?)\b", re.IGNORECASE)
 _PP_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*percentage\s+points?\b", re.IGNORECASE)
 _UNIT = r"(billion|million|bn|mn|b|m)"
-_ABS_RE = re.compile(rf"\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b", re.IGNORECASE)
+_CURRENCY = r"[€$£¥]"
+_ABS_RE = re.compile(rf"(?:{_CURRENCY})?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b", re.IGNORECASE)
 _ABS_RANGE_RE = re.compile(
-    rf"(?:between|from|of|approximately|about|around|~)?\s*\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}?\s*(?:to|-|\u2013|and)\s*\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b",
+    rf"(?:between|from|of|approximately|about|around|~)?\s*(?:{_CURRENCY})?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}?\s*(?:to|-|\u2013|\u2014|and)\s*(?:{_CURRENCY})?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b",
     re.IGNORECASE,
 )
-_PLAIN_USD_RANGE_RE = re.compile(r"\$\s*(-?\d+(?:\.\d+)?)\s*(?:to|-|\u2013|and)\s*\$?\s*(-?\d+(?:\.\d+)?)\b", re.IGNORECASE)
-_PLAIN_USD_RE = re.compile(r"\$\s*(-?\d+(?:\.\d+)?)\b", re.IGNORECASE)
+_PLAIN_CURRENCY_RANGE_RE = re.compile(rf"(?:{_CURRENCY})\s*(-?\d+(?:\.\d+)?)\s*(?:to|-|\u2013|\u2014|and)\s*(?:{_CURRENCY})?\s*(-?\d+(?:\.\d+)?)\b", re.IGNORECASE)
+_PLAIN_CURRENCY_RE = re.compile(rf"(?:{_CURRENCY})\s*(-?\d+(?:\.\d+)?)\b", re.IGNORECASE)
+# Backwards-compatible aliases used by EPS parsing paths.
+_PLAIN_USD_RANGE_RE = _PLAIN_CURRENCY_RANGE_RE
+_PLAIN_USD_RE = _PLAIN_CURRENCY_RE
 _MIN_QUALIFIER_RE = re.compile(r"(?:at\s+least|no\s+less\s+than|minimum\s+of)\s*$", re.IGNORECASE)
 _MAX_QUALIFIER_RE = re.compile(r"(?:at\s+most|no\s+more\s+than|up\s+to|not\s+more\s+than)\s*$", re.IGNORECASE)
 _MIN_SUFFIX_RE = re.compile(r"^\s*(?:\+|or\s+(?:more|greater|higher|better))", re.IGNORECASE)
@@ -141,7 +145,8 @@ _APPROX_QUALIFIER_RE = re.compile(r"(?:about|approximately|around|roughly|near|~
 _BILLION_CUR = re.compile(
     r"(?:revenue|net sales|sales|total revenue|subscription revenue|segment revenue"
     r"|annualized recurring revenue|\barr\b|remaining performance obligations|\brpo\b|bookings"
-    r"|capex|capital expenditures|free cash flow|operating cash flow|operating income|earnings per share|\beps\b)",
+    r"|capex|capital expenditures|free cash flow|operating cash flow|operating income|earnings per share|\beps\b"
+    r"|net income|net earnings|net profit)",
     re.IGNORECASE,
 )
 # A forward-looking setting keeps the same period basis for the following figures.
@@ -214,6 +219,8 @@ def _normalise_metric(text: str) -> str | None:
         return "operating_cash_flow"
     if re.search(r"capital\s+expenditures?|\bcapex\b", label):
         return "capex"
+    if re.search(r"\bnet\s+(?:income|earnings|profit)\b", label) and not re.search(r"\b(?:growth|grow|grows|growing)\b", label):
+        return "net_income"
     if re.search(r"operating\s+(?:income|profit)|\bebit\b", label):
         return "operating_income"
     if re.search(r"\brevenue\b|net\s+sales|total\s+revenue", label):
@@ -297,6 +304,7 @@ _CURRENCY_METRICS = frozenset(
         "current_remaining_performance_obligations",
         "bookings",
         "segment_revenue",
+        "net_income",
     }
 )
 _COUNT_METRICS = frozenset({"share_count", "diluted_share_count"})
@@ -326,6 +334,11 @@ def _blank_value() -> dict:
     return {"low": None, "high": None, "unit": None, "bound": None, "directional": False}
 
 
+def _normalise_decimal_commas(text: str) -> str:
+    """Convert decimal-comma notation (4,5 / 12,5%) without touching thousands separators."""
+    return re.sub(r"(?<=\d),(\d{1,2})(?=\D|$)", r".\1", str(text or ""))
+
+
 def _parse_guidance_value(text: str, metric: str | None = None) -> dict:
     """Parse a numeric guidance phrase into ``{low, high, unit, bound, directional}``.
 
@@ -337,6 +350,9 @@ def _parse_guidance_value(text: str, metric: str | None = None) -> dict:
     """
     pct_metric = metric in _PCT_METRICS
     currency_metric = metric in _CURRENCY_METRICS
+    # Normalise decimal-comma notation ("44,5 billion") without touching thousands separators
+    # (three digits after the comma are never a decimal part).
+    text = _normalise_decimal_commas(str(text or ""))
     dollar_context = bool(_BILLION_CUR.search(text))
     value = _blank_value()
     if pct_metric:
@@ -425,12 +441,37 @@ def _pct_from(groups: tuple) -> tuple[float | None, float | None, str | None]:
     return min(low, high), max(low, high), "pct"
 
 
-_RESULT_CUES = ("announced the following results", "today announced", "reported revenues", "results for the", "compared to the corresponding period")
+_STRONG_RESULT_CUES = (
+    "announced the following results",
+    "today announced",
+    "reported revenues",
+    "reported net sales",
+    "results for the",
+)
+_RESULT_CUES = (*_STRONG_RESULT_CUES, "compared to the corresponding period", "compared with the corresponding period")
 
 
 def _is_result_statement(text: str) -> bool:
     low = text.lower()
-    return any(cue in low for cue in _RESULT_CUES)
+    if any(cue in low for cue in _STRONG_RESULT_CUES):
+        return True
+    if _looks_like_guidance(text):
+        return False
+    if any(cue in low for cue in _RESULT_CUES):
+        return True
+    # Reported historical result: "Net sales and revenues decreased 2%, to $12.115 billion,
+    # for the fourth quarter of 2026" must never be turned into future guidance merely because
+    # it appears in an earnings release that also contains guidance.
+    if re.search(
+        r"\b(?:net\s+sales(?:\s+and\s+revenues)?|revenues?|net\s+income|earnings|sales)\b"
+        r"[^.;]{0,100}\b(?:increased|decreased|rose|fell|declined|grew|improved|reduced|totaled|totalled|was|were)\b",
+        low,
+    ) and re.search(r"\b(?:for|in)\s+the\s+(?:first|second|third|fourth)\s+quarter\b|\b(?:full[- ]year|fiscal)\s+(?:20\d{2}|\d{4})\b|\b20\d{2}\s+results\b", low):
+        return True
+    return bool(
+        re.search(r"\b(?:quarter|full[- ]year|fiscal\s+year)\s+(?:ended|results?)\b", low)
+        and re.search(r"\b(?:was|were|totaled|totalled|compared\s+(?:with|to)|versus)\b", low)
+    )
 
 
 def _looks_like_guidance(text: str) -> bool:
@@ -445,7 +486,7 @@ _METRIC_LABELS = (
     "diluted share count|share count|tax rate|bookings|arr|rpo|"
     "revenue|net sales|total revenue|"
     "gross margin|operating margin|operating expenses|earnings per share|eps|free cash flow|fcf|operating cash flow|"
-    "capital expenditures|capex|operating income|operating profit"
+    "capital expenditures|capex|operating income|operating profit|net income|net earnings|net profit"
 )
 _METRIC_LABEL_RE = re.compile(rf"(?=\b(?:{_METRIC_LABELS})\b(?:\s+between|\s+of|\s+growth|\s*$|\s+in))", re.IGNORECASE)
 _METRIC_WORD_RE = re.compile(rf"\b(?:{_METRIC_LABELS})\b", re.IGNORECASE)
@@ -643,13 +684,15 @@ _IMMEDIATE_ACTUAL_BEFORE_RE = re.compile(
     r"(?:revenue|sales|earnings|income|cash flow|arr|annualized recurring revenue|annualised recurring revenue|eps|bookings)"
     r"[^.;:]{0,25}(?:of|was|were|at|hit|reached)?\s*$"
     r"|\b(?:was|were)\s+$"
+    r"|\b(?:increased|decreased|rose|fell|declined|grew|improved|reduced|expanded|contracted)\b[^.;:]{0,100}\b(?:to|by)\s+$"
     r"|\bexiting\s+the\s+(?:quarter|year|period)\s+was\s+$"
     r"|\b(?:exceeds?|triples?|totaled|totalled)\s+$)",
     re.IGNORECASE,
 )
 _IMMEDIATE_FORWARD_BEFORE_RE = re.compile(
     r"(?:\b(?:targets?|guidance|outlook|forecast)\b[^:]{0,60}:\s*[^.;:]{0,60}$"
-    r"|\b(?:expect|expects|expected|plan|plans|project|projects|guidance|outlook|forecast)\b[^.;:]{0,60}(?:of|at|between|from|to|approximately|about)\s+$)",
+    r"|\b(?:expect|expects|expected|plan|plans|project|projects|guidance|outlook|forecast)\b[^.;:]{0,60}(?:of|at|between|from|to|approximately|about)\s+$"
+    r"|\b(?:expect|expects|expected|plan|plans|project|projects|guidance|outlook|forecast)\b[^.;:]{0,60}\bto\s+(?:exceed|reach|hit|be)\s+$)",
     re.IGNORECASE,
 )
 
@@ -851,6 +894,7 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
         context_period = None
         context_guidance = False
         for sentence in sentence_iter:
+            sentence = _normalise_decimal_commas(sentence)
             # A new "guidance for ... quarter/year" opener updates the period for following figures.
             opener = _guidance_setting_period(sentence)
             if opener:

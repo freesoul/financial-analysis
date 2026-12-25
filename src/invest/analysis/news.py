@@ -771,10 +771,38 @@ def _relevance(records: list[dict]) -> str:
 _EVENT_CATEGORIES = (
     (
         "tariff_trade",
-        re.compile(r"\btariffs?|export controls?|sanctions?|customs duties|trade restrictions?\b", re.IGNORECASE),
+        re.compile(r"\btariffs?|sanctions?|customs duties|trade restrictions?\b", re.IGNORECASE),
         ["cross-border trade cost / market-access channel"],
         ["revenue", "cost_of_revenue", "operating_margin"],
         ["official rule schedule and effective date", "issuer filing geography/product disclosure"],
+    ),
+    (
+        "termination_fee",
+        re.compile(r"\btermination\s+fee\b|\bbreak[- ]?up\s+fee\b|\btermination\s+payment\b", re.IGNORECASE),
+        ["one-time contractual termination fee / deal-break cash channel"],
+        ["cash", "net_income", "operating_income", "deferred_tax"],
+        ["issuer 8-K/6-K disclosure", "termination fee amount, payer/payee, payment date and accounting classification"],
+    ),
+    (
+        "asset_disposal",
+        re.compile(r"\bdivest\w*|\basset\s+sale\b|\bsale\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|division|property|properties|plant|facility)\b|\b(?:disposal|sale)\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|property|plant|facility)\b", re.IGNORECASE),
+        ["portfolio / asset sale proceeds and earnings deconsolidation channel"],
+        ["assets", "cash", "revenue", "operating_income"],
+        ["purchase agreement disclosure", "closing and gain/loss disclosure in next filing"],
+    ),
+    (
+        "insurance_recovery",
+        re.compile(r"\binsurance\s+recover\w*|\binsurance\s+proceeds?\b", re.IGNORECASE),
+        ["one-time insurance recovery / loss mitigation channel"],
+        ["cash", "operating_income", "other_income"],
+        ["insurer or issuer disclosure clarifying recurring versus one-time recovery"],
+    ),
+    (
+        "export_restriction",
+        re.compile(r"\bexport\s+control\w*|\bexport\s+restriction\w*|\bexport\s+ban\b", re.IGNORECASE),
+        ["market access / licensing restriction and supply-chain channel"],
+        ["revenue", "operating_costs", "geographic_mix"],
+        ["regulator rule or license update", "segment revenue and geographic mix in next filing"],
     ),
     (
         "contract_award",
@@ -952,6 +980,20 @@ def _enrichment(records: list[dict], *, verdict: str, relevance: str, terms: dic
         "counterevidence_status": "found_in_supplied_records" if counterevidence else "none_found_in_supplied_records",
         "monitoring_indicators": indicators,
         "lifecycle_stage": lifecycle,
+        "accounting_treatment": (
+            {
+                "classification": "exceptional_or_one_time_candidate",
+                "recurring_income": False if category in {"termination_fee", "asset_disposal", "insurance_recovery"} else None,
+                "normalization_guidance": (
+                    "Treat as a one-time/exceptional item candidate only when the primary disclosure supports that classification; "
+                    "verify cash timing, tax treatment, payer/payee direction and whether historical or forecast operating earnings already include it. "
+                    "Do not annualize and do not adjust reported results without the primary source disclosure."
+                ),
+                "requires_primary_source_for_adjustment": True,
+            }
+            if category in {"termination_fee", "asset_disposal", "insurance_recovery", "litigation_regulatory", "workforce_restructuring", "export_restriction"}
+            else None
+        ),
         "_rank": 0 if verdict in {"irrelevant", "stale"} else rank,
     }
 
