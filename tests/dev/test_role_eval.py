@@ -73,6 +73,12 @@ class RolePromptBuildTests(unittest.TestCase):
         self.assertGreater(prompt["max_output_tokens"], 1400)
         self.assertEqual(prompt["reasoning_effort"], "low")
 
+    def test_classification_prompt_uses_production_template_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt = build_classification_prompt_from_report(self._write(tmp), ticker="TST")
+        # Production passes the valuation-template registry ids, not the archetype vocabulary.
+        self.assertIn("consolidated_fcff_dcf", prompt["user"])
+
     def test_company_role_prompt_from_frozen_report_uses_compact_context(self):
         with tempfile.TemporaryDirectory() as tmp:
             prompt = build_company_role_prompt_from_report(self._write(tmp), "red_flags", ticker="TST")
@@ -110,6 +116,12 @@ class RoleEvaluationTests(unittest.TestCase):
         self.assertEqual(tokens["typical_tokens"], 300)
         self.assertEqual(tokens["conservative_tokens"], 1200 // 3 + 64)
         self.assertGreater(estimate_cost("a" * 4000, "", 1000)["estimated_cost_eur"], 0.0)
+
+    def test_live_call_is_budget_guarded_and_never_makes_a_paid_call_at_zero_budget(self):
+        report = run_role(self._prompt(), live=True, budget_eur=0.0)
+        self.assertTrue(report["live"])
+        # Either no API key or the budget guard refuses before any transport call.
+        self.assertIn("live_error", report)
 
     def test_recorded_validation_uses_prompt_refs(self):
         prompt = self._prompt()

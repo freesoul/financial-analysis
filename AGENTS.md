@@ -99,7 +99,7 @@ answers a specific question offline evidence cannot, and never repeat paid work 
 - **L3 full offline pipeline replay** — the real `invest analyze` pipeline against a recorded dev cache:
   `INVEST_OFFLINE=1 python -m invest analyze TICKER --offline --cache-dir .cache/invest/dev/analyze --as-of <ISO> --research-depth <quick|standard|deep>`;
   target <15s (measured ~2s for ADBE standard / NFLX deep).
-- **L4 full regression** — `scripts/run-tests.sh -j 8` (132 modules, ~8s) at meaningful boundaries and before completion.
+- **L4 full regression** — `scripts/run-tests.sh -j 8` (136 modules, ~8s) at meaningful boundaries and before completion.
 - **L5 live acceptance** — only for uncertainty offline validation cannot resolve. Record ONCE into a persistent
   dev cache (`.cache/invest/dev/analyze`) and replay offline afterwards for every subsequent iteration.
 

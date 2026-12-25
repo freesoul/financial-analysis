@@ -2,10 +2,12 @@
 """Command-line entry points for offline cases, coverage, identity and replay."""
 
 import argparse
+import contextlib
 import copy
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -2059,6 +2061,20 @@ def _resolve_analyze_cache_dirs(args) -> tuple[Path, Path]:
     return base, ai_cache
 
 
+def _analyze_result_cache_root(args, base_cache: Path, usage_root: Path) -> Path | None:
+    """Resolve the AI result-cache root for `invest analyze` (isolated from the persistent cache on demand).
+
+    - ``--refresh``: ``None`` (cold AI experiment; no result-cache reuse and nothing persisted);
+    - explicit ``--cache-dir``: ``base_cache`` (the experiment's own result cache);
+    - default persistent cache: ``usage_root`` (shared with the persistent usage ledger).
+    """
+    if getattr(args, "refresh", False):
+        return None
+    if getattr(args, "cache_dir", None):
+        return base_cache
+    return usage_root
+
+
 def _handle_analyze(args) -> None:
     """Run unified generic research and valuation for one or more arbitrary tickers."""
     run_started = time.monotonic()
@@ -2080,16 +2096,21 @@ def _handle_analyze(args) -> None:
     base_cache, ai_cache = _resolve_analyze_cache_dirs(args)
     ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
     usage_root = Path(_default_cache_dir())
+    # Result-cache isolation: --refresh is a cold AI experiment (no reuse, nothing persisted); an explicit
+    # --cache-dir keeps its AI result cache inside that experiment dir; the default persistent cache shares
+    # the global result cache with the usage ledger.
+    result_cache_root = _analyze_result_cache_root(args, base_cache, usage_root)
     ai_client = OpenAIClient(
         api_key=env("OPENAI_API_KEY"),
         budget_eur=args.budget_eur,
         http=ai_http,
         cache_dir=ai_cache,
         usage_root=usage_root,
+        result_cache_root=result_cache_root,
         max_calls=getattr(args, "max_ai_calls", None),
     )
     ai_client.as_of_cutoff = as_of.isoformat() if as_of is not None else None
-    if getattr(args, "no_ai_cache", False):
+    if getattr(args, "no_ai_cache", False) or args.refresh:
         ai_client.use_result_cache = False
     stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
     refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
@@ -2098,6 +2119,10 @@ def _handle_analyze(args) -> None:
     results = []
     errors = []
     for ticker in tickers:
+        # Selective refresh: acquire the ticker into a fresh scope (outside the persistent cache), then merge
+        # the refreshed responses into the canonical ticker dir on success; other tickers' caches untouched.
+        selective_refresh = ticker in refresh_tickers and not args.refresh
+        ticker_cache = Path(tempfile.mkdtemp(prefix=f"invest_refresh_{ticker.lower()}_")) if selective_refresh else base_cache / ticker.lower()
         try:
             result = analyze_ticker(
                 ticker,
@@ -2107,16 +2132,20 @@ def _handle_analyze(args) -> None:
                 research_depth=args.research_depth,
                 budget_eur=args.budget_eur,
                 refresh=False,
-                cache_dir=(
-                    Path(tempfile.mkdtemp(prefix=f"invest_refresh_{ticker.lower()}_", dir=str(base_cache))) if (ticker in refresh_tickers and not args.refresh) else base_cache / ticker.lower()
-                ),
+                cache_dir=ticker_cache,
                 ai_client=ai_client,
                 stability_runs=args.stability_runs if ticker in stability_tickers else 0,
                 stability_budget_eur=args.stability_budget,
             )
             results.append(result)
+            if selective_refresh:
+                with contextlib.suppress(OSError):
+                    shutil.copytree(ticker_cache, base_cache / ticker.lower(), dirs_exist_ok=True)
         except (ValidationError, ProviderError, EvidenceError, ValueError, KeyError, OSError) as exc:
             errors.append({"ticker": ticker, "error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            if selective_refresh:
+                shutil.rmtree(ticker_cache, ignore_errors=True)
     usage = ai_client.usage_summary()
     stability_calls = 0
     stability_cost_eur = 0.0

@@ -326,12 +326,15 @@ class CachedHttpClient:
         self.sleep = sleep
         self._monotonic = monotonic
         self.policies = policies or {}
-        self.quota_path = quota_path or (cache_dir / "quotas.json" if cache_dir is not None else None)
+        # Hermetic offline replay is read-only for cache metadata: metrics stay in-memory and quota counters
+        # are not persisted/consumed (no external call is possible).
+        offline_replay = isinstance(self.transport, OfflineTransport)
+        self.quota_path = None if offline_replay else (quota_path or (cache_dir / "quotas.json" if cache_dir is not None else None))
         self.quotas = QuotaStore(self.quota_path)
-        if metrics_path is None and cache_dir is not None:
+        if metrics_path is None and cache_dir is not None and not offline_replay:
             metrics_path = cache_dir / "metrics.json"
-        self.metrics_path = metrics_path
-        self.metrics_collector = HttpMetrics(metrics_path, clock)
+        self.metrics_path = None if offline_replay else metrics_path
+        self.metrics_collector = HttpMetrics(self.metrics_path, clock)
         self.random = random_source or random.Random()
         self._rate_limiter = RateLimiter()
         self._breakers: dict[str, CircuitBreaker] = {}

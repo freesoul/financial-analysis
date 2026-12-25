@@ -121,12 +121,8 @@ def cmd_eval_role(args) -> int:
     if args.print_prompt:
         print(f"--- SYSTEM ---\n{prompt['system']}\n--- USER ---\n{prompt['user']}")
     out = {"role": prompt.get("role"), "matching_prompts": len(prompts), "index": index}
-    previous_offline = os.environ.pop("INVEST_OFFLINE", None) if args.live else None
-    try:
-        out.update(role_eval.run_role(prompt, live=args.live, budget_eur=args.budget, max_output_tokens=args.max_output_tokens, model=args.model))
-    finally:
-        if args.live:
-            os.environ["INVEST_OFFLINE"] = previous_offline or "1"
+    # run_role handles the opt-in offline override itself and restores the exact previous env value.
+    out.update(role_eval.run_role(prompt, live=args.live, budget_eur=args.budget, max_output_tokens=args.max_output_tokens, model=args.model))
     if args.recorded:
         payload = json.loads(Path(args.recorded).read_text(encoding="utf-8"))
         if isinstance(payload, dict) and "payload" in payload:

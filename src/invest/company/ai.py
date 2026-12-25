@@ -14,7 +14,7 @@ from ..ai.pricing import MODEL_PRICING, compute_cost_usd, known_model, usd_to_eu
 from ..ai.result_cache import AIConclusionCache
 from ..ai.usage_ledger import LedgerRecord, UsageLedger, utc_now_iso
 from ..config import env
-from ..data.http import CachedHttpClient
+from ..data.http import CachedHttpClient, OfflineTransport, OfflineViolation
 from ..data.policies import DEFAULT_PROVIDER_POLICIES
 from ..errors import AuthenticationError, ProviderError, ValidationError
 
@@ -231,7 +231,7 @@ def validate_claim_grounding(payload, evidence_by_id: dict[str, dict], *, strict
                 if not isinstance(evidence_ids, list) or not evidence_ids:
                     raise GroundingError("material claim has no evidence_ids")
                 stats["claims_checked"] += 1
-                texts = [evidence_by_id[eid]["text"] for eid in evidence_ids if eid in evidence_by_id]
+                texts = [evidence_by_id[eid]["text"] for eid in evidence_ids if isinstance(eid, str) and eid in evidence_by_id]
                 if len(texts) != len(evidence_ids):
                     raise CitationError("cited evidence id absent from supplied evidence")
                 ok, reason = _claim_supported(statement, texts)
@@ -307,7 +307,8 @@ def validate_citations(payload, allowed_ids: set[str]) -> None:
             if key == "evidence_ids":
                 if not isinstance(value, list):
                     raise CitationError("evidence_ids must be a list")
-                unknown = [item for item in value if item not in allowed_ids]
+                # Untrusted JSON: non-string entries are invalid citations, never hashed against the allow-set.
+                unknown = [item for item in value if not isinstance(item, str) or item not in allowed_ids]
                 if unknown:
                     raise CitationError(f"invented citation(s): {', '.join(map(str, unknown))}")
             else:
@@ -331,17 +332,13 @@ class OpenAIClient:
         cache_dir: Path | None = None,
         max_output_tokens: int = 2500,
         usage_root: Path | None = None,
+        result_cache_root: Path | None = None,
         prompt_cache_key: str | None = None,
         reasoning_effort: str | None = None,
         verbosity: str | None = None,
         max_calls: int | None = None,
     ) -> None:
         self.api_key = (api_key or env("OPENAI_API_KEY") or "").strip()
-        # Offline/hermetic mode: allow cache-only operation without a real key; any cache miss hits the
-        # OfflineTransport and fails explicitly instead of going live.
-        self.offline = str(env("INVEST_OFFLINE", "") or "").strip().lower() in {"1", "true", "yes", "on"}
-        if self.offline and not self.api_key:
-            self.api_key = "offline-placeholder"
         self.model = model
         if not known_model(model):  # Fail visibly on a misconfigured (unpriced / pre-GPT-6) model.
             raise ValueError(f"unsupported or unpriced AI model {model!r}; configured models: {', '.join(sorted(MODEL_PRICING))}")
@@ -352,6 +349,14 @@ class OpenAIClient:
         self.spent_eur = 0.0
         self.auth_failed = False
         self.max_calls = max_calls
+        # Offline/hermetic mode: allow cache-only operation without a real key; any cache miss hits the
+        # OfflineTransport and fails explicitly instead of going live. The invariant is enforced at the
+        # client boundary: offline mode requires the offline HTTP transport (a live transport is refused).
+        self.offline = str(env("INVEST_OFFLINE", "") or "").strip().lower() in {"1", "true", "yes", "on"}
+        if self.offline and http is not None and not isinstance(getattr(http, "transport", None), OfflineTransport):
+            raise OfflineViolation("offline mode requires the offline HTTP transport; refusing a live transport")
+        if self.offline and not self.api_key:
+            self.api_key = "offline-placeholder"
         # Thread-safe reservation so concurrent in-flight calls cannot jointly exceed the budget.
         self._budget_lock = threading.Lock()
         self._reserved_eur = 0.0
@@ -383,7 +388,8 @@ class OpenAIClient:
                 ledger_root = Path(cache_dir)
         self.ledger = UsageLedger(ledger_root) if ledger_root is not None else None
         self.use_result_cache = True
-        self.result_cache = AIConclusionCache(ledger_root) if ledger_root is not None else None
+        cache_root = Path(result_cache_root) if result_cache_root is not None else ledger_root
+        self.result_cache = AIConclusionCache(cache_root) if cache_root is not None else None
 
     def usage_summary(self) -> dict:
         """Return token usage, cache breakdown and estimated cost totals for this run."""
@@ -449,7 +455,7 @@ class OpenAIClient:
             self._reserved_eur = max(0.0, self._reserved_eur - reserve)
             self.spent_eur += actual_eur
 
-    def chat_json(  # pylint: disable=too-many-statements
+    def chat_json(  # pylint: disable=too-many-statements,too-many-branches
         self,
         role: str,
         system: str,
@@ -591,9 +597,13 @@ class OpenAIClient:
                     f"empty AI content (finish_reason={choice.get('finish_reason')!r}, reasoning_tokens={reasoning_tokens}, output_tokens={output_tokens}, cap={max_output_tokens})"
                 )
             parsed = json.loads(content)
+            if not isinstance(parsed, dict):
+                raise ValidationError(f"AI response must be a JSON object, got {type(parsed).__name__}")
             if validate is not None:
                 validate(parsed)
-            if cache_key is not None and isinstance(parsed, dict):
+            # Hermetic replay is read-only for the persistent result cache: never write/overwrite entries offline.
+            offline_transport = isinstance(getattr(self.http, "transport", None), OfflineTransport)
+            if cache_key is not None and not self.offline and not offline_transport:
                 self.result_cache.put(cache_key, role=role, model=self.model, prompt_version=prompt_version, payload=parsed)
             record = AICallRecord(
                 role,
@@ -627,6 +637,30 @@ class OpenAIClient:
         except (ProviderError, KeyError, json.JSONDecodeError, ValidationError, ValueError) as exc:
             # One record per call: a billable 200 response whose content failed parsing/validation keeps
             # its actual tokens/cost/cache provenance (so failed-but-billed usage is accounted honestly).
+            record = AICallRecord(
+                role,
+                self.model,
+                "error",
+                int(response_meta.get("input_tokens", 0)),
+                int(response_meta.get("output_tokens", 0)),
+                float(response_meta.get("cost_usd", 0.0)),
+                float(response_meta.get("cost_eur", 0.0)),
+                type(exc).__name__,
+                cached_input_tokens=int(response_meta.get("cached_input_tokens", 0)),
+                reasoning_tokens=int(response_meta.get("reasoning_tokens", 0)),
+                cache_source=str(response_meta.get("cache_source", "none")),
+                latency_ms=float(response_meta.get("latency_ms", 0.0)),
+                stage=stage,
+                ticker=ticker,
+                prompt_version=prompt_version,
+                repair=repair,
+            )
+            self.calls.append(record)
+            self._record_ledger(record, purpose=role)
+            raise
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # Untrusted response structures (e.g. an unhashable evidence_ids entry) must not drop the single
+            # usage record for a billed call. Record with the captured usage (if any) and re-raise.
             record = AICallRecord(
                 role,
                 self.model,

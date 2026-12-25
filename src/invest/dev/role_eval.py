@@ -27,10 +27,10 @@ from pathlib import Path
 from typing import Any
 
 from ..ai.pricing import compute_cost_usd, usd_to_eur
-from ..company.ai import OpenAIClient
+from ..company.ai import BudgetExceededError, OpenAIClient
 from ..config import env as config_env
 from ..config import load_dotenv
-from ..data.http import CachedHttpClient
+from ..data.http import CachedHttpClient, OfflineViolation
 from ..data.policies import DEFAULT_PROVIDER_POLICIES
 from ..errors import AuthenticationError, ProviderError, ValidationError
 
@@ -111,6 +111,7 @@ def build_classification_prompt_from_report(report_path: Path | str, ticker: str
         CLASSIFICATION_REASONING_EFFORT,
         build_classification_messages,
     )
+    from ..analysis.orchestrator import _available_template_ids
 
     report = json.loads(Path(report_path).read_text(encoding="utf-8"))
     results = report.get("results") or []
@@ -121,7 +122,8 @@ def build_classification_prompt_from_report(report_path: Path | str, ticker: str
     result = results[0]
     market = result.get("market") or {}
     evidence = result.get("evidence") or []
-    system, user = build_classification_messages(market, evidence)
+    # Production passes the valuation-template registry ids as available templates (not the archetype vocab).
+    system, user = build_classification_messages(market, evidence, available_templates=_available_template_ids())
     return {
         "ticker": result.get("ticker"),
         "role": "classification_analyst",
@@ -259,39 +261,49 @@ def run_role(
     if not api_key:
         report["live_error"] = "OPENAI_API_KEY is not configured"
         return report
-    with tempfile.TemporaryDirectory(prefix="invest_role_eval_") as tmp:
-        http = CachedHttpClient(
-            cache_dir=Path(tmp),
-            user_agent="PersonalResearchInvest/0.1",
-            policies={"openai": DEFAULT_PROVIDER_POLICIES["openai"]},
-            min_interval_seconds=0,
-        )
-        client = OpenAIClient(api_key=api_key, budget_eur=budget_eur, http=http, cache_dir=Path(tmp), usage_root=Path(tmp), max_calls=1, model=model)
-        client.use_result_cache = False
-        try:
-            payload = client.chat_json(
-                str(prompt.get("role") or "role_eval"),
-                system,
-                user,
-                max_output_tokens=max_out,
-                reasoning_effort=prompt.get("reasoning_effort"),
-                prompt_cache_key=prompt.get("prompt_cache_key"),
+    # Live is explicit opt-in: isolate the ambient offline default for THIS call only, restoring the exact
+    # previous value afterwards (an unset variable stays unset).
+    previous_offline = os.environ.get("INVEST_OFFLINE")
+    os.environ.pop("INVEST_OFFLINE", None)
+    try:
+        with tempfile.TemporaryDirectory(prefix="invest_role_eval_") as tmp:
+            http = CachedHttpClient(
+                cache_dir=Path(tmp),
+                user_agent="PersonalResearchInvest/0.1",
+                policies={"openai": DEFAULT_PROVIDER_POLICIES["openai"]},
+                min_interval_seconds=0,
             )
-            report["live"] = True
-            report["response_keys"] = sorted(payload.keys()) if isinstance(payload, dict) else None
-            report["response_chars"] = len(json.dumps(payload))
-        except (AuthenticationError, ProviderError, ValueError, KeyError) as exc:
-            report["live_error"] = f"{type(exc).__name__}: {exc}"
-            report["live"] = True
-        usage = client.usage_summary()
-        report["usage"] = {
-            "calls": usage.get("calls"),
-            "input_tokens": usage.get("input_tokens"),
-            "output_tokens": usage.get("output_tokens"),
-            "cached_input_tokens": usage.get("cached_input_tokens"),
-            "reasoning_tokens": usage.get("reasoning_tokens"),
-            "estimated_cost_eur": usage.get("estimated_cost_eur"),
-        }
+            client = OpenAIClient(api_key=api_key, budget_eur=budget_eur, http=http, cache_dir=Path(tmp), usage_root=Path(tmp), max_calls=1, model=model)
+            client.use_result_cache = False
+            try:
+                payload = client.chat_json(
+                    str(prompt.get("role") or "role_eval"),
+                    system,
+                    user,
+                    max_output_tokens=max_out,
+                    reasoning_effort=prompt.get("reasoning_effort"),
+                    prompt_cache_key=prompt.get("prompt_cache_key"),
+                )
+                report["live"] = True
+                report["response_keys"] = sorted(payload.keys()) if isinstance(payload, dict) else None
+                report["response_chars"] = len(json.dumps(payload))
+            except (AuthenticationError, ProviderError, BudgetExceededError, OfflineViolation, ValidationError, ValueError, KeyError) as exc:
+                report["live_error"] = f"{type(exc).__name__}: {exc}"
+                report["live"] = True
+            usage = client.usage_summary()
+            report["usage"] = {
+                "calls": usage.get("calls"),
+                "input_tokens": usage.get("input_tokens"),
+                "output_tokens": usage.get("output_tokens"),
+                "cached_input_tokens": usage.get("cached_input_tokens"),
+                "reasoning_tokens": usage.get("reasoning_tokens"),
+                "estimated_cost_eur": usage.get("estimated_cost_eur"),
+            }
+    finally:
+        if previous_offline is None:
+            os.environ.pop("INVEST_OFFLINE", None)
+        else:
+            os.environ["INVEST_OFFLINE"] = previous_offline
     return report
 
 

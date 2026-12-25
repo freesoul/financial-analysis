@@ -5,11 +5,14 @@ the request rather than a volatile HTTP TTL:
 
     key = sha256(model | role | prompt_version | system | user)
 
-Because the prompt already embeds the canonical evidence IDs (which themselves carry source digests) and the
-computational instructions, an unchanged analytical request yields an identical key and is served locally; a
-changed evidence set, prompt version or model yields a different key and is re-requested. This gives
-95-100% savings on identical repeated analyses and makes price-only / macro-only refreshes free, independent
-of the HTTP response cache's 1-day TTL.
+The key hashes the full prompt content (which embeds the evidence — canonical ids or the compact short
+references with their source table — and the instructions) plus the generation controls (max output tokens,
+reasoning effort, verbosity) and the as-of cutoff. An unchanged analytical request yields an identical key and
+is served locally; a changed evidence set, prompt version, control or model yields a different key and is
+re-requested. Only validated payloads are stored (when a validator is supplied) and cached payloads are
+re-validated on hit. This gives 95-100% savings on identical repeated analyses and makes price-only /
+macro-only refreshes free, independent of the HTTP response cache's 1-day TTL. Offline replay never writes
+the cache.
 
 The local, gitignored cache stores model outputs and provenance. Outputs may paraphrase inputs or evidence;
 do not cache portfolio-sensitive requests. Point-in-time callers must set the client's as_of_cutoff.

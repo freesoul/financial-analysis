@@ -16,6 +16,7 @@ from invest.analysis.classification import (
 from invest.company.ai import CitationError, EmptyAIResponseError, OpenAIClient
 from invest.data.http import CachedHttpClient
 from invest.data.policies import ProviderPolicy
+from invest.errors import ValidationError
 
 
 class _ConfigurableTransport:
@@ -181,3 +182,39 @@ class ClassificationRecoveryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ValidatorHardeningTests(unittest.TestCase):
+    def test_unhashable_evidence_id_is_a_citation_error_not_typeerror(self):
+        from invest.company.ai import validate_citations
+
+        with self.assertRaises(CitationError):
+            validate_citations({"claims": [{"statement": "x", "category": "fact", "evidence_ids": [{"ref": "E1"}]}]}, {"E1"})
+        with self.assertRaises(CitationError):
+            validate_citations({"claims": [{"statement": "x", "category": "fact", "evidence_ids": [123]}]}, {"E1"})
+
+    def test_non_dict_response_is_one_billed_error_record(self):
+        transport = _ConfigurableTransport(content="[1, 2, 3]")
+        client = _client(transport)
+        with self.assertRaises(ValidationError):
+            client.chat_json("forecast", "s", "u")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.calls[0].status, "error")
+        self.assertGreater(client.calls[0].cost_eur, 0.0)
+
+    def test_unexpected_validator_exception_still_records_one_billed_record(self):
+        transport = _ConfigurableTransport(content='{"ok": true}')
+        client = _client(transport)
+
+        def explode(_payload):
+            raise TypeError("unexpected structure")
+
+        with self.assertRaises(TypeError):
+            client.chat_json("forecast", "s", "u", validate=explode)
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.calls[0].status, "error")
+        self.assertEqual(client.calls[0].error, "TypeError")
+        self.assertEqual(client.calls[0].input_tokens, 1200)
+        self.assertGreater(client.calls[0].cost_eur, 0.0)
+        self.assertAlmostEqual(client.spent_eur, client.calls[0].cost_eur)
+        self.assertEqual(client._reserved_eur, 0.0)  # pylint: disable=protected-access

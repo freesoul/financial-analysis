@@ -236,3 +236,81 @@ class CompactRoleIntegrationTests(unittest.TestCase):
             self.assertEqual(payload["claims"][0]["evidence_ids"], ["EV1"], role)
         # Every call succeeded on the first attempt (no repair calls).
         self.assertFalse(any(call.role.endswith("_repair") for call in client.calls))
+
+
+class RefGuardAndProvenanceTests(unittest.TestCase):
+    def test_already_canonical_id_shaped_like_ref_is_not_remapped(self):
+        from invest.company.prompt_context import resolve_evidence_refs
+
+        payload = {"claims": [{"statement": "x", "evidence_ids": ["E1", "E2"]}]}
+        resolve_evidence_refs(payload, {"E1": "RES_A", "E2": "RES_B"}, already_canonical={"E2"})
+        self.assertEqual(payload["claims"][0]["evidence_ids"], ["RES_A", "E2"])
+
+    def test_compact_conditions_preserve_provenance_uncertainty_and_currency_fields(self):
+        conditions = {
+            "conditions_source": "fred+market",
+            "macro_summary": {
+                "inflation": {
+                    "cpi": {
+                        "series_id": "CPIAUCSL",
+                        "title": "Very long title",
+                        "value": 3.1,
+                        "previous_value": 3.0,
+                        "previous_date": "2026-10-01",
+                        "change": 0.1,
+                        "uncertainty": {"low": 2.9, "high": 3.3, "median": 3.1, "center": 3.1, "basis": "observed_history_range"},
+                        "freshness": {"age_days": 20, "stale": False, "rule": "long note"},
+                        "percentile": 70,
+                        "percentile_sufficient": True,
+                        "sample_size": 30,
+                        "stale": False,
+                        "unit": "% yoy",
+                        "status": "available",
+                    }
+                }
+            },
+            "market_risk": {
+                "proxies": {
+                    "SPY.US": {
+                        "status": "available",
+                        "returns_usd_proxy": {"6m": 0.02},
+                        "returns_eur": {"6m": 0.05},
+                        "latest_fx_usd_per_eur": 1.07,
+                        "history_sufficient_for_3y_percentile": True,
+                    }
+                },
+                "sources": {"provider": "EODHD", "retrieved_at": "2026-12-22T11:54:11Z", "sources": {"SPY.US": {"source_url": "https://example.test/spy", "http_status": 200}}},
+            },
+        }
+        compact = compact_conditions(conditions)
+        self.assertEqual(compact["conditions_source"], "fred+market")
+        ind = compact["macro_summary"]["inflation"]["cpi"]
+        for field in ("value", "previous_value", "previous_date", "change", "uncertainty", "freshness", "percentile_sufficient", "sample_size", "unit", "status"):
+            self.assertIn(field, ind)
+        self.assertNotIn("series_id", ind)
+        proxy = compact["market_risk"]["proxies"]["SPY.US"]
+        self.assertIn("returns_eur", proxy)
+        self.assertIn("latest_fx_usd_per_eur", proxy)
+        self.assertEqual(compact["market_risk"]["sources"]["symbols"], ["SPY.US"])
+        self.assertEqual(compact["market_risk"]["sources"]["provider"], "EODHD")
+        ind_fresh = compact["macro_summary"]["inflation"]["cpi"]["freshness"]
+        self.assertEqual(set(ind_fresh), {"age_days", "stale"})
+        self.assertIn("median", compact["macro_summary"]["inflation"]["cpi"]["uncertainty"])
+
+    def test_trim_path_removes_dropped_ref_from_map(self):
+        company = {"company_id": "t", "name": "T", "region": "US", "sector_id": "x", "guidance": [], "segments": [], "_peer_candidate_context": []}
+        evidence = [
+            {
+                "evidence_id": f"ID{i}",
+                "kind": "filing_excerpt",
+                "text": ("Revenue grew. " * 200) + str(i),
+                "locator": f"10-K filed 2026-01-01 chars {i}-{i + 1}",
+                "source_url": "https://example.test/f",
+            }
+            for i in range(4)
+        ]
+        # Tight budget: forces the post-selection trim loop.
+        shared = build_shared_context(company, evidence, {"revenue": 1.0}, {}, {}, budget_chars=900)
+        refs_in_prompt = {item["ref"] for item in shared["context"]["evidence"]}
+        self.assertEqual(set(shared["ref_to_id"]), refs_in_prompt)
+        self.assertTrue(set(shared["selected_ids"]).issubset({e["evidence_id"] for e in evidence}))

@@ -116,3 +116,24 @@ class FreshnessAwareCacheTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResultCacheIsolationTests(unittest.TestCase):
+    def test_result_cache_root_isolated_for_refresh_and_explicit_cache_dir(self):
+        from invest.cli import _analyze_result_cache_root
+
+        base = Path("/tmp/exp/analyze")
+        usage = Path("/tmp/home/.cache/invest")
+        self.assertIsNone(_analyze_result_cache_root(_args(refresh=True), base, usage))
+        self.assertEqual(_analyze_result_cache_root(_args(cache_dir=str(base)), base, usage), base)
+        self.assertEqual(_analyze_result_cache_root(_args(), base, usage), usage)
+
+    def test_offline_client_does_not_persist_cache_metadata(self):
+        from invest.data.http import OfflineViolation
+
+        with tempfile.TemporaryDirectory() as tmp:
+            client = CachedHttpClient(cache_dir=Path(tmp), transport=OfflineTransport(), policies={}, min_interval_seconds=0)
+            with self.assertRaises(OfflineViolation):
+                client.get_json("https://api.finnhub.io/quote?symbol=X", provider="finnhub")
+            self.assertFalse((Path(tmp) / "metrics.json").exists())
+            self.assertFalse((Path(tmp) / "quotas.json").exists())

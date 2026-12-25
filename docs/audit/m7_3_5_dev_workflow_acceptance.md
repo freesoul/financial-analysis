@@ -27,7 +27,7 @@ runtime/AI cost). Measured, not asserted.
 | L1 | Targeted unit tests | `python scripts/dev.py test tests.ai.test_ai_accounting` (or `run-tests.sh ... -m unittest`) | **0.22 s** |
 | L2 | Isolated component on a frozen report | `python scripts/dev.py report\|revalue\|redflags <report.json>` | report **0.001 s**, isolation valuation **0.116 s**, red flags **0.032 s** |
 | L3 | Full offline pipeline replay | `python -m invest analyze TICKER --offline --cache-dir .cache/invest/dev/analyze ...` | **ADBE 1.78 s**, **NFLX 1.73 s** (~2.0 s wall) |
-| L4 | Full regression | `scripts/run-tests.sh -j 8` | **7.83 s** for 132 modules |
+| L4 | Full regression | `scripts/run-tests.sh -j 8` | **7.83 s** for 132 modules at measurement time (136 modules after the four test modules added in the final pass, ~7.8 s) |
 | L5 | Live acceptance | record once into a persistent dev cache, then replay | ADBE 240 s / €0.104; NFLX deep 244 s / €0.136 (one-time) |
 
 ## C. Reusable fixtures, checkpoints and offline AI

@@ -2213,7 +2213,7 @@ def _run_ai_roles(
                     def check(payload: dict, _ref_map=ref_map) -> None:
                         # Resolve short evidence references (E1..) back to canonical ids BEFORE validating;
                         # the result cache stores the resolved (canonical) payload.
-                        resolve_evidence_refs(payload, _ref_map)
+                        resolve_evidence_refs(payload, _ref_map, already_canonical=allowed)
                         validate_citations(payload, allowed)
                         validate_claim_grounding(payload, evidence_by_id)
 
@@ -2229,7 +2229,7 @@ def _run_ai_roles(
                     )
                 else:
                     payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
-                payload = resolve_evidence_refs(payload, ref_map)
+                payload = resolve_evidence_refs(payload, ref_map, already_canonical=allowed)
                 validate_payload(role, payload)
                 outputs[role] = payload
             except CitationError as exc:
@@ -2250,7 +2250,7 @@ def _run_ai_roles(
                         )
                     else:
                         repair = ai_client.chat_json(f"{role}_repair", SYSTEM_PROMPT, repair_user, max_output_tokens=1800)
-                    repair = resolve_evidence_refs(repair, ref_map)
+                    repair = resolve_evidence_refs(repair, ref_map, already_canonical=allowed)
                     validate_payload(f"{role}_repair", repair)
                     outputs[role] = repair
                 except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:

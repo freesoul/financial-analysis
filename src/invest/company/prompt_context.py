@@ -13,8 +13,11 @@ first-N slice of evidence reached the seven research roles. This module builds a
   validation (the model never reconstructs original identifiers);
 - selects evidence deterministically by kind/relevance with document diversity (never a plain first-N cut),
   then adds a small role-specific tail of remaining relevant evidence;
-- preserves units, currency, fiscal periods, accounting basis/period mix, provenance, uncertainty and
-  missing-vs-zero (``null``) semantics, and reports how many evidence items were selected vs total.
+- preserves units, currency, fiscal periods, period metadata, missing-vs-zero (``null``) semantics, indicator
+  values/previous values/change/percentile/uncertainty/freshness, market-risk returns (USD/EUR) and a compact
+  source table; verbose free-text indicator titles, retrieval notes and per-symbol source metadata are reduced
+  to the compact provenance kept here (the full conditions report remains available to Python-side analysis),
+  and the prompt states how many evidence items were selected vs total.
 
 The shared context is identical for all seven roles so provider prompt caching still applies to the prefix.
 """
@@ -121,7 +124,35 @@ def compact_facts(facts: dict | None) -> dict:
     return out
 
 
-_MACRO_INDICATOR_FIELDS = ("value", "date", "yoy", "status", "percentile", "change", "change_basis", "stale", "unit")
+_MACRO_INDICATOR_FIELDS = (
+    "value",
+    "date",
+    "yoy",
+    "unit",
+    "status",
+    "previous_value",
+    "previous_date",
+    "change",
+    "change_basis",
+    "percentile",
+    "percentile_sufficient",
+    "sample_size",
+    "freshness",
+    "stale",
+    "uncertainty",
+)
+
+
+def _compact_indicator(indicator: dict) -> dict:
+    """Keep the indicator's numeric/uncertainty/freshness facts, dropping verbose metadata and notes."""
+    compact = {field: indicator[field] for field in _MACRO_INDICATOR_FIELDS if field in indicator}
+    freshness = indicator.get("freshness")
+    if isinstance(freshness, dict):
+        compact["freshness"] = {key: freshness[key] for key in ("period_end", "age_days", "stale") if key in freshness}
+    uncertainty = indicator.get("uncertainty")
+    if isinstance(uncertainty, dict):
+        compact["uncertainty"] = {key: uncertainty[key] for key in ("low", "high", "median", "basis") if key in uncertainty}
+    return compact
 
 
 def compact_conditions(conditions: dict | None) -> dict:
@@ -138,6 +169,7 @@ def compact_conditions(conditions: dict | None) -> dict:
         "conditions_status",
         "conditions_unavailable_reason",
         "conditions_stale_series",
+        "conditions_source",
         "event_duration",
     ):
         if conditions.get(key) not in (None, [], {}):
@@ -146,7 +178,7 @@ def compact_conditions(conditions: dict | None) -> dict:
     compact_macro: dict[str, Any] = {}
     for key, value in macro.items():
         if isinstance(value, dict) and value and all(isinstance(item, dict) for item in value.values()):
-            compact_macro[key] = {name: {field: indicator[field] for field in _MACRO_INDICATOR_FIELDS if indicator.get(field) is not None} for name, indicator in value.items()}
+            compact_macro[key] = {name: _compact_indicator(indicator) for name, indicator in value.items()}
         else:
             compact_macro[key] = value
     if compact_macro:
@@ -157,7 +189,19 @@ def compact_conditions(conditions: dict | None) -> dict:
         for name, proxy in (market_risk.get("proxies") or {}).items():
             if isinstance(proxy, dict):
                 proxies[name] = {
-                    field: proxy[field] for field in ("status", "observation_date", "sessions", "returns_usd_proxy", "drawdown_from_peak", "realized_volatility_20d_pct") if field in proxy
+                    field: proxy[field]
+                    for field in (
+                        "status",
+                        "observation_date",
+                        "sessions",
+                        "returns_usd_proxy",
+                        "returns_eur",
+                        "drawdown_from_peak",
+                        "realized_volatility_20d_pct",
+                        "latest_fx_usd_per_eur",
+                        "history_sufficient_for_3y_percentile",
+                    )
+                    if field in proxy
                 }
             else:
                 proxies[name] = proxy
@@ -175,6 +219,13 @@ def compact_conditions(conditions: dict | None) -> dict:
             if key in market_risk
         }
         compact_risk["proxies"] = proxies
+        sources = market_risk.get("sources")
+        if isinstance(sources, dict):
+            compact_risk["sources"] = {
+                "provider": sources.get("provider"),
+                "retrieved_at": sources.get("retrieved_at"),
+                "symbols": sorted(symbol for symbol, info in (sources.get("sources") or {}).items() if isinstance(info, dict) and info.get("source_url")),
+            }
         out["market_risk"] = compact_risk
     sector = conditions.get("sector")
     if isinstance(sector, dict) and sector:
@@ -299,14 +350,14 @@ def build_shared_context(
             "note": "deterministically selected for relevance/document-diversity; per-role evidence may follow",
         },
     }
-    if len(_dumps(context)) > budget_chars and len(selected) > 1:
-        # Base structured facts alone can exceed the budget; trim evidence to stay within the bound.
-        while len(selected) > 1 and len(_dumps({**context, "evidence": selected})) > budget_chars:
-            dropped = selected.pop()
-            for ref, eid in list(ref_to_id.items()):
-                if eid == dropped.get("ref"):
-                    ref_to_id.pop(ref, None)
-                    selected_ids.discard(eid)
+    while len(selected) > 1 and len(_dumps(context)) > budget_chars:
+        # Base structured facts alone can exceed the budget; trim the last-selected evidence items and
+        # keep the ref map / selected ids consistent with what is actually in the prompt.
+        dropped = selected.pop()
+        dropped_ref = dropped.get("ref")
+        dropped_eid = ref_to_id.pop(dropped_ref, None)
+        if dropped_eid is not None:
+            selected_ids.discard(dropped_eid)
         context["evidence"] = selected
         context["evidence_selection"]["included"] = len(selected)
 
@@ -369,17 +420,28 @@ def build_role_tail(
     return _dumps({"role_evidence": tail_items}), ref_map, next_index
 
 
-def resolve_evidence_refs(value: Any, ref_to_id: dict[str, str]) -> Any:
-    """Translate short evidence references back to canonical evidence ids in-place before validation."""
+def resolve_evidence_refs(value: Any, ref_to_id: dict[str, str], *, already_canonical: set[str] | None = None) -> Any:
+    """Translate short evidence references back to canonical evidence ids in-place before validation.
+
+    ``already_canonical`` guards the (rare) case where a canonical id is itself shaped like a short ref
+    (e.g. a test fixture id ``E1``): a citation that is already a valid canonical id is never remapped.
+    """
+    canonical = already_canonical or set()
+
+    def _resolve(entry: Any) -> Any:
+        if not isinstance(entry, str) or entry in canonical:
+            return entry
+        return ref_to_id.get(entry, entry)
+
     if isinstance(value, dict):
         for key, item in list(value.items()):
             if key.endswith("evidence_ids") and isinstance(item, list):
-                value[key] = [ref_to_id.get(entry, entry) if isinstance(entry, str) else entry for entry in item]
+                value[key] = [_resolve(entry) for entry in item]
             else:
-                resolve_evidence_refs(item, ref_to_id)
+                resolve_evidence_refs(item, ref_to_id, already_canonical=canonical)
     elif isinstance(value, list):
         for entry in value:
-            resolve_evidence_refs(entry, ref_to_id)
+            resolve_evidence_refs(entry, ref_to_id, already_canonical=canonical)
     return value
 
 
