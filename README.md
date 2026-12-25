@@ -104,6 +104,30 @@ Documentation: `docs/02_development_plan/milestone_7.5.2.md`, `docs/audit/m7_5_2
 `m7_5_2_financial_coverage.md`, `m7_5_2_acquisition_root_causes.md`, `m7_5_2_financial_accuracy.md`,
 `m7_5_2_component_testing.md`, `m7_5_2_component_testing_guide.md` and `m7_5_2_publishable_provenance.json`.
 
+### Milestone 7.5.3 status (operating economics, management intelligence and business-driven forecasting)
+
+Operating research extends beyond statement extrapolation: new cached primary-filing KPI acquisition,
+company-specific business-model/KPI/guidance interpretation, independent guidance benchmark
+(79 primary-source examples across 8 issuers: 100% detection precision, 100% recall, 98.46% full
+interpretation, zero numerical errors/future leakage), promise-ledger revision and range-width
+corrections, governance evidence acquisition, multi-year capital-allocation intelligence
+(ROIC/incremental ROIC, buybacks vs SBC/net dilution), and operating-driver/guidance forecast
+transmission with valuation attribution for four real businesses (NFLX -49.4%, ADBE -17.4%,
+ASML +42.0%, TSM +16.4%). Peer-derived claim bounds were corrected (WP1): peer percentiles are
+conditional sensitivity estimates only and cannot establish publishability; honest publication
+reduction **7 → 5** valuations (30.43% → 23.10% NAV; AMZN/AVGO withheld), expected returns 7 → 5,
+allocation eligibility remains 0. Offline portfolio coverage over 47 research-eligible issuers:
+44 documents loaded; 11 with operating KPIs; 6 with interpreted guidance; 44 with capital-allocation
+tables; component stages 0 AI/€0, max 2.66 s. Independent guidance acquisition CLI
+`scripts/dev.py acquire-guidance`; new stages operating_kpis/guidance/guidance_reconciliation/
+management_evidence/management_redflags/capital_allocation/operating_forecast/
+valuation_attribution/dependency_transmission documented in `docs/audit/m7_5_2_component_testing_guide.md`.
+Specification: `docs/02_development_plan/milestone_7.5.3.md`; audit artifacts
+`docs/audit/m7_5_3_*` (+ machine-readable JSON). Residual misses are reported honestly: management
+evidence category coverage 18/36, operating KPI independent ≥80% target not established, pure
+operating-driver-only trend paths refused due single-period KPI definitions, and segment structured
+coverage remains 3/14.
+
 insert### Milestone 7.5.2B correctness pass (absence evidence, cutoff, production integration)
 
 Correctness-only pass: absence of claim terminology no longer becomes verified zero/economic inapplicability; absence

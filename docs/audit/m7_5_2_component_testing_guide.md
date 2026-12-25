@@ -83,3 +83,43 @@ The stages share production functions in `invest.analysis.financial_reconciliati
 `invest.analysis.specialized_financials`; reconciliation grades A-E are non-circular, total liabilities are never
 substituted for financial debt, and claims preserve evidence/materiality/economic treatment. See
 `docs/audit/m7_5_2b_component_testing.md` and `m7_5_2b_acceptance.md`.
+
+
+## Milestone 7.5.3 additions (operating economics, guidance, management and forecasting)
+
+New isolated stages (all offline on frozen evidence/inputs unless `acquire-guidance --live` is explicit):
+
+```bash
+python scripts/dev.py run-stage --ticker ADBE --stage business_model --evidence docs/audit/m7_3_6_1_regression_ADBE.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker ADBE --stage operating_kpis --evidence docs/audit/m7_3_6_1_regression_ADBE.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker TSM --stage guidance_document_acquisition --evidence docs/audit/m7_3_6_1_regression_TSM.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker ADBE --stage guidance --evidence docs/audit/m7_3_6_1_regression_ADBE.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker ASML --stage guidance_reconciliation --evidence docs/audit/m7_3_6_1_regression_ASML.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker NFLX --stage management_evidence --evidence docs/audit/m7_2g1_nflx_deep.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker NFLX --stage management_redflags --evidence docs/audit/m7_2g1_nflx_deep.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker MSFT --evidence .cache/reports/research/msft.json --stage capital_allocation --offline --mode recompute
+python scripts/dev.py run-stage --ticker TSM --stage operating_forecast --evidence docs/audit/m7_3_6_1_regression_TSM.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker TSM --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_TSM.json --offline --mode recompute
+python scripts/dev.py run-stage --ticker ADBE --stage dependency_transmission --evidence docs/audit/m7_3_6_1_regression_ADBE.json --offline --mode recompute
+
+# Lightweight guidance-only acquisition (no company AI research/valuation); cache replay by default
+python scripts/dev.py acquire-guidance --ticker XOM --cik 2115436 --offline --as-of 2026-12-25
+python scripts/dev.py acquire-guidance --ticker XOM --url <public-guidance-url> --published 2026-12-01 --offline
+python scripts/dev.py acquire-guidance --ticker XOM --cik 2115436 --live --as-of 2026-12-25  # explicit public HTTP acquisition
+
+# Acceptance artifacts (offline, 0 AI)
+uv run python docs/audit/m7_5_3_guidance_benchmark.py
+uv run python docs/audit/m7_5_3_operating_economics.py
+uv run python docs/audit/m7_5_3_management_execution.py
+uv run python docs/audit/m7_5_3_component_testing.py
+uv run python docs/audit/m7_5_3_portfolio_coverage.py
+uv run python docs/audit/m7_5_3_acceptance.py
+```
+
+New production modules: `invest.analysis.operating_acquisition` (cached primary-filing KPI windows),
+`invest.analysis.capital_allocation` (multi-year allocation table, ROIC/incremental ROIC, buyback/dilution,
+no aggregate score). Guidance parser extensions in `invest.redflags.promise_ledger`; latest-vs-original
+revision evaluation and favourable-beat/scale guards in `invest.redflags.ledger`; governance/capital/guidance
+bridged into the existing `invest.redflags` payload. `run-stage --mode acquire` is accepted; actual live
+public retrieval is explicit via `acquire-guidance --live` or `acquire-financials --live`. See
+`docs/audit/m7_5_3_component_testing.md` and `m7_5_3_acceptance.md`.

@@ -1,0 +1,96 @@
+{
+  "schema": "m7_5_3_portfolio_coverage_v1",
+  "execution_mode": "RECOMPUTE offline on 47 research-eligible issuers; no full company analyses; no AI",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "runtime_seconds": 51.14,
+  "research_eligible_issuers": 47,
+  "loaded_analysis_documents": 44,
+  "material_priority_issuers": [
+    "AMZN",
+    "ASML",
+    "AVGO",
+    "GOOG",
+    "MSFT",
+    "NFLX",
+    "NOV",
+    "NVDA",
+    "UBER",
+    "VRTX"
+  ],
+  "coverage": {
+    "information_available": {
+      "issuer_count": 44,
+      "issuer_denominator": 44,
+      "issuer_pct": 100.0,
+      "nav_weight_pct": 94.54
+    },
+    "financial_statements_acquired": {
+      "issuer_count": 44,
+      "issuer_denominator": 44,
+      "issuer_pct": 100.0,
+      "nav_weight_pct": 94.54
+    },
+    "operating_kpis_interpreted": {
+      "issuer_denominator": 44,
+      "issuer_pct": 25.0,
+      "nav_weight_pct": 50.65,
+      "issuer_count": 11,
+      "observation_total": 21
+    },
+    "guidance_documents_acquired_top_material": {
+      "issuer_count": 3,
+      "documents": 68
+    },
+    "guidance_interpreted": {
+      "issuer_count": 6,
+      "commitment_total": 117,
+      "nav_weight_pct": 30.67
+    },
+    "capital_allocation_interpreted": {
+      "issuer_count": 44,
+      "issuer_denominator": 44,
+      "issuer_pct": 100.0,
+      "nav_weight_pct": 94.54
+    },
+    "management_evidence_interpreted": {
+      "issuer_count": 11,
+      "issuer_denominator": 44,
+      "issuer_pct": 25.0,
+      "nav_weight_pct": 50.65
+    },
+    "operating_evidence_incorporated_into_forecast": {
+      "issuer_count": 2,
+      "issuer_denominator": 44,
+      "issuer_pct": 4.55,
+      "nav_weight_pct": 12.29
+    },
+    "operating_evidence_affecting_valuation": {
+      "issuer_count": 2,
+      "issuer_denominator": 44,
+      "issuer_pct": 4.55,
+      "nav_weight_pct": 12.29
+    },
+    "baseline_vs_after": {
+      "issuers_with_stored_operating_drivers": 0,
+      "issuers_with_recomputed_operating_drivers": 11,
+      "stored_driver_count_total": 0,
+      "recomputed_driver_count_total": 21,
+      "issuers_with_stored_guidance": 0,
+      "issuers_with_interpreted_guidance": 6,
+      "stored_guidance_commitment_total": 0,
+      "interpreted_guidance_commitment_total": 117
+    }
+  },
+  "allocation_eligibility": {
+    "before": 0,
+    "after": 0,
+    "note": "Allocation eligibility remains zero; no restriction was weakened."
+  },
+  "limitations": [
+    "47 research-eligible issuers were measured from existing analysis artifacts; cached operating-filing and governance acquisition was applied to the 10 highest-NAV material issuers as permitted by the prioritisation rule.",
+    "Statements-only legacy artifacts cannot provide operating KPIs, guidance or management evidence until research evidence is acquired; they remain counted honestly in the denominator.",
+    "Operating evidence affecting valuation is demonstrated for the material subset with complete forecast/valuation assumptions; a statement that a driver appears in a report is never counted as valuation transmission.",
+    "No AI research planning or full company analysis was rerun; guidance and operating extraction are deterministic on recorded evidence/documents."
+  ]
+}

@@ -1,0 +1,902 @@
+{
+  "schema": "m7_5_3_acceptance_v1",
+  "execution_mode": "offline acceptance measurements + cached public document replays; 0 live AI",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "public_document_acquisition": {
+    "mode": "cached replay of previously fetched public issuer/SEC documents (free public HTTP; no paid provider)",
+    "cached_guidance_disclosures_replayed": 109,
+    "guidance_acquisition_issuers": {
+      "issuers": 8,
+      "with_guidance_documents": 8,
+      "with_commitments": 8,
+      "total_commitments": 263,
+      "total_disclosures": 109
+    },
+    "governance_issuers": [
+      "NFLX",
+      "ADBE",
+      "ASML",
+      "XOM",
+      "JPM",
+      "O"
+    ]
+  },
+  "legacy_benchmark_before": {
+    "operating_kpis": {
+      "numerator": 11,
+      "denominator": 17
+    },
+    "guidance_recall": {
+      "numerator": 7,
+      "denominator": 8
+    },
+    "guidance_precision": "not measured before",
+    "management_evidence": {
+      "numerator": 12,
+      "denominator": 28
+    },
+    "forecast_integration": {
+      "numerator": 13,
+      "denominator": 33
+    },
+    "valuation_integration": {
+      "numerator": 37,
+      "denominator": 49
+    }
+  },
+  "after": {
+    "guidance_recall_legacy_8_items": {
+      "numerator": 8,
+      "denominator": 8,
+      "value": 1.0,
+      "note": "O guidance recovered (previously 0/1); all eight benchmark issuers now have interpreted current guidance."
+    },
+    "guidance_precision_recall_independent_benchmark": {
+      "examples": 79,
+      "issuers": 8,
+      "heldout_examples": 25,
+      "heldout_detection": {
+        "true_positive_examples": 16,
+        "false_negative_examples": 0,
+        "false_positive_examples": 0,
+        "true_negative_examples": 9,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "detection": {
+        "true_positive_examples": 53,
+        "false_negative_examples": 0,
+        "false_positive_examples": 0,
+        "true_negative_examples": 26,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "item_level": {
+        "expected_commitment_items": 65,
+        "predicted_commitment_items": 67,
+        "metric_matched_items": 65,
+        "metric_precision": 0.9701,
+        "metric_recall": 1.0,
+        "numerical_accuracy": 1.0,
+        "period_accuracy": 0.9846,
+        "unit_accuracy": 1.0,
+        "accounting_basis_accuracy": 1.0,
+        "fx_basis_accuracy": 1.0,
+        "full_interpretation_accuracy": 0.9846,
+        "false_positive_items": 1,
+        "numerators": {
+          "full_correct": 64,
+          "numerical_correct": 65,
+          "period_correct": 64,
+          "unit_correct": 65,
+          "accounting_basis_correct": 65,
+          "accounting_basis_denominator": 65,
+          "fx_basis_correct": 65
+        }
+      },
+      "revision_classification": {
+        "labelled_examples": 7,
+        "correct": 7,
+        "accuracy": 1.0
+      },
+      "future_information_leakage": 0,
+      "probe_leakage_detected": false,
+      "targets": {
+        "precision_target": 0.95,
+        "recall_target": 0.9,
+        "precision_met": true,
+        "recall_met": true
+      }
+    },
+    "management_evidence": {
+      "legacy_before": {
+        "numerator": 12,
+        "denominator": 28
+      },
+      "governance_category_coverage_reacquired_issuers": {
+        "numerator": 18,
+        "denominator": 36,
+        "value": 0.5
+      },
+      "issuers": 6,
+      "redflags_integration": {
+        "NFLX": {
+          "baseline_findings": 35,
+          "enhanced_findings": 35,
+          "baseline_by_status": {
+            "clear": 12,
+            "unknown": 22,
+            "informational": 1
+          },
+          "enhanced_by_status": {
+            "clear": 17,
+            "unknown": 16,
+            "informational": 2
+          },
+          "new_rule_ids": [],
+          "removed_rule_ids": [],
+          "governance_evidence_supplied": true,
+          "guidance_supplied": true,
+          "capital_allocation_supplied": true
+        },
+        "ADBE": {
+          "baseline_findings": 39,
+          "enhanced_findings": 39,
+          "baseline_by_status": {
+            "clear": 13,
+            "unknown": 25,
+            "informational": 1
+          },
+          "enhanced_by_status": {
+            "clear": 17,
+            "unknown": 19,
+            "informational": 2,
+            "warning": 1
+          },
+          "new_rule_ids": [],
+          "removed_rule_ids": [],
+          "governance_evidence_supplied": true,
+          "guidance_supplied": true,
+          "capital_allocation_supplied": true
+        },
+        "ASML": {
+          "baseline_findings": 38,
+          "enhanced_findings": 38,
+          "baseline_by_status": {
+            "clear": 15,
+            "unknown": 22,
+            "informational": 1
+          },
+          "enhanced_by_status": {
+            "clear": 18,
+            "unknown": 18,
+            "informational": 2
+          },
+          "new_rule_ids": [],
+          "removed_rule_ids": [],
+          "governance_evidence_supplied": true,
+          "guidance_supplied": true,
+          "capital_allocation_supplied": true
+        },
+        "XOM": {
+          "baseline_findings": 38,
+          "enhanced_findings": 38,
+          "baseline_by_status": {
+            "clear": 10,
+            "unknown": 26,
+            "informational": 1,
+            "warning": 1
+          },
+          "enhanced_by_status": {
+            "clear": 11,
+            "unknown": 22,
+            "informational": 2,
+            "warning": 3
+          },
+          "new_rule_ids": [],
+          "removed_rule_ids": [],
+          "governance_evidence_supplied": true,
+          "guidance_supplied": false,
+          "capital_allocation_supplied": true
+        },
+        "JPM": {
+          "baseline_findings": 35,
+          "enhanced_findings": 35,
+          "baseline_by_status": {
+            "clear": 7,
+            "unknown": 24,
+            "serious": 1,
+            "warning": 2,
+            "informational": 1
+          },
+          "enhanced_by_status": {
+            "clear": 10,
+            "serious": 1,
+            "unknown": 20,
+            "warning": 2,
+            "informational": 2
+          },
+          "new_rule_ids": [],
+          "removed_rule_ids": [],
+          "governance_evidence_supplied": true,
+          "guidance_supplied": false,
+          "capital_allocation_supplied": true
+        }
+      },
+      "note": "Coverage is partial: insider transactions, pledging and some accounting-integrity categories remain unavailable from the acquired proxy/10-K/8-K evidence; missing evidence remains unknown (not clean)."
+    },
+    "operating_kpis": {
+      "legacy_before_heuristic": {
+        "numerator": 11,
+        "denominator": 17
+      },
+      "independent_component_measurement": {
+        "issuers": 14,
+        "issuers_with_operating_kpis": 12,
+        "total_driver_observations": 56,
+        "drivers_identified": 35,
+        "issuers_improved_vs_stored": 5,
+        "note": "Legacy 17-item KPI denominator mixes publicly undisclosed items and heuristic text matches; it was not silently reconstructed. Recovered KPI depth remains short of a >=80% independently labelled accessible observation target."
+      }
+    },
+    "forecast_integration_legacy_33_items": {
+      "numerator": 24,
+      "denominator": 33,
+      "value": 0.7273,
+      "by_category": {
+        "model": {
+          "numerator": 7,
+          "denominator": 8
+        },
+        "drivers": {
+          "numerator": 8,
+          "denominator": 8
+        },
+        "investment": {
+          "numerator": 3,
+          "denominator": 9
+        },
+        "valuation": {
+          "numerator": 6,
+          "denominator": 8
+        }
+      },
+      "criteria": "model: business-model classification present; drivers: recovered operating driver or guidance metric covering the company's analyst driver theme; investment: standard-history capital-allocation coverage of the item's required field; valuation: valuation method artifact present. Granular specialized metrics absent from standard history are marked failed, not inferred.",
+      "items": [
+        {
+          "item": "NFLX.01.segment",
+          "company": "NFLX",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "NFLX.02.monetization",
+          "company": "NFLX",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['operating_margin', 'revenue', 'revenue_growth', 'subscription_revenue']"
+        },
+        {
+          "item": "NFLX.05.cash_content",
+          "company": "NFLX",
+          "category": "investment",
+          "after_passed": false,
+          "basis": "capital-allocation coverage of required fields ['content_liabilities']"
+        },
+        {
+          "item": "NFLX.14.cash_dcf",
+          "company": "NFLX",
+          "category": "valuation",
+          "after_passed": true,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "ADBE.01.practices",
+          "company": "ADBE",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "ADBE.02.subscription",
+          "company": "ADBE",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['arr', 'price', 'remaining_performance_obligations', 'rpo', 'subscription_revenue']"
+        },
+        {
+          "item": "ADBE.05.rd",
+          "company": "ADBE",
+          "category": "investment",
+          "after_passed": true,
+          "basis": "capital-allocation coverage of required fields ['rd_expense']"
+        },
+        {
+          "item": "ADBE.14.subscription_dcf",
+          "company": "ADBE",
+          "category": "valuation",
+          "after_passed": true,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "XOM.01.segments",
+          "company": "XOM",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "XOM.02.price_mix",
+          "company": "XOM",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['capex', 'production_volume', 'revenue']"
+        },
+        {
+          "item": "XOM.05.cash_capex",
+          "company": "XOM",
+          "category": "investment",
+          "after_passed": true,
+          "basis": "capital-allocation coverage of required fields ['capex']"
+        },
+        {
+          "item": "XOM.14.sotp",
+          "company": "XOM",
+          "category": "valuation",
+          "after_passed": true,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "DAL.01.segments",
+          "company": "DAL",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "DAL.02.yield",
+          "company": "DAL",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['customers', 'fuel_price', 'load_factor', 'price', 'revenue_growth']"
+        },
+        {
+          "item": "DAL.05.aircraft",
+          "company": "DAL",
+          "category": "investment",
+          "after_passed": false,
+          "basis": "capital-allocation coverage of required fields ['aircraft_commitments']"
+        },
+        {
+          "item": "DAL.05.order_book",
+          "company": "DAL",
+          "category": "investment",
+          "after_passed": false,
+          "basis": "capital-allocation coverage of required fields ['aircraft_purchase_commitments']"
+        },
+        {
+          "item": "DAL.14.fleet_dcf",
+          "company": "DAL",
+          "category": "valuation",
+          "after_passed": true,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "ASML.01.systems_services",
+          "company": "ASML",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "ASML.02.mix",
+          "company": "ASML",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['bookings', 'gross_margin', 'production_volume', 'revenue', 'rpo', 'units']"
+        },
+        {
+          "item": "ASML.05.rd",
+          "company": "ASML",
+          "category": "investment",
+          "after_passed": true,
+          "basis": "capital-allocation coverage of required fields ['rd_expense']"
+        },
+        {
+          "item": "ASML.14.cycle_dcf",
+          "company": "ASML",
+          "category": "valuation",
+          "after_passed": true,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "JPM.01.segments",
+          "company": "JPM",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "JPM.02.nii_fees",
+          "company": "JPM",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['deposit_growth', 'net_interest_income', 'provision_credit_losses', 'revenue']"
+        },
+        {
+          "item": "JPM.05.capital",
+          "company": "JPM",
+          "category": "investment",
+          "after_passed": false,
+          "basis": "capital-allocation coverage of required fields ['regulatory_capital']"
+        },
+        {
+          "item": "JPM.14.residual",
+          "company": "JPM",
+          "category": "valuation",
+          "after_passed": false,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "O.01.net_lease",
+          "company": "O",
+          "category": "model",
+          "after_passed": false,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "O.02.rent",
+          "company": "O",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['affo_per_share', 'investment_volume', 'same_store_rent_growth']"
+        },
+        {
+          "item": "O.05.property",
+          "company": "O",
+          "category": "investment",
+          "after_passed": false,
+          "basis": "capital-allocation coverage of required fields ['capex']"
+        },
+        {
+          "item": "O.14.nav",
+          "company": "O",
+          "category": "valuation",
+          "after_passed": false,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        },
+        {
+          "item": "SAP.01.segments",
+          "company": "SAP",
+          "category": "model",
+          "after_passed": true,
+          "basis": "business-model classification present in recomputed profile"
+        },
+        {
+          "item": "SAP.02.cloud_mix",
+          "company": "SAP",
+          "category": "drivers",
+          "after_passed": true,
+          "basis": "recovered drivers/guidance covering theme tokens ['backlog', 'cloud_and_software_revenue', 'cloud_revenue', 'fx_neutral_growth', 'revenue']"
+        },
+        {
+          "item": "SAP.05.rd",
+          "company": "SAP",
+          "category": "investment",
+          "after_passed": false,
+          "basis": "capital-allocation coverage of required fields ['rd_expense']"
+        },
+        {
+          "item": "SAP.14.cloud_dcf",
+          "company": "SAP",
+          "category": "valuation",
+          "after_passed": true,
+          "basis": "frozen valuation method/artifact present; operating driver/guidance variant attribution demonstrated separately for four businesses"
+        }
+      ]
+    },
+    "operating_forecast_and_valuation_transmission": {
+      "businesses_with_forecast_path": 4,
+      "businesses_with_material_valuation_attribution": 4,
+      "businesses": [
+        {
+          "ticker": "NFLX",
+          "forecast_path_available": true,
+          "variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": "structured_guidance",
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": "structured_guidance",
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 38.610308744253615,
+            "combined_value_per_share": 19.5266882717743,
+            "combined_change_pct": -0.4942623121427263,
+            "operating_driver_value_per_share": 38.610308744253615,
+            "guidance_value_per_share": 19.5266882717743
+          }
+        },
+        {
+          "ticker": "ADBE",
+          "forecast_path_available": true,
+          "variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 327.4199900973943,
+            "combined_value_per_share": 270.5665013682985,
+            "combined_change_pct": -0.1736408602058298,
+            "operating_driver_value_per_share": 327.4199900973943,
+            "guidance_value_per_share": 270.5665013682985
+          }
+        },
+        {
+          "ticker": "ASML",
+          "forecast_path_available": true,
+          "variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 402.16865326744346,
+            "combined_value_per_share": 570.9504387815832,
+            "combined_change_pct": 0.4196791175614061,
+            "operating_driver_value_per_share": 402.16865326744346,
+            "guidance_value_per_share": 570.9504387815832
+          }
+        },
+        {
+          "ticker": "TSM",
+          "forecast_path_available": true,
+          "variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 117.58956963455861,
+            "combined_value_per_share": 136.9315958184337,
+            "combined_change_pct": 0.16448760076242852,
+            "operating_driver_value_per_share": 117.58956963455861,
+            "guidance_value_per_share": 136.9315958184337
+          }
+        }
+      ],
+      "note": "Operating-driver-only trend paths were refused for these companies (single-period KPI definitions); the applied paths combine validated operating-driver evidence with comparable structured guidance. This distinction is preserved rather than claiming pure driver-only transmission."
+    },
+    "management_credibility_reconstructions": {
+      "NFLX": {
+        "evaluated": 8,
+        "latest_hits": 6,
+        "original_hits": 6,
+        "credibility": 0.7
+      },
+      "ADBE": {
+        "evaluated": 6,
+        "latest_hits": 5,
+        "original_hits": 4,
+        "credibility": 0.5
+      },
+      "ASML": {
+        "evaluated": 5,
+        "latest_hits": 4,
+        "original_hits": 5,
+        "credibility": 0.7143
+      }
+    },
+    "capital_allocation": {
+      "NFLX": {
+        "period_count": 5,
+        "latest_metrics": {
+          "roic": 0.3835772006274962,
+          "incremental_roic_median": 1.0859793103953557,
+          "capital_intensity": 0.01523182284607878,
+          "buybacks_over_sbc": 11.248298050561566,
+          "shareholder_distributions": null
+        },
+        "limitations": [
+          "dividends paid is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+          "research and development expense is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+          "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+        ]
+      },
+      "ADBE": {
+        "period_count": 6,
+        "latest_metrics": {
+          "roic": 0.6324205555156857,
+          "incremental_roic_median": null,
+          "capital_intensity": null,
+          "buybacks_over_sbc": 5.504900662251655,
+          "shareholder_distributions": null
+        },
+        "limitations": [
+          "dividends paid is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+          "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+        ]
+      },
+      "ASML": {
+        "period_count": 5,
+        "latest_metrics": {
+          "roic": 1.0109093042288915,
+          "incremental_roic_median": 0.34105809362557554,
+          "capital_intensity": 0.04817049465367508,
+          "buybacks_over_sbc": 29.66527797730211,
+          "shareholder_distributions": null
+        },
+        "limitations": [
+          "dividends paid is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+          "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+        ]
+      },
+      "TSM": {
+        "period_count": 5,
+        "latest_metrics": {
+          "roic": 0.49929542140231226,
+          "incremental_roic_median": 0.5195631691254372,
+          "capital_intensity": null,
+          "buybacks_over_sbc": null,
+          "shareholder_distributions": null
+        },
+        "limitations": [
+          "gross share repurchase cash outflow is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+          "research and development expense is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+          "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+        ]
+      }
+    },
+    "portfolio_coverage": {
+      "information_available": {
+        "issuer_count": 44,
+        "issuer_denominator": 44,
+        "issuer_pct": 100.0,
+        "nav_weight_pct": 94.54
+      },
+      "financial_statements_acquired": {
+        "issuer_count": 44,
+        "issuer_denominator": 44,
+        "issuer_pct": 100.0,
+        "nav_weight_pct": 94.54
+      },
+      "operating_kpis_interpreted": {
+        "issuer_denominator": 44,
+        "issuer_pct": 25.0,
+        "nav_weight_pct": 50.65,
+        "issuer_count": 11,
+        "observation_total": 21
+      },
+      "guidance_documents_acquired_top_material": {
+        "issuer_count": 3,
+        "documents": 68
+      },
+      "guidance_interpreted": {
+        "issuer_count": 6,
+        "commitment_total": 117,
+        "nav_weight_pct": 30.67
+      },
+      "capital_allocation_interpreted": {
+        "issuer_count": 44,
+        "issuer_denominator": 44,
+        "issuer_pct": 100.0,
+        "nav_weight_pct": 94.54
+      },
+      "management_evidence_interpreted": {
+        "issuer_count": 11,
+        "issuer_denominator": 44,
+        "issuer_pct": 25.0,
+        "nav_weight_pct": 50.65
+      },
+      "operating_evidence_incorporated_into_forecast": {
+        "issuer_count": 2,
+        "issuer_denominator": 44,
+        "issuer_pct": 4.55,
+        "nav_weight_pct": 12.29
+      },
+      "operating_evidence_affecting_valuation": {
+        "issuer_count": 2,
+        "issuer_denominator": 44,
+        "issuer_pct": 4.55,
+        "nav_weight_pct": 12.29
+      },
+      "baseline_vs_after": {
+        "issuers_with_stored_operating_drivers": 0,
+        "issuers_with_recomputed_operating_drivers": 11,
+        "stored_driver_count_total": 0,
+        "recomputed_driver_count_total": 21,
+        "issuers_with_stored_guidance": 0,
+        "issuers_with_interpreted_guidance": 6,
+        "stored_guidance_commitment_total": 0,
+        "interpreted_guidance_commitment_total": 117
+      }
+    },
+    "portfolio_coverage_basis": {
+      "research_eligible_issuers": 47,
+      "loaded_analysis_documents": 44,
+      "material_priority_issuers": [
+        "AMZN",
+        "ASML",
+        "AVGO",
+        "GOOG",
+        "MSFT",
+        "NFLX",
+        "NOV",
+        "NVDA",
+        "UBER",
+        "VRTX"
+      ],
+      "allocation_eligibility": {
+        "before": 0,
+        "after": 0,
+        "note": "Allocation eligibility remains zero; no restriction was weakened."
+      },
+      "limitations": [
+        "47 research-eligible issuers were measured from existing analysis artifacts; cached operating-filing and governance acquisition was applied to the 10 highest-NAV material issuers as permitted by the prioritisation rule.",
+        "Statements-only legacy artifacts cannot provide operating KPIs, guidance or management evidence until research evidence is acquired; they remain counted honestly in the denominator.",
+        "Operating evidence affecting valuation is demonstrated for the material subset with complete forecast/valuation assumptions; a statement that a driver appears in a report is never counted as valuation transmission.",
+        "No AI research planning or full company analysis was rerun; guidance and operating extraction are deterministic on recorded evidence/documents."
+      ]
+    },
+    "peer_bound_eligibility": {
+      "before": {
+        "publishable_valuations": 7,
+        "publishable_nav_pct": 30.43,
+        "publishable_tickers": [
+          "ADBE",
+          "AMZN",
+          "AVGO",
+          "GOOG",
+          "MU",
+          "NFLX",
+          "NVDA"
+        ],
+        "expected_return_available": 7,
+        "expected_return_nav_pct": 30.43,
+        "allocation_eligible": 0
+      },
+      "after": {
+        "publishable_valuations": 5,
+        "publishable_nav_pct": 23.1,
+        "publishable_tickers": [
+          "ADBE",
+          "GOOG",
+          "MU",
+          "NFLX",
+          "NVDA"
+        ],
+        "expected_return_available": 5,
+        "expected_return_nav_pct": 23.1,
+        "allocation_eligible": 0,
+        "valuations_withdrawn": [
+          "AMZN",
+          "AVGO"
+        ]
+      },
+      "affected": [
+        "AMZN",
+        "AVGO"
+      ]
+    },
+    "component_testing": {
+      "commands": 11,
+      "all_ok": true,
+      "timing": {
+        "max_stage_seconds": 2.627,
+        "under_five_seconds_all": true,
+        "total_wall_seconds": 7.355
+      },
+      "mutations": {
+        "guidance_observation_to_commitments": true,
+        "operating_kpi_observation_to_drivers": true,
+        "upstream_guidance_to_intrinsic_valuation": true,
+        "peer_claim_to_issuer_corroboration": true,
+        "actual_to_credibility": true
+      }
+    }
+  },
+  "aspirational_target_assessment": {
+    "operating_kpi_recovery_ge_80pct": "not established (independent labelled accessible observation denominator not available; component recovery 56 observations/14 issuers, legacy incomparable)",
+    "guidance_recall_ge_90pct": "met on independent benchmark: 100% (53/53 positive examples); legacy 8/8",
+    "guidance_precision_ge_95pct": "met on independent benchmark: 100% detection precision (53 positive; 0 false-positive examples); 64/65 full interpretation (period/basis single miss)",
+    "management_evidence_ge_80pct": "missed: 18/36 = 50.0% of governance category flags across 6 re-acquired issuers; insider/pledging categories unavailable",
+    "forecast_integration_material_improvement": "met vs 39.4% legacy heuristic: 24/33 = 72.7% under declared artifact criteria; operating-driver-only trend paths remain refused",
+    "four_businesses_forecast_transmission": "4/14 measured businesses have production forecast path applied (NFLX, ADBE, ASML, TSM); combined driver+guidance basis disclosed",
+    "three_businesses_valuation_transmission": "4 real businesses show material valuation change vs historical baseline",
+    "three_credibility_reconstructions": "met for NFLX (8 evaluated), ADBE (6), ASML (5) with original vs revised and comparable actuals",
+    "zero_unsupported_material_numerical_claims": "0 of 65 expected guidance items numerically incorrect in independent benchmark; 1 period/basis full-interpretation miss reported; scale-mismatch guard excludes plan/actual mismatches",
+    "zero_future_leakage": "0 leakage in 79 item benchmark; future-dated probe returned 0 commitments",
+    "no_accounting_or_eligibility_regression": "accounting tests pass; publication eligibility honestly reduced from 7 to 5 valuations after WP1 peer-bound correction; allocation eligibility remains 0"
+  },
+  "cost_time_summary": {
+    "additional_live_ai_calls": 0,
+    "additional_live_ai_cost_eur": 0.0,
+    "public_http_acquisition": "one-time public SEC/issuer document downloads into existing per-ticker caches (no paid provider, no AI); replayed offline thereafter",
+    "component_stage_max_seconds": 2.627,
+    "component_stage_total_seconds": 7.355,
+    "portfolio_coverage_seconds": 51.14
+  }
+}
