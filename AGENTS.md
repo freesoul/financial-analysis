@@ -130,3 +130,13 @@ answers a specific question offline evidence cannot, and never repeat paid work 
   records every prompt from an offline replay; `python scripts/dev.py eval-role <role> --prompt-file <artifact>`
   (or `--report <frozen-report.json>`) inspects/estimates a single role, validates a recorded response
   (`--recorded`) offline, and runs ONE live call only when `--live` is passed explicitly.
+
+
+## Git workflow
+
+- Work directly on main by default for sequential development.
+- Create feature branches and isolated worktrees only when explicitly
+  requested or when concurrent development requires isolation.
+- Commit independently reviewable work packages.
+- Never leave unnecessary branches or worktrees after integration.
+- Never delete unmerged work.
