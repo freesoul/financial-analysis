@@ -282,6 +282,8 @@ def _valuation_summary(assessments: list[dict]) -> dict:
                 },
                 "reverse_dcf": reverse,
                 "expected_return_publishable": bounded.get("point_estimate_publishable"),
+                "publication_evidence": assessment.get("publication_evidence"),
+                "diagnostic_expected_return": assessment.get("diagnostic_expected_return"),
                 "valuation_withheld": (assessment.get("expected_returns") or {}).get("valuation_withheld"),
                 "missing_information": intrinsic.get("missing_information") or [],
                 "unresolved_claims": intrinsic.get("unresolved_claims") or [],
@@ -314,7 +316,11 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
                 "distribution_available": full.get("distribution_available"),
                 "distribution_basis": full.get("distribution_basis"),
                 "company_specific": bounded.get("company_specific"),
+                "company_specific_observation": bounded.get("company_specific_observation"),
                 "point_estimate_publishable": full.get("point_estimate_publishable"),
+                "publication_evidence": assessment.get("publication_evidence"),
+                "return_lifecycle": assessment.get("return_lifecycle"),
+                "diagnostic_expected_return": assessment.get("diagnostic_expected_return"),
                 "horizon_years": bounded.get("horizon_years") or full.get("headline_horizon_years"),
                 "horizons_supported": full.get("horizons_supported"),
                 "horizons": full.get("horizons"),
@@ -332,6 +338,258 @@ def _expected_return_summary(assessments: list[dict], provenance: dict | None) -
         "note": "Annualized and cumulative horizons are reported separately with basis, provenance and share-count audit; price-only returns are not presented as total shareholder returns.",
     }
 
+
+
+def _build_risk_decision_audit(report: dict, assessments: list[dict], construction: dict, counterfactuals: dict, optimizer: dict, computed: dict | None = None) -> dict:
+    """Machine-readable per-security risk/decision auditability block (Milestone 7.5 WP3).
+
+    Exposes per-security current/optimizer/alternative/implementable weights, marginal and
+    component risk contributions, covariance coverage (including holdings excluded from the
+    security covariance and their NAV weight), optimizer-target vs implementable-target gaps and
+    expected-return provenance per holding, with explicit reconciliation checks.
+    """
+    base_summary = construction.get("base_summary") or {}
+    base_weights = {str(k): float(v or 0.0) for k, v in (base_summary.get("current_weights") or {}).items()}
+    metadata = base_summary.get("metadata") or {}
+    excluded_reasons = {
+        str(row.get("asset_id")): list(row.get("reasons") or [])
+        for row in (base_summary.get("excluded_holdings") or [])
+        if isinstance(row, dict) and row.get("asset_id")
+    }
+    targets_rows = (report.get("rebalance") or {}).get("targets") or []
+    implementable = {str(row.get("asset_id")): float(row.get("target_weight") or 0.0) for row in targets_rows if isinstance(row, dict) and row.get("asset_id")}
+    target_labels = {
+        str(row.get("asset_id")): {"symbol": row.get("symbol"), "name": row.get("name")}
+        for row in targets_rows
+        if isinstance(row, dict) and row.get("asset_id")
+    }
+    selection = (counterfactuals.get("recommendation") or {}).get("selection")
+    selected_alt = (counterfactuals.get("alternatives") or {}).get(selection or "") or {}
+    alternative_weights = {str(k): float(v or 0.0) for k, v in (selected_alt.get("target_weights") or selected_alt.get("weights") or {}).items()}
+    methods = optimizer.get("methods") or {}
+    recommended_method_raw = optimizer.get("recommended_method")
+    recommended_method = (
+        recommended_method_raw.get("method") if isinstance(recommended_method_raw, dict) else recommended_method_raw
+    )
+    method_result = methods.get(recommended_method) or methods.get("current") or {}
+    optimizer_weights = {str(k): float(v or 0.0) for k, v in (method_result.get("nav_weights") or method_result.get("weights") or {}).items()}
+    risk_contrib = {str(k): float(v or 0.0) for k, v in (method_result.get("risk_contributions") or {}).items()}
+    marginal_contrib = {str(k): float(v or 0.0) for k, v in (method_result.get("marginal_risk_contributions") or {}).items()}
+    method_volatility = _num(method_result.get("volatility"))
+    expected_rows = optimizer.get("expected_return_rows") or {}
+    assessments_by_issuer = {str(a.get("issuer_id")): a for a in (assessments or []) if a.get("issuer_id")}
+    cov = construction.get("covariance") or {}
+    cov_order = [str(a) for a in (cov.get("asset_order") or [])]
+    cov_set = set(cov_order)
+    estimated = {str(a) for a in (cov.get("estimated_assets") or [])}
+    substituted = {str(a) for a in (cov.get("substituted_assets") or [])}
+    missing_obs = {str(a) for a in (cov.get("missing_assets") or [])}
+
+    def _issuer_for(asset_id: str) -> str | None:
+        meta = metadata.get(asset_id) or {}
+        issuer_id = meta.get("issuer_id") or meta.get("issuer")
+        if issuer_id:
+            return str(issuer_id)
+        return asset_id.split("issuer:", 1)[1] if asset_id.startswith("issuer:") else None
+
+    all_assets = sorted(set(base_weights) | set(implementable) | set(optimizer_weights) | set(alternative_weights))
+    per_security = []
+    excluded_by_class: dict[str, float] = {}
+    covered_weight = 0.0
+    excluded_weight = 0.0
+    estimated_weight = 0.0
+    substituted_weight = 0.0
+    marginal_covered_missing_weight = 0.0
+    for asset_id in all_assets:
+        meta = metadata.get(asset_id) or {}
+        labels = target_labels.get(asset_id) or {}
+        issuer_id = _issuer_for(asset_id)
+        assessment = assessments_by_issuer.get(issuer_id or "") or {}
+        current_weight = float(base_weights.get(asset_id, 0.0))
+        opt_weight = float(optimizer_weights.get(asset_id, current_weight))
+        alt_weight = float(alternative_weights.get(asset_id, current_weight))
+        impl_weight = float(implementable.get(asset_id, current_weight))
+        if asset_id in cov_set:
+            covered_weight += current_weight
+            if asset_id in estimated:
+                estimated_weight += current_weight
+            if asset_id in substituted:
+                substituted_weight += current_weight
+            cov_status = "substituted" if asset_id in substituted else ("estimated" if asset_id in estimated else ("missing_observations" if asset_id in missing_obs else "included"))
+        else:
+            excluded_weight += current_weight
+            asset_class = str(meta.get("asset_class") or "unknown")
+            excluded_by_class[asset_class] = excluded_by_class.get(asset_class, 0.0) + current_weight
+            cov_status = "excluded_from_security_covariance" if asset_id in excluded_reasons else "not_in_covariance"
+        if asset_id in missing_obs and asset_id not in cov_set:
+            marginal_covered_missing_weight += current_weight
+        contribution = float(risk_contrib.get(asset_id, 0.0))
+        bounded = assessment.get("expected_return_bounded") or {}
+        expected_row = expected_rows.get(asset_id) or {}
+        evidence = assessment.get("publication_evidence") or _evidence_from_eligibility(assessment)
+        lifecycle = assessment.get("return_lifecycle") or {}
+        diagnostic = assessment.get("diagnostic_expected_return")
+        per_security.append(
+            {
+                "asset_id": asset_id,
+                "issuer_id": issuer_id,
+                "symbol": labels.get("symbol") or meta.get("symbol") or asset_id,
+                "name": labels.get("name"),
+                "asset_class": meta.get("asset_class"),
+                "current_weight_nav": _round(current_weight, 8),
+                "optimizer_target_weight_nav": _round(opt_weight, 8),
+                "selected_alternative_target_weight_nav": _round(alt_weight, 8),
+                "implementable_target_weight_nav": _round(impl_weight, 8),
+                "optimizer_vs_implementable_gap": _round(impl_weight - opt_weight, 8),
+                "marginal_risk_contribution": _round(marginal_contrib.get(asset_id), 8) if asset_id in marginal_contrib else None,
+                "component_risk_contribution": _round(contribution, 8) if asset_id in risk_contrib else None,
+                "component_risk_contribution_pct_of_volatility": _round(contribution / method_volatility, 6) if method_volatility and asset_id in risk_contrib else None,
+                "covariance_status": cov_status,
+                "excluded_from_covariance_reasons": excluded_reasons.get(asset_id) or [],
+                "expected_return": {
+                    "company_specific": bool(bounded.get("company_specific")),
+                    "company_specific_observation": bool(bounded.get("company_specific_observation", expected_row.get("company_specific_observation"))),
+                    "allocation_eligible": bool(assessment.get("eligibility", {}).get("eligible_for_valuation_driven_allocation") is True),
+                    "basis": expected_row.get("basis") or bounded.get("basis"),
+                    "canonical_return_basis": expected_row.get("canonical_return_basis") or bounded.get("canonical_return_basis"),
+                    "expected_return": expected_row.get("expected_return", bounded.get("expected_return")),
+                    "observed_expected_return": expected_row.get("observed_expected_return"),
+                    "publishable": bool(evidence.get("publishable")) if isinstance(evidence, dict) else False,
+                    "publication_status": evidence.get("status") if isinstance(evidence, dict) else None,
+                    "diagnostic_only_present": diagnostic is not None,
+                    "diagnostic_only_available": bool((diagnostic or {}).get("available")) if isinstance(diagnostic, dict) else False,
+                    "diagnostic_expected_return": (diagnostic or {}).get("expected_return_annual") if isinstance(diagnostic, dict) else None,
+                    "return_lifecycle": lifecycle,
+                },
+            }
+        )
+
+    component_sum = sum(risk_contrib.values())
+    volatility_gap = abs(component_sum - method_volatility) if method_volatility is not None else None
+    volatility_reconciles = volatility_gap is not None and volatility_gap <= max(1e-6, abs(method_volatility) * 1e-6)
+    cash_weight = float(base_summary.get("cash_weight") or 0.0)
+    nav_for_weights = _num(base_summary.get("nav")) or _num((report.get("summary") or {}).get("nav"))
+    totals = (computed or {}).get("totals") or {}
+    total_cash = _num(totals.get("total_cash"))
+    non_deployable_cash_weight = 0.0
+    if nav_for_weights and total_cash is not None:
+        available_cash = _num(totals.get("available_cash"))
+        if available_cash is not None:
+            # Reserved/locked/unsettled/unclassified cash is not deployable; keep it visible so the
+            # NAV weight decomposition reconciles to 1.0 instead of silently disappearing.
+            non_deployable_cash_weight = max(0.0, (total_cash - available_cash) / nav_for_weights)
+    weight_gaps = [
+        {
+            "asset_id": row["asset_id"],
+            "symbol": row["symbol"],
+            "optimizer_target_weight_nav": row["optimizer_target_weight_nav"],
+            "selected_alternative_target_weight_nav": row["selected_alternative_target_weight_nav"],
+            "implementable_target_weight_nav": row["implementable_target_weight_nav"],
+            "optimizer_vs_implementable_gap": row["optimizer_vs_implementable_gap"],
+        }
+        for row in per_security
+        if abs(float(row.get("optimizer_vs_implementable_gap") or 0.0)) > 1e-9
+    ]
+    weight_gaps.sort(key=lambda row: abs(float(row.get("optimizer_vs_implementable_gap") or 0.0)), reverse=True)
+    total_accounted = covered_weight + excluded_weight + cash_weight + non_deployable_cash_weight
+    top_contributors = sorted(
+        (
+            {
+                "asset_id": asset_id,
+                "symbol": (target_labels.get(asset_id) or {}).get("symbol") or asset_id,
+                "component_risk_contribution": _round(value, 8),
+                "pct_of_volatility": _round(value / method_volatility, 6) if method_volatility else None,
+            }
+            for asset_id, value in risk_contrib.items()
+        ),
+        key=lambda row: abs(float(row.get("component_risk_contribution") or 0.0)),
+        reverse=True,
+    )[:12]
+    return {
+        "schema": "m7_5_risk_decision_audit_v1",
+        "method": recommended_method,
+        "selected_alternative": selection,
+        "per_security": per_security,
+        "risk_coverage": {
+            "covariance_status": cov.get("status"),
+            "covariance_basis": cov.get("basis"),
+            "assets_in_covariance": len(cov_order),
+            "shrinkage": cov.get("shrinkage"),
+            "proxy_correlation": cov.get("proxy_correlation"),
+            "psd": cov.get("psd"),
+            "n_observations": cov.get("n_observations"),
+            "estimated_assets": sorted(estimated),
+            "substituted_assets": sorted(substituted),
+            "missing_observation_assets": sorted(missing_obs),
+            "weights": {
+                "covered_by_security_covariance_nav": _round(covered_weight, 6),
+                "estimated_covariance_weight_nav": _round(estimated_weight, 6),
+                "substituted_covariance_weight_nav": _round(substituted_weight, 6),
+                "excluded_from_security_covariance_nav": _round(excluded_weight, 6),
+                "excluded_by_asset_class": {k: _round(v, 6) for k, v in sorted(excluded_by_class.items())},
+                "excluded_without_covariance_mapping_nav": _round(marginal_covered_missing_weight, 6),
+                "cash_weight_nav": _round(cash_weight, 6),
+                "non_deployable_cash_weight_nav": _round(non_deployable_cash_weight, 6),
+                "total_accounted_weight_nav": _round(total_accounted, 6),
+                "reconciles": abs(total_accounted - 1.0) <= 1e-4,
+            },
+            "note": (
+            "Holdings excluded from the security-level covariance remain visible with their NAV weight "
+            "and exclusion reasons; they are never silently dropped from risk disclosure."
+        ),
+        },
+        "risk_contributions": {
+            "method": recommended_method,
+            "expected_return": _round(method_result.get("expected_return"), 8),
+            "volatility": _round(method_volatility, 8),
+            "sum_component_contributions": _round(component_sum, 8),
+            "sum_nav_weights": _round(sum(optimizer_weights.values()), 8),
+            "reconciles": volatility_reconciles,
+            "max_abs_reconciliation_error": _round(volatility_gap, 12),
+            "top_contributors": top_contributors,
+            "note": (
+                "component_risk_contribution_i = w_i * (Sigma w)_i / volatility; components sum to "
+                "portfolio volatility. marginal_risk_contribution_i = (Sigma w)_i / volatility = "
+                "d(volatility)/d(w_i)."
+            ),
+        },
+        "optimizer_vs_implementable": {
+            "selection": selection,
+            "optimizer_method": recommended_method,
+            "assets_compared": len(all_assets),
+            "assets_with_material_gap": len(weight_gaps),
+            "max_abs_weight_gap_nav": _round(max((abs(float(row.get("optimizer_vs_implementable_gap") or 0.0)) for row in weight_gaps), default=0.0), 8),
+            "differences": weight_gaps[:20],
+            "implementable_target_sum_nav": _round(sum(implementable.values()), 6),
+            "optimizer_target_sum_nav": _round(sum(optimizer_weights.values()), 6),
+            "note": "Implementable targets reflect permission/liquidity/no-sale/cash constraints actually applied; the gap against the optimizer target is explicit.",
+        },
+        "expected_return_provenance_by_holding": [
+            {
+                "asset_id": row["asset_id"],
+                "symbol": row["symbol"],
+                "current_weight_nav": row["current_weight_nav"],
+                "implementable_target_weight_nav": row["implementable_target_weight_nav"],
+                **row["expected_return"],
+            }
+            for row in per_security
+        ],
+        "reconciliation": {
+            "weight_accounted_total": _round(total_accounted, 6),
+            "weight_reconciles": abs(total_accounted - 1.0) <= 1e-4,
+            "risk_contributions_reconcile_to_volatility": volatility_reconciles,
+            "risk_reconciliation_error": _round(volatility_gap, 12),
+        },
+    }
+
+
+def _evidence_from_eligibility(assessment: dict) -> dict:
+    """Return the publication-evidence block, derived from the eligibility flag when absent."""
+    eligibility = assessment.get("eligibility") or {}
+    evidence = eligibility.get("publication_evidence")
+    if isinstance(evidence, dict):
+        return evidence
+    return {"publishable": eligibility.get("point_estimate_publishable") is True, "status": "derived_from_eligibility_flag"}
 
 def _input_provenance(portfolio: dict, computed: dict, report: dict, execution: dict, plan: dict) -> dict:
     accounts = []
@@ -677,6 +935,7 @@ def build_integrated_analysis(
         "denominators": {k: (v.get("nav") if isinstance(v, dict) else v) for k, v in denominators.items()} if isinstance(denominators, dict) else denominators,
         "root_cause_count": len([row for row in (research.get("missing_coverage_root_causes") or []) if isinstance(row, dict) and row.get("issuers")]),
     }
+    risk_decision_audit = _build_risk_decision_audit(report, assessments, construction, counterfactuals, optimizer, computed)
     report["integrated"] = {
         "schema": INTEGRATED_SCHEMA,
         "status": report["status"],
@@ -750,6 +1009,7 @@ def build_integrated_analysis(
         "valuation": _valuation_summary(assessments),
         "expected_returns": _expected_return_summary(assessments, report.get("research", {}).get("expected_return_provenance")),
         "risk": risk_summary,
+        "risk_decision_audit": risk_decision_audit,
         "stress": stress_summary,
         "strategic_allocation": strategic_summary,
         "feasibility": feasibility,
@@ -1111,6 +1371,78 @@ def render_integrated_markdown(report: dict) -> str:
             ["Notes", risk.get("optimizer_covariance_notes")],
         ],
     )
+
+    audit = integrated.get("risk_decision_audit") or {}
+    if audit:
+        coverage_audit = audit.get("risk_coverage") or {}
+        weights_audit = coverage_audit.get("weights") or {}
+        contributions_audit = audit.get("risk_contributions") or {}
+        gap_audit = audit.get("optimizer_vs_implementable") or {}
+        lines += ["", "### 13.1 Risk and decision auditability (per security)", ""]
+        lines += _table(
+            ["Coverage item", "NAV weight"],
+            [
+                ["Covered by security covariance", _pct(weights_audit.get("covered_by_security_covariance_nav"))],
+                ["Estimated covariance weight", _pct(weights_audit.get("estimated_covariance_weight_nav"))],
+                ["Substituted covariance weight", _pct(weights_audit.get("substituted_covariance_weight_nav"))],
+                ["Excluded from security covariance (funds/gold/crypto/restricted)", _pct(weights_audit.get("excluded_from_security_covariance_nav"))],
+                ["Deployable cash", _pct(weights_audit.get("cash_weight_nav"))],
+                ["Non-deployable cash (reserved/locked/unsettled)", _pct(weights_audit.get("non_deployable_cash_weight_nav"))],
+                ["Total accounted", _pct(weights_audit.get("total_accounted_weight_nav"))],
+            ],
+        )
+        lines += _table(
+            ["Risk reconciliation", "Value"],
+            [
+                ["Method", contributions_audit.get("method")],
+                ["Volatility", contributions_audit.get("volatility")],
+                ["Sum of component risk contributions", contributions_audit.get("sum_component_contributions")],
+                ["Reconciles to volatility", contributions_audit.get("reconciles")],
+                ["Optimizer target sum", gap_audit.get("optimizer_target_sum_nav")],
+                ["Implementable target sum", gap_audit.get("implementable_target_sum_nav")],
+                ["Assets with material optimizer/implementable gap", gap_audit.get("assets_with_material_gap")],
+                ["Max absolute weight gap", gap_audit.get("max_abs_weight_gap_nav")],
+            ],
+        )
+        top_rows = contributions_audit.get("top_contributors") or []
+        if top_rows:
+            lines += ["", "Top component risk contributions:"]
+            lines += _table(
+                ["Asset", "Component contribution", "% of volatility"],
+                [[row.get("symbol"), row.get("component_risk_contribution"), row.get("pct_of_volatility")] for row in top_rows],
+            )
+        per_security_rows = sorted(audit.get("per_security") or [], key=lambda row: abs(float(row.get("current_weight_nav") or 0.0)), reverse=True)[:20]
+        if per_security_rows:
+            lines += [
+                "",
+                "Per-security weights, risk contribution, covariance coverage and expected-return provenance (material holdings):",
+            ]
+            lines += _table(
+                [
+                    "Asset", "Current %", "Optimizer %", "Implementable %", "Risk contrib", "% vol",
+                    "Covariance", "ER basis", "Company-specific", "Publishable", "Allocation eligible",
+                    "Diagnostic only",
+                ],
+                [
+                    [
+                        row.get("symbol"),
+                        _pct(row.get("current_weight_nav")),
+                        _pct(row.get("optimizer_target_weight_nav")),
+                        _pct(row.get("implementable_target_weight_nav")),
+                        row.get("component_risk_contribution"),
+                        row.get("component_risk_contribution_pct_of_volatility"),
+                        row.get("covariance_status"),
+                        (row.get("expected_return") or {}).get("canonical_return_basis"),
+                        (row.get("expected_return") or {}).get("company_specific"),
+                        (row.get("expected_return") or {}).get("publishable"),
+                        (row.get("expected_return") or {}).get("allocation_eligible"),
+                        (row.get("expected_return") or {}).get("diagnostic_only_present"),
+                    ]
+                    for row in per_security_rows
+                ],
+            )
+        if excluded_by_class := weights_audit.get("excluded_by_asset_class"):
+            lines += ["", f"Excluded-from-security-covariance NAV by asset class: {_cell(excluded_by_class)}"]
 
     # 14 Integrated stress
     lines += ["", "## 14. Integrated stress testing", ""]

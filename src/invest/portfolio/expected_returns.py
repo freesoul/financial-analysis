@@ -155,22 +155,79 @@ def canonical_return_basis(row: dict | None) -> str:
     return RETURN_BASIS_PRICE_ONLY
 
 
-def _is_valuation_withheld(analysis: dict, valuation: dict) -> bool:
-    """True when the authoritative point estimate is withheld (WP3 publication gate).
+def valuation_publication(analysis: dict | None) -> dict:
+    """Affirmative publication evidence for a company-analysis valuation (Milestone 7.5 WP1).
 
-    Mirrors the orchestrator gate: an explicit ``point_estimate_publishable is False``
-    or ``authoritative_valuation_fields_withheld`` wins; the legacy signal is a
-    non-justified point estimate with no published value despite a diagnostic
-    calculation existing.  Absent fields (legacy fixtures) are not withheld.
+    An authoritative valuation-derived company-specific expected return requires *positive*
+    evidence that the point estimate is publishable.  A missing legacy publication field is
+    never sufficient by itself, and a conditional/unresolved-claim valuation is diagnostic only
+    even when a numeric value was computed.  Diagnostic calculations remain available for
+    research under distinct, clearly labelled fields; they never enter the authoritative
+    expected-return path.
     """
+    analysis = analysis or {}
+    valuation = analysis.get("valuation") or {}
     eligibility = analysis.get("eligibility") or {}
     publication = analysis.get("publication") or {}
-    if eligibility.get("point_estimate_publishable") is False:
-        return True
-    if publication.get("authoritative_valuation_fields_withheld") is True:
-        return True
-    has_diagnostic_calc = valuation.get("base_value_per_share") is not None or analysis.get("base_value_per_share_conditional") is not None or analysis.get("diagnostic_valuation") is not None
-    return bool(analysis.get("point_estimate_justified") is False and analysis.get("base_value_per_share_published") is None and has_diagnostic_calc)
+    elig_flag = eligibility.get("point_estimate_publishable")
+    pub_flag = publication.get("point_estimate_publishable")
+    withholding_flag = (
+        elig_flag is False
+        or pub_flag is False
+        or publication.get("authoritative_valuation_fields_withheld") is True
+        or analysis.get("point_estimate_justified") is False
+    )
+    conditional = bool(
+        eligibility.get("conditional_valuation")
+        or str(valuation.get("valuation_status") or "").lower().startswith("conditional")
+        or str(publication.get("valuation_status") or "").lower().startswith("conditional")
+    )
+    affirmative: list[str] = []
+    if elig_flag is True:
+        affirmative.append("eligibility.point_estimate_publishable")
+    if pub_flag is True and publication.get("authoritative_valuation_fields_withheld") is not True:
+        affirmative.append("publication.point_estimate_publishable")
+    has_valuation = bool(
+        valuation.get("base_value_per_share") is not None
+        or analysis.get("base_value_per_share_published") is not None
+        or analysis.get("base_value_per_share_conditional") is not None
+        or ((analysis.get("diagnostic_valuation") or {}).get("base_value_per_share") is not None)
+    )
+    publishable = bool(affirmative) and not withholding_flag and not conditional
+    if publishable:
+        status = "publishable"
+        reason = None
+    elif withholding_flag:
+        status = "withheld"
+        reason = "explicit_publication_gate"
+    elif conditional:
+        status = "conditional_not_publishable" if has_valuation else "no_valuation"
+        reason = "conditional_on_unresolved_claims"
+    elif has_valuation:
+        status = "missing_publication_evidence"
+        reason = "missing_legacy_publication_field"
+    else:
+        status = "no_valuation"
+        reason = "no_valuation_calculation"
+    withheld = (not publishable) and (withholding_flag or has_valuation)
+    return {
+        "publishable": publishable,
+        "withheld": withheld,
+        "status": status,
+        "reason": reason,
+        "affirmative_evidence": affirmative,
+        "conditional": conditional,
+        "has_valuation_calculation": has_valuation,
+        "missing_legacy_field": elig_flag is None and pub_flag is None,
+        "eligibility_flag": elig_flag,
+        "publication_flag": pub_flag,
+    }
+
+
+def _is_valuation_withheld(analysis: dict, valuation: dict) -> bool:
+    """True when the authoritative point estimate may not be published (WP1/WP3 gate)."""
+    _ = valuation
+    return bool(valuation_publication(analysis)["withheld"])
 
 
 def _confidence_rank(label: str | None) -> float:
@@ -265,16 +322,19 @@ def _share_count_audit(analysis: dict, profile: dict, denominator_shares, denomi
     }
 
 
-def extract_valuation_inputs(analysis: dict | None) -> dict:
+def extract_valuation_inputs(analysis: dict | None, *, allow_diagnostic: bool = False) -> dict:
     """Pull the deterministic valuation primitives needed for expected returns.
 
     Returns explicit availability flags rather than silently substituting zero.  Missing inputs
     are listed so downstream code can refuse a credible return rather than fabricate one.
+    ``allow_diagnostic`` is used only by research diagnostics: it lets a withheld/conditional
+    point estimate be computed with ``diagnostic_only=True`` and is never the authoritative path.
     """
     analysis = analysis or {}
     valuation = analysis.get("valuation") or {}
     market = analysis.get("market") or {}
     profile = analysis.get("profile") or {}
+    publication = valuation_publication(analysis)
     availability = {
         "analysis": bool(analysis),
         "base_value": False,
@@ -284,16 +344,21 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
         "terminal_growth": False,
         "per_share_fcf": False,
     }
-    # WP3 invariant: a withheld/diagnostic point estimate must never become an
+    # WP1/WP3 invariant: a withheld/diagnostic point estimate must never become an
     # actionable expected return, even if a diagnostic calculation is present under
     # valuation.* or diagnostic_valuation.*.
-    valuation_withheld = _is_valuation_withheld(analysis, valuation)
-    if valuation_withheld:
+    valuation_withheld = bool(publication["withheld"])
+    diagnostic_only = bool(allow_diagnostic and valuation_withheld)
+    if valuation_withheld and not allow_diagnostic:
         base_value = None
     else:
         base_value = _num(valuation.get("base_value_per_share"))
         if base_value is None:
             base_value = _num(analysis.get("base_value_per_share_published"))
+        if base_value is None and diagnostic_only:
+            base_value = _num((analysis.get("diagnostic_valuation") or {}).get("base_value_per_share"))
+        if base_value is None and diagnostic_only:
+            base_value = _num(analysis.get("base_value_per_share_conditional"))
     if base_value is None or base_value <= 0:
         base_value = None
     else:
@@ -370,7 +435,9 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
         "share_count_audit": share_count_audit,
         "shares_outstanding_current": share_count_audit["current_shares_outstanding"],
         "valuation_withheld": valuation_withheld,
-        "point_estimate_publishable": eligibility.get("point_estimate_publishable"),
+        "diagnostic_only": diagnostic_only,
+        "publication": publication,
+        "point_estimate_publishable": bool(publication["publishable"]),
         "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
         "wacc": wacc,
         "terminal_growth": terminal_growth,
@@ -941,14 +1008,17 @@ def investment_return_scenarios(
     inflation: float | None = None,
     convergence_cases: dict | None = None,
     primary_case: str = "partial",
+    allow_diagnostic: bool = False,
 ) -> dict:
     """Build conditional investment-return scenarios for 1/3/5/10 years.
 
     ``inflation`` (annual, e.g. 0.02 for 2%) optionally converts compound returns to real terms.
     ``primary_case`` selects the convergence assumption used as the headline expected return for
-    downstream sizing; the other cases remain available for sensitivity.
+    downstream sizing; the other cases remain available for sensitivity.  ``allow_diagnostic``
+    permits computing a clearly-labelled diagnostic scenario from a non-publishable valuation;
+    the default authoritative path refuses it.
     """
-    inputs = extract_valuation_inputs(analysis)
+    inputs = extract_valuation_inputs(analysis, allow_diagnostic=allow_diagnostic)
     availability = inputs["availability"]
     cases = convergence_cases or CONVERGENCE_CASES
     result = {
@@ -974,7 +1044,10 @@ def investment_return_scenarios(
         "dcf_model": inputs.get("dcf_model"),
         "share_count_audit": inputs.get("share_count_audit"),
         "valuation_withheld": bool(inputs.get("valuation_withheld")),
+        "diagnostic_only": bool(inputs.get("diagnostic_only")),
+        "publication": inputs.get("publication"),
         "point_estimate_publishable": inputs.get("point_estimate_publishable"),
+        "eligible_for_valuation_driven_allocation": inputs.get("eligible_for_valuation_driven_allocation"),
         "horizons_supported": list(HORIZONS),
         "canonical_return_basis": RETURN_BASIS_MISSING,
         "return_basis": "price_return_plus_reported_dividends" if inputs.get("dividend_yield") is not None else "price_return_only_distributions_unavailable",
@@ -1221,6 +1294,7 @@ __all__ = [
     "investment_return_scenarios",
     "market_baseline_fallback",
     "scenario_return",
+    "valuation_publication",
 ]
 
 

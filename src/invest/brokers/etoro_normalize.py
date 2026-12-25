@@ -73,6 +73,9 @@ def _cash_position(account_id: str, credit, bonus_credit, currency: str = "USD")
         {
             "account_id": account_id,
             "cash_id": f"etoro_{_account_hash(account_id)}_{currency.lower()}",
+            # Milestone 7.5 WP2: emit the currency explicitly (previously omitted, so downstream
+            # accounting silently treated the ~1.5% NAV cash row as base currency EUR).
+            "currency": str(currency or "").upper() or None,
             "settled_amount": settled,
             "unsettled_amount": 0.0,
             "unclassified_amount": 0.0,

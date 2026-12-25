@@ -769,6 +769,14 @@ def build_decision_report(
         relevant_by_class[asset_class] = relevant_by_class.get(asset_class, 0.0) + float(holding.get("value_base") or 0.0)
     if base.get("cash_weight") and nav:
         relevant_by_class["cash"] = relevant_by_class.get("cash", 0.0) + float(base.get("cash_weight") or 0.0) * nav
+    denominators_input = {}
+    if relevant_by_class:
+        denominators_input["relevant_asset_class_nav"] = relevant_by_class
+    cash_totals = computed.get("totals") or {}
+    if cash_totals.get("total_cash") is not None and cash_totals.get("available_cash") is not None:
+        # Reserved/locked/unsettled/unclassified cash is not deployable and belongs in restricted
+        # and unresolved capital so accessible + restricted reconciles to total NAV (WP2 7.5).
+        denominators_input["non_deployable_cash"] = max(0.0, float(cash_totals.get("total_cash") or 0.0) - float(cash_totals.get("available_cash") or 0.0))
     coverage = coverage_report(
         assessments,
         base=base,
@@ -777,7 +785,7 @@ def build_decision_report(
         eligible_nav=redflags.get("research_eligible_nav"),
         redflags=redflags,
         positions=computed.get("positions"),
-        denominators={"relevant_asset_class_nav": relevant_by_class} if relevant_by_class else None,
+        denominators=denominators_input or None,
         as_of=as_of_text,
     )
     er_distribution = expected_return_distribution(assessments, optimizer_result)
@@ -877,6 +885,12 @@ def _method_rows(base: dict, optimizer_result: dict) -> dict:
             "expected_return": result.get("expected_return"),
             "volatility": result.get("volatility"),
             "cash_weight": result.get("cash_weight"),
+            # Milestone 7.5 WP3: expose per-security weights and risk decomposition so the report
+            # can reconcile target weights, covariance coverage and risk contributions per holding.
+            "weights": result.get("weights") or {},
+            "nav_weights": result.get("nav_weights") or {},
+            "risk_contributions": result.get("risk_contributions") or {},
+            "marginal_risk_contributions": result.get("marginal_risk_contributions") or {},
             "turnover_vs_current": result.get("turnover_vs_current"),
             "constraints": result.get("constraints"),
             "feasible": bool((result.get("constraints") or {}).get("feasible", result.get("feasible", False))),
@@ -988,21 +1002,38 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
     for issuer_id, assessment in by_issuer.items():
         bounded = assessment.get("expected_return_bounded") or {}
         rate = bounded.get("expected_return")
-        # WP3 defence in depth: a withheld (non-publishable) point estimate is never
-        # served as a company-specific return, even if a stale bounded row claims one.
-        publishable_withheld = (assessment.get("eligibility") or {}).get("point_estimate_publishable") is False
-        served = bool(bounded.get("available") and rate is not None and bounded.get("basis") != "market_baseline_fallback" and not publishable_withheld)
+        # WP3/WP1 defence in depth: a valuation-derived company-specific return is served only
+        # when affirmative publication evidence exists and allocation eligibility permits it.
+        eligibility = assessment.get("eligibility") or {}
+        evidence = eligibility.get("publication_evidence") or assessment.get("publication_evidence") or {}
+        publishable = (
+            evidence.get("publishable") is True
+            if isinstance(evidence, dict) and "publishable" in evidence
+            else eligibility.get("point_estimate_publishable") is True
+        )
+        allocation_eligible = eligibility.get("eligible_for_valuation_driven_allocation") is True
+        supported = bool(
+            bounded.get("available")
+            and rate is not None
+            and bounded.get("basis") != "market_baseline_fallback"
+            and bounded.get("company_specific", False)
+            and publishable
+        )
+        served = bool(supported and allocation_eligible)
         served_row = {
             "expected_return": rate if served else baseline_return,
+            "observed_expected_return": rate if supported else None,
             "downside": bounded.get("downside") if served else baseline_return - 0.15,
             "upside": bounded.get("upside") if served else baseline_return + 0.15,
             "available": True,
             "company_specific": served,
+            "company_specific_observation": supported,
+            "allocation_eligible": allocation_eligible,
             "basis": "company_valuation" if served else "market_baseline_fallback",
             "return_basis": bounded.get("return_basis") if served else "generic_market_baseline",
             "total_return_conditional": bounded.get("total_return_conditional") if served else False,
             "distribution_available": bounded.get("distribution_available") if served else False,
-            "confidence": bounded.get("confidence") or "low",
+            "confidence": (bounded.get("confidence") or "low") if served else "low",
         }
         if served:
             served_row["canonical_return_basis"] = bounded.get("canonical_return_basis") or canonical_return_basis(served_row)
@@ -1016,10 +1047,13 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
             # No company assessment: explicit baseline, wide uncertainty, labelled provenance.
             out[asset_id] = {
                 "expected_return": baseline_return,
+                "observed_expected_return": None,
                 "downside": baseline_return - 0.15,
                 "upside": baseline_return + 0.15,
                 "available": True,
                 "company_specific": False,
+                "company_specific_observation": False,
+                "allocation_eligible": False,
                 "basis": "market_baseline_fallback",
                 "return_basis": "generic_market_baseline",
                 "canonical_return_basis": "generic_market_baseline",

@@ -47,7 +47,12 @@ def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, 
     value_ps = equity / shares
     rows = [{"year": k + 1, "fcff": fcff[k], "nopat": fcff[k] * 0.8, "depreciation_amortization": fcff[k] * 0.2, "revenue": 100.0 * (1.02**k), "share_dilution_pct": 0.0} for k in range(n)]
     bridge = {"enterprise_value": ev, "equity_value": equity, "total_debt": net_debt, "diluted_shares": shares, "value_per_share": value_ps}
-    eligibility = {"valuation_available": True}
+    # Milestone 7.5 WP1: publication is affirmative; synthetic publishable fixtures must state it.
+    eligibility = {
+        "valuation_available": True,
+        "point_estimate_publishable": True,
+        "eligible_for_valuation_driven_allocation": True,
+    }
     eligibility.update(eligibility_extra or {})
     analysis = {
         "valuation": {
@@ -310,7 +315,12 @@ class PublicationInvariantTests(unittest.TestCase):
                 "red_flags": {"state": "available", "purchase_eligibility": "allowed", "highest_severity": "none"},
                 "intrinsic_valuation": {"state": "available"},
             },
-            "eligibility": {"valuation_available": True, "manual_review_required": False, "point_estimate_publishable": False},
+            "eligibility": {
+                "valuation_available": True,
+                "manual_review_required": False,
+                "point_estimate_publishable": False,
+                "eligible_for_valuation_driven_allocation": True,
+            },
             "expected_return_bounded": {"available": True, "expected_return": 0.08, "company_specific": True},
         }
         perms = action_permissions(assessment)

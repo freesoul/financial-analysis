@@ -18,6 +18,7 @@ from .expected_returns import (
     cost_of_capital_gap,
     investment_return_scenarios,
     market_baseline_fallback,
+    valuation_publication,
 )
 
 AVAILABLE = "available"
@@ -282,19 +283,38 @@ def build_security_assessment(
     eligibility = analysis.get("eligibility") or {}
     confidence = analysis.get("confidence") or {}
     listing_positions = positions or []
+    publication = valuation_publication(analysis)
     if analysis:
         scenarios = investment_return_scenarios(analysis, inflation=inflation, primary_case=primary_case)
     else:
         scenarios = {"status": "insufficient_evidence", "refusal_reason": "no_analysis", "confidence": "low"}
     expected = bounded_expected_return(scenarios)
+    # Research diagnostics remain available for a non-publishable valuation, but under a
+    # separate labelled block that cannot influence authoritative allocation (WP1 7.5).
+    diagnostic_expected = None
+    if analysis and publication["withheld"] and publication["has_valuation_calculation"]:
+        diagnostic_scenarios = investment_return_scenarios(analysis, inflation=inflation, primary_case=primary_case, allow_diagnostic=True)
+        diagnostic_expected = {
+            "diagnostic_only": True,
+            "available": diagnostic_scenarios.get("status") == "available",
+            "status": diagnostic_scenarios.get("status"),
+            "refusal_reason": diagnostic_scenarios.get("refusal_reason"),
+            "expected_return_annual": diagnostic_scenarios.get("expected_return_annual"),
+            "downside_return_annual": diagnostic_scenarios.get("downside_return_annual"),
+            "upside_return_annual": diagnostic_scenarios.get("upside_return_annual"),
+            "canonical_return_basis": diagnostic_scenarios.get("canonical_return_basis"),
+            "valuation_status": diagnostic_scenarios.get("valuation_status"),
+            "publication": publication,
+            "note": (
+                "Diagnostic research calculation only: the underlying point estimate is not publishable, "
+                "so this return is excluded from authoritative coverage, expected-return provenance and allocation."
+            ),
+        }
 
     # ``eligibility`` is authoritative for the current analysis; fall back to the valuation block
     # itself for statements-only or conditional records that omit an eligibility section.
     valuation_available = bool(eligibility.get("valuation_available")) or valuation.get("base_value_per_share") is not None
-    valuation_withheld = bool(
-        (analysis.get("publication") or {}).get("authoritative_valuation_fields_withheld")
-        or eligibility.get("point_estimate_publishable") is False
-    )
+    valuation_withheld = bool(publication["withheld"])
     diagnostic_base = (analysis.get("diagnostic_valuation") or {}).get("base_value_per_share")
     components = {
         "listing_price": _component(
@@ -439,14 +459,33 @@ def build_security_assessment(
         },
         "expected_returns": scenarios,
         "expected_return_bounded": expected,
+        "diagnostic_expected_return": diagnostic_expected,
+        "research_eligible": issuer.get("research_eligible") if isinstance(issuer, dict) else None,
+        "publication_evidence": publication,
         "eligibility": {
             "valuation_available": valuation_available,
-            "point_estimate_publishable": eligibility.get("point_estimate_publishable", scenarios.get("point_estimate_publishable")),
-            "conditional_valuation": eligibility.get("conditional_valuation", scenarios.get("conditional_valuation")),
+            # Affirmative evidence only: a missing legacy publication field is NOT publishable.
+            "point_estimate_publishable": bool(publication["publishable"]),
+            "conditional_valuation": bool(publication["conditional"] or eligibility.get("conditional_valuation", scenarios.get("conditional_valuation"))),
             "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
             "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
             "manual_review_required": eligibility.get("manual_review_required"),
             "flags": eligibility.get("flags"),
+            "publication_evidence": publication,
+        },
+        "return_lifecycle": {
+            "research_observations_available": bool(analysis),
+            "diagnostic_valuation_available": bool(publication["has_valuation_calculation"]),
+            "publishable_valuation_available": bool(publication["publishable"]),
+            "company_specific_return_computable": bool((diagnostic_expected or {}).get("available") or expected.get("company_specific")),
+            "company_specific_return_financially_supported": bool(publication["publishable"] and expected.get("company_specific") and expected.get("available")),
+            "return_eligible_for_authoritative_optimization": bool(
+                publication["publishable"]
+                and eligibility.get("eligible_for_valuation_driven_allocation") is True
+                and expected.get("company_specific")
+                and expected.get("available")
+            ),
+            "diagnostic_expected_return_present": diagnostic_expected is not None,
         },
         "listings": listings,
         "note": "Reusable per-issuer assessment; a missing component is reported as unavailable, never as a healthy or neutral result.",
@@ -469,7 +508,24 @@ def market_baseline_assessment(issuer: dict, positions: list[dict] | None, *, ba
         },
         "expected_returns": {"status": "insufficient_evidence", "refusal_reason": reason, "confidence": "low", "fallback_basis": "market_baseline"},
         "expected_return_bounded": fallback,
-        "eligibility": {"valuation_available": False, "manual_review_required": True, "flags": ["no_company_analysis"]},
+        "diagnostic_expected_return": None,
+        "research_eligible": issuer.get("research_eligible") if isinstance(issuer, dict) else None,
+        "publication_evidence": {"publishable": False, "withheld": False, "status": "no_valuation", "reason": reason},
+        "eligibility": {
+            "valuation_available": False,
+            "point_estimate_publishable": False,
+            "manual_review_required": True,
+            "flags": ["no_company_analysis"],
+        },
+        "return_lifecycle": {
+            "research_observations_available": False,
+            "diagnostic_valuation_available": False,
+            "publishable_valuation_available": False,
+            "company_specific_return_computable": False,
+            "company_specific_return_financially_supported": False,
+            "return_eligible_for_authoritative_optimization": False,
+            "diagnostic_expected_return_present": False,
+        },
         "listings": [
             {
                 "lot_id": p.get("lot_id"),

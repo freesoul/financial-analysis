@@ -68,6 +68,7 @@ def _analysis(*, base_value=100.0, price=100.0, fcf=8.0, shares=10.0, confidence
         },
         "eligibility": {
             "valuation_available": True,
+            "point_estimate_publishable": True,
             "conditional_valuation": False,
             "manual_review_required": manual_review,
             "eligible_for_portfolio_risk_analysis": True,
@@ -162,7 +163,13 @@ def _dcf_analysis(*, noi0=110.0, growth=0.0, terminal_growth=0.0, wacc=0.10, sha
             "cost_of_capital": {"wacc": wacc, "terminal_growth": terminal_growth},
         },
         "confidence": {"confidence_label": confidence, "overall_score_0_100": 80.0},
-        "eligibility": {"valuation_available": True, "conditional_valuation": False, "manual_review_required": False},
+        "eligibility": {
+            "valuation_available": True,
+            "point_estimate_publishable": True,
+            "conditional_valuation": False,
+            "manual_review_required": False,
+            "eligible_for_valuation_driven_allocation": True,
+        },
     }
     return analysis, res
 
@@ -742,7 +749,7 @@ class ExpectedReturnTests(unittest.TestCase):
 
     def test_missing_dcf_refused(self):
         # base value present but no DCF roll-forward model -> refuse rather than use FCFF/price.
-        analysis = {"market": {"price": 50.0}, "valuation": {"base_value_per_share": 60.0, "base_forecast": {"rows": []}}, "eligibility": {"valuation_available": True}, "confidence": {}}
+        analysis = {"market": {"price": 50.0}, "valuation": {"base_value_per_share": 60.0, "base_forecast": {"rows": []}}, "eligibility": {"valuation_available": True, "point_estimate_publishable": True}, "confidence": {}}
         result = investment_return_scenarios(analysis)
         self.assertEqual(result["status"], "insufficient_evidence")
 
@@ -786,7 +793,7 @@ def _shareholder_analysis(*, fcff, wacc, terminal_growth, shares, net_debt=0.0, 
             "valuation_currency": "EUR",
         },
         "confidence": {"confidence_label": "high"},
-        "eligibility": {"valuation_available": True},
+        "eligibility": {"valuation_available": True, "point_estimate_publishable": True, "eligible_for_valuation_driven_allocation": True},
     }
     if dividend_yield is not None:
         analysis["dividend_yield"] = dividend_yield
@@ -952,7 +959,15 @@ class EligibilityTests(unittest.TestCase):
         return {
             "issuer_id": "X",
             "components": {"red_flags": kwargs.get("red_flags", {"state": "available", "purchase_eligibility": "allowed", "highest_severity": "none"}), "intrinsic_valuation": {"state": "available"}},
-            "eligibility": kwargs.get("eligibility", {"valuation_available": True, "manual_review_required": False}),
+            "eligibility": kwargs.get(
+                "eligibility",
+                {
+                    "valuation_available": True,
+                    "point_estimate_publishable": True,
+                    "eligible_for_valuation_driven_allocation": True,
+                    "manual_review_required": False,
+                },
+            ),
             "expected_return_bounded": kwargs.get("expected", {"available": True, "expected_return": 0.08}),
             "status": kwargs.get("status"),
         }

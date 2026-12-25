@@ -136,7 +136,7 @@ def verify_dcf_growth() -> None:
             "valuation_currency": "EUR",
         },
         "confidence": {"confidence_label": "high"},
-        "eligibility": {"valuation_available": True},
+        "eligibility": {"valuation_available": True, "point_estimate_publishable": True},
     }
     inputs = extract_valuation_inputs(analysis)
     # Value at horizon 5 independently = NOI_5 term structure shifted (homogeneous DCF grows with NOI).

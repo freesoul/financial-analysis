@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import math
 
+from ..redflags.research_eligibility import classify_research_eligibility
 from .optimizer_constraints import (
     assess_mandatory_constraints,
     asset_class_key,
@@ -62,6 +63,61 @@ def _num(value):
         return None
 
 
+_NON_OPERATING_KIND_TO_ASSET_CLASS = {
+    "fund_or_etf": "fund",
+    "commodity_or_trust": "commodity",
+    "cash_or_money_market": "cash",
+    "crypto": "crypto",
+    "restricted": "restricted",
+}
+
+
+def _classify_security_position(position: dict, assessment: dict | None) -> tuple[bool, str]:
+    """Authoritatively classify a position as operating-company security vs non-company asset.
+
+    Uses the research-eligibility classification (propagated on the assessment when present) so
+    broker misclassifications do not enter the security optimizer: eToro operating companies are
+    ``asset_class='other', instrument_type='real_asset'`` while IBKR funds/bond ETFs/gold ETCs
+    are tagged ``asset_class='equity'``. Non-company instruments (funds, ETFs, ETCs, cash, crypto,
+    restricted) remain outside security-level optimisation and are covered by asset-class analysis.
+    Returns ``(operating_company, canonical_asset_class)``.
+    """
+    verdict = classify_research_eligibility(
+        {
+            "asset_class": position.get("asset_class"),
+            "instrument_type": position.get("instrument_type"),
+            "sector": position.get("sector"),
+            "name": position.get("name") or position.get("symbol"),
+            "restricted": bool(position.get("restricted") or position.get("nontradable") or position.get("locked")),
+            "classification_asset_class": position.get("classification_asset_class"),
+        }
+    )
+    operating_company = (
+        bool(assessment["research_eligible"])
+        if isinstance(assessment, dict) and isinstance(assessment.get("research_eligible"), bool)
+        else bool(verdict.get("research_eligible"))
+    )
+    existing_class = str(position.get("asset_class") or "").strip().lower()
+    if operating_company:
+        if existing_class in {"equity", "adr", "reit"}:
+            return True, existing_class
+        sector = str(position.get("sector") or "").strip().lower()
+        return True, ("reit" if sector == "real estate" or verdict.get("kind") == "reit" else "equity")
+    kind = str(verdict.get("kind") or "")
+    mapped_class = _NON_OPERATING_KIND_TO_ASSET_CLASS.get(kind)
+    if mapped_class and existing_class in {"", "equity", "other"}:
+        return False, mapped_class
+    return False, existing_class or "other"
+
+
+def _is_operating_company_security(position: dict, assessment: dict | None) -> bool:
+    return _classify_security_position(position, assessment)[0]
+
+
+def _operating_company_asset_class(position: dict) -> str:
+    return _classify_security_position(position, None)[1]
+
+
 def build_investable_base(computed: dict, assessments: list[dict], *, baseline_return: float = 0.05, issuer_map: dict[str, str] | None = None) -> dict:
     """Group positions into investable holdings and produce current weights/metadata.
 
@@ -81,18 +137,22 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
         mapped = issuer_map.get(str(position.get("listing_id") or "")) or issuer_map.get(str(position.get("isin") or "")) or issuer_map.get(str(position.get("symbol") or "").upper())
         issuer_id = mapped or raw_issuer
         assessment = assessment_by_issuer.get(issuer_id)
-        # Broker "other/real_asset" or fund/cash/commodity listings are held outside security-level
-        # optimisation even when they carry a spuriously resolved issuer id.
-        asset_class = str(position.get("asset_class") or "").lower()
-        non_security = asset_class not in {"equity", "adr", "reit"} or position.get("external_asset")
+        # Milestone 7.5 WP2: decide operating-company eligibility from the authoritative research
+        # eligibility classification (or the propagated assessment flag), NOT the broker's coarse
+        # asset_class. eToro operating companies arrive as asset_class='other', instrument_type
+        # 'real_asset'; funds/bond ETFs/gold ETCs/cash/crypto arrive as asset_class='equity' on IBKR.
+        operating_company, canonical_asset_class = _classify_security_position(position, assessment)
+        non_security = (not operating_company) or bool(position.get("external_asset"))
         if assessment and issuer_id:
             key = f"issuer:{issuer_id}"
-        elif asset_class in {"fund", "etf"} or non_security:
+        elif non_security:
             key = f"listing:{position.get('listing_id') or position.get('instrument_id') or position.get('symbol')}"
         else:
-            # A single-issuer security with no usable assessment is still optimised by listing (with
-            # a market-baseline expected return), never dropped and never levered up from current.
+            # A single-issuer security with no usable issuer identity is still optimised by listing
+            # (with a market-baseline expected return), never dropped and never levered up from current.
             key = f"listing:{position.get('listing_id') or position.get('instrument_id') or position.get('symbol')}"
+        # Canonical security class from the authoritative classification above (e.g. eToro
+        # operating companies are equity/reit; IBKR money-market/bond/gold ETFs are not equity).
         holding = holdings.setdefault(
             key,
             {
@@ -100,7 +160,8 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
                 "issuer_id": issuer_id or None,
                 "symbol": position.get("symbol"),
                 "name": position.get("name"),
-                "asset_class": position.get("asset_class"),
+                "asset_class": canonical_asset_class,
+                "research_eligible": operating_company,
                 "sector": position.get("sector"),
                 "region": position.get("region") or position.get("geography") or position.get("operating_geography") or position.get("country"),
                 "country": position.get("country"),
@@ -114,6 +175,7 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
                 "listings": [],
                 "investable": True,
                 "restricted": False,
+                "locked": False,
                 "reasons": [],
             },
         )
@@ -137,9 +199,10 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
         )
         # Record per-listing tradability; the holding-level investability is decided after all
         # listings are aggregated so a single non-equity/CFD listing cannot disqualify an equity bet.
-        listing_tradable = bool(position.get("nontradable") is False and asset_class in {"equity", "adr", "reit"} and not position.get("external_asset"))
+        listing_tradable = bool(position.get("nontradable") is False and operating_company and not position.get("external_asset"))
         holding.setdefault("_listing_flags", []).append({"tradable_equity": listing_tradable, "nontradable": bool(position.get("nontradable")), "non_security": bool(non_security)})
-        holding["restricted"] = holding.get("restricted") or bool(position.get("nontradable"))
+        holding["restricted"] = holding.get("restricted") or bool(position.get("nontradable") or position.get("restricted"))
+        holding["locked"] = holding.get("locked") or bool(position.get("locked"))
         if assessment is None and "no_company_analysis" not in holding["reasons"]:
             holding["reasons"].append("no_company_analysis")
     # Decide holding-level investability from the aggregated listings.
@@ -226,14 +289,33 @@ def _expected_returns(base: dict, assessments: list[dict], *, baseline_return: f
         assessment = by_issuer.get(str(holding.get("issuer_id")))
         bounded = (assessment or {}).get("expected_return_bounded") or {}
         value = _num(bounded.get("expected_return"))
-        company_specific = bool(bounded.get("company_specific", False)) and str(bounded.get("basis") or "") != "market_baseline_fallback"
-        if value is None:
-            # Missing valuation: explicit market baseline with wide uncertainty, never a fabricated
-            # opportunity. The confidence penalty keeps it from out-ranking a valued security.
+        eligibility = (assessment or {}).get("eligibility") or {}
+        evidence = eligibility.get("publication_evidence") or (assessment or {}).get("publication_evidence") or {}
+        publishable = evidence.get("publishable") is True if isinstance(evidence, dict) and "publishable" in evidence else eligibility.get("point_estimate_publishable") is True
+        allocation_eligible = eligibility.get("eligible_for_valuation_driven_allocation") is True
+        supported = bool(
+            value is not None
+            and bounded.get("company_specific", False)
+            and bounded.get("available", False)
+            and str(bounded.get("basis") or "") != "market_baseline_fallback"
+            and publishable
+        )
+        # Milestone 7.5 WP1: a valuation-derived return influences authoritative allocation only
+        # when affirmative publication evidence AND allocation eligibility exist. A supported but
+        # allocation-ineligible observation is preserved for reporting but the optimizer receives
+        # the explicit market baseline instead.
+        authoritative = bool(supported and allocation_eligible)
+        if value is None or not authoritative:
+            # Missing/non-publishable/non-allocation-eligible valuation: explicit market baseline
+            # with wide uncertainty, never a fabricated opportunity. The confidence penalty keeps
+            # it from out-ranking a valued security.
             result[asset_id] = {
                 "expected_return": baseline_return,
-                "available": False,
+                "observed_expected_return": value if supported else None,
+                "available": authoritative,
                 "company_specific": False,
+                "company_specific_observation": supported,
+                "allocation_eligible": allocation_eligible,
                 "confidence": "low",
                 "uncertainty": 0.5,
                 "basis": "market_baseline_fallback",
@@ -243,11 +325,14 @@ def _expected_returns(base: dict, assessments: list[dict], *, baseline_return: f
         else:
             result[asset_id] = {
                 "expected_return": value,
-                "available": bool(company_specific and bounded.get("available", True)),
-                "company_specific": company_specific,
+                "observed_expected_return": value,
+                "available": True,
+                "company_specific": True,
+                "company_specific_observation": True,
+                "allocation_eligible": True,
                 "confidence": bounded.get("confidence") or "low",
                 "uncertainty": 0.5 if bounded.get("confidence") == "low" else (0.3 if bounded.get("confidence") == "medium" else 0.15),
-                "basis": "valuation_plus_convergence" if company_specific else (bounded.get("basis") or "market_baseline_fallback"),
+                "basis": "valuation_plus_convergence",
                 "downside": _num(bounded.get("downside")) if bounded.get("downside") is not None else value - 0.25,
                 "upside": _num(bounded.get("upside")) if bounded.get("upside") is not None else value + 0.25,
                 "fundamental_component": bounded.get("fundamental_component"),
@@ -313,13 +398,22 @@ def _portfolio_stats(weights: dict[str, float], order: list[str], mu: dict[str, 
     var = sum(w[i] * w[j] * cov[i][j] for i in range(n) for j in range(n))
     vol = math.sqrt(max(0.0, var))
     contrib = []
+    marginal = []
     if vol > 1e-12:
         for i in range(n):
             sigma_iw = sum(cov[i][j] * w[j] for j in range(n))
             contrib.append(w[i] * sigma_iw / vol)
+            # Marginal contribution to portfolio volatility per unit of weight: d(vol)/d(w_i).
+            marginal.append(sigma_iw / vol)
     else:
         contrib = [0.0] * n
-    return {"expected_return": expected, "volatility": vol, "risk_contributions": {order[i]: contrib[i] for i in range(n)}}
+        marginal = [0.0] * n
+    return {
+        "expected_return": expected,
+        "volatility": vol,
+        "risk_contributions": {order[i]: contrib[i] for i in range(n)},
+        "marginal_risk_contributions": {order[i]: marginal[i] for i in range(n)},
+    }
 
 
 def _linear_solve(matrix: list[list[float]], rhs: list[float]) -> list[float] | None:
@@ -916,6 +1010,7 @@ def optimize_portfolio(
             "expected_return": stats["expected_return"],
             "volatility": stats["volatility"],
             "risk_contributions": stats["risk_contributions"],
+            "marginal_risk_contributions": stats["marginal_risk_contributions"],
             "constraints": evaluation,
             "constraint_enforcement": dict(enforcement_catalog),
             "feasible": bool(evaluation.get("feasible", False)),

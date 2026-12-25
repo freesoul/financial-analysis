@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -532,6 +533,35 @@ def _fx_rate(portfolio: dict, currency: str, as_of: date | None = None) -> tuple
             return None, {**raw, "rejected_reason": f"fx_rate_as_of_{raw_date}_after_cutoff_{cutoff}"}
         return float(rate), raw
     return float(raw), {"rate": float(raw), "source": "fx_rates"}
+
+
+def _recover_cash_currency(cash: dict, accounts: dict, base_currency: str) -> tuple[str | None, str, bool]:
+    """Recover a missing cash-row currency from permitted broker metadata (Milestone 7.5 WP2).
+
+    Returns ``(currency, source, verified)``. Explicit currency wins. A missing currency is
+    recovered from a corroborated cash-id suffix and/or the account's base currency (single-currency
+    brokers such as eToro). Unknown currencies are never silently assumed to be the portfolio base
+    currency; the caller applies an explicit conditional accounting treatment and excludes the
+    amount from deployable cash.
+    """
+    explicit = str(cash.get("currency") or "").strip().upper()
+    if explicit:
+        return explicit, "explicit", True
+    accounts = accounts if isinstance(accounts, dict) else {}
+    account = accounts.get(str(cash.get("account_id") or "")) or {}
+    account_currency = str(account.get("base_currency") or "").strip().upper() or None
+    broker = str(account.get("broker") or "").strip().lower()
+    cash_id = str(cash.get("cash_id") or "").strip().lower()
+    match = re.search(r"_([a-z]{3})$", cash_id)
+    id_currency = match.group(1).upper() if match else None
+    if id_currency and account_currency and id_currency == account_currency:
+        return id_currency, "cash_id_suffix+account_base_currency", True
+    if id_currency and not account_currency:
+        return id_currency, "cash_id_suffix", True
+    if account_currency and broker == "etoro":
+        # eToro accounts are single-currency; the account base currency is authoritative metadata.
+        return account_currency, "etoro_single_currency_account_base_currency", True
+    return None, "unrecovered", False
 
 
 def _to_base(amount, currency: str, portfolio: dict, issues: list, context: str, as_of: date | None = None):
@@ -1146,20 +1176,36 @@ def compute_portfolio(
             order_reserved[key] = order_reserved.get(key, 0.0) + float(order.get("reserved_cash") or 0.0)
     cash_by_key = {}
     for cash in cash_positions:
-        key = (cash.get("account_id"), str(cash.get("currency") or base_currency).upper())
-        cash_by_key[key] = cash
-    for key, cash in cash_by_key.items():
-        currency = key[1]
-        if not str(cash.get("currency") or "").strip() and any(
-            abs(float(cash.get(field) or 0.0)) > 0 for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")
-        ):
-            issues.append(
+        recovered_currency, recovery_source, currency_verified = _recover_cash_currency(
+            cash, portfolio.get("accounts") or {}, base_currency
+        )
+        key = (cash.get("account_id"), recovered_currency or "__unknown__")
+        cash_by_key[key] = (cash, recovered_currency, recovery_source, currency_verified)
+    for key, (cash, currency, recovery_source, currency_verified) in cash_by_key.items():
+        if not str(cash.get("currency") or "").strip():
+            if currency_verified and currency:
+                issues.append(
+                    {
+                        "severity": "info",
+                        "type": "cash_currency_recovered",
+                        "account_id": key[0],
+                        "cash_id": cash.get("cash_id"),
+                        "currency": currency,
+                        "recovered_from": recovery_source,
+                        "message": f"Cash row on account {key[0]} had no currency; recovered {currency} from {recovery_source}.",
+                    }
+                )
+            elif any(
+                abs(float(cash.get(field) or 0.0)) > 0
+                for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")
+            ):
+                issues.append(
                     {
                         "severity": "warning",
                         "type": "missing_cash_currency",
                         "account_id": key[0],
                         "cash_id": cash.get("cash_id"),
-                        "message": f"Cash row on account {key[0]} has no currency; it is treated as base currency {base_currency}.",
+                        "message": f"Cash row on account {key[0]} has no currency and none could be recovered; treated under explicit conditional base-currency accounting (excluded from deployable cash until verified).",
                     }
                 )
         settled = float(cash.get("settled_amount") or 0.0)
@@ -1171,23 +1217,44 @@ def compute_portfolio(
         # An unclassified positive cash balance is not verified spendable;
         # a negative balance still reduces conservatively available cash.
         available_local = settled - reserved - locked + min(unclassified, 0.0)
-        cash_rows.append(
-            {
-                "cash_id": cash.get("cash_id"),
-                "account_id": key[0],
-                "currency": currency,
-                "settled_amount": settled,
-                "unsettled_amount": unsettled,
-                "unclassified_amount": unclassified,
-                "reserved_amount": reserved,
-                "locked_amount": locked,
-                "available_amount": available_local,
+        conditional_currency = not (currency_verified and currency)
+        if conditional_currency:
+            # Explicit conditional accounting treatment: nominal base-currency inclusion in cash
+            # totals (flagged), but NOT deployable until the currency is verified. Never silently
+            # assumed as base currency without this flag.
+            converted = {
+                "settled_base": settled,
+                "unsettled_base": unsettled,
+                "unclassified_base": unclassified,
+                "reserved_base": reserved,
+                "locked_base": locked,
+                "available_base": 0.0,
+            }
+            available_local = 0.0
+        else:
+            converted = {
                 "settled_base": _to_base(settled, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "unsettled_base": _to_base(unsettled, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "unclassified_base": _to_base(unclassified, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "reserved_base": _to_base(reserved, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "locked_base": _to_base(locked, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
                 "available_base": _to_base(available_local, currency, portfolio, issues, f"cash/account {key[0]}", as_of),
+            }
+        cash_rows.append(
+            {
+                "cash_id": cash.get("cash_id"),
+                "account_id": key[0],
+                "currency": currency,
+                "currency_verified": not conditional_currency,
+                "currency_recovered_from": recovery_source,
+                "conditional_base_currency_treatment": conditional_currency,
+                "settled_amount": settled,
+                "unsettled_amount": unsettled,
+                "unclassified_amount": unclassified,
+                "reserved_amount": reserved,
+                "locked_amount": locked,
+                "available_amount": available_local,
+                **converted,
                 "source_batch_id": cash.get("source_batch_id"),
             }
         )

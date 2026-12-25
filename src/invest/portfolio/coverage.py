@@ -65,6 +65,23 @@ FUNNEL_STAGES = (
     "remaining_limitations",
 )
 
+#: Stages that only apply to company-researchable operating companies (WP2 7.5).
+_RESEARCH_DEPENDENT_STAGES = (
+    "financial_statement_availability",
+    "research_availability",
+    "guidance_availability",
+    "management_evidence",
+    "red_flag_evidence_coverage",
+    "peer_availability",
+    "dependency_coverage",
+    "quantified_dependencies",
+    "publishable_valuation",
+    "expected_return_availability",
+    "allocation_eligibility",
+    "purchase_eligibility",
+    "remaining_limitations",
+)
+
 #: WP6 root-cause categories (task list, order preserved) plus the honest fallback.
 ROOT_CAUSE_CATEGORIES = (
     "missing_instrument_identity",
@@ -88,10 +105,15 @@ ALL_ROOT_CAUSES = (*ROOT_CAUSE_CATEGORIES, UNSPECIFIED_ROOT_CAUSE)
 #: Explicit NAV denominators used for NAV-weighted funnel coverage.
 DENOMINATOR_KEYS = (
     "total_accounting_nav",
+    "accessible_nav",
     "investable_nav",
+    "deployable_cash",
     "research_eligible_nav",
     "operating_company_equity_nav",
+    "asset_class_analysis_eligible_nav",
     "security_optimization_universe",
+    "valuation_driven_allocation_universe",
+    "restricted_and_unresolved_capital",
     "relevant_asset_class_nav",
 )
 
@@ -369,11 +391,74 @@ def _has(signal_text: str, *phrases: str) -> bool:
 
 _DENOM_ALIASES = {
     "total_accounting_nav": ("total_accounting_nav", "accounting_nav", "total_nav", "nav", "total_net_assets"),
-    "investable_nav": ("investable_nav", "investable_value", "investable"),
+    "accessible_nav": ("accessible_nav",),
+    "investable_nav": ("investable_nav", "investable_securities_nav", "investable_value", "investable"),
+    "deployable_cash": ("deployable_cash", "available_cash", "investable_cash"),
     "research_eligible_nav": ("research_eligible_nav", "eligible_nav", "research_nav"),
     "operating_company_equity_nav": ("operating_company_equity_nav", "operating_equity_nav", "operating_company_nav"),
+    "asset_class_analysis_eligible_nav": ("asset_class_analysis_eligible_nav", "asset_class_eligible_nav", "asset_class_analysis_nav"),
     "security_optimization_universe": ("security_optimization_universe", "security_optimization_nav", "optimisation_universe", "optimization_universe"),
+    "valuation_driven_allocation_universe": ("valuation_driven_allocation_universe", "valuation_driven_universe", "valuation_driven_nav"),
+    "restricted_and_unresolved_capital": ("restricted_and_unresolved_capital", "restricted_capital", "restricted_or_locked_value"),
     "relevant_asset_class_nav": ("relevant_asset_class_nav", "relevant_nav", "asset_class_nav"),
+    # Internal supporting denominator (folded into restricted_and_unresolved_capital).
+    "non_deployable_cash": ("non_deployable_cash",),
+}
+
+DENOMINATOR_DEFINITIONS = {
+    "total_accounting_nav": (
+        "Total accounting NAV: all non-cash holdings (operating companies, funds/ETFs, bonds, gold, "
+        "crypto, restricted) plus total cash. Includes every position once; fund look-through rows "
+        "are excluded to avoid double counting."
+    ),
+    "accessible_nav": (
+        "Accessible NAV: total accounting NAV minus restricted, locked, nontradable and "
+        "unresolved-identity capital. Capital the allocator can actually act on."
+    ),
+    "investable_nav": (
+        "Investable securities NAV: market value of all non-cash securities that are accessible "
+        "(operating-company equities plus asset-class instruments such as bond/gold/crypto funds). "
+        "Excludes deployable cash and restricted/unresolved capital."
+    ),
+    "deployable_cash": (
+        "Deployable cash: available (settled minus reserved minus locked) cash in base currency. "
+        "Not double counted inside investable securities NAV."
+    ),
+    "research_eligible_nav": (
+        "Company-research-eligible NAV: operating-company securities eligible for fundamental "
+        "company research. Excludes funds, bond ETFs, gold ETCs, crypto and cash, which are covered "
+        "by asset-class analysis."
+    ),
+    "operating_company_equity_nav": (
+        "Operating-company equity NAV: market value of single operating-company equity/ADR/REIT "
+        "holdings (including name-keyed broker real-asset entries once classified as operating "
+        "companies). Excludes funds/ETFs/ETCs, cash, crypto and restricted assets."
+    ),
+    "asset_class_analysis_eligible_nav": (
+        "Asset-class-analysis-eligible NAV: non-operating-company instruments analysed at the "
+        "asset-class/fund level (equity/bond/money-market ETFs, gold ETCs, crypto). Not counted as "
+        "missing company research."
+    ),
+    "security_optimization_universe": (
+        "Security-optimization universe: operating-company securities admitted to the security-level "
+        "optimizer (after authoritative classification and tradability gates). Asset-class "
+        "instruments, cash and restricted holdings are held out by policy and reported in their own "
+        "denominators."
+    ),
+    "valuation_driven_allocation_universe": (
+        "Valuation-driven allocation universe: issuer NAV with affirmative publishable valuation "
+        "evidence AND eligible_for_valuation_driven_allocation=True. Diagnostic/conditional "
+        "valuations never enter this universe."
+    ),
+    "restricted_and_unresolved_capital": (
+        "Restricted and unresolved capital: restricted/locked/nontradable positions, holdings with "
+        "unresolved issuer identity, and non-deployable cash (reserved for pending orders, locked "
+        "or unsettled). Excluded from accessible/investable NAV and deployable cash."
+    ),
+    "relevant_asset_class_nav": (
+        "Relevant asset-class NAV (legacy aggregation): sum of broker/economic asset classes "
+        "including cash; retained for backward compatibility with 7.4 consumers."
+    ),
 }
 
 
@@ -386,8 +471,23 @@ def _explicit_denominator(denominators, key):
     return None
 
 
-def _build_denominators(*, base, denominators, eligible_nav, redflags_meta, assessments, issuer_values, base_by_issuer):
-    """Resolve the six explicit denominators; uns surfaced denominators stay None (never assumed)."""
+def _publishable_and_allocation_eligible(assessment: dict) -> bool:
+    eligibility = assessment.get("eligibility") or {}
+    evidence = eligibility.get("publication_evidence") or assessment.get("publication_evidence") or {}
+    publishable = (
+        evidence.get("publishable") is True
+        if isinstance(evidence, dict) and "publishable" in evidence
+        else eligibility.get("point_estimate_publishable") is True
+    )
+    return bool(publishable and eligibility.get("eligible_for_valuation_driven_allocation") is True)
+
+
+def _build_denominators(*, base, denominators, eligible_nav, redflags_meta, assessments, issuer_values, base_by_issuer, positions=None):
+    """Resolve the explicit NAV denominators (Milestone 7.5 WP2) from authoritative evidence.
+
+    Uns ufaced denominators stay None (never assumed). The decomposition is reconciled explicitly
+    rather than reporting coincidentally equal values for economically different universes.
+    """
     values: dict[str, float | None] = {}
     sources: dict[str, str] = {}
     relevant_by_class = None
@@ -413,14 +513,88 @@ def _build_denominators(*, base, denominators, eligible_nav, redflags_meta, asse
             values["total_accounting_nav"] = summed
             sources["total_accounting_nav"] = "sum_of_assessed_issuer_values_fallback (may understate total NAV if excluded holdings are not assessed)"
 
+    total = values.get("total_accounting_nav")
+    base_holdings = base.get("holdings") if isinstance(base, dict) and isinstance(base.get("holdings"), dict) else {}
+    base_has_holdings = bool(base_holdings)
+    positions_list = positions if isinstance(positions, list) else []
+
+    # Deployable cash: explicit input, else base.cash_weight * base nav (computed available cash).
+    take("deployable_cash", _explicit_denominator(denominators, "deployable_cash"), "explicit_denominators")
+    if values.get("deployable_cash") is None and isinstance(base, dict) and "cash_weight" in base and total is not None:
+        base_nav = _num(base.get("nav")) or total
+        values["deployable_cash"] = float(base.get("cash_weight") or 0.0) * base_nav
+        sources["deployable_cash"] = "base_cash_weight_times_nav (computed available cash)"
+
+    # Restricted / locked / nontradable capital (and unresolved issuer identity when surfaced).
+    take("restricted_and_unresolved_capital", _explicit_denominator(denominators, "restricted_and_unresolved_capital"), "explicit_denominators")
+    if values.get("restricted_and_unresolved_capital") is None:
+        restricted_positions = [
+            p for p in positions_list
+            if isinstance(p, dict) and (p.get("restricted") or p.get("locked") or p.get("nontradable"))
+        ]
+        if positions_list:
+            restricted_positions_value = sum(_num(p.get("market_value_base")) or 0.0 for p in restricted_positions)
+            non_deployable_cash = _num(_explicit_denominator(denominators, "non_deployable_cash")) or 0.0
+            values["restricted_and_unresolved_capital"] = restricted_positions_value + non_deployable_cash
+            sources["restricted_and_unresolved_capital"] = (
+                "computed_positions_restricted_locked_nontradable + non_deployable_cash (reserved/locked/unsettled)"
+                if non_deployable_cash
+                else "computed_positions_restricted_locked_nontradable"
+            )
+        elif base_has_holdings:
+            restricted_holdings = [h for h in base_holdings.values() if isinstance(h, dict) and (h.get("restricted") or h.get("locked"))]
+            non_deployable_cash = _num(_explicit_denominator(denominators, "non_deployable_cash")) or 0.0
+            values["restricted_and_unresolved_capital"] = sum(_num(h.get("value_base")) or 0.0 for h in restricted_holdings) + non_deployable_cash
+            sources["restricted_and_unresolved_capital"] = "base_holdings_restricted_locked" + (" + non_deployable_cash" if non_deployable_cash else "")
+    restricted = values.get("restricted_and_unresolved_capital")
+
+    take("accessible_nav", _explicit_denominator(denominators, "accessible_nav"), "explicit_denominators")
+    if values.get("accessible_nav") is None and total is not None and restricted is not None:
+        values["accessible_nav"] = max(0.0, total - restricted)
+        sources["accessible_nav"] = "total_accounting_nav_minus_restricted_and_unresolved_capital"
+
+    # Operating-company equity NAV: authoritative research-eligible operating companies.
+    take("operating_company_equity_nav", _explicit_denominator(denominators, "operating_company_equity_nav"), "explicit_denominators")
+    if values.get("operating_company_equity_nav") is None and base_has_holdings:
+        has_research_flags = any(isinstance(h.get("research_eligible"), bool) for h in base_holdings.values() if isinstance(h, dict))
+        equity_value = 0.0
+        seen_equity = False
+        for holding in base_holdings.values():
+            if not isinstance(holding, dict):
+                continue
+            research_flag = holding.get("research_eligible")
+            restricted_holding = bool(holding.get("restricted") or holding.get("locked"))
+            if has_research_flags:
+                if research_flag is True and not restricted_holding:
+                    seen_equity = True
+                    equity_value += _num(holding.get("value_base")) or 0.0
+            elif _text(holding.get("asset_class")).lower() in {"equity", "adr", "reit"} and not restricted_holding:
+                seen_equity = True
+                equity_value += _num(holding.get("value_base")) or 0.0
+        if seen_equity:
+            values["operating_company_equity_nav"] = equity_value
+            sources["operating_company_equity_nav"] = (
+                "base_holdings_research_eligible_operating_companies"
+                if has_research_flags
+                else "base_holdings_equity_adr_reit_asset_classes (asset_class only; research flags not surfaced)"
+            )
+
+    # Investable securities NAV: accessible non-cash securities, excluding deployable cash.
     take("investable_nav", _explicit_denominator(denominators, "investable_nav"), "explicit_denominators")
-    if values.get("investable_nav") is None and isinstance(base, dict):
-        take("investable_nav", _num(base.get("investable_nav")) or _num(base.get("investable_value")), "base")
-    if values.get("investable_nav") is None and isinstance(base, dict) and base.get("holdings"):
-        investable_holdings = [h for h in base["holdings"].values() if isinstance(h, dict) and h.get("investable", True) is not False]
-        if investable_holdings and all(_num(h.get("value_base")) is not None for h in investable_holdings):
-            values["investable_nav"] = sum(_num(h.get("value_base")) or 0.0 for h in investable_holdings)
-            sources["investable_nav"] = "base_investable_holdings"
+    if values.get("investable_nav") is None and base_has_holdings:
+        restricted_holdings_value = sum(
+            (_num(h.get("value_base")) or 0.0)
+            for h in base_holdings.values()
+            if isinstance(h, dict) and (h.get("restricted") or h.get("locked"))
+        )
+        holdings_value = sum((_num(h.get("value_base")) or 0.0) for h in base_holdings.values() if isinstance(h, dict))
+        values["investable_nav"] = max(0.0, holdings_value - restricted_holdings_value)
+        sources["investable_nav"] = "base_holdings_non_cash_securities_minus_restricted"
+    if values.get("investable_nav") is None and isinstance(base, dict) and not base_has_holdings:
+        legacy_investable = _num(base.get("investable_value"))
+        if legacy_investable is not None and base.get("cash_weight") is None:
+            values["investable_nav"] = legacy_investable
+            sources["investable_nav"] = "base_investable_value_legacy_no_holdings"
 
     take("research_eligible_nav", eligible_nav, "eligible_nav_argument")
     if values.get("research_eligible_nav") is None:
@@ -439,21 +613,28 @@ def _build_denominators(*, base, denominators, eligible_nav, redflags_meta, asse
         if flagged:
             values["research_eligible_nav"] = sum(issuer_values.get(iid) or 0.0 for iid, flag in flagged if flag)
             sources["research_eligible_nav"] = "explicit_per_issuer_research_eligible_flags"
+    if values.get("research_eligible_nav") is None and base_has_holdings and any(isinstance(h.get("research_eligible"), bool) for h in base_holdings.values() if isinstance(h, dict)):
+        values["research_eligible_nav"] = sum(
+            (_num(h.get("value_base")) or 0.0)
+            for h in base_holdings.values()
+            if isinstance(h, dict) and h.get("research_eligible") is True and not (h.get("restricted") or h.get("locked"))
+        )
+        sources["research_eligible_nav"] = "base_holdings_research_eligible_flags"
 
-    take("operating_company_equity_nav", _explicit_denominator(denominators, "operating_company_equity_nav"), "explicit_denominators")
-    if values.get("operating_company_equity_nav") is None and isinstance(base, dict) and base.get("holdings"):
-        equity_value = 0.0
-        seen_equity = False
-        for holding in base["holdings"].values():
-            if not isinstance(holding, dict):
-                continue
-            asset_class = _text(holding.get("asset_class")).lower()
-            if asset_class in {"equity", "adr", "reit"}:
-                seen_equity = True
-                equity_value += _num(holding.get("value_base")) or 0.0
-        if seen_equity:
-            values["operating_company_equity_nav"] = equity_value
-            sources["operating_company_equity_nav"] = "base_holdings_equity_adr_reit_asset_classes"
+    # Asset-class-analysis-eligible NAV: non-operating-company instruments (funds/ETFs/bonds/gold/crypto).
+    take("asset_class_analysis_eligible_nav", _explicit_denominator(denominators, "asset_class_analysis_eligible_nav"), "explicit_denominators")
+    if values.get("asset_class_analysis_eligible_nav") is None and base_has_holdings:
+        has_research_flags = any(isinstance(h.get("research_eligible"), bool) for h in base_holdings.values() if isinstance(h, dict))
+        if has_research_flags:
+            values["asset_class_analysis_eligible_nav"] = sum(
+                (_num(h.get("value_base")) or 0.0)
+                for h in base_holdings.values()
+                if isinstance(h, dict) and h.get("research_eligible") is False and not (h.get("restricted") or h.get("locked"))
+            )
+            sources["asset_class_analysis_eligible_nav"] = "base_holdings_non_operating_company_instruments_excluding_restricted"
+    if values.get("asset_class_analysis_eligible_nav") is None and values.get("investable_nav") is not None and values.get("operating_company_equity_nav") is not None:
+        values["asset_class_analysis_eligible_nav"] = max(0.0, values["investable_nav"] - values["operating_company_equity_nav"])
+        sources["asset_class_analysis_eligible_nav"] = "investable_nav_minus_operating_company_equity_nav"
 
     take("security_optimization_universe", _explicit_denominator(denominators, "security_optimization_universe"), "explicit_denominators")
     if values.get("security_optimization_universe") is None and isinstance(base, dict):
@@ -461,10 +642,21 @@ def _build_denominators(*, base, denominators, eligible_nav, redflags_meta, asse
         holdings = base.get("holdings") or {}
         if ids and all(aid in holdings for aid in ids):
             values["security_optimization_universe"] = sum(_num((holdings[aid] or {}).get("value_base")) or 0.0 for aid in ids)
-            sources["security_optimization_universe"] = "base_investable_asset_ids"
+            sources["security_optimization_universe"] = "base_investable_asset_ids (operating-company securities only)"
     if values.get("security_optimization_universe") is None and values.get("investable_nav") is not None:
         values["security_optimization_universe"] = values["investable_nav"]
         sources["security_optimization_universe"] = "investable_nav_fallback"
+
+    # Valuation-driven allocation universe: affirmative publishable valuation AND allocation eligibility.
+    take("valuation_driven_allocation_universe", _explicit_denominator(denominators, "valuation_driven_allocation_universe"), "explicit_denominators")
+    if values.get("valuation_driven_allocation_universe") is None and assessments:
+        qualifying = [
+            _text(a.get("issuer_id"))
+            for a in assessments
+            if _publishable_and_allocation_eligible(a)
+        ]
+        values["valuation_driven_allocation_universe"] = sum(issuer_values.get(iid) or 0.0 for iid in qualifying)
+        sources["valuation_driven_allocation_universe"] = "assessments_publishable_and_allocation_eligible"
 
     raw_relevant = _explicit_denominator(denominators, "relevant_asset_class_nav")
     if isinstance(raw_relevant, dict):
@@ -485,6 +677,54 @@ def _build_denominators(*, base, denominators, eligible_nav, redflags_meta, asse
         if key == "relevant_asset_class_nav":
             entry["by_asset_class"] = relevant_by_class
         block[key] = entry
+
+    tolerance = max(0.05, abs(total) * 1e-6) if total is not None else 0.0
+    checks: list[dict] = []
+
+    def check(name, left, right):
+        if left is None or right is None:
+            checks.append({"check": name, "status": "not_surfaced", "difference": None})
+            return
+        difference = abs(left - right)
+        checks.append({"check": name, "status": "pass" if difference <= tolerance else "fail", "difference": round(difference, 4)})
+
+    if total is not None and values.get("investable_nav") is not None and values.get("deployable_cash") is not None and restricted is not None:
+        check(
+            "investable_nav + deployable_cash + restricted_and_unresolved_capital == total_accounting_nav",
+            values["investable_nav"] + values["deployable_cash"] + restricted,
+            total,
+        )
+    check(
+        "operating_company_equity_nav + asset_class_analysis_eligible_nav == investable_nav",
+        (values.get("operating_company_equity_nav") or 0.0) + (values.get("asset_class_analysis_eligible_nav") or 0.0)
+        if values.get("operating_company_equity_nav") is not None and values.get("asset_class_analysis_eligible_nav") is not None
+        else None,
+        values.get("investable_nav"),
+    )
+    if values.get("security_optimization_universe") is not None and values.get("operating_company_equity_nav") is not None:
+        difference = values["security_optimization_universe"] - values["operating_company_equity_nav"]
+        checks.append(
+            {
+                "check": "security_optimization_universe <= operating_company_equity_nav",
+                "status": "pass" if difference <= tolerance else "fail",
+                "difference": round(difference, 4),
+            }
+        )
+    if total is not None and values.get("accessible_nav") is not None:
+        check("accessible_nav + restricted_and_unresolved_capital == total_accounting_nav", values["accessible_nav"] + (restricted or 0.0), total)
+    block["definitions"] = DENOMINATOR_DEFINITIONS
+    block["reconciliation"] = {
+        "checks": checks,
+        "reconciles": all(c["status"] in {"pass", "not_surfaced"} for c in checks),
+        "decomposition": {
+            "operating_company_equity_nav": values.get("operating_company_equity_nav"),
+            "asset_class_analysis_eligible_nav": values.get("asset_class_analysis_eligible_nav"),
+            "investable_nav": values.get("investable_nav"),
+            "deployable_cash": values.get("deployable_cash"),
+            "restricted_and_unresolved_capital": restricted,
+            "total_accounting_nav": total,
+        },
+    }
     return block, dict(values)
 
 
@@ -1159,6 +1399,17 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
             primary_root_cause = UNSPECIFIED_ROOT_CAUSE
             add_candidate(UNSPECIFIED_ROOT_CAUSE)
 
+    # Milestone 7.5 WP2: securities that do not require company fundamental analysis are outside
+    # the company-research funnel. Mark research-dependent stages explicitly not_applicable so
+    # they are never reported as failed/missing company research.
+    if research_eligible_explicit is False:
+        for name in _RESEARCH_DEPENDENT_STAGES:
+            stages[name] = _stage(
+                "not_applicable",
+                "research_inapplicable",
+                "company research not applicable: non-operating-company asset (fund/ETF/ETC/cash/crypto/restricted) excluded from the company-research denominator",
+            )
+
     stage_statuses = {name: stages[name]["status"] for name in FUNNEL_STAGES}
     covered_stages = [name for name in FUNNEL_STAGES if stage_statuses[name] in {"available", "partial"}]
     gap_stages = [name for name in FUNNEL_STAGES if stage_statuses[name] not in {"available", "partial", "not_applicable"}]
@@ -1263,8 +1514,11 @@ def _readiness(per_issuer_rows, stage_summaries, supplied_readiness):
         entry = summary(stage)
         counts = entry.get("counts_by_status") or {}
         total = entry.get("issuers_total") or 0
-        if not total:
-            return "unknown", "no assessed issuers surfaced"
+        not_applicable = counts.get("not_applicable", 0)
+        applicable_total = max(0, total - not_applicable)
+        if not applicable_total:
+            return "unknown", "no applicable assessed issuers surfaced"
+        total = applicable_total
         available = counts.get("available", 0)
         partial = counts.get("partial", 0)
         unavailable = counts.get("unavailable", 0) + counts.get("baseline_only", 0)
@@ -1554,6 +1808,7 @@ def coverage_report(
         assessments=assessments,
         issuer_values=issuer_values,
         base_by_issuer=base_by_issuer,
+        positions=positions,
     )
 
     per_issuer_rows: list[dict] = []

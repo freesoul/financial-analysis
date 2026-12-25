@@ -271,11 +271,16 @@ def action_permissions(
         purchase_blocked_reason = "manual review required before adding capital."
     elif assessed_but_partial or purchase_eligibility == "partial_coverage":
         purchase_blocked_reason = "partial research coverage; automatic purchase is not granted."
-    elif eligibility.get("point_estimate_publishable") is False:
-        # WP3 invariant: eligible_for_valuation_driven_allocation implies a publishable
-        # point estimate. A withheld/diagnostic valuation can never become actionable
-        # through a fallback expected return.
-        purchase_blocked_reason = "point estimate not publishable: withheld/diagnostic valuation cannot drive valuation-driven allocation."
+    elif eligibility.get("point_estimate_publishable") is not True:
+        # WP1 invariant (Milestone 7.5): an authoritative valuation-derived company-specific
+        # expected return requires affirmative publication evidence. Missing legacy publication
+        # fields and withheld/diagnostic valuations both block valuation-driven allocation.
+        reason = (
+            "point estimate not publishable: withheld/diagnostic valuation cannot drive valuation-driven allocation."
+            if eligibility.get("point_estimate_publishable") is False
+            else "point estimate publication evidence is missing: legacy analysis is not affirmatively publishable."
+        )
+        purchase_blocked_reason = reason
     elif not valuation_available:
         purchase_blocked_reason = "no usable independent valuation."
     elif not expected_available:
@@ -288,7 +293,14 @@ def action_permissions(
     else:
         set_perm("increase_existing_position", PERMITTED, "purchase-eligible with usable valuation and defensible expected return.")
         set_perm("open_new_position", PERMITTED, "purchase-eligible with usable valuation and defensible expected return.")
-        set_perm("valuation_driven_optimization", PERMITTED, "eligible for valuation-driven sizing.")
+        if eligibility.get("eligible_for_valuation_driven_allocation") is not True:
+            set_perm(
+                "valuation_driven_optimization",
+                BLOCKED,
+                "not eligible for valuation-driven allocation: allocation eligibility requires affirmative eligibility evidence (unresolved conditions, reliability flags or inadequate peer support).",
+            )
+        else:
+            set_perm("valuation_driven_optimization", PERMITTED, "eligible for valuation-driven sizing.")
 
     # Reduce for risk management is always available when the holding is tradable; never blocked by a flag.
     set_perm("reduce_for_risk_management", PERMITTED, "risk-reduction sales are permitted regardless of a red flag; missing data is never used to force a sale.")
