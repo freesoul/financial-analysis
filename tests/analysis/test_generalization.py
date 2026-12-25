@@ -49,7 +49,7 @@ class _FakeClient:
     def __init__(self, payload):
         self.payload = payload
 
-    def chat_json(self, role, system, user, *, max_output_tokens=700):
+    def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
         return self.payload
 
 

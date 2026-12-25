@@ -20,6 +20,7 @@ from invest.ai.usage_ledger import LedgerRecord, UsageLedger, aggregate, utc_now
 from invest.company.ai import BudgetExceededError, CitationError, OpenAIClient
 from invest.data.http import CachedHttpClient
 from invest.data.policies import ProviderPolicy
+from invest.errors import ProviderError
 
 TERRA = "gpt-6.1-terra"
 
@@ -179,8 +180,11 @@ class ChatJsonAccountingTests(unittest.TestCase):
                 return status, content_type, body, headers
 
         client = _client(BadOnce())
-        with self.assertRaises(KeyError):
+        with self.assertRaises(ProviderError):
             client.chat_json("a", "s", "u")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.calls[0].status, "error")
+        self.assertEqual(client.calls[0].input_tokens, 1000)
         self.assertEqual(client._reserved_eur, 0)  # pylint: disable=protected-access
         self.assertGreater(client.spent_eur, 0)
         self.assertLessEqual(client.spent_eur, client.budget_eur)

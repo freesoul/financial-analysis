@@ -2037,6 +2037,28 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     print(text)
 
 
+def _resolve_analyze_cache_dirs(args) -> tuple[Path, Path]:
+    """Resolve the (evidence, AI) cache directories for `invest analyze`.
+
+    Persistent, freshness-aware caching is the default for reusable research/provider data:
+    - explicit ``--cache-dir DIR``: use that dir (isolated experiments / shared dev cache);
+    - ``--refresh``: fresh temporary dir (cold experiment; never mutates the persistent cache);
+    - otherwise: ``<cache>/analyze`` (reused across runs; freshness per provider decides what is refetched,
+      so a price refresh does not invalidate stable filings/research cached under other request keys).
+    ``--no-ai-cache`` uses a temporary AI-response cache (fresh provider calls) while keeping evidence reuse.
+    """
+    if args.refresh:
+        base = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_"))
+    elif args.cache_dir:
+        base = Path(args.cache_dir)
+    else:
+        base = Path(_default_cache_dir()) / "analyze"
+    base.mkdir(parents=True, exist_ok=True)
+    ai_cache = Path(tempfile.mkdtemp(prefix="invest_ai_nocache_")) if getattr(args, "no_ai_cache", False) else base / "_ai_cache"
+    ai_cache.mkdir(parents=True, exist_ok=True)
+    return base, ai_cache
+
+
 def _handle_analyze(args) -> None:
     """Run unified generic research and valuation for one or more arbitrary tickers."""
     run_started = time.monotonic()
@@ -2055,13 +2077,7 @@ def _handle_analyze(args) -> None:
             print(_render_estimate(estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()))))
         return 0
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
-    if offline_requested and not args.refresh and not args.cache_dir:
-        base_cache = Path(_default_cache_dir()) / "analyze"
-    else:
-        base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
-    base_cache.mkdir(parents=True, exist_ok=True)
-    ai_cache = Path(tempfile.mkdtemp(prefix="invest_ai_nocache_")) if getattr(args, "no_ai_cache", False) else base_cache / "_ai_cache"
-    ai_cache.mkdir(parents=True, exist_ok=True)
+    base_cache, ai_cache = _resolve_analyze_cache_dirs(args)
     ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
     usage_root = Path(_default_cache_dir())
     ai_client = OpenAIClient(

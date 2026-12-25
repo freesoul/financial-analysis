@@ -193,7 +193,7 @@ class _FakeClient:
         self.payload = payload
         self.roles = []
 
-    def chat_json(self, role, system, user, *, max_output_tokens=700):
+    def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
         self.roles.append(role)
         return self.payload
 

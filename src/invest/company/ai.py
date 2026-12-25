@@ -27,6 +27,10 @@ class BudgetExceededError(ValidationError):
     """Raised when the reserved worst-case AI call cost would exceed budget."""
 
 
+class EmptyAIResponseError(ProviderError):
+    """The provider returned an empty message content (e.g. output budget consumed by reasoning)."""
+
+
 class CitationError(ValidationError):
     """Raised when an AI payload cites an unknown evidence id."""
 
@@ -414,6 +418,16 @@ class OpenAIClient:
             "call_records": [call.to_dict() for call in self.calls],
         }
 
+    def _estimate_input_tokens_upper(self, system: str, user: str) -> int:
+        """Conservative upper-bound prompt-token estimate from character count.
+
+        The provider does not expose a token count before the request. English/JSON is typically ~3.5-4
+        chars/token but dense JSON/punctuation can be nearer ~2.5, so ``chars // 3 + 64`` is used as a
+        deliberately conservative worst-case for the budget reservation (limitation: it is not an exact
+        tokenizer and non-Latin text can still exceed it; reservations are guardrails, not invoices).
+        """
+        return max(1, (len(system) + len(user) + 2) // 3 + 64)
+
     def _reserve_eur(self, estimated_input_tokens: int, max_output_tokens: int | None = None) -> float:
         output_tokens = max_output_tokens or self.max_output_tokens
         worst_usd = compute_cost_usd(self.model, input_tokens=max(1, estimated_input_tokens), output_tokens=output_tokens)
@@ -448,16 +462,20 @@ class OpenAIClient:
         stage: str | None = None,
         ticker: str | None = None,
         prompt_cache_key: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> dict:
         """Call OpenAI and return parsed JSON; validates budget before requesting.
 
-        A deterministic result cache (keyed by model/role/prompt_version/system/user) is consulted first, so an
-        identical repeated analytical request is served locally at zero cost independent of the HTTP TTL.
+        A deterministic result cache (keyed by model/role/prompt_version/system/user and generation controls)
+        is consulted first, so an identical repeated analytical request is served locally at zero cost
+        independent of the HTTP TTL. Exactly one usage record is recorded per call: a 200 response whose body
+        fails parsing/validation retains its billed token usage in that single error record.
         """
         repair = repair or role.endswith("_repair")
         stage = stage if stage is not None else self.stage
         ticker = ticker if ticker is not None else self.ticker
         prompt_cache_key = prompt_cache_key if prompt_cache_key is not None else self.prompt_cache_key
+        effective_reasoning_effort = reasoning_effort if reasoning_effort is not None else self.reasoning_effort
         cache_key = None
         if self.use_result_cache and self.result_cache is not None and validate is not None and not role.startswith("portfolio_"):
             cache_key = self.result_cache.key(
@@ -467,7 +485,7 @@ class OpenAIClient:
                 system=system,
                 user=user,
                 max_output_tokens=max_output_tokens,
-                reasoning_effort=self.reasoning_effort,
+                reasoning_effort=effective_reasoning_effort,
                 verbosity=self.verbosity,
                 as_of_cutoff=self.as_of_cutoff,
             )
@@ -499,7 +517,7 @@ class OpenAIClient:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
         if self.auth_failed:
             raise AuthenticationError("previous OpenAI authentication failed")
-        estimated_input_tokens = max(1, (len(system) + len(user)) // 4)
+        estimated_input_tokens = self._estimate_input_tokens_upper(system, user)
         reserve = self._reserve_eur(estimated_input_tokens, max_output_tokens)
         payload = {
             "model": self.model,
@@ -512,12 +530,13 @@ class OpenAIClient:
         }
         if prompt_cache_key:
             payload["prompt_cache_key"] = prompt_cache_key
-        if self.reasoning_effort:
-            payload["reasoning_effort"] = self.reasoning_effort
+        if effective_reasoning_effort:
+            payload["reasoning_effort"] = effective_reasoning_effort
         if self.verbosity:
             payload["verbosity"] = self.verbosity
         started = time.monotonic()
         cost_eur = 0.0
+        response_meta: dict = {}
         self._acquire_budget(reserve)
         try:
             response = self.http.post_json(
@@ -543,7 +562,7 @@ class OpenAIClient:
             local_cache = bool(getattr(response, "from_cache", False))
             if local_cache:
                 cache_source = "local_cache"
-                cost_usd = 0.0  # never billed when served from the local HTTP cache within TTL
+                cost_usd = 0.0  # never billed when served from the local HTTP cache
             else:
                 cost_usd = compute_cost_usd(
                     self.model,
@@ -554,6 +573,28 @@ class OpenAIClient:
                 )
                 cache_source = "provider_prompt_cache" if cached_input_tokens > 0 else "none"
             cost_eur = 0.0 if local_cache else usd_to_eur(cost_usd, self.eur_per_usd)
+            response_meta = {
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cached_input_tokens": cached_input_tokens,
+                "reasoning_tokens": reasoning_tokens,
+                "cost_usd": cost_usd,
+                "cost_eur": cost_eur,
+                "cache_source": cache_source,
+                "latency_ms": round(latency_ms, 2),
+            }
+            choice = (data.get("choices") or [{}])[0] or {}
+            message = choice.get("message") or {}
+            content = message.get("content")
+            if not isinstance(content, str) or not content.strip():
+                raise EmptyAIResponseError(
+                    f"empty AI content (finish_reason={choice.get('finish_reason')!r}, reasoning_tokens={reasoning_tokens}, output_tokens={output_tokens}, cap={max_output_tokens})"
+                )
+            parsed = json.loads(content)
+            if validate is not None:
+                validate(parsed)
+            if cache_key is not None and isinstance(parsed, dict):
+                self.result_cache.put(cache_key, role=role, model=self.model, prompt_version=prompt_version, payload=parsed)
             record = AICallRecord(
                 role,
                 self.model,
@@ -573,12 +614,6 @@ class OpenAIClient:
             )
             self.calls.append(record)
             self._record_ledger(record, purpose=role)
-            content = data["choices"][0]["message"]["content"]
-            parsed = json.loads(content)
-            if validate is not None:
-                validate(parsed)
-            if cache_key is not None and isinstance(parsed, dict):
-                self.result_cache.put(cache_key, role=role, model=self.model, prompt_version=prompt_version, payload=parsed)
             return parsed
         except BudgetExceededError:
             # Raised before the request; nothing was reserved.
@@ -589,8 +624,27 @@ class OpenAIClient:
             self.calls.append(record)
             self._record_ledger(record, purpose=role)
             raise
-        except (ProviderError, KeyError, json.JSONDecodeError, ValidationError) as exc:
-            record = AICallRecord(role, self.model, "error", 0, 0, 0.0, 0.0, type(exc).__name__, stage=stage, ticker=ticker, prompt_version=prompt_version, repair=repair)
+        except (ProviderError, KeyError, json.JSONDecodeError, ValidationError, ValueError) as exc:
+            # One record per call: a billable 200 response whose content failed parsing/validation keeps
+            # its actual tokens/cost/cache provenance (so failed-but-billed usage is accounted honestly).
+            record = AICallRecord(
+                role,
+                self.model,
+                "error",
+                int(response_meta.get("input_tokens", 0)),
+                int(response_meta.get("output_tokens", 0)),
+                float(response_meta.get("cost_usd", 0.0)),
+                float(response_meta.get("cost_eur", 0.0)),
+                type(exc).__name__,
+                cached_input_tokens=int(response_meta.get("cached_input_tokens", 0)),
+                reasoning_tokens=int(response_meta.get("reasoning_tokens", 0)),
+                cache_source=str(response_meta.get("cache_source", "none")),
+                latency_ms=float(response_meta.get("latency_ms", 0.0)),
+                stage=stage,
+                ticker=ticker,
+                prompt_version=prompt_version,
+                repair=repair,
+            )
             self.calls.append(record)
             self._record_ledger(record, purpose=role)
             raise

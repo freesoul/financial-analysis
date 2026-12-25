@@ -81,6 +81,62 @@ def cmd_revalue(args) -> int:
     return 0
 
 
+def cmd_capture_prompts(args) -> int:
+    """Run the offline pipeline in-process and save every assembled prompt for offline role work."""
+    from invest.dev.role_eval import capture_prompts_in_process
+
+    artifact = capture_prompts_in_process(
+        tickers=[args.ticker],
+        cache_dir=args.cache_dir,
+        as_of=args.as_of,
+        depth=args.depth,
+        budget_eur=0.0,
+    )
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
+    summary = {"ticker": args.ticker, "captured": artifact["prompt_count"], "out": str(out), "roles": sorted({p["role"] for p in artifact["prompts"]})}
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def cmd_eval_role(args) -> int:
+    """Inspect/estimate a single role prompt; optionally validate a recorded response or run ONE live call."""
+    from invest.dev import role_eval
+
+    prompts: list[dict] = []
+    if args.prompt_file:
+        prompts = role_eval.select_prompts(role_eval.load_prompt_artifact(args.prompt_file), args.role)
+    elif args.report and args.role == "classification_analyst":
+        prompts = [role_eval.build_classification_prompt_from_report(args.report, ticker=args.ticker)]
+    elif args.report and args.role in role_eval.COMPANY_ROLES:
+        prompts = [role_eval.build_company_role_prompt_from_report(args.report, args.role, ticker=args.ticker)]
+    elif args.ticker:
+        artifact_path = Path(args.cache_dir) / f"{args.ticker.lower()}.prompts.json"
+        prompts = role_eval.select_prompts(role_eval.load_prompt_artifact(artifact_path), args.role)
+    if not prompts:
+        print(json.dumps({"error": "no matching prompt — pass --prompt-file (see capture-prompts), or --report for classification_analyst"}))
+        return 2
+    index = min(max(0, args.index), len(prompts) - 1)
+    prompt = prompts[index]
+    if args.print_prompt:
+        print(f"--- SYSTEM ---\n{prompt['system']}\n--- USER ---\n{prompt['user']}")
+    out = {"role": prompt.get("role"), "matching_prompts": len(prompts), "index": index}
+    previous_offline = os.environ.pop("INVEST_OFFLINE", None) if args.live else None
+    try:
+        out.update(role_eval.run_role(prompt, live=args.live, budget_eur=args.budget, max_output_tokens=args.max_output_tokens, model=args.model))
+    finally:
+        if args.live:
+            os.environ["INVEST_OFFLINE"] = previous_offline or "1"
+    if args.recorded:
+        payload = json.loads(Path(args.recorded).read_text(encoding="utf-8"))
+        if isinstance(payload, dict) and "payload" in payload:
+            payload = payload["payload"]
+        out["recorded_validation"] = role_eval.validate_recorded_response(str(prompt.get("role")), prompt["user"], payload)
+    print(json.dumps(out, indent=2))
+    return 0
+
+
 def cmd_test(args) -> int:
     modules = args.modules or ["tests.ai.test_ai_accounting"]
     env = dict(os.environ, INVEST_OFFLINE="1")
@@ -218,6 +274,29 @@ def main(argv=None) -> int:
     p_rep.add_argument("--as-of", default=None)
     p_rep.add_argument("--out", default=None)
     p_rep.set_defaults(func=cmd_offline_replay)
+
+    p_cap = sub.add_parser("capture-prompts", help="Capture assembled prompts from an offline pipeline replay.")
+    p_cap.add_argument("ticker")
+    p_cap.add_argument("--cache-dir", required=True)
+    p_cap.add_argument("--as-of", default="2026-12-20T00:00:00Z")
+    p_cap.add_argument("--depth", default="deep", choices=("quick", "standard", "deep"))
+    p_cap.add_argument("--out", required=True)
+    p_cap.set_defaults(func=cmd_capture_prompts)
+
+    p_eval = sub.add_parser("eval-role", help="Inspect/estimate one AI role prompt; validate a recorded response; optional ONE live call.")
+    p_eval.add_argument("role")
+    p_eval.add_argument("--prompt-file", default=None, help="Prompt artifact from capture-prompts")
+    p_eval.add_argument("--report", default=None, help="Frozen analyze report (classification_analyst or a company role)")
+    p_eval.add_argument("--ticker", default=None, help="Ticker to find a captured prompt file under --cache-dir")
+    p_eval.add_argument("--cache-dir", default=".cache/invest/dev/prompts")
+    p_eval.add_argument("--index", type=int, default=0)
+    p_eval.add_argument("--print-prompt", action="store_true")
+    p_eval.add_argument("--recorded", default=None, help="Recorded response JSON to validate offline")
+    p_eval.add_argument("--live", action="store_true", help="Explicitly request ONE live AI call (billable)")
+    p_eval.add_argument("--budget", type=float, default=0.05)
+    p_eval.add_argument("--max-output-tokens", type=int, default=None, dest="max_output_tokens")
+    p_eval.add_argument("--model", default="gpt-6.1-terra")
+    p_eval.set_defaults(func=cmd_eval_role)
 
     p_tim = sub.add_parser("timings", help="Measure tier timings (L1-L2, plus L3 if applicable).")
     p_tim.set_defaults(func=cmd_timings)

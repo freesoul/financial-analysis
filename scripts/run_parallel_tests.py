@@ -28,6 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 
+
 def discover(pattern: str) -> list[tuple[str, str]]:
     """Return (dotted_module, source_path) for every test module, including subfolders."""
     found = []

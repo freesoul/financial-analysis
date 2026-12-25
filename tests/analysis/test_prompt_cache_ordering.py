@@ -16,19 +16,20 @@ class _CaptureClient:
         self.stage = None
         self.ticker = None
 
-    def chat_json(self, role, system, user, *, max_output_tokens=700):
+    def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
         self.calls.append({"role": role, "system": system, "user": user, "cache_key": self.prompt_cache_key})
-        # Minimal citation-valid response referencing the first evidence id present in the prompt.
-        marker = '"evidence_id": "'
+        # Minimal citation-valid response referencing the first evidence reference code present in the prompt
+        # (the compact context uses short refs like "E1" that the production code resolves back to canonical ids).
+        marker = '"ref":"'
         start = user.find(marker)
-        evidence_id = "EV1"
+        ref = "E1"
         if start >= 0:
             begin = start + len(marker)
-            evidence_id = user[begin : user.find('"', begin)]
+            ref = user[begin : user.find('"', begin)]
         return {
             "role": role,
             "company_id": "test_co",
-            "claims": [{"statement": "Revenue grew 12% to $5.0B", "evidence_ids": [evidence_id], "category": "fact"}],
+            "claims": [{"statement": "Revenue grew 12% to $5.0B", "evidence_ids": [ref], "category": "fact"}],
             "key_findings": [],
             "unknowns": [],
             "driver_hypotheses": [],
@@ -59,9 +60,10 @@ class PromptCacheOrderingTests(unittest.TestCase):
         for call in client.calls:
             self.assertTrue(call["user"].startswith("Evidence/facts/context (JSON):"), call["user"][:60])
             context_end = call["user"].index("Role:")
-            # The shared prefix (before the role tail) must be byte-identical across all role calls.
             prefix = call["user"][:context_end]
-            self.assertIn('"evidence_id": "EV1"', prefix)
+            # The shared compact context carries the evidence text and short references (not long ids).
+            self.assertIn("Revenue grew 12%", prefix)
+            self.assertIn('"ref":"E1"', prefix)
 
     def test_shared_prefix_identical_across_roles(self):
         client = _CaptureClient()

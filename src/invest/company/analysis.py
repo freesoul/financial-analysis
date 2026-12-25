@@ -35,6 +35,7 @@ from .ai import (
     validate_citations,
     validate_claim_grounding,
 )
+from .prompt_context import build_role_tail, build_shared_context, resolve_evidence_refs
 
 DEFAULT_COMPANY_AS_OF = datetime(2026, 12, 22, 10, 35, 13, tzinfo=UTC)
 MODEL_IDENTIFIERS = {
@@ -2122,32 +2123,28 @@ def _guidance_accuracy(fixtures: Path, fixture: dict) -> list[dict]:
     return results
 
 
-def _ai_prompt_context(company: dict, evidence: list[dict], facts: dict, metrics: dict, conditions: dict) -> dict:
-    peer_candidates = company.get("_peer_candidate_context", [])
+def _role_schema(role: str, company_id: str) -> dict:
+    """Output schema for a company-research role (shared by production and role-evaluation tooling)."""
     return {
-        "company": {
-            "id": company["company_id"],
-            "name": company["name"],
-            "region": company["region"],
-            "sector_id": company["sector_id"],
-        },
-        "evidence": [
-            {
-                "evidence_id": e["evidence_id"],
-                "kind": e["kind"],
-                "text": e["text"],
-                "locator": e.get("locator"),
-                "source_url": e.get("source_url") or e.get("url"),
-            }
-            for e in evidence
-        ],
-        "facts": {k: v for k, v in facts.items() if k != "_evidence_ids"},
-        "metrics": metrics,
-        "guidance": company.get("guidance", []),
-        "segments": company.get("segments", []),
-        "conditions": conditions,
-        "peer_discovery_candidates": peer_candidates,
+        "role": role,
+        "company_id": company_id,
+        "claims": [{"statement": "text", "evidence_ids": ["ID"], "category": "fact|estimate|assumption|hypothesis|unknown"}],
+        "key_findings": ["text"],
+        "unknowns": ["text"],
+        "driver_hypotheses": [{"driver": "text", "mechanism": "text", "evidence_ids": ["ID"], "category": "hypothesis"}],
     }
+
+
+def _role_user_message(role: str, company_name: str, schema: dict, *, shared_json: str, role_tail_json: str | None) -> str:
+    """Build the user message for one company-research role.
+
+    The compact shared context is the stable prefix (identical across the seven roles so provider prompt
+    caching still applies); the optional role-specific evidence tail and the role instruction/schema come last.
+    Evidence is cited by short reference codes that are resolved back to canonical ids before validation.
+    """
+    prefix = f"Evidence/facts/context (JSON):\n{shared_json}\n\n"
+    tail = f"Role-relevant additional evidence (JSON):\n{role_tail_json}\n\n" if role_tail_json else ""
+    return f"{prefix}{tail}Role: {role}. Company: {company_name}. Produce a JSON object resembling {json.dumps(schema)}. Cite evidence reference codes (e.g. E1) in evidence_ids. Keep concise."
 
 
 def _run_ai_roles(
@@ -2163,12 +2160,11 @@ def _run_ai_roles(
         return {}, {"mode": "offline", "status": "not_requested", "errors": []}
     allowed = {item["evidence_id"] for item in evidence}
     evidence_by_id = {item["evidence_id"]: item for item in evidence}
-    context = _ai_prompt_context(company, evidence, facts, metrics, conditions)
-    context_json = json.dumps(context, ensure_ascii=False)[:14000]
-    # Prompt-cache friendly ordering: the large, shared context goes FIRST so that the seven role calls
-    # (identical SYSTEM_PROMPT + identical context prefix) reuse the provider prompt cache; only the short
-    # role instruction + schema tail differs. This is semantically identical to the old order.
-    shared_prefix = f"Evidence/facts/context (JSON):\n{context_json}\n\n"
+    # Compact, provenance-preserving shared context (same for all roles -> prompt-cache friendly prefix).
+    compact = build_shared_context(company, evidence, facts, metrics, conditions)
+    shared_json = compact["json"]
+    shared_ref_map = compact["ref_to_id"]
+    next_ref_index = len(compact["context"]["evidence"]) + 1
     outputs = {}
     status = {
         "mode": "live" if ai_client is not None else "recorded_snapshot",
@@ -2202,15 +2198,15 @@ def _run_ai_roles(
                 continue
             if ai_client is None:
                 continue
-            schema = {
-                "role": role,
-                "company_id": company["company_id"],
-                "claims": [{"statement": "text", "evidence_ids": ["ID"], "category": "fact|estimate|assumption|hypothesis|unknown"}],
-                "key_findings": ["text"],
-                "unknowns": ["text"],
-                "driver_hypotheses": [{"driver": "text", "mechanism": "text", "evidence_ids": ["ID"], "category": "hypothesis"}],
-            }
-            user = f"{shared_prefix}Role: {role}. Company: {company['name']}. Produce a JSON object resembling {json.dumps(schema)}. Use only listed evidence IDs. Keep concise."
+            schema = _role_schema(role, company["company_id"])
+            tail_json, tail_ref_map, _ = build_role_tail(
+                role,
+                compact["remaining"],
+                start_index=next_ref_index,
+                doc_of=compact["doc_of"],
+            )
+            ref_map = {**shared_ref_map, **tail_ref_map}
+            user = _role_user_message(role, company["name"], schema, shared_json=shared_json, role_tail_json=tail_json)
             try:
                 if isinstance(ai_client, OpenAIClient):
 
@@ -2230,6 +2226,7 @@ def _run_ai_roles(
                     )
                 else:
                     payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
+                payload = resolve_evidence_refs(payload, ref_map)
                 validate_payload(role, payload)
                 outputs[role] = payload
             except CitationError as exc:
@@ -2250,6 +2247,7 @@ def _run_ai_roles(
                         )
                     else:
                         repair = ai_client.chat_json(f"{role}_repair", SYSTEM_PROMPT, repair_user, max_output_tokens=1800)
+                    repair = resolve_evidence_refs(repair, ref_map)
                     validate_payload(f"{role}_repair", repair)
                     outputs[role] = repair
                 except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:

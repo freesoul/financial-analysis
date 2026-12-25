@@ -443,6 +443,19 @@ class CachedHttpClient:
         if now <= fresh_until:
             cached = replace(cached, from_cache=True, fresh_until=fresh_until, stale_until=stale_until)
             return cached, None
+        if isinstance(self.transport, OfflineTransport):
+            # Hermetic replay: offline never re-queries a provider, so serve the recorded response even if
+            # its freshness window has passed (and even a recorded negative response), reproducing the
+            # recorded run deterministically regardless of wall-clock.
+            offline_cached = replace(
+                cached,
+                from_cache=True,
+                stale=True,
+                stale_reason="offline_replay",
+                fresh_until=fresh_until,
+                stale_until=stale_until,
+            )
+            return offline_cached, None
         if not cached.negative_cache and now <= stale_until:
             return None, replace(
                 cached,
@@ -707,7 +720,10 @@ class CachedHttpClient:
         cached, stale_candidate = self._check_cache(key, provider, policy, now)
         if cached is not None:
             self.metrics_collector.increment(provider, "cache_hits")
-            if cached.negative_cache:
+            if getattr(cached, "stale", False):
+                self.metrics_collector.increment(provider, "stale_served")
+                self.metrics_collector.increment(provider, "stale_cache_hits")
+            elif cached.negative_cache:
                 self.metrics_collector.increment(provider, "negative_cache_hits")
             else:
                 self.metrics_collector.increment(provider, "fresh_cache_hits")

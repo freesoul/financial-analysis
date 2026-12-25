@@ -36,7 +36,7 @@ class FakeAI:
         self.calls = []
         self.spent = 0.0
 
-    def chat_json(self, role, system, user, *, max_output_tokens=700):
+    def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
         """Return a citation-valid fake structured research response."""
         del max_output_tokens
         self.calls.append((role, system, user))
@@ -206,7 +206,7 @@ class CompanyCaseTests(unittest.TestCase):
         class GroundingFake(FakeAI):
             """Fake AI returning a valid evidence ID but an unsupported numeric/topical claim."""
 
-            def chat_json(self, role, system, user, *, max_output_tokens=700):
+            def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
                 del role, system, user, max_output_tokens
                 return {
                     "role": "business_model",
@@ -242,7 +242,7 @@ class CompanyCaseTests(unittest.TestCase):
         class PeerFake(FakeAI):
             """Fake AI proposing a peer outside the predefined candidate list."""
 
-            def chat_json(self, role, system, user, *, max_output_tokens=700):
+            def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
                 payload = super().chat_json(role, system, user, max_output_tokens=max_output_tokens)
                 if role == "peer_discovery":
                     payload["selected_peer_ids"] = ["Porsche AG", "Not A Listed Company"]
