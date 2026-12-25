@@ -514,17 +514,22 @@
   "original_failures": {
     "UNH": [
       "Classification misclassifies managed-care health insurer as canonical archetype bank.",
-      "FOUR business segments and revenue are sourced from inline XBRL but SOTP refuses with insufficient_segment_evidence because inline names (Optumhealth/Optuminsight/Optumrx) do not normalize to AI hint names (Optum Health/Optum Insight/Optum Rx); only UnitedHealthcare matched.",
-      "No geography exposure, no guidance, no material news events, driver forecast refused, no quantitative dependency transmits to statements/valuation."
+      "Four business segments sourced from inline XBRL but SOTP refuses because names (Optumhealth/Optuminsight/Optumrx) do not normalize to hints (Optum Health/Optum Insight/Optum Rx).",
+      "No geography exposure, no guidance, no material news events, driver forecast refused, no quantitative dependency transmits; point estimate correctly withheld."
     ],
     "DE": [
-      "Four business segments sourced but SOTP refuses with insufficient_segment_evidence due segment-name matching (Production And Precision Agriculture Segment vs Production & Precision Agriculture; etc.).",
-      "Geography shares (US 53.7%, Europe 14.8%, Latin America 10.7%) sum to 79.2%, leaving ~20.8% undisclosed/omitted without an explicit remainder reconciliation; the selected dimensional group is not reconciled to consolidated revenue.",
-      "Only one guidance commitment acquired (quarterly); driver forecast refuses on guidance_period_quarterly; 3 quantitative dependencies do not transmit."
+      "Four business segments sourced but SOTP refuses with insufficient_segment_evidence due segment-name matching spacing/ampersand issues.",
+      "Geography extraction shows US 53.7%, Europe 14.8%, Latin America 10.7% (79.2% coverage); the 10-K six-region table actually reconciles to $47.704B including three omitted rows, so the remainder is disclosed but omitted by extraction, not undisclosed.",
+      "Report treats reported Q4 revenue $12.115B as pending Q4 guidance; genuine FY27 net-income guidance $4.50-5.25B missed.",
+      "Debt bound uses stale $32.888B instead of disclosed $61.217B consolidated borrowings; point estimate correctly withheld.",
+      "Only one quarterly guidance commitment was acquired; driver forecast refuses on guidance_period_quarterly; no dependency valuation transmission."
     ],
     "TSM": [
-      "Canonical archetype resolves to other instead of semiconductor foundry; semiconductor-specific mechanics/templates not engaged.",
-      "No segment revenue map and no geography exposure extracted from the 20-F/6-K evidence set; guidance unavailable; operating drivers 0 (only refused customers KPI); news 0."
+      "Canonical archetype resolves to other instead of semiconductor foundry; semiconductor mechanics not engaged.",
+      "No segment revenue map and no geography exposure extracted; guidance extraction missed Q4 revenue guidance $52.3-54.3B available in the cached October 6-K exhibit; operating drivers 0 (only refused customers KPI); news 0.",
+      "Standalone $149.31 DCF uses 5% of sales for capex and D&A for six years despite 20-F capex 33.4% of sales and 2026 capex outlook $52-56B while growing revenue 15.5% annually; not economically bounded despite flagging assumptions.",
+      "Raw result assigns 100% U.S. domicile exposure for country risk to the Taiwanese issuer and labels USD-translated statement figures as TWD.",
+      "Quote observed 2026-12-18 was retrieved 2026-12-25; disclosed retrieval date is not look-ahead for this price but remains after requested cutoff retrieval."
     ],
     "VICI": [
       "Analysis crashed with KeyError: affo_multiple during REIT valuation (no report produced, run_status=failed)."
@@ -537,7 +542,13 @@
     "failed": 1,
     "independently_verified_reports": 3,
     "unseen_before_run": true,
-    "no_per_company_tuning": true
+    "no_per_company_tuning": true,
+    "reports_produced": 3,
+    "complete_reports": 1,
+    "partial_reports": 2,
+    "failed_reports": 1,
+    "independently_verified_financial_analyses": 1,
+    "note": "TSM only produced a complete-status report; UNH and DE were partial and VICI failed. \"Completed\" is not equivalent to independently verified financial analysis."
   },
-  "evaluation_notes": "Blind holdout executed once against the frozen commit. Failures are recorded verbatim and were not repaired after the holdout began, per the frozen rule. Runtime is approximated from process launch to output; costs are provider-estimated from result metadata/usage ledger. Independent financial review added: VICI failed pre-report; TSM valuation reinvestment assumptions are flagged but undermine standalone valuation trustworthiness; post-cutoff quote retrieval is disclosed but not cutoff-verified."
+  "evaluation_notes": "Blind holdout executed once against frozen commit 63ee39c; no production changes after start. Independent financial review confirmed: one complete report (TSM), two partial (UNH, DE), one crash (VICI); TSM reinvestment/domicile/currency treatment is not trustworthy for standalone valuation; DE guidance/debt extraction errors; benchmark alignment claims corrected in m7_3_6_benchmark_evaluation.*."
 }

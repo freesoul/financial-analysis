@@ -39,10 +39,16 @@
 - Analysis crashed with KeyError: affo_multiple during REIT valuation (no report produced, run_status=failed).
 
 ## What succeeded under blind conditions
-- UNH, DE and TSM produced complete 25-section reports without crashes and with explicit refusals/limitations for absent data.
+- UNH, DE and TSM produced 25-section rendered reports without crashes (UNH/DE partial-status; TSM complete) with explicit refusals/limitations for absent data. This is one complete report, two partial reports and one failure, not three independently verified financial analyses.
 - Inline-XBRL sourced business-segment revenue for UNH and DE, including correct amounts (e.g. UNH UnitedHealthcare 342,730m; DE Production & Precision Agriculture 16,101m) even though SOTP naming reconciliation failed.
 - TSM (foreign private issuer) produced a bounded USD valuation with verified ADS ratio 5.0 and honest missing-data treatment; TSM transmitted one quantitative dependency to valuation; DE transmitted zero.
 - UNH, DE and TSM reported explicit research-loop remaining questions/stopping reasons without fabricating missing guidance/memberships/news; VICI produced no report.
+
+## Independent financial review findings on original outputs
+- **TSM:** $149.31 is reproducible (5 ordinary shares/ADS; 57.9% discount to $355.06) but not economically bounded: capex and D&A are 5% of sales for six years vs 20-F capex NT$1.272T on NT$3.809T sales (33.4%) and 2026 capex outlook US$52–56B, while revenue grows 15.5%. It also assigns 100% U.S. domicile country risk and labels USD-translated statements as TWD. Missing Q4 revenue guidance $52.3–54.3B was available in the cached October 6-K.
+- **Deere:** reported Q4 revenue $12.115B was wrongly treated as pending guidance; genuine FY27 net-income guidance $4.50–5.25B was missed. The stale $32.888B debt bound conflicts with $61.217B disclosed consolidated borrowings. The 20.8% geography remainder is disclosed in the 10-K six-region table ($47.704B total) but was omitted by extraction.
+- **Point-in-time quotes:** holdout quotes retrieved 2026-12-25 were observed 2026-12-18 (verified), so the price itself is not look-ahead; retrieval after cutoff remains disclosed.
+- **Acceptance evidence:** item-level denominators are absent for the specified coverage/accuracy targets; full point-in-time integrity and all source citations remain unverified.
 
 ## Failure themes for future work (not applied during this frozen evaluation)
 1. Segment/consolidation name normalization must ignore spacing, ampersands, and "Segment" suffixes and use compact alphanumeric keys; SOTP failed on UNH/DE solely because of this.

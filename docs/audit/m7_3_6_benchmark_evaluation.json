@@ -567,14 +567,15 @@
   },
   "benchmark_alignment": {
     "NFLX": {
-      "matched": [
-        "Single streaming reportable segment; FY2025 revenue 45,183m; geography 100% (North America 44.2%, EMEA 32.1%, Latin America 11.9%, Asia Pacific 11.8%); FY2026 guidance range 50.7-51.7B and 32.6% margin recovered at deep; content additions/amortization/liabilities/assets acquired; 3 verified news events quick / 10 deep; USD dependency transmits."
-      ],
+      "matched": [],
       "gaps_or_failures": [
         "Paid memberships/ARM are not recovered (benchmark marks not recoverable / not disclosed).",
         "Content FCFF bridge refuses (no independent cash-paid tag; D&A basis mismatch) — reported honestly.",
         "Some noisy/non-target guidance commitments (e.g. negative operating margin -1.2%, FX-neutral revenue 12.9B) remain.",
-        "Driver forecast applies a constant 13% growth path from structured guidance."
+        "Driver forecast applies a constant 13% growth path from structured guidance.",
+        "Claimed FY26 32.6% margin is a Q2 forecast; the October FY26 outlook was 31.5%.",
+        "Deep credibility 0.1 is unreliable: an 8.0M paid-net-additions excerpt was scored against a missed FY24 revenue target.",
+        "Top 10 verified news events do not include the $2.8B WBD termination fee; removal of the fee from normalized economics is not established."
       ]
     },
     "ADBE": {
@@ -584,7 +585,8 @@
       "gaps_or_failures": [
         "Standard/deep guidance history regresses to 1 OCF commitment and 0 verified news because an upfront 8-K exhibit satisfies the guidance gap and its kind is not treated as an accessible news primary.",
         "SOTP achieved only at deep; quick/standard remain consolidated despite segment revenue.",
-        "Quick guidance credibility withheld (0/29 evaluated)."
+        "Quick guidance credibility withheld (0/29 evaluated).",
+        "Guidance base-period mismatch: 11.7% derived from FY25 vs FY26 guidance was applied to $25.970B TTM base yielding $29.009B year-one revenue instead of $26.55B midpoint; by cutoff Adobe had already reported $26.642B FY26."
       ]
     },
     "XOM": {
@@ -614,16 +616,18 @@
         "Geography coverage only 12.5% (US + Rest of Asia) because two-letter country codes JP/KR/SG/TW/CN/NL are not canonicalized.",
         "Segmentation consolidated as single_business even though inline segment group was unreconciled; no business segment mix.",
         "Single annual guidance value broadcast as 34.7% growth across all 7 forecast years.",
-        "No verified news; canonical archetype industrial_equipment rather than semiconductor equipment."
+        "No verified news; canonical archetype industrial_equipment rather than semiconductor equipment.",
+        "FY26 revenue range €44–45B was parsed as €44B–€44B (upper bound lost); 34.7% was applied to an already-updated TTM base and repeated for seven years."
       ]
     },
     "JPM": {
       "matched": [
-        "Bank archetype at descriptive level; formal quantitative guidance correctly absent/refused (benchmark says no formal guidance); 3 verified news events; 25-section report partial status."
+        "Bank archetype at descriptive level; 3 verified news events; 25-section partial report."
       ],
       "gaps_or_failures": [
         "Canonical archetype resolves other instead of bank; bank-specific NIM/CET1/credit metrics not extracted at quick.",
-        "No business segments/geography extracted; no dependency transmits; status partial with missing data."
+        "No business segments/geography extracted; no dependency transmits; status partial with missing data.",
+        "Evaluation claim that formal quantitative guidance is \"correctly absent\" is wrong: benchmark item JPM.07.latest records ~$97.2B NII ex-Markets and ~$108.6B adjusted expense guidance; app extracted 0 commitments."
       ]
     },
     "O": {
@@ -640,6 +644,22 @@
         "No segments, geography, guidance or company-specific cloud/CCB/ARR metrics extracted from 20-F/6-K evidence at quick; drivers 0.",
         "IFRS/foreign-private-issuer XBRL/text coverage remains limited beyond inline annual extraction."
       ]
+    },
+    "DE": {
+      "matched": [
+        "Inline XBRL business segments and geography group acquired; partial report produced."
+      ],
+      "gaps_or_failures": [
+        "See holdout results: segment name mismatch, omitted disclosed geography rows, actual-as-guidance, stale debt bound."
+      ]
+    },
+    "TSM": {
+      "matched": [
+        "Complete-status report with verified 5.0 ADS ratio and one quantitative dependency to valuation."
+      ],
+      "gaps_or_failures": [
+        "other archetype; missing 20-F/6-K segments/geo/guidance; unreasonably low 5% reinvestment assumption vs 33.4% capex; 100% U.S. country-risk domicile assignment; USD figures labelled TWD."
+      ]
     }
   },
   "summary": {
@@ -653,7 +673,10 @@
       "foreign private issuer 20-F/6-K coverage",
       "REIT crash KeyError affo_multiple",
       "geography ISO country codes",
-      "guidance extraction noise and depth consistency"
+      "guidance extraction noise and depth consistency",
+      "benchmark alignment initially overstated JPM/NFLX matches; corrected after independent review",
+      "item-level denominators for coverage/accuracy targets not computed"
     ]
-  }
+  },
+  "independent_review_note": "Independent financial review found TSM valuation economically unbounded, DE actual-as-guidance/debt errors, guidance base-period mismatch, and overstated JPM/NFLX alignment. All recorded; no post-freeze code changes."
 }
