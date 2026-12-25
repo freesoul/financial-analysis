@@ -1,0 +1,20 @@
+{
+  "schema_version": "milestone_7.3.6.cost_runtime_cache_audit.v1",
+  "freeze_commit": "63ee39c7c7ad9d6f866e91e384558354d4d2901f",
+  "date": "2026-12-25",
+  "budget_eur": {"configured_monthly": 50, "experiment_allowance": 10, "per_run_default": 15},
+  "live_spend": {"total_eur_estimated": 2.3028, "ledger_rows": 288, "paid_calls": 194, "cached_rows": 89, "zero_cost_error_rows": 14, "by_bucket": {"NFLX": 0.4406, "ADBE": 0.4307, "UNH": 0.1165, "DE": 0.1032, "TSM": 0.0823, "VICI": 0.1108, "XOM": 0.1249, "DAL": 0.1255, "ASML": 0.1125, "JPM": 0.1210, "O": 0.1284, "SAP": 0.1156}},
+  "validation_timings_seconds": {"L1_operating_drivers_tests": 0.23, "L2_report_render": 0.03, "L3_offline_replay_nflx_quick": 2.72, "L3_offline_replay_adbe_quick": 3.27, "L4_full_suite_141_modules": 7.4},
+  "result_ai_usage": {
+    "ADBE_quick_final": {"calls": 12, "cost_eur": 0.013948},
+    "NFLX_quick_final": {"calls": 12, "cost_eur": 0.011986},
+    "NFLX_standard": {"calls": 14, "cost_eur": 0.159539},
+    "ADBE_standard": {"calls": 14, "cost_eur": 0.161557},
+    "NFLX_deep": {"calls": 16, "cost_eur": 0.186137},
+    "ADBE_deep": {"calls": 15, "cost_eur": 0.174065}
+  },
+  "offline_replay_equivalence": {"NFLX": true, "ADBE": true, "note": "identical base value, archetype, segments, dependencies, news; offline cost recorded 0.0 because every call was local-cache"},
+  "cache": {"invest_total_bytes_approx_gb": 2.4, "analyze_gb": 1.9, "analyze_entries": 107, "ai_cache_http_fixtures": 850, "ai_cache_mb": 8.8, "ai_results_files": 269, "ai_mb": 2.6, "dev_mb": 192, "dev_scoped_files": 12, "deleted_shared_caches": false},
+  "environment_failures": ["Standard and deep for the same ticker run concurrently against the shared cache raced on metrics.json.tmp (FileNotFoundError); standards were re-run sequentially and completed."],
+  "notes": "Live spend is provider-estimated from token usage ledger; verify against invoice. Holdout spent the most per company because it used fresh isolated caches (no recorded AI responses)."
+}

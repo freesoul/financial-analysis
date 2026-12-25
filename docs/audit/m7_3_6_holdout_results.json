@@ -1,0 +1,543 @@
+{
+  "schema_version": "milestone_7.3.6.holdout_results.v1",
+  "as_of_cutoff": "2026-12-20",
+  "frozen_rule": "docs/audit/m7_3_6_holdout_selection.md",
+  "freeze": {
+    "commit": "63ee39c7c7ad9d6f866e91e384558354d4d2901f",
+    "diff_vs_main_sha256": "bb70c8b7deaeb7af9f405340a1b5fb223dbe90e9e5a96f2264327561c1bd0b90",
+    "working_tree_frozen": true,
+    "post_holdout_code_changes": false
+  },
+  "companies": {
+    "UNH": {
+      "status": "partial",
+      "analysis_status": "partial",
+      "errors": [],
+      "archetype": "bank",
+      "canonical_archetype": "bank",
+      "segment_financials": {
+        "Unitedhealthcare": 342730.0,
+        "Optumhealth": 36869.0,
+        "Optuminsight": 6369.0,
+        "Optumrx": 57679.0
+      },
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "insufficient_segment_evidence",
+        "parts": 0
+      },
+      "geography": {
+        "available": false,
+        "jurisdictions": [],
+        "exposures": 0
+      },
+      "accounting": {
+        "archetype": "general",
+        "applies": false,
+        "limitation": "",
+        "detail_keys": []
+      },
+      "guidance": {
+        "available": false,
+        "commitments": 0,
+        "credibility": null,
+        "credibility_scope": null,
+        "by_metric": []
+      },
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "growth": [],
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "missing_forward_growth_basis",
+            null
+          ],
+          [
+            "insufficient_driver_trend_evidence",
+            "driver_trend"
+          ]
+        ]
+      },
+      "drivers": {
+        "count": 3,
+        "kinds": [
+          "capex",
+          "revenue",
+          "rpo"
+        ],
+        "pairs": 0,
+        "refusals": 0
+      },
+      "dependencies": {
+        "accepted_edges": 4,
+        "quantitative_edges": 2,
+        "compiled_active_dependencies": 4,
+        "dependencies_affecting_financial_statements": 0,
+        "dependencies_affecting_valuation": 0,
+        "scenario_activated_dependencies": 1,
+        "edges_by_blocked_reason": {
+          "direction_unknown": 1,
+          "no_scenario_path_for_cause": 2,
+          "qualitative_no_coefficient": 1
+        },
+        "material_inactive_dependencies": 0
+      },
+      "isolated_sensitivity_coverage": {
+        "quantified_edge_ids": [
+          "independent_prescription_demand_revenue",
+          "risk_coverage_revenue"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "independent_prescription_demand_revenue",
+          "risk_coverage_revenue"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "peers": {
+        "method": "SEC EDGAR SIC Atom inactive/active filer listing + SEC company_tickers CIK mapping + FMP profile business/industry/size similarity; no valuation multiples used for selection",
+        "candidates": 9,
+        "baskets": [
+          "business_similarity",
+          "size_matched",
+          "direct_operating_competitors",
+          "economic_analogues",
+          "valuation_comparables",
+          "cost_of_capital_comparables"
+        ],
+        "included": 0,
+        "refusals": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "research_loop": {
+        "stopping": [
+          "source_unavailable",
+          "known_disclosure_limitation",
+          "action_cap"
+        ],
+        "remaining": [
+          [
+            "classification",
+            "attempt_failed",
+            "classification_evidence_search"
+          ],
+          [
+            "dependencies",
+            "deferred_no_route",
+            "dependency_acquisition"
+          ],
+          [
+            "guidance",
+            "source_unavailable",
+            "sec_earnings_release: SEC 8-K Item 2.02 / 6-K exhibit acquisition (acquire_guidance_evidence)"
+          ],
+          [
+            "news",
+            "action_cap",
+            "news_verification: verify discovery leads via accessible primary evidence"
+          ],
+          [
+            "operating_drivers",
+            "action_cap",
+            "operating_driver_extraction: re-run extraction over refreshed evidence/KPI observations"
+          ],
+          [
+            "segments",
+            "known_disclosure_limitation",
+            "segment_extraction: re-run segment/geography extraction over refreshed SEC evidence"
+          ]
+        ]
+      },
+      "evidence_count": 152,
+      "ai_usage": {
+        "calls": 10,
+        "input_tokens": 66500,
+        "output_tokens": 14124,
+        "estimated_cost_usd": 0.13712,
+        "estimated_cost_eur": 0.128066
+      },
+      "base_value_per_share": null,
+      "report_sections": 25,
+      "report_path": "docs/audit/m7_3_6_holdout_unh.md",
+      "raw_result_path": ".cache/invest/dev/m736_holdout/unh/result.json",
+      "ledger_calls": 9,
+      "ledger_cost_eur": 0.1165
+    },
+    "DE": {
+      "status": "partial",
+      "analysis_status": "partial",
+      "errors": [],
+      "archetype": "Diversified machinery manufacturer with captive financial services",
+      "canonical_archetype": "industrial_equipment",
+      "segment_financials": {
+        "Production And Precision Agriculture Segment": 16101.0,
+        "Small Agriculture And Turf Segment": 11964.0,
+        "Construction And Forestry Segment": 14115.0,
+        "Financial Services Segment": 6028.0
+      },
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "insufficient_segment_evidence",
+        "parts": 0
+      },
+      "geography": {
+        "available": true,
+        "jurisdictions": [
+          [
+            "Europe",
+            0.1478,
+            "FY2026"
+          ],
+          [
+            "Latin America",
+            0.1072,
+            "FY2026"
+          ],
+          [
+            "United States",
+            0.5373,
+            "FY2026"
+          ]
+        ],
+        "exposures": 0
+      },
+      "accounting": {
+        "archetype": "general",
+        "applies": false,
+        "limitation": "",
+        "detail_keys": []
+      },
+      "guidance": {
+        "available": true,
+        "commitments": 1,
+        "credibility": null,
+        "credibility_scope": null,
+        "by_metric": [
+          "revenue"
+        ]
+      },
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "growth": [],
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "guidance_period_quarterly",
+            "revenue"
+          ]
+        ]
+      },
+      "drivers": {
+        "count": 3,
+        "kinds": [
+          "capex",
+          "revenue",
+          "revenue_growth",
+          "rpo"
+        ],
+        "pairs": 0,
+        "refusals": 0
+      },
+      "dependencies": {
+        "accepted_edges": 5,
+        "quantitative_edges": 3,
+        "compiled_active_dependencies": 5,
+        "dependencies_affecting_financial_statements": 0,
+        "dependencies_affecting_valuation": 0,
+        "scenario_activated_dependencies": 1,
+        "edges_by_blocked_reason": {
+          "no_scenario_path_for_cause": 3,
+          "qualitative_no_coefficient": 2
+        },
+        "material_inactive_dependencies": 0
+      },
+      "isolated_sensitivity_coverage": {
+        "quantified_edge_ids": [
+          "ag_equipment_demand_revenue",
+          "material_prices_expense",
+          "turf_market_prices_revenue"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "ag_equipment_demand_revenue",
+          "material_prices_expense",
+          "turf_market_prices_revenue"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "peers": {
+        "method": "SEC EDGAR SIC Atom inactive/active filer listing + SEC company_tickers CIK mapping + FMP profile business/industry/size similarity; no valuation multiples used for selection",
+        "candidates": 5,
+        "baskets": [
+          "business_similarity",
+          "size_matched",
+          "direct_operating_competitors",
+          "economic_analogues",
+          "valuation_comparables",
+          "cost_of_capital_comparables"
+        ],
+        "included": 0,
+        "refusals": 2
+      },
+      "news": {
+        "verified": 2,
+        "single_source": 0,
+        "discovery_only": 2,
+        "conflicting": 1,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "research_loop": {
+        "stopping": [
+          "known_disclosure_limitation",
+          "action_cap"
+        ],
+        "remaining": [
+          [
+            "dependencies",
+            "deferred_no_route",
+            "dependency_acquisition"
+          ],
+          [
+            "news",
+            "action_cap",
+            "news_verification: verify discovery leads via accessible primary evidence"
+          ],
+          [
+            "operating_drivers",
+            "attempt_failed",
+            "operating_driver_extraction: re-run extraction over refreshed evidence/KPI observations"
+          ],
+          [
+            "segments",
+            "known_disclosure_limitation",
+            "segment_extraction: re-run segment/geography extraction over refreshed SEC evidence"
+          ]
+        ]
+      },
+      "evidence_count": 136,
+      "ai_usage": {
+        "calls": 10,
+        "input_tokens": 58056,
+        "output_tokens": 13029,
+        "estimated_cost_usd": 0.123201,
+        "estimated_cost_eur": 0.115066
+      },
+      "base_value_per_share": null,
+      "report_sections": 25,
+      "report_path": "docs/audit/m7_3_6_holdout_de.md",
+      "raw_result_path": ".cache/invest/dev/m736_holdout/de/result.json",
+      "ledger_calls": 9,
+      "ledger_cost_eur": 0.1032
+    },
+    "TSM": {
+      "status": "complete",
+      "analysis_status": "complete",
+      "errors": [],
+      "archetype": "Semiconductor foundry and advanced packaging provider",
+      "canonical_archetype": "other",
+      "segment_financials": {},
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "single_business",
+        "parts": 0
+      },
+      "geography": {
+        "available": false,
+        "jurisdictions": [],
+        "exposures": 0
+      },
+      "accounting": {
+        "archetype": "general",
+        "applies": false,
+        "limitation": "",
+        "detail_keys": []
+      },
+      "guidance": {
+        "available": false,
+        "commitments": 0,
+        "credibility": null,
+        "credibility_scope": null,
+        "by_metric": []
+      },
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "growth": [],
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "missing_forward_growth_basis",
+            null
+          ],
+          [
+            "insufficient_driver_trend_evidence",
+            "driver_trend"
+          ]
+        ]
+      },
+      "drivers": {
+        "count": 0,
+        "kinds": [
+          "customers"
+        ],
+        "pairs": 0,
+        "refusals": 1
+      },
+      "dependencies": {
+        "accepted_edges": 3,
+        "quantitative_edges": 1,
+        "compiled_active_dependencies": 3,
+        "dependencies_affecting_financial_statements": 1,
+        "dependencies_affecting_valuation": 1,
+        "scenario_activated_dependencies": 2,
+        "edges_by_blocked_reason": {
+          "direction_unknown": 1,
+          "qualitative_no_coefficient": 1
+        },
+        "material_inactive_dependencies": 0
+      },
+      "isolated_sensitivity_coverage": {
+        "quantified_edge_ids": [
+          "foundry_demand_revenue"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "foundry_demand_revenue"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "peers": {
+        "method": "SEC EDGAR SIC Atom inactive/active filer listing + SEC company_tickers CIK mapping + FMP profile business/industry/size similarity; no valuation multiples used for selection",
+        "candidates": 16,
+        "baskets": [
+          "business_similarity",
+          "size_matched",
+          "direct_operating_competitors",
+          "economic_analogues",
+          "valuation_comparables",
+          "cost_of_capital_comparables"
+        ],
+        "included": 0,
+        "refusals": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "research_loop": {
+        "stopping": [
+          "source_unavailable",
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "remaining": [
+          [
+            "dependencies",
+            "deferred_no_route",
+            "dependency_acquisition"
+          ],
+          [
+            "guidance",
+            "source_unavailable",
+            "sec_earnings_release: SEC 8-K Item 2.02 / 6-K exhibit acquisition (acquire_guidance_evidence)"
+          ],
+          [
+            "news",
+            "attempt_failed",
+            "news_verification: verify discovery leads via accessible primary evidence"
+          ],
+          [
+            "operating_drivers",
+            "attempt_failed",
+            "operating_driver_extraction: re-run extraction over refreshed evidence/KPI observations"
+          ]
+        ]
+      },
+      "evidence_count": 48,
+      "ai_usage": {
+        "calls": 10,
+        "input_tokens": 49163,
+        "output_tokens": 9839,
+        "estimated_cost_usd": 0.098358,
+        "estimated_cost_eur": 0.091863
+      },
+      "base_value_per_share": 149.3084106728683,
+      "report_sections": 25,
+      "report_path": "docs/audit/m7_3_6_holdout_tsm.md",
+      "raw_result_path": ".cache/invest/dev/m736_holdout/tsm/result.json",
+      "ledger_calls": 9,
+      "ledger_cost_eur": 0.0823
+    },
+    "VICI": {
+      "status": "failed",
+      "analysis_status": "failed",
+      "errors": [
+        {
+          "ticker": "VICI",
+          "error": "KeyError: 'affo_multiple'"
+        }
+      ],
+      "raw_result_path": ".cache/invest/dev/m736_holdout/vici/result.json",
+      "ledger_calls": 9,
+      "ledger_cost_eur": 0.1108
+    }
+  },
+  "original_failures": {
+    "UNH": [
+      "Classification misclassifies managed-care health insurer as canonical archetype bank.",
+      "FOUR business segments and revenue are sourced from inline XBRL but SOTP refuses with insufficient_segment_evidence because inline names (Optumhealth/Optuminsight/Optumrx) do not normalize to AI hint names (Optum Health/Optum Insight/Optum Rx); only UnitedHealthcare matched.",
+      "No geography exposure, no guidance, no material news events, driver forecast refused, no quantitative dependency transmits to statements/valuation."
+    ],
+    "DE": [
+      "Four business segments sourced but SOTP refuses with insufficient_segment_evidence due segment-name matching (Production And Precision Agriculture Segment vs Production & Precision Agriculture; etc.).",
+      "Geography shares (US 53.7%, Europe 14.8%, Latin America 10.7%) sum to 79.2%, leaving ~20.8% undisclosed/omitted without an explicit remainder reconciliation; the selected dimensional group is not reconciled to consolidated revenue.",
+      "Only one guidance commitment acquired (quarterly); driver forecast refuses on guidance_period_quarterly; 3 quantitative dependencies do not transmit."
+    ],
+    "TSM": [
+      "Canonical archetype resolves to other instead of semiconductor foundry; semiconductor-specific mechanics/templates not engaged.",
+      "No segment revenue map and no geography exposure extracted from the 20-F/6-K evidence set; guidance unavailable; operating drivers 0 (only refused customers KPI); news 0."
+    ],
+    "VICI": [
+      "Analysis crashed with KeyError: affo_multiple during REIT valuation (no report produced, run_status=failed)."
+    ]
+  },
+  "summary": {
+    "companies_selected": 4,
+    "completed": 3,
+    "partial": 2,
+    "failed": 1,
+    "independently_verified_reports": 3,
+    "unseen_before_run": true,
+    "no_per_company_tuning": true
+  },
+  "evaluation_notes": "Blind holdout executed once against the frozen commit. Failures are recorded verbatim and were not repaired after the holdout began, per the frozen rule. Runtime is approximated from process launch to output; costs are provider-estimated from result metadata/usage ledger."
+}
