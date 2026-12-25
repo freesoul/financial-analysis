@@ -241,8 +241,31 @@ class RealGuidancePhraseTests(unittest.TestCase):
 
         margin = by_metric["operating_margin"]
         self.assertEqual(margin["period"], "FY2026")
-        self.assertAlmostEqual(margin["original"]["low"], 0.003)  # 30 bps = 0.30% = 0.003
+        self.assertAlmostEqual(margin["original"]["low"], -0.003)
+        self.assertEqual(margin["change_type"], "bps_impact")
         self.assertTrue(margin["directional"])
+
+    def test_nflx_decomposition_and_reversed_order(self):
+        for text in (
+            "We expect revenue of $51.1B, or growth of 13% (+12% on a F/X neutral basis). This is 0.2% below the mid-point of our prior 2026 revenue forecast range.",
+            "Our 2026 revenue guidance is .2% below the mid-point of our prior 2026 revenue forecast range, growth of 13% and +12% on a F/X neutral basis, with revenue of $51.1B.",
+        ):
+            observations = self._extract(text)
+            by_type = {c["change_type"]: c for c in observations}
+            for kind, value in (("level", 51100), ("growth_reported", 0.13), ("growth_fx_neutral", 0.12), ("prior_guidance_revision", -0.002)):
+                self.assertAlmostEqual(by_type[kind]["original"]["low"], value)
+                self.assertEqual(by_type[kind]["period"], "FY2026")
+            self.assertEqual(by_type["prior_guidance_revision"]["comparison_reference"], "prior FY2026 revenue range midpoint")
+
+    def test_bps_sign_and_period(self):
+        for phrase, expected in (("30 basis points negative impact", -0.003), ("30 bps headwind", -0.003), ("50 bps tailwind", 0.005), ("expanded 50 bps", 0.005)):
+            item = self._extract(f"Our FY2026 operating margin guidance {phrase}.")[0]
+            self.assertEqual(item["change_type"], "bps_impact")
+            self.assertEqual(item["reference_metric"], "operating_margin")
+            self.assertAlmostEqual(item["original"]["low"], expected)
+        item = self._extract("We expect Q4 2026 operating margin of ~30%.")[0]
+        self.assertEqual(item["period"], "Q42026")
+        self.assertEqual(item["change_type"], "level")
 
     def test_operating_cash_flow_target_for_fiscal_2027_is_scaled_to_millions(self):
         commitment = self._extract("We expect operating cash flow of ~$11 billion for fiscal 2027.")[0]

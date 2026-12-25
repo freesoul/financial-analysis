@@ -93,8 +93,56 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
     capex_intangible = _num(actuals.get("capex_intangible")) or 0.0
 
     if bridge_archetype == "streaming":
-        if content_prod is not None and content_amort is not None:
-            incremental = max(0.0, content_prod - content_amort)
+        cash_additions = _num(actuals.get("content_cash_additions"))
+        cash_payments = _num(actuals.get("content_cash_payments"))
+        liability_change = _num(actuals.get("content_liability_change"))
+        # These filing-specific fields are not among build_profile's translated monetary keys.
+        if profile.get("reporting_currency") and profile.get("valuation_currency") and profile["reporting_currency"] != profile["valuation_currency"]:
+            rate = _num(profile.get("reporting_to_valuation_rate"))
+            if rate and rate > 0:
+                content_prod, content_amort, cash_additions, cash_payments, liability_change = (
+                    value / rate if value is not None else None for value in (content_prod, content_amort, cash_additions, cash_payments, liability_change)
+                )
+            else:
+                return {
+                    "archetype": "streaming",
+                    "canonical_archetype": canonical,
+                    "content_investment_m": None,
+                    "applies_to_forecast": False,
+                    "reconciled": False,
+                    "limitation": "Content investment unavailable: reporting-to-valuation FX rate missing",
+                    "missing_observations": ["reporting-to-valuation FX rate missing"],
+                    "reliability_cap": "partial",
+                    "detail": {"canonical_evidence": canonical_evidence},
+                }
+        issues = [issue for issue in actuals.get("_accounting_observation_issues") or [] if issue.startswith("content_")]
+        missing = []
+        if actuals.get("_accounting_da_period", "annual") != "annual":
+            missing.append("period mismatch between annual content amortization and forecast D&A")
+        if content_prod is None and cash_additions is None:
+            missing.append("content additions table not found")
+        if content_amort is None:
+            missing.append("content amortization table not found")
+        reconciled = False
+        discrepancy = None
+        if cash_payments is not None or liability_change is not None:
+            if content_prod is None:
+                missing.append("total content additions required for reconciliation")
+            if cash_payments is None:
+                missing.append("cash payments for content not found")
+            if liability_change is None:
+                missing.append("change in content liabilities not found")
+            if not missing:
+                expected = content_prod - content_amort - liability_change
+                discrepancy = expected - cash_payments
+                tolerance = max(0.001, 0.05 * max(abs(expected), abs(cash_payments)))
+                reconciled = abs(discrepancy) <= tolerance
+                if not reconciled:
+                    missing.append(
+                        f"content reconciliation discrepancy: additions - amortization - liability change = {expected:.3f}m, cash payments = {cash_payments:.3f}m (tolerance {tolerance:.3f}m)"
+                    )
+        if not missing:
+            incremental = max(0.0, cash_additions if cash_additions is not None else content_prod - content_amort)
             return {
                 "archetype": "streaming",
                 "canonical_archetype": canonical,
@@ -102,23 +150,31 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
                 "applies_to_forecast": incremental > 0,
                 "limitation": None,
                 "reliability_cap": None,
+                "reconciled": reconciled,
                 "detail": {
                     "content_production_m": content_prod,
                     "content_amortization_m": content_amort,
                     "tangible_capex_m": capex_tangible,
                     "depreciation_amortization_m": da,
                     "canonical_evidence": canonical_evidence,
-                    "note": "Content amortization is inside D&A; only incremental content cash investment (production - amortization) is added to the FCFF capex base to avoid double counting.",
+                    "definition": "cash additions" if cash_additions is not None else "unreconciled proxy: total additions less amortization",
+                    "content_cash_additions_m": cash_additions,
+                    "content_cash_payments_m": cash_payments,
+                    "content_liability_change_m": liability_change,
+                    "reconciliation_discrepancy_m": discrepancy,
+                    "note": "Content amortization remains in D&A; only the incremental investment is added to the FCFF capex base.",
                 },
             }
+        missing = list(dict.fromkeys(missing + issues))
         return {
             "archetype": "streaming",
             "canonical_archetype": canonical,
             "content_investment_m": None,
             "applies_to_forecast": False,
-            "limitation": "Content additions / amortization could not be acquired from the filings; incremental content investment is not in the "
-            "FCFF base, so reinvestment and intrinsic value may be overstated for a growth-phase content business.",
+            "limitation": "Content investment unavailable: " + "; ".join(missing),
             "reliability_cap": "partial",
+            "reconciled": False,
+            "missing_observations": missing,
             "detail": {"content_production_m": content_prod, "content_amortization_m": content_amort, "canonical_evidence": canonical_evidence},
         }
 
@@ -195,7 +251,8 @@ def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actual
         "note": None,
     }
     if not bridge.get("applies_to_forecast"):
-        result["note"] = "bridge does not adjust forecast cash flows"
+        result["missing_observations"] = bridge.get("missing_observations", [])
+        result["note"] = bridge.get("limitation") or "bridge does not adjust forecast cash flows"
         return result
     try:
         base_fc = build_fcff_forecast(dict(unadjusted_actuals), assumptions, horizon=horizon)

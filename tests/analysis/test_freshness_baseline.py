@@ -420,6 +420,16 @@ class _AcquireHarness(unittest.TestCase):
 class AcquirePreliminaryBaselineTests(_AcquireHarness):
     """Acquire-level application of a parsed preliminary bridge."""
 
+    def test_annual_accounting_tables_reach_package_actuals_and_provenance(self):
+        filing = """<h2>Content assets (in thousands)</h2><table>
+        <tr><th>Year ended December 31</th><th>2025</th><th>2024</th></tr>
+        <tr><td>Additions to content assets</td><td>4,235,454</td><td>4,002,744</td></tr>
+        <tr><td>Amortization of content assets</td><td>3,000,000</td><td>2,900,000</td></tr></table>"""
+        package = self._run_acquire(release_html=filing, include_release=False)
+        self.assertAlmostEqual(package["company_inputs"]["actuals"]["content_production"], 4235.454)
+        provenance = package["financial_data_quality"]["accounting_table_provenance"]["observations"]
+        self.assertIn("acme-10k.htm", provenance[0]["locator"])
+
     def test_preliminary_bridge_updates_actuals_and_labels(self):
         package = self._run_acquire(release_html=EARNINGS_HTML)
         actuals = package["company_inputs"]["actuals"]

@@ -88,8 +88,9 @@ _REVISION_CUES = (
 _SHOCK_CUES = ("supply", "tariff", "pandemic", "chip shortage", "recession", "macro", "inflation", "shortage", "geopolitical", "export control", "sanction", "currency", "foreign exchange", "fx")
 _ABANDON_CUES = ("no longer", "withdraw", "abandon", "discontinue guidance")
 _RANGE_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s*(?:to|-|\u2013|and)\s*(-?\d+(?:\.\d+)?)\s*(?:%|percent)", re.IGNORECASE)
-_PCT_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent\b)", re.IGNORECASE)
-_BPS_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:bps|basis\s+points?)\b", re.IGNORECASE)
+_PCT_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:%|percent\b)", re.IGNORECASE)
+_BPS_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(?:bps|basis\s+points?)\b", re.IGNORECASE)
+_PP_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*percentage\s+points?\b", re.IGNORECASE)
 _UNIT = r"(billion|million|bn|mn|b|m)"
 _ABS_RE = re.compile(rf"\$?\s*(-?\d+(?:\.\d+)?)\s*{_UNIT}\b", re.IGNORECASE)
 _ABS_RANGE_RE = re.compile(
@@ -344,7 +345,7 @@ def _split_guidance_blocks(chunks: list[str]) -> list[str]:
     into per-figure fragments so each figure is parsed with the correct metric and period."""
     out = []
     for chunk in chunks:
-        if len(chunk) < 60 or (" between " not in chunk.lower() and "guidance" not in chunk.lower()):
+        if len(chunk) < 60 or (" between " not in chunk.lower() and ":" not in chunk):
             out.append(chunk)
             continue
         # Drop a leading 'guidance/outlook for ... quarter:' opener so the first figure parses cleanly.
@@ -361,6 +362,126 @@ def _split_guidance_blocks(chunks: list[str]) -> list[str]:
     return out
 
 
+_FX_RE = re.compile(r"(?:f\s*/?\s*x|foreign\s+exchange|constant[- ]currency|currency)[ -]*(?:neutral|basis)|constant[- ]currency", re.IGNORECASE)
+_CHANGE_COMPARISON_RE = re.compile(r"\b(below|above|versus|vs\.?|compared\s+(?:with|to))\b", re.IGNORECASE)
+
+
+def _observations(sentence: str, metric_context: str | None, period: str, currency: str | None) -> list[dict]:
+    """Classify each figure before allowing it to become a ledger target.
+
+    Observations that are adjustments or FX-neutral are kept as typed commitments, but are
+    never reconciled with reported actuals. Unclassified percentages are refused.
+    """
+    figures = list(_RANGE_RE.finditer(sentence))
+    occupied = [(m.start(), m.end()) for m in figures]
+    figures += [m for m in _PCT_RE.finditer(sentence) if not any(a <= m.start() < b for a, b in occupied)]
+    figures += list(_BPS_RE.finditer(sentence))
+    figures += list(_PP_RE.finditer(sentence))
+    # Currency ranges must be parsed together, rather than as two amounts.
+    amounts = list(_ABS_RANGE_RE.finditer(sentence))
+    occupied = [(m.start(), m.end()) for m in amounts]
+    amounts += [m for m in _ABS_RE.finditer(sentence) if not any(a <= m.start() < b for a, b in occupied)]
+    if not amounts and metric_context == "eps":
+        amounts = list(_PLAIN_USD_RANGE_RE.finditer(sentence)) or list(_PLAIN_USD_RE.finditer(sentence))
+    figures += amounts
+    figures.sort(key=lambda m: m.start())
+    result = []
+    for i, match in enumerate(figures):
+        left = figures[i - 1].end() if i else 0
+        right = figures[i + 1].start() if i + 1 < len(figures) else len(sentence)
+        before, after = sentence[left : match.start()], sentence[match.end() : right]
+        # Commas/parentheses delimit independent changes, but a metric can be inherited from
+        # the current sentence (or its immediately preceding sentence for "This is ...").
+        segment_before = re.split(r"[,;(]", before)[-1]
+        segment_after = re.split(r"[,;)]", after)[0]
+        local = segment_before + match.group() + segment_after
+        metric = _normalise_metric(segment_before) or _normalise_metric(segment_after) or metric_context
+        if not metric:
+            continue
+        bps = match.re is _BPS_RE
+        percent = match.re in (_PCT_RE, _RANGE_RE, _PP_RE)
+        comparison = _CHANGE_COMPARISON_RE.search(segment_after)
+        prior = bool(comparison and re.search(r"\bprior\b.*(?:guidance|forecast|range|outlook)", segment_after, re.IGNORECASE))
+        fx = bool(_FX_RE.search(segment_after))
+        growth = bool(re.search(r"\bgrowth\b", segment_before, re.IGNORECASE))
+        reference = None
+        if bps:
+            change_type = "bps_impact"
+        elif percent and prior:
+            change_type = "prior_guidance_revision"
+            base = metric.removesuffix("_growth").replace("_", " ")
+            reference = f"prior {period} {base} range" + (" midpoint" if re.search(r"mid[- ]?point", segment_after, re.IGNORECASE) else "")
+        elif percent and comparison:
+            if re.search(r"consensus", segment_after, re.IGNORECASE):
+                change_type = "consensus_comparison"
+            elif re.search(r"prior\s+(?:year|period|quarter)", segment_after, re.IGNORECASE):
+                change_type = "prior_period_comparison"
+            else:
+                change_type = "relative_change"
+            reference = segment_after.strip(" .")
+        elif match.re is _PP_RE:
+            change_type = "pp_change"
+        elif percent and re.search(r"contribut", local, re.IGNORECASE):
+            change_type = "growth_contribution"
+        elif percent and fx and (growth or re.search(r"\bgrowth\b", sentence, re.IGNORECASE)):
+            change_type = "growth_fx_neutral"
+        elif percent and growth:
+            change_type = "growth_reported"
+        elif not percent or (metric in {"operating_margin", "gross_margin"} and re.search(r"\bmargin\b\s*(?:guidance\s*)?(?:of|between|:|is|at)\b", segment_before, re.IGNORECASE)):
+            change_type = "level"
+        else:
+            continue
+        if change_type.startswith("growth_") and change_type != "growth_contribution":
+            metric = metric if metric.endswith("_growth") else metric + "_growth"
+            if metric not in {"revenue_growth", "operating_income_growth"}:
+                continue
+        elif metric.endswith("_growth") and change_type not in {"growth_reported", "growth_fx_neutral", "growth_contribution"}:
+            metric = metric.removesuffix("_growth")
+        if bps or match.re is _PP_RE:
+            number = float(match.group(1)) * (0.0001 if bps else 0.01)
+            negative = re.search(r"\b(?:negative|declin\w*|headwind|reduction|reduc\w*|decreas\w*|lower)\b", local, re.IGNORECASE)
+            positive = re.search(r"\b(?:positive|increas\w*|tailwind|expand\w*|improv\w*)\b", local, re.IGNORECASE)
+            if number >= 0 and not negative and not positive and not match.group(1).startswith("+"):
+                continue
+            number = -abs(number) if negative else number
+            parsed = {**_blank_value(), "low": number, "high": number, "unit": "pct", "directional": _is_approximate(sentence, match.start())}
+        else:
+            parsed = _parse_guidance_value(sentence[max(left, match.start() - 35) : match.end() + 20] if percent else local, "operating_margin" if percent else metric)
+            if change_type in {"prior_guidance_revision", "relative_change", "consensus_comparison", "prior_period_comparison"} and comparison and comparison.group(1).lower() == "below":
+                parsed["low"], parsed["high"] = -abs(parsed["high"]), -abs(parsed["low"])
+        low, high, unit = parsed["low"], parsed["high"], parsed["unit"]
+        if low is None and high is None:
+            continue
+        if unit == "bn":
+            low = low * 1000 if low is not None else None
+            high = high * 1000 if high is not None else None
+            unit = "m"
+        value = low if low is not None else high
+        role = "one_sided_bound" if parsed["bound"] else "range" if low != high else "management_target" if re.search(r"\btarget", sentence, re.IGNORECASE) else "management_expectation"
+        if re.search(r"\b(?:scenario|assuming|assume|hypothetical)\b", local, re.IGNORECASE):
+            role = "scenario_assumption"
+        result.append(
+            {
+                **parsed,
+                "low": low,
+                "high": high,
+                "unit": unit,
+                "metric": metric,
+                "period": period,
+                "currency": currency or ("USD" if "$" in match.group() else None),
+                "change_type": change_type,
+                "sign": "negative" if value < 0 else "positive" if value > 0 else "zero",
+                "comparison_reference": reference,
+                "reference_metric": metric.removesuffix("_growth"),
+                "role": role,
+                "basis": "fx_neutral" if change_type == "growth_fx_neutral" else "yoy" if change_type == "growth_reported" else "reported",
+                "accounting_basis": "non_gaap" if re.search(r"\bnon[- ]gaap\b", local, re.IGNORECASE) else "gaap" if re.search(r"\bgaap\b", local, re.IGNORECASE) else None,
+                "source_excerpt": sentence.strip(),
+            }
+        )
+    return result
+
+
 def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None = None, as_of: str, currency: str | None = None) -> list[dict]:
     """Extract point-in-time quantitative commitments from disclosure records.
 
@@ -369,7 +490,7 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
     strictly <= ``as_of`` and reconciled ``actual`` from ``metrics_series`` where comparable.
     """
     metrics_series = metrics_series or {}
-    commitments: dict[tuple[str, str], dict] = {}
+    commitments: dict[tuple[str, str, str], dict] = {}
     for record in disclosures or []:
         published = str(record.get("published") or "")[:10]
         if not published or published > as_of:
@@ -380,92 +501,111 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
         guidance_present = bool(re.search(r"(providing|reiterat\w*|raising|lowering|maintain\w*)\s+(?:the\s+)?(?:following\s+)?guidance|guidance\s+for\s+its|outlook\s+for", low_text))
         sentence_iter = _split_guidance_blocks([chunk.strip() for chunk in re.split(r"(?<=;)\s+|(?<=[.!?])\s+(?=[A-Z])|\n|\s{2,}", text) if chunk and chunk.strip()])
         block_period = setting_period
+        years = set(re.findall(r"\b20\d{2}\b", text))
+        shared_period = _period_from_text(text) if len(years) == 1 else None
+        context_metric = None
+        context_period = None
+        context_guidance = False
         for sentence in sentence_iter:
             # A new "guidance for ... quarter/year" opener updates the period for following figures.
             opener = _guidance_setting_period(sentence)
             if opener:
                 block_period = opener
             metric = _normalise_metric(sentence)
-            if metric is None:
-                continue
             if _is_result_statement(sentence):
                 continue
-            if not (_looks_like_guidance(sentence) or guidance_present):
+            inherited = bool(re.match(r"\s*(?:this|that)\b", sentence, re.IGNORECASE))
+            if not (_looks_like_guidance(sentence) or guidance_present or (inherited and context_guidance)):
                 continue
-            period = _period_from_text(sentence) or block_period
+            period = _period_from_text(sentence) or block_period or (context_period if inherited else None) or shared_period
             if period is None:
                 continue
-            key = (metric, period)
-            parsed = _parse_guidance_value(sentence, metric)
-            low, high, unit = parsed["low"], parsed["high"], parsed["unit"]
-            if unit == "bn" and low is not None:
-                # Normalise absolute ($bn) guidance to millions, matching the metric series units.
-                low = low * 1000.0
-                high = high * 1000.0 if high is not None else None
-                unit = "m"
-            if low is None and high is None:
-                # A same-metric/period disclosure without a number can still abandon, revise or
-                # explain an existing commitment (e.g. "we no longer provide ... guidance").
-                _apply_qualitative_update(commitments.get(key), sentence, published)
+            metric = metric or (context_metric if inherited else None)
+            if metric is None:
                 continue
-            if key not in commitments:
-                commitments[key] = {
-                    "commitment_id": f"{metric}:{period}",
-                    "metric": metric,
-                    "period": period,
-                    "basis": "yoy" if metric in {"revenue_growth", "operating_income_growth"} else "reported",
-                    "currency": currency,
-                    "representative": "management",
-                    "published": published,
-                    "original": {
-                        "low": low,
-                        "high": high,
-                        "definition": metric,
-                        "unit": unit,
-                        "deadline": None,
-                        "bound": parsed["bound"],
-                        "directional": bool(parsed["directional"]),
-                    },
-                    "bound": parsed["bound"],
-                    "directional": bool(parsed["directional"]),
-                    "revisions": [],
-                    "actual": None,
-                    "actual_period": period,
-                    "actual_definition": metric,
-                    "external_shock": False,
-                    "explanation": None,
-                    "abandoned": False,
-                    "deadline_met": None,
-                    "evidence": [{"evidence_id": record.get("evidence_id"), "source_url": record.get("source_url"), "quote": sentence.strip()[:280], "published_at": published}],
-                    "_source_published": published,
-                }
-                if any(cue in sentence.lower() for cue in _SHOCK_CUES):
-                    commitments[key]["external_shock"] = True
-            else:
-                commitment = commitments[key]
-                if published < commitment["_source_published"]:
-                    continue
-                revision = {"date": published, "low": low, "high": high, "bound": parsed["bound"], "directional": bool(parsed["directional"])}
-                if unit != commitment["original"].get("unit"):
-                    revision["definition"] = metric + "_unit_changed"
-                if any(cue in sentence.lower() for cue in _REVISION_CUES):
-                    revision["kind"] = "revision"
-                if any(cue in sentence.lower() for cue in _ABANDON_CUES):
-                    commitment["abandoned"] = True
-                if any(cue in sentence.lower() for cue in _SHOCK_CUES):
-                    commitment["external_shock"] = True
-                if revision["low"] != commitment["original"]["low"] or revision["high"] != commitment["original"]["high"]:
-                    commitment["revisions"].append(revision)
-                commitment["_source_published"] = published
+            context_metric, context_period, context_guidance = metric, period, True
+            observations = _observations(sentence, metric, period, currency)
+            if not observations:
+                _apply_qualitative_update(commitments.get((metric, period, "growth_reported" if metric.endswith("_growth") else "level")), sentence, published)
+                continue
+            for parsed in observations:
+                _record_observation(commitments, parsed, sentence, record, published)
 
     result = []
     cutoff = str(as_of)[:10]
     for commitment in commitments.values():
         commitment.pop("_source_published", None)
-        _reconcile_actual(commitment, metrics_series, cutoff=cutoff)
+        if commitment["change_type"] in {"level", "growth_reported"}:
+            _reconcile_actual(commitment, metrics_series, cutoff=cutoff)
         result.append(commitment)
-    result.sort(key=lambda c: (c["period"], c["metric"]))
+    result.sort(key=lambda c: (c["period"], c["metric"], c["change_type"]))
     return result
+
+
+def _record_observation(commitments: dict, parsed: dict, sentence: str, record: dict, published: str) -> None:
+    metric, period = parsed["metric"], parsed["period"]
+    change_type = parsed["change_type"]
+    key = (metric, period, change_type)
+    low, high, unit = parsed["low"], parsed["high"], parsed["unit"]
+    if key not in commitments:
+        commitments[key] = {
+            "commitment_id": f"{metric}:{period}" if change_type in {"level", "growth_reported"} else f"{metric}:{period}:{change_type}",
+            "metric": metric,
+            "period": period,
+            "basis": parsed["basis"],
+            "accounting_basis": parsed["accounting_basis"],
+            "currency": parsed["currency"],
+            "change_type": change_type,
+            "sign": parsed["sign"],
+            "comparison_reference": parsed["comparison_reference"],
+            "reference_metric": parsed["reference_metric"],
+            "role": parsed["role"],
+            "source_excerpt": parsed["source_excerpt"],
+            "representative": "management",
+            "published": published,
+            "original": {
+                "low": low,
+                "high": high,
+                "definition": metric,
+                "unit": unit,
+                "deadline": None,
+                "bound": parsed["bound"],
+                "directional": bool(parsed["directional"]),
+                "change_type": change_type,
+                "sign": parsed["sign"],
+                "comparison_reference": parsed["comparison_reference"],
+                "reference_metric": parsed["reference_metric"],
+                "role": parsed["role"],
+            },
+            "bound": parsed["bound"],
+            "directional": bool(parsed["directional"]),
+            "revisions": [],
+            "actual": None,
+            "actual_period": period,
+            "actual_definition": metric,
+            "external_shock": any(cue in sentence.lower() for cue in _SHOCK_CUES),
+            "explanation": None,
+            "abandoned": False,
+            "deadline_met": None,
+            "evidence": [{"evidence_id": record.get("evidence_id"), "source_url": record.get("source_url"), "quote": sentence.strip()[:280], "published_at": published}],
+            "_source_published": published,
+        }
+    else:
+        commitment = commitments[key]
+        if published < commitment["_source_published"]:
+            return
+        revision = {"date": published, "low": low, "high": high, "bound": parsed["bound"], "directional": bool(parsed["directional"])}
+        if unit != commitment["original"].get("unit"):
+            revision["definition"] = metric + "_unit_changed"
+        if any(cue in sentence.lower() for cue in _REVISION_CUES):
+            revision["kind"] = "revision"
+        if any(cue in sentence.lower() for cue in _ABANDON_CUES):
+            commitment["abandoned"] = True
+        if any(cue in sentence.lower() for cue in _SHOCK_CUES):
+            commitment["external_shock"] = True
+        if revision["low"] != commitment["original"]["low"] or revision["high"] != commitment["original"]["high"]:
+            commitment["revisions"].append(revision)
+        commitment["_source_published"] = published
 
 
 def _apply_qualitative_update(commitment: dict | None, sentence: str, published: str) -> None:
@@ -763,6 +903,9 @@ def extract_earnings_guidance(text: str, *, published: str, source_url: str | No
     kept = []
     for sentence in sentences:
         low = sentence.lower()
+        if kept and re.match(r"\s*(?:this|that)\b", sentence, re.IGNORECASE) and _PCT_RE.search(sentence) and re.search(r"\bprior\b.*(?:guidance|forecast|range|outlook)", sentence, re.IGNORECASE):
+            kept.append(sentence.strip())
+            continue
         if not any(cue in low for cue in _EARNINGS_CUES):
             continue
         if not (_RANGE_RE.search(sentence) or _PCT_RE.search(sentence) or _BPS_RE.search(sentence) or _ABS_RE.search(sentence)):

@@ -79,6 +79,23 @@ def _track_record(*outcomes: bool) -> list[dict]:
 
 
 class StructuredExtractionTests(unittest.TestCase):
+    def test_adjustments_are_annotations_not_anchors(self):
+        analysis = _analysis(
+            [
+                _release_evidence("M", "Our updated 2026 margin guidance includes ~30 basis points negative impact associated with our Q4 headcount reductions."),
+                _release_evidence("R", "We expect revenue of $51.1B, or growth of 13% (+12% on a F/X neutral basis). This is 0.2% below the mid-point of our prior 2026 revenue forecast range."),
+            ]
+        )
+        guidance = build_structured_guidance(analysis, as_of="2026-12-20")
+        types = {item["change_type"] for item in guidance["observations"]}
+        self.assertEqual(types, {"level", "growth_reported", "growth_fx_neutral", "prior_guidance_revision", "bps_impact"})
+        self.assertNotIn("operating_margin", guidance["by_metric"])
+        self.assertAlmostEqual(guidance["by_metric"]["revenue_growth"]["next_period_low"], 0.13)
+        guidance["credibility"] = 0.9
+        self.assertNotIn("operating_margin", guidance_assumption_hints(guidance)["hints"])
+        comparison = compare_guidance_to_forecast(guidance, {"revenue_growth": [0.13]}, horizon=1, start_year=2026, forecast_currency="USD")
+        self.assertEqual([row["guidance_low"] for row in comparison["rows"] if row["metric"] == "revenue_growth"], [0.13])
+
     def test_extracts_ranges_and_forward_period_per_metric(self):
         analysis = _analysis(
             [

@@ -10,6 +10,7 @@ import html
 import re
 import urllib.parse
 from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 
 from ..config import env
 from ..data.http import CachedHttpClient
@@ -56,6 +57,158 @@ def _filing_text(raw) -> str:
     text = re.sub(r"<[^>]+>", " ", text)
     text = html.unescape(text).replace("\xa0", " ")
     return re.sub(r"\s+", " ", text)
+
+
+_ACCOUNTING_ROWS = (
+    ("content_liability_change", r"(?:change|increase|decrease) in content (?:liabilities|accruals)"),
+    ("content_cash_additions", r"(?:cash (?:paid|payments) for (?:additions to )?content assets|cash additions to content assets)"),
+    ("content_cash_payments", r"(?:cash payments for content|payments for content assets)"),
+    ("content_production", r"additions to content assets"),
+    ("content_amortization", r"amortization of content assets"),
+    ("content_liabilities_noncurrent", r"(?:noncurrent|non-current|long-term) content (?:liabilities|accruals)|content (?:liabilities|accruals)[, ]+(?:noncurrent|non-current|long-term)"),
+    ("content_liabilities_current", r"current content (?:liabilities|accruals)|content (?:liabilities|accruals)[, ]+current"),
+    ("content_liabilities", r"(?:total )?content (?:liabilities|accruals)"),
+    ("software_additions", r"(?:additions to (?:capitalized software|software|intangibles|intangible assets)|capitalized software additions|capitalized software)"),
+    ("software_amortization", r"amortization of (?:capitalized software|software|intangibles|intangible assets)"),
+)
+
+
+class _AccountingTables(HTMLParser):
+    """Keep table boundaries and cells; flattened filing text loses column associations."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self.table = None
+        self.row = None
+        self.cell = None
+        self.context = ""
+        self.depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        del attrs
+        if tag == "table":
+            self.depth += 1
+            if self.depth == 1:
+                self.table = {"context": self.context[-600:], "rows": []}
+        elif self.depth == 1 and tag == "tr":
+            self.row = []
+        elif self.depth == 1 and tag in {"td", "th"} and self.row is not None:
+            self.cell = ""
+
+    def handle_endtag(self, tag):
+        if self.depth == 1 and tag in {"td", "th"} and self.cell is not None:
+            self.row.append(re.sub(r"\s+", " ", self.cell).strip())
+            self.cell = None
+        elif self.depth == 1 and tag == "tr" and self.row is not None:
+            self.table["rows"].append(self.row)
+            self.row = None
+        elif tag == "table" and self.depth:
+            if self.depth == 1:
+                self.tables.append(self.table)
+                self.table = None
+                self.context = ""
+            self.depth -= 1
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell += data + " "
+        elif not self.depth:
+            self.context = (self.context + " " + data)[-600:]
+
+
+def _extract_accounting_tables(raw, annual_end: str, currency: str, locator: str) -> dict:
+    """Extract annual table observations without guessing units, columns or periods."""
+    parser = _AccountingTables()
+    parser.feed(raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw))
+    observations = []
+    for table_index, table in enumerate(parser.tables, 1):
+        rows = table["rows"]
+        for row_index, row in enumerate(rows):
+            if len(row) < 2:
+                continue
+            label = row[0].strip()
+            metric = next((name for name, pattern in _ACCOUNTING_ROWS if re.fullmatch(pattern, label, re.IGNORECASE)), None)
+            if not metric:
+                continue
+            header_rows = []
+            for preceding in rows[:row_index]:
+                if preceding and any(re.fullmatch(pattern, preceding[0].strip(), re.IGNORECASE) for _, pattern in _ACCOUNTING_ROWS):
+                    break
+                header_rows.append(preceding)
+            header = " ".join(" ".join(r) for r in header_rows)
+            context = re.sub(r"\s+", " ", table["context"]).strip()
+            heading = (context + " " + header).strip()
+            units = set(re.findall(r"\bin\s+(thousands?|millions?|billions?)\b", heading, re.IGNORECASE))
+            units = {unit.lower().rstrip("s") for unit in units}
+            years = re.findall(r"\b(?:19|20)\d{2}\b", header)
+            values = [cell.replace("$", "").strip() for cell in row[1:] if cell.strip() not in {"", "$"}]
+            reason = []
+            if len(units) != 1:
+                reason.append("units ambiguous or missing")
+            if (
+                len(years) != len(values)
+                or len(set(years)) != len(years)
+                or not re.search(r"years? ended|as of|december|january|february|march|april|may|june|july|august|september|october|november", header, re.IGNORECASE)
+            ):
+                reason.append("period or comparative columns ambiguous")
+            month_day = date.fromisoformat(annual_end).strftime("%B %-d")
+            if not re.search(r"\b" + re.escape(month_day) + r"\b", header, re.IGNORECASE):
+                reason.append("period date ambiguous or mismatched with annual anchor")
+            if metric not in {"content_liabilities", "content_liabilities_current", "content_liabilities_noncurrent"} and not re.search(r"years? ended", header, re.IGNORECASE):
+                reason.append("annual duration ambiguous")
+            if metric == "content_liability_change" and label.lower().startswith("decrease"):
+                reason.append("liability change sign ambiguous")
+            currencies = set(re.findall(r"\b(?:USD|EUR|GBP|CAD|JPY|AUD)\b", heading, re.IGNORECASE))
+            if currencies and {c.upper() for c in currencies} != {currency.upper()}:
+                reason.append("currency ambiguous or differs from reporting currency")
+            parsed = []
+            for value in values:
+                if not re.fullmatch(r"\(?-?[\d,]+(?:\.\d+)?\)?", value):
+                    reason.append("numeric column ambiguous")
+                    break
+                parsed.append(-float(value[1:-1].replace(",", "")) if value.startswith("(") else float(value.replace(",", "")))
+            unit = next(iter(units)) if len(units) == 1 else None
+            scale = {"thousand": 0.001, "million": 1.0, "billion": 1000.0}.get(unit)
+            columns = [{"year": year, "value": value, "value_m": value * scale if scale else None} for year, value in zip(years, parsed, strict=False)]
+            observations.append(
+                {
+                    "metric": metric,
+                    "row_label": label,
+                    "table_heading": heading,
+                    "currency": currency,
+                    "currency_basis": "filing reporting currency",
+                    "unit": unit,
+                    "scale_to_millions": scale,
+                    "columns": columns,
+                    "period_end": annual_end if annual_end[:4] in years and not reason else None,
+                    "locator": f"{locator} table {table_index} row {row_index + 1}",
+                    "ambiguities": reason,
+                }
+            )
+    return {"observations": observations}
+
+
+def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str) -> None:
+    """Assign only unambiguous, nonconflicting observations for the annual anchor."""
+    issues = []
+    grouped = {}
+    for obs in result["observations"]:
+        if obs["ambiguities"]:
+            issues.extend(f"{obs['metric']}: {reason}" for reason in obs["ambiguities"])
+        elif obs["period_end"] != annual_end:
+            issues.append(f"{obs['metric']}: period mismatch with annual anchor")
+        else:
+            value = next(column["value_m"] for column in obs["columns"] if column["year"] == annual_end[:4])
+            grouped.setdefault(obs["metric"], []).append(value)
+    for metric, values in grouped.items():
+        if max(values) - min(values) > max(0.001, max(abs(v) for v in values) * 0.001):
+            issues.append(f"{metric}: conflicting table observations")
+        else:
+            actuals[metric] = values[0]
+    if actuals.get("content_liabilities") is None and actuals.get("content_liabilities_current") is not None and actuals.get("content_liabilities_noncurrent") is not None:
+        actuals["content_liabilities"] = actuals["content_liabilities_current"] + actuals["content_liabilities_noncurrent"]
+    actuals["_accounting_observation_issues"] = list(dict.fromkeys(issues))
 
 
 def _parse_iso_timestamp(value) -> datetime | None:
@@ -1394,6 +1547,16 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     actuals = inputs["actuals"]
     annual_report_date = inputs["annual_filing"]["report_date"]
     actuals["_annual_report_date"] = annual_report_date
+    accounting_tables = {"observations": []}
+    annual_filing = inputs["annual_filing"]
+    if annual_filing.get("form") == "10-K":
+        try:
+            raw, response = sec.fetch_filing_document(filing_cik, annual_filing.get("accession") or "", annual_filing.get("primary_document") or "")
+            locator = f"10-K {annual_filing.get('accession')} {annual_filing.get('primary_document')} sha256:{getattr(response, 'sha256', '')}"
+            accounting_tables = _extract_accounting_tables(raw, annual_report_date, reporting_currency, locator)
+        except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
+            accounting_tables["error"] = f"annual filing table acquisition failed: {exc}"
+        _apply_accounting_observations(actuals, accounting_tables, annual_report_date)
     history = extract_annual_history({"facts": facts["facts"]} if "facts" in facts and isinstance(facts.get("facts"), dict) else facts, as_of=as_of, reporting_currency=reporting_currency)
     fmp = _fetch_fmp_statements(ticker, http, as_of, refresh=refresh, allow_fmp=allow_fmp)
     income_annual = _latest_row(fmp.get("income_annual"), as_of)
@@ -1649,6 +1812,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 "material_discrepancy": material_discrepancy,
                 "requires_review": earnings_release_preliminary.get("requires_review"),
             }
+    actuals["_accounting_da_period"] = metric_periods.get("depreciation_amortization", "annual")
     data_quality = {
         "annual_filing": inputs["annual_filing"],
         "annual_report_date": annual_report_date,
@@ -1674,6 +1838,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             "fallback_fields": fallback_log,
         },
         "annual_reconciliation": reconciliations,
+        "accounting_table_provenance": accounting_tables,
         "interim_reconciliation": interim,
         "earnings_release_preliminary": earnings_release_preliminary,
         "subsequent_filings": subsequent,

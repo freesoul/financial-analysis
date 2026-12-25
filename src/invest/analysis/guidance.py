@@ -76,6 +76,16 @@ _GUIDANCE_TO_MODEL_METRIC = {
 _DIRECT_ANCHOR_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
 
 
+def _is_comparable_target(item: dict) -> bool:
+    if item.get("role") in {"scenario_assumption", "historical_actual"}:
+        return False
+    change_type = item.get("change_type") or (item.get("original") or {}).get("change_type")
+    if change_type is None:  # Existing, untyped ledger inputs retain their original contract.
+        return True
+    metric = str(item.get("metric") or "")
+    return change_type == ("growth_reported" if metric.endswith("_growth") else "level")
+
+
 # --- structured extraction -----------------------------------------------------------------
 
 
@@ -126,7 +136,7 @@ def build_structured_guidance(
         built = build_ledger_inputs(scoped_analysis, as_of=str(as_of), disclosures=disclosures)
         raw = list(built.get("commitments") or [])
 
-    ledger = evaluate_commitments(raw)
+    ledger = evaluate_commitments([item for item in raw if _is_comparable_target(item)])
     ledger_rows = {row.get("commitment_id"): row for row in ledger.get("commitments") or []}
     flattened = [_flatten_commitment(commitment, ledger_rows.get(commitment.get("commitment_id"))) for commitment in raw]
 
@@ -157,6 +167,7 @@ def build_structured_guidance(
     return {
         "available": bool(flattened),
         "commitments": flattened,
+        "observations": flattened,
         "by_metric": forward,
         "historical_accuracy": accuracy,
         "credibility": credibility,
@@ -195,6 +206,14 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "midpoint": _midpoint(low, high),
         "unit": original.get("unit"),
         "currency": commitment.get("currency"),
+        "basis": commitment.get("basis"),
+        "accounting_basis": commitment.get("accounting_basis"),
+        "change_type": commitment.get("change_type") or original.get("change_type"),
+        "sign": commitment.get("sign") or original.get("sign"),
+        "comparison_reference": commitment.get("comparison_reference") or original.get("comparison_reference"),
+        "reference_metric": commitment.get("reference_metric") or original.get("reference_metric"),
+        "role": commitment.get("role") or original.get("role"),
+        "source_excerpt": commitment.get("source_excerpt") or ((evidence[0].get("quote")) if evidence else None),
         "published": commitment.get("published"),
         "bound": bound,
         "directional": bool(bound or original.get("directional") or commitment.get("directional")),
@@ -249,7 +268,7 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
     cutoff = _iso_date(as_of)
     selected: dict[str, tuple[tuple[int, int], dict]] = {}
     for commitment in commitments:
-        if commitment.get("abandoned"):
+        if commitment.get("abandoned") or not _is_comparable_target(commitment):
             continue
         low, high = commitment.get("low"), commitment.get("high")
         if low is None and high is None:
@@ -271,6 +290,7 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str) -> dict:
             "next_period_high": commitment.get("high"),
             "midpoint": commitment.get("midpoint"),
             "unit": commitment.get("unit"),
+            "change_type": commitment.get("change_type"),
             "currency": commitment.get("currency"),
             "published": commitment.get("published"),
             "bound": commitment.get("bound"),
@@ -400,7 +420,9 @@ def _split_forecast_inputs(forecast_assumptions: dict | list) -> tuple[list[dict
 
 
 def _forward_commitments(commitments: list[dict], *, cutoff: date | None, fiscal_year_end_month: int | None = None) -> list[dict]:
-    forward = [commitment for commitment in commitments if _period_is_forward(commitment.get("period"), cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)]
+    forward = [
+        commitment for commitment in commitments if _is_comparable_target(commitment) and _period_is_forward(commitment.get("period"), cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)
+    ]
     forward.sort(key=lambda item: (_period_ordinal(item.get("period")) or (9999, 9), str(item.get("metric") or "")))
     return forward
 
@@ -650,6 +672,8 @@ def guidance_assumption_hints(guidance: dict, *, credibility_min: float = 0.5) -
 
     hints = {}
     for metric, row in sorted((guidance.get("by_metric") or {}).items()):
+        if not _is_comparable_target({"metric": metric, "change_type": row.get("change_type")}):
+            continue
         low, high = row.get("next_period_low"), row.get("next_period_high")
         if low is None and high is None:
             continue
