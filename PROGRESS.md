@@ -4,8 +4,28 @@ Last updated: 2026-12-25
 
 ## Current status
 
+<<<<<<< HEAD
 - **Milestone 7.3.6.1 — Financial Correctness, Research Reliability and Analytical Acceptance (active; branch `feat/financial-correctness`, isolated worktree).** Specification: `docs/02_development_plan/milestone_7.3.6.1.md`. Repaired generic root causes across WP1–WP8: REIT named-input refusals + methodology audit; annual 10-K/20-F size ceiling and predecessor-CIK known-filing acquisition; guidance form diversification and coverage-gap semantics; currency-shared range parsing, actual-vs-guidance separation and net-income metric; forecast base reconciliation to TTM/reported current revenue and no single-period horizon broadcast; economic classification for managed care, airline, railroad, semiconductor foundry, energy producer and bank-holding phrases with risk/exposure guards; generic segment identity reconciliation and business-segment axis guard; inline-XBRL debt component synthesis (DE $61,217m), stale observations no longer treated as conservative bounds; ISO/regional geography canonicalization (ASML coverage 98.4%); ADBE FY2026 full-year release bridge (revenue $26,642m) and fiscal-year-end-aware forward guidance; reinvestment historical-ratio anchoring (TSM capex ~34% vs 5% defect) and material economic blockers; separated publication/eligibility states; exceptional-item semantic categories for termination fees/disposals/insurance recovery. Live post-repair validation completed for ASML, ADBE, TSM, DE, UNP (pre/post), FICO, RTO, STLA; new holdouts include STLA/FICO/RTO/UNP with first runs preserved. Artifacts: `docs/audit/m7_3_6_1_*` (defect register, 153-item benchmark evaluation, depth evaluation, regression/holdout results, independent reconstruction script/results, independent review, cost/runtime/cache audit, acceptance). Live AI spend ≈ €0.93 recorded completed runs (≤€1.2 conservatively including two interrupted runs; cap €5). Full test suite green; Ruff/Pylint and final verification recorded in acceptance. Remaining gaps explicitly documented: full live standard/deep reruns, TSM/DE residual geography/claims coverage, Netflix/WBD primary event evidence offline, O/VICI live REIT report completion. Do not start Milestone 7.4.
 
+=======
+- **Milestone 7.3.1 (quantitative-correctness audit): preliminary implementation complete on branch `feat/milestone-7.3.1`; pending final integrated acceptance after 7.2G.**
+  Independently reviewed/corrected the committed 7.3 (0955ebb). WP1 expected returns → exact DCF roll-forward (no convergence
+  double count; zero return at intrinsic for any capital structure). WP2 current-portfolio turnover exactly 0 (was 24.17%),
+  NAV decomposition reconciles. WP3 security covariance via the shared 7.1.3 pairwise engine (120 obs, PSD, corporate-action
+  filter), covariance-aware counterfactual volatility, complete expected-return map (no silent 0%). WP4 solver
+  convergence/feasibility/eligibility separated + analytic KKT tests. WP5 permissions constrain the solve via weight bounds.
+  WP6 per-capability coverage by issuer/NAV (company-specific vs baseline), robust per-issuer acquisition preserving successes
+  with classified diagnostics (finding A), identifier-mapping fix (finding B: alternatives reconcile because issuer_id was lost
+  and baselines dominated — now inputs have dispersion), DCF validation across debt/net cash/buybacks/dilution/archetypes.
+  WP9 strategic-allocation modes (within-sleeve / implement strategic / full multi-asset) with explicit equity sleeve and
+  preferences vs hard constraints. WP10 account-level cash conservation, withdrawal underfunding not clipped, tax-lot
+  provenance (snapshot ≠ acquisition). WP11 proposed trades match the counterfactual-selected alternative (do-nothing → no
+  trades). WP12 independent stdlib reconstruction (12/12). WP13 18 offline acceptance experiments + sanitized artifacts.
+  Records: docs/audit/m7_3_1_implementation_audit.md, m7_3_1_experiments_table.md, m7_3_1_acceptance_summary.json,
+  docs/02_development_plan/milestone_7.3.1.md. Full suite 102 modules OK; ruff clean; pylint 10.00. Live AI spend €0.
+  Read-only: no orders/broker mutation/subscriptions. Milestone 8 NOT started (readiness verdict: not ready until final
+  integrated acceptance after 7.2G merges).
+>>>>>>> feat/milestone-7.3.1
 - **Milestone 7.3: implemented (A–D), read-only; acceptance run complete.** Individual security optimization,
   portfolio construction and actionable rebalancing. Spec: `docs/19_security_optimization_and_rebalancing_spec.md`
   (from `docs/02_development_plan/milestone_7.3.md`); sanitised audit: `docs/audit/m7_3_implementation_audit.md`.

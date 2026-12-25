@@ -123,8 +123,19 @@ def lot_gains(lots: list[dict], disposal_quantity: float, sell_price: float) -> 
     }
 
 
-def holding_period_months(acquisition_date: str | None, as_of: str | None) -> float | None:
+# Provenance values that indicate a date is NOT a true acquisition date.
+_NON_ACQUISITION_SOURCES = {"snapshot", "first_observed", "position_snapshot", "broker_snapshot", None}
+
+
+def holding_period_months(acquisition_date: str | None, as_of: str | None, acquisition_source: str | None = "broker_lot") -> float | None:
+    """Holding period in months, or ``None`` when the date is missing or only a snapshot proxy.
+
+    A first-observed broker snapshot date is NOT an acquisition date; using it would fabricate a
+    holding period and therefore a tax outcome. Callers pass the lot's ``acquisition_source``.
+    """
     if not acquisition_date or not as_of:
+        return None
+    if str(acquisition_source) in _NON_ACQUISITION_SOURCES or "snapshot" in str(acquisition_source).lower() or "first_observed" in str(acquisition_source).lower():
         return None
     try:
         from datetime import date as _date

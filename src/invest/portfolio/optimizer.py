@@ -29,7 +29,6 @@ from .optimizer_constraints import (
     asset_class_key,
     evaluate_constraints,
     merge_constraints,
-    turnover_of,
 )
 
 # Default assumptions (deterministic; caller-overridable).
@@ -49,7 +48,7 @@ def _num(value):
         return None
 
 
-def build_investable_base(computed: dict, assessments: list[dict], *, baseline_return: float = 0.05) -> dict:
+def build_investable_base(computed: dict, assessments: list[dict], *, baseline_return: float = 0.05, issuer_map: dict[str, str] | None = None) -> dict:
     """Group positions into investable holdings and produce current weights/metadata.
 
     Holdings are grouped by issuer when an issuer has a usable assessment (so multiple listings of
@@ -58,10 +57,15 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
     """
     nav = _num((computed.get("totals") or {}).get("total_net_assets")) or 0.0
     assessment_by_issuer = {str(a.get("issuer_id")): a for a in assessments if a.get("issuer_id")}
+    issuer_map = issuer_map or {}
     positions = [p for p in computed.get("positions") or [] if _num(p.get("market_value_base")) is not None]
     holdings: dict[str, dict] = {}
     for position in positions:
-        issuer_id = str(position.get("issuer_id") or "")
+        # Resolve issuer identity from the canonical mapping (position-level issuer_id is often
+        # absent in raw computed positions); fall back to any inline issuer_id.
+        raw_issuer = str(position.get("issuer_id") or "")
+        mapped = issuer_map.get(str(position.get("listing_id") or "")) or issuer_map.get(str(position.get("isin") or "")) or issuer_map.get(str(position.get("symbol") or "").upper())
+        issuer_id = mapped or raw_issuer
         assessment = assessment_by_issuer.get(issuer_id)
         # Broker "other/real_asset" or fund/cash/commodity listings are held outside security-level
         # optimisation even when they carry a spuriously resolved issuer id.
@@ -112,18 +116,30 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
                 "price_date": position.get("price_date"),
             }
         )
-        if position.get("nontradable"):
+        # Record per-listing tradability; the holding-level investability is decided after all
+        # listings are aggregated so a single non-equity/CFD listing cannot disqualify an equity bet.
+        listing_tradable = bool(position.get("nontradable") is False and asset_class in {"equity", "adr", "reit"} and not position.get("external_asset"))
+        holding.setdefault("_listing_flags", []).append({"tradable_equity": listing_tradable, "nontradable": bool(position.get("nontradable")), "non_security": bool(non_security)})
+        holding["restricted"] = holding.get("restricted") or bool(position.get("nontradable"))
+        if assessment is None and "no_company_analysis" not in holding["reasons"]:
+            holding["reasons"].append("no_company_analysis")
+    # Decide holding-level investability from the aggregated listings.
+    for holding in holdings.values():
+        flags = holding.get("_listing_flags") or []
+        tradable_equity = any(f["tradable_equity"] for f in flags)
+        all_nontradable = bool(flags) and all(f["nontradable"] for f in flags)
+        all_non_security = bool(flags) and all(f["non_security"] for f in flags)
+        holding["reasons"] = [r for r in holding["reasons"] if r != "external_or_non_equity_asset"]
+        if all_nontradable:
             holding["investable"] = False
-            holding["restricted"] = True
             holding["reasons"].append("non_tradable_or_restricted")
-        if non_security:
-            # External/manual physical assets, funds, cash, crypto and broker "real_asset"/CFD
-            # exposure are preserved, not optimised security-by-security here (they stay in NAV and
-            # asset-class structure).
+        elif all_non_security or not tradable_equity:
+            # Nothing tradable as equity (fund/cash/commodity/CFD-only/real asset): not optimised.
             holding["investable"] = False
             holding["reasons"].append("external_or_non_equity_asset")
-        if assessment is None:
-            holding["reasons"].append("no_company_analysis")
+        # Otherwise the holding is a tradable equity exposure and remains investable, even if some
+        # listings are CFD/other variants of the same issuer.
+        holding.pop("_listing_flags", None)
     current_cash = _num((computed.get("totals") or {}).get("available_cash")) or 0.0
     cash_weight = (current_cash / nav) if nav else 0.0
     weights = {}
@@ -140,9 +156,19 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
         }
         for key, holding in holdings.items()
     }
-    # Current weights restricted to investable holdings (normalised so they can be compared).
+    # Current weights of investable holdings expressed as true *NAV* weights (NOT renormalised to
+    # 1.0): this is the exact economic holding, so the current portfolio compared with itself has
+    # zero turnover. The sum equals investable_value / nav.
     investable_value = sum(holdings[key]["value_base"] for key in investable)
-    current_investable = {key: (holdings[key]["value_base"] / investable_value) if investable_value else 0.0 for key in investable}
+    current_investable = {key: (holdings[key]["value_base"] / nav) if nav else 0.0 for key in investable}
+    excluded_value = sum(h["value_base"] for key, h in holdings.items() if not h["investable"])
+    # Canonical accounting decomposition of NAV (weights must sum to exactly 1 for a reconciled book).
+    nav_decomposition = {
+        "optimizable_securities": investable_value / nav if nav else 0.0,
+        "excluded_assets": excluded_value / nav if nav else 0.0,
+        "cash": cash_weight,
+        "reconciles": abs((investable_value + excluded_value) / nav + cash_weight - 1.0) < 1e-6 if nav else False,
+    }
     return {
         "portfolio_id": computed.get("portfolio_id"),
         "nav": nav,
@@ -150,7 +176,10 @@ def build_investable_base(computed: dict, assessments: list[dict], *, baseline_r
         "holdings": holdings,
         "weights": weights,
         "current_investable_weights": current_investable,
+        "current_investable_share_of_nav": (investable_value / nav) if nav else 0.0,
         "investable_value": investable_value,
+        "excluded_value": excluded_value,
+        "nav_decomposition": nav_decomposition,
         "investable_asset_ids": investable,
         "metadata": metadata,
         "excluded_holdings": [{"asset_id": key, "symbol": h["symbol"], "reasons": h["reasons"]} for key, h in holdings.items() if not h["investable"]],
@@ -302,6 +331,8 @@ def _mean_variance_weights(
     risk_aversion: float,
     current: list[float] | None = None,
     turnover_penalty: float = 0.0,
+    lower: list[float] | None = None,
+    upper: list[float] | None = None,
 ) -> tuple[list[float], dict]:
     """Constrained long-only mean-variance via projected gradient descent.
 
@@ -321,39 +352,79 @@ def _mean_variance_weights(
     step = min(step, 0.5)
     _ = lipschitz
     mu_vec = [_num(mu.get(order[i])) or 0.0 for i in range(n)]
-    w = [budget / n] * n if budget > 0 else [0.0] * n
+
+    def _objective(vec: list[float]) -> float:
+        ret = sum(mu_vec[i] * vec[i] for i in range(n))
+        risk = sum(vec[i] * cov[i][j] * vec[j] for i in range(n) for j in range(n))
+        turn = sum((vec[i] - current[i]) ** 2 for i in range(n)) if current is not None else 0.0
+        return ret - 0.5 * risk_aversion * risk - 0.5 * turnover_penalty * turn
+
+    _init = [budget / n] * n if budget > 0 else [0.0] * n
+    w = _project_long_only_budget(_init, max_single=max_single, budget=budget, lower=lower, upper=upper)
     prev = None
+    iterations = 0
+    converged = False
     for _iteration in range(MAX_ITERATIONS):
+        iterations = _iteration + 1
         grad = []
         for i in range(n):
             risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
             turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
             grad.append(-(mu_vec[i] - risk_term - turn_term))
         proposal = [w[i] - step * grad[i] for i in range(n)]
-        w = _project_long_only_budget(proposal, max_single=max_single, budget=budget)
+        w = _project_long_only_budget(proposal, max_single=max_single, budget=budget, lower=lower, upper=upper)
         if prev is not None and sum(abs(w[i] - prev[i]) for i in range(n)) < 1e-10:
+            converged = True
             break
         prev = list(w)
-    return w, {"method": "projected_gradient_mean_variance", "step": step, "risk_aversion": risk_aversion, "turnover_penalty": turnover_penalty}
+    # Optimality residual: norm of the projected-gradient step at the solution (0 == KKT-optimal
+    # within the active set). Reported separately from constraint feasibility.
+    residual_grad = []
+    for i in range(n):
+        risk_term = risk_aversion * sum(cov[i][j] * w[j] for j in range(n))
+        turn_term = (turnover_penalty * (w[i] - current[i])) if current is not None else 0.0
+        residual_grad.append(-(mu_vec[i] - risk_term - turn_term))
+    step_vec = [step * g for g in residual_grad]
+    projected = _project_long_only_budget([w[i] - step_vec[i] for i in range(n)], max_single=max_single, budget=budget, lower=lower, upper=upper)
+    gradient_residual = math.sqrt(sum((projected[i] - w[i]) ** 2 for i in range(n)))
+    return w, {
+        "method": "projected_gradient_mean_variance",
+        "step": step,
+        "risk_aversion": risk_aversion,
+        "turnover_penalty": turnover_penalty,
+        "iterations": iterations,
+        "converged": converged or gradient_residual < 1e-8,
+        "gradient_residual": gradient_residual,
+        "objective": _objective(w),
+        "hit_iteration_cap": iterations >= MAX_ITERATIONS and not converged,
+    }
 
 
-def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float) -> list[float]:
-    """Project onto ``{w : 0 <= w_i <= max_single, sum(w) <= budget}`` (water-filling for the upper cap)."""
+def _project_long_only_budget(vector: list[float], *, max_single: float, budget: float, lower=None, upper=None) -> list[float]:
+    """Project onto ``{w : lower_i <= w_i <= upper_i, sum(w) <= budget}`` with box bounds.
+
+    ``lower``/``upper`` default to ``[0, max_single]`` for every asset.  The projection of ``v`` is
+    ``clip(v - shift, lower, upper)`` for the Lagrange multiplier ``shift`` on the budget constraint;
+    ``shift`` is found by bisection.  Per-asset upper bounds implement purchase/sale eligibility and
+    per-asset lower bounds implement locked holdings directly inside the solve.
+    """
     n = len(vector)
     if n == 0:
         return []
-    capped_budget = min(budget, max_single * n)
-    # Bisection on a shift so sum((w - shift)+) == capped_budget.
-    lo, hi = min(vector) - 1.0, max(vector) + 1.0
-    for _ in range(100):
+    lower = lower or [0.0] * n
+    upper = upper or [max_single] * n
+    lower = [min(max(0.0, lower[i]), upper[i]) for i in range(n)]
+    capped_budget = max(sum(lower), min(budget, sum(upper)))
+    lo, hi = min(value - upper[i] for i, value in enumerate(vector)) - 1.0, max(value - lower[i] for i, value in enumerate(vector)) + 1.0
+    for _ in range(120):
         mid = (lo + hi) / 2.0
-        total = sum(min(max(0.0, value - mid), max_single) for value in vector)
+        total = sum(min(max(lower[i], vector[i] - mid), upper[i]) for i in range(n))
         if total > capped_budget:
             lo = mid
         else:
             hi = mid
     shift = (lo + hi) / 2.0
-    return [min(max(0.0, value - shift), max_single) for value in vector]
+    return [min(max(lower[i], vector[i] - shift), upper[i]) for i in range(n)]
 
 
 def _weights_dict(order: list[str], vector: list[float]) -> dict[str, float]:
@@ -366,6 +437,22 @@ def _current_vector(order: list[str], current: dict[str, float], budget: float) 
     if total <= 0:
         return [budget / len(order)] * len(order) if order else []
     return [budget * x / total for x in raw]
+
+
+def _optimizable_turnover(target_nav: dict[str, float], current_nav: dict[str, float]) -> float:
+    """Half summed absolute NAV weight change across optimizable securities only (excludes fixed)."""
+    keys = set(current_nav) | set(target_nav)
+    return sum(abs(target_nav.get(k, 0.0) - current_nav.get(k, 0.0)) for k in keys) / 2.0
+
+
+def _to_nav_weights(base: dict, investable_weights: dict[str, float]) -> dict[str, float]:
+    """Express a solution's investable weights as NAV weights, preserving excluded and cash weight.
+
+    The solution sums to the deployable budget (<= investable share of NAV). Excluded holdings and
+    cash keep their exact NAV weights, so turnover against the true current portfolio is computed on
+    like-with-like NAV weights and equals zero for an unchanged book.
+    """
+    return {asset_id: float(weight) for asset_id, weight in investable_weights.items()}
 
 
 def optimize_portfolio(
@@ -381,14 +468,24 @@ def optimize_portfolio(
     methods: list[str] | None = None,
     current_weights_override: dict[str, float] | None = None,
     soft_guard: bool = True,
+    weight_bounds: dict[str, dict] | None = None,
 ) -> dict:
     """Run the configured methodologies and report the comparison."""
     config = merge_constraints(constraints)
     order = list(base["investable_asset_ids"])
-    # The optimisation budget is the currently investable share of NAV (never levered up): missing
-    # cash and restricted/external assets are preserved implicit weights, not redeployed.
-    investable_share = max(0.0, 1.0 - float(config.get("min_consolidated_cash") or 0.0) - float(base.get("cash_weight") or 0.0))
-    budget = min(investable_share, 1.0 - float(base.get("cash_weight") or 0.0))
+    # The optimization budget is the *currently invested* optimizable-security share of NAV. Excluded
+    # assets, restricted holdings and cash keep their exact weights; we never redistribute them, and
+    # we never lever up. A consolidated cash *floor* stricter than current cash would require raising
+    # cash from securities, which reduces the deployable budget below the current share.
+    current_security_share = _num(base.get("current_investable_share_of_nav"))
+    if current_security_share is None:
+        current_security_share = _num(base.get("investable_value")) / (_num(base.get("nav")) or 1.0)
+    min_cash = max(float(config.get("min_consolidated_cash") or 0.0), float(base.get("cash_weight") or 0.0))
+    budget = max(0.0, min(current_security_share, 1.0 - min_cash - float((base.get("nav_decomposition") or {}).get("excluded_assets") or 0.0)))
+    # Strategic allocation: never deploy more equity than the strategic upper band allows.
+    strategic_cap = _num(base.get("strategic_equity_cap"))
+    if strategic_cap is not None:
+        budget = min(budget, max(0.0, strategic_cap))
     max_single = float(config.get("max_single_position") or 1.0)
     mu_rows = expected_overrides or _expected_returns(base, assessments, baseline_return=baseline_return if baseline_return is not None else base.get("baseline_return", 0.05))
     mu = {a: row["expected_return"] for a, row in mu_rows.items()}
@@ -406,41 +503,70 @@ def optimize_portfolio(
             mu[a] = mean + (1.0 - shrink) * (mu[a] - mean)
     cov_model, cov_notes = _covariance(base, covariance)
     cov = cov_model["matrix"]
-    current = _current_vector(order, current_weights_override or base.get("current_investable_weights") or {}, budget)
+    # Current investable holdings at their true NAV weights (unmodified reference). Any stricter cash
+    # floor is a *constraint* on new targets, never a modification of the current reference.
+    current_nav = dict(current_weights_override or base.get("current_investable_weights") or {})
+    current_vector_nav = [max(0.0, _num(current_nav.get(a)) or 0.0) for a in order]
+    # Admissible weight ranges translate security permissions directly into the solve: a lower bound
+    # is a floor (sale-blocked/locked), an upper bound is a ceiling (purchase-blocked/restricted).
+    # Defaults are [0, max_single]; when a bound is set it overrides the global cap for that asset.
+    _bounds = weight_bounds or {}
+    lower_vec = [min(max(0.0, _num((_bounds.get(a) or {}).get("lower")) or 0.0), max_single) for a in order]
+    upper_vec = [min(max_single, _num((_bounds.get(a) or {}).get("upper")) if (_bounds.get(a) or {}).get("upper") is not None else max_single) for a in order]
+    # A locked asset's lower == upper == current weight keeps it exactly fixed inside the solve.
+    for i, a in enumerate(order):
+        if (_bounds.get(a) or {}).get("locked"):
+            lower_vec[i] = upper_vec[i] = min(current_vector_nav[i], budget)
+    # For weight-level hard constraints (turnover, min-trade), compare against the current investable
+    # weights (same basis as the solution weights), not the full NAV book.
+    current_optimizable_for_eval = dict(current_nav)
+    # Solver vector scaled to the deployable budget (used only as the turnover-penalty anchor/init).
+    current_scaled = _current_vector(order, current_nav, budget)
     results = {}
     requested = methods or ["current", "risk_budget", "mean_variance", "downside", "uncertainty_adjusted", "turnover_penalized"]
     for method in requested:
+        solver_meta = {"method": method, "converged": None, "size_method": "analytic"}
         if method == "current":
-            weights = _weights_dict(order, current)
+            weights = _weights_dict(order, current_vector_nav)
         elif method == "risk_budget":
             weights = _weights_dict(order, _risk_budget_weights(order, cov, budget=budget, max_single=max_single))
         elif method == "mean_variance":
-            weights, _ = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
-            weights = _weights_dict(order, weights)
+            wvec, solver_meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
+            weights = _weights_dict(order, wvec)
         elif method == "downside":
-            weights, _ = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
-            weights = _weights_dict(order, weights)
+            wvec, solver_meta = _mean_variance_weights(order, _downside_returns(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
+            weights = _weights_dict(order, wvec)
         elif method == "uncertainty_adjusted":
-            weights, _ = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion)
-            weights = _weights_dict(order, weights)
+            wvec, solver_meta = _mean_variance_weights(order, _uncertainty_adjusted(mu_rows), cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, lower=lower_vec, upper=upper_vec)
+            weights = _weights_dict(order, wvec)
         elif method == "turnover_penalized":
-            vector, _meta = _mean_variance_weights(order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current, turnover_penalty=turnover_penalty)
-            weights = _weights_dict(order, vector)
+            wvec, solver_meta = _mean_variance_weights(
+                order, mu, cov, budget=budget, max_single=max_single, risk_aversion=risk_aversion, current=current_scaled, turnover_penalty=turnover_penalty, lower=lower_vec, upper=upper_vec
+            )
+            weights = _weights_dict(order, wvec)
         else:
             raise ValueError(f"unknown optimization method: {method}")
         cash_weight = max(0.0, 1.0 - sum(weights.values()))
         evaluation = evaluate_constraints(
             weights,
             constraints={**config, "max_turnover": None},  # turnover checked against current below
-            current_weights=base.get("weights") or {},
+            current_weights=current_optimizable_for_eval,
             metadata=base.get("metadata") or {},
             cash_weight=cash_weight,
         )
         stats = _portfolio_stats(weights, order, mu_unadjusted, cov)
+        nav_weights = _to_nav_weights(base, weights)
+        # Turnover is measured only over the optimizable securities (excluded holdings, cash and
+        # restricted assets are fixed by construction and never traded), so an unchanged book has
+        # exactly zero turnover regardless of how much non-optimizable NAV is held.
+        current_optimizable = base.get("current_investable_weights") or {}
+        turnover = _optimizable_turnover(nav_weights, current_optimizable)
         results[method] = {
             "weights": weights,
+            "nav_weights": nav_weights,
             "cash_weight": cash_weight,
-            "turnover_vs_current": turnover_of(weights, base.get("weights") or {}),
+            "solver": solver_meta,
+            "turnover_vs_current": turnover,
             "expected_return": stats["expected_return"],
             "volatility": stats["volatility"],
             "risk_contributions": stats["risk_contributions"],
@@ -487,8 +613,13 @@ def optimize_portfolio(
         "methods": results,
         "recommended_method": recommended,
         "actionable": actionable,
-        "convergence": {"status": "converged" if all(result["constraints"]["feasible"] for result in results.values()) else "constraint_violations"},
+        "convergence": {
+            "solver_converged": all((result.get("solver") or {}).get("converged") in (True, None) for result in results.values()),
+            "all_feasible": all(result["constraints"]["feasible"] for result in results.values()),
+            "note": "solver_converged is the numerical optimisation status; all_feasible is constraint satisfaction; recommendation_eligible is separate (see recommended_method).",
+        },
         "optimality_diagnostics": {
+            "solver_meta": {method: result.get("solver") for method, result in results.items()},
             "estimation_error_safeguards": [
                 "capped expected returns",
                 "expected-return shrinkage toward the cross-sectional mean",
