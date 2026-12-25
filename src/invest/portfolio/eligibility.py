@@ -269,6 +269,11 @@ def action_permissions(
         purchase_blocked_reason = "manual review required before adding capital."
     elif assessed_but_partial or purchase_eligibility == "partial_coverage":
         purchase_blocked_reason = "partial research coverage; automatic purchase is not granted."
+    elif eligibility.get("point_estimate_publishable") is False:
+        # WP3 invariant: eligible_for_valuation_driven_allocation implies a publishable
+        # point estimate. A withheld/diagnostic valuation can never become actionable
+        # through a fallback expected return.
+        purchase_blocked_reason = "point estimate not publishable: withheld/diagnostic valuation cannot drive valuation-driven allocation."
     elif not valuation_available:
         purchase_blocked_reason = "no usable independent valuation."
     elif not expected_available:

@@ -1602,7 +1602,21 @@ class CounterfactualIntegrityTests(unittest.TestCase):
         base, computed, cur = self._actionable()
         er = {"issuer:A": {"expected_return": 0.1, "company_specific": True}}
         cf = self._compare(base, computed, cur, cur, er)
-        self.assertEqual(set(cf["recommendation"]["candidates"].keys()), {"do_nothing", "apply", "cash_only", "wait", "high_confidence", "lower_turnover"})
+        self.assertEqual(
+            set(cf["recommendation"]["candidates"].keys()),
+            {
+                "do_nothing",
+                "apply",
+                "cash_only",
+                "wait",
+                "high_confidence",
+                "lower_turnover",
+                "contributions_only",
+                "risk_reduction_only",
+                "strategic_adjustment",
+                "deferred_pending_research",
+            },
+        )
 
     def test_high_expected_return_rejected_for_excessive_risk(self):
         # A huge expected return but catastrophic downside must be rejected vs no-action.

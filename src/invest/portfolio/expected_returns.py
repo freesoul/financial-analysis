@@ -50,6 +50,137 @@ def _num(value):
         return None
 
 
+# --- Canonical expected-return basis classification (Milestone 7.4 WP7) ---
+# One authoritative vocabulary used by expected returns, the decision engine and the
+# counterfactuals, so a price-only return can never silently compete with a total
+# shareholder return.  Cash is deliberately separate: it is a funding asset, not an
+# estimate competing with company returns.
+RETURN_BASIS_VERIFIED_TOTAL = "verified_total_return"
+RETURN_BASIS_CONDITIONAL_TOTAL = "conditional_total_return"
+RETURN_BASIS_PRICE_ONLY = "price_only_return"
+RETURN_BASIS_STRATEGIC = "strategic_asset_class_baseline"
+RETURN_BASIS_GENERIC = "generic_market_baseline"
+RETURN_BASIS_MISSING = "missing"
+RETURN_BASIS_CASH = "cash"
+CANONICAL_RETURN_BASES = (
+    RETURN_BASIS_VERIFIED_TOTAL,
+    RETURN_BASIS_CONDITIONAL_TOTAL,
+    RETURN_BASIS_PRICE_ONLY,
+    RETURN_BASIS_STRATEGIC,
+    RETURN_BASIS_GENERIC,
+    RETURN_BASIS_MISSING,
+    RETURN_BASIS_CASH,
+)
+# Compatibility groups: verified and conditional totals both include distributions
+# (conditional is flagged), so they describe the same economic quantity.  Price-only
+# excludes distributions and is therefore incompatible with either total-return form.
+RETURN_BASIS_GROUPS = {
+    RETURN_BASIS_VERIFIED_TOTAL: "total_return",
+    RETURN_BASIS_CONDITIONAL_TOTAL: "total_return",
+    RETURN_BASIS_PRICE_ONLY: "price_only",
+    RETURN_BASIS_STRATEGIC: RETURN_BASIS_STRATEGIC,
+    RETURN_BASIS_GENERIC: RETURN_BASIS_GENERIC,
+    RETURN_BASIS_MISSING: RETURN_BASIS_MISSING,
+    RETURN_BASIS_CASH: RETURN_BASIS_CASH,
+}
+
+
+def canonical_return_basis(row: dict | None) -> str:
+    """Map any expected-return row to the canonical basis vocabulary.
+
+    Accepts the legacy shapes in circulation (``return_basis`` strings,
+    ``total_return_conditional``, ``basis``, ``company_specific``,
+    ``distribution_available``/``distribution_basis``) as well as rows that already
+    carry a canonical name.  A missing rate is always ``missing`` — never zero and
+    never re-labelled by a stale basis string.  Cash rows stay ``cash``.
+    """
+    if not row or not isinstance(row, dict):
+        return RETURN_BASIS_MISSING
+    basis = str(row.get("basis") or "")
+    return_basis = str(row.get("return_basis") or row.get("canonical_return_basis") or "")
+    combined = f"{basis} {return_basis}".lower()
+    if basis == RETURN_BASIS_CASH or return_basis == RETURN_BASIS_CASH or row.get("is_cash"):
+        return RETURN_BASIS_CASH
+    rate = None
+    for key in ("expected_return", "expected_return_annual", "cagr_central", "total_return_central"):
+        rate = _num(row.get(key))
+        if rate is not None:
+            break
+    if rate is None:
+        return RETURN_BASIS_MISSING
+    # Explicit canonical names pass through unchanged.
+    for canonical in CANONICAL_RETURN_BASES:
+        if basis == canonical or return_basis == canonical:
+            return canonical
+    if "strategic" in combined or "asset_class_baseline" in combined or row.get("provenance") == "asset_class_assumptions":
+        return RETURN_BASIS_STRATEGIC
+    if (
+        row.get("fallback_applied")
+        or basis in {"market_baseline_fallback", "market_baseline", "generic_market_baseline"}
+        or return_basis in {"generic_market_baseline", "market_baseline", "generic_baseline"}
+        or "market_baseline_fallback" in combined
+        or "generic_market_baseline" in combined
+    ):
+        return RETURN_BASIS_GENERIC
+    distribution_basis = str(row.get("distribution_basis") or "")
+    if "conditional_implied_payout" in distribution_basis:
+        return RETURN_BASIS_CONDITIONAL_TOTAL
+    if "price_return_only" in combined or "price_only" in combined:
+        return RETURN_BASIS_PRICE_ONLY
+    if "conditional" in combined and "total" in combined:
+        return RETURN_BASIS_CONDITIONAL_TOTAL
+    if "price_return_plus_reported_dividends" in combined or "reported_dividends" in combined:
+        return RETURN_BASIS_VERIFIED_TOTAL
+    company_specific = bool(row.get("company_specific")) or basis in {
+        "company_valuation",
+        "dcf_roll_forward_company_valuation",
+        "dcf_roll_forward",
+    }
+    if not company_specific:
+        return RETURN_BASIS_GENERIC
+    distribution_available = row.get("distribution_available", row.get("distributions_available"))
+    total_conditional = row.get("total_return_conditional")
+    if distribution_available is True and total_conditional is not True:
+        return RETURN_BASIS_VERIFIED_TOTAL
+    if total_conditional is True:
+        # An explicit conditional flag with distributions included is a conditional
+        # total; with distributions explicitly unavailable it is price-only.  The
+        # production paths always carry distribution_available, so the unknown case
+        # only affects legacy hand-built rows.
+        return RETURN_BASIS_CONDITIONAL_TOTAL if distribution_available is not False else RETURN_BASIS_PRICE_ONLY
+    if distribution_available is True:
+        return RETURN_BASIS_VERIFIED_TOTAL
+    # Company-specific estimate with no evidence that distributions are included:
+    # it is a price return, and must be labelled as such.
+    return RETURN_BASIS_PRICE_ONLY
+
+
+def _is_valuation_withheld(analysis: dict, valuation: dict) -> bool:
+    """True when the authoritative point estimate is withheld (WP3 publication gate).
+
+    Mirrors the orchestrator gate: an explicit ``point_estimate_publishable is False``
+    or ``authoritative_valuation_fields_withheld`` wins; the legacy signal is a
+    non-justified point estimate with no published value despite a diagnostic
+    calculation existing.  Absent fields (legacy fixtures) are not withheld.
+    """
+    eligibility = analysis.get("eligibility") or {}
+    publication = analysis.get("publication") or {}
+    if eligibility.get("point_estimate_publishable") is False:
+        return True
+    if publication.get("authoritative_valuation_fields_withheld") is True:
+        return True
+    has_diagnostic_calc = (
+        valuation.get("base_value_per_share") is not None
+        or analysis.get("base_value_per_share_conditional") is not None
+        or analysis.get("diagnostic_valuation") is not None
+    )
+    return bool(
+        analysis.get("point_estimate_justified") is False
+        and analysis.get("base_value_per_share_published") is None
+        and has_diagnostic_calc
+    )
+
+
 def _confidence_rank(label: str | None) -> float:
     return {"high": 0.85, "medium": 0.6, "low": 0.35}.get(str(label or "").lower(), 0.25)
 
@@ -61,6 +192,95 @@ def _cagr(total_growth: float, years: float) -> float | None:
     if base <= 0:
         return -1.0 if years <= 1 else None
     return base ** (1.0 / years) - 1.0
+
+
+def _share_count_audit(analysis: dict, profile: dict, denominator_shares, denominator_source, shares_growth) -> dict:
+    """Preserve the analysis's own share-count distinctions (WP7 share-count integrity).
+
+    The valuation denominator (the count the published per-share value was divided by,
+    already expressed in listed-security units after any ADR/ADS ratio) is kept
+    distinct from period-end current shares outstanding and from the latest diluted
+    weighted-average count.  Nothing is re-derived or substituted here: when the
+    analysis labels its denominator ``shares_outstanding_fallback`` that label and a
+    warning are preserved instead of presenting the count as a weighted average.
+    """
+    bridge: dict = {}
+    for candidate in (
+        analysis.get("share_count_bridge"),
+        profile.get("share_count_bridge"),
+        (profile.get("actuals") or {}).get("share_count_bridge") if isinstance(profile.get("actuals"), dict) else None,
+        (analysis.get("valuation") or {}).get("share_count_bridge") if isinstance(analysis.get("valuation"), dict) else None,
+    ):
+        if isinstance(candidate, dict) and candidate:
+            bridge = candidate
+            break
+    actuals: dict = {}
+    for candidate in (
+        profile.get("actuals"),
+        (((analysis.get("financial_package") or {}).get("company_inputs") or {}).get("actuals"))
+        if isinstance(analysis.get("financial_package"), dict)
+        else None,
+        analysis.get("actuals"),
+    ):
+        if isinstance(candidate, dict) and candidate:
+            actuals = candidate
+            break
+    denominator_basis = bridge.get("denominator_basis") or actuals.get("share_basis")
+    outstanding = _num(bridge.get("shares_outstanding_period_end"))
+    if outstanding is None:
+        outstanding = _num(bridge.get("shares_outstanding")) or _num(actuals.get("shares_outstanding"))
+    if denominator_basis and "shares_outstanding_fallback" in str(denominator_basis):
+        weighted_average = None
+    elif denominator_basis and "diluted_weighted_average" in str(denominator_basis):
+        weighted_average = _num(actuals.get("diluted_shares")) or denominator_shares
+    else:
+        weighted_average = _num(actuals.get("diluted_shares"))
+    ads = analysis.get("ads_ratio_estimate") if isinstance(analysis.get("ads_ratio_estimate"), dict) else {}
+    adr_ratio = _num(ads.get("ratio")) or _num(analysis.get("adr_ratio")) or _num(profile.get("share_ratio")) or _num(bridge.get("ordinary_shares_per_unit"))
+    forecast_diluted = {}
+    if denominator_shares and shares_growth is not None:
+        forecast_diluted = {str(h): round(denominator_shares * (1.0 + shares_growth) ** h, 6) for h in HORIZONS}
+    if shares_growth is None:
+        forecast_label = "unknown"
+    elif shares_growth < 0:
+        forecast_label = "buyback"
+    elif shares_growth > 0:
+        forecast_label = "dilution_or_issuance"
+    else:
+        forecast_label = "flat"
+    warning = None
+    if denominator_basis and "shares_outstanding_fallback" in str(denominator_basis):
+        warning = (
+            "Valuation denominator is period-end shares outstanding used as a fallback because no current "
+            "diluted weighted-average count was available; it is labelled shares_outstanding_fallback and "
+            "must not be described as diluted weighted-average shares."
+        )
+    note = None
+    if (
+        outstanding is not None
+        and weighted_average is not None
+        and denominator_shares
+        and abs(outstanding - weighted_average) / max(abs(weighted_average), 1e-9) > 0.02
+    ):
+        note = (
+            "Current shares outstanding and the diluted weighted-average valuation denominator differ materially; "
+            "both are preserved separately and are not interchangeable."
+        )
+    return {
+        "valuation_denominator_shares": denominator_shares,
+        "denominator_basis": denominator_basis,
+        "denominator_source": denominator_source,
+        "current_shares_outstanding": outstanding,
+        "weighted_average_diluted_shares": weighted_average,
+        "prior_diluted_shares": _num(bridge.get("prior_diluted_shares")),
+        "forecast_dilution_annual": shares_growth,
+        "forecast_label": forecast_label,
+        "forecast_diluted_shares": forecast_diluted,
+        "adr_ratio_ordinary_shares_per_unit": adr_ratio,
+        "denominator_units": "listed_security_units_as_published_by_valuation",
+        "substitution_warning": warning,
+        "note": note,
+    }
 
 
 def extract_valuation_inputs(analysis: dict | None) -> dict:
@@ -82,9 +302,16 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
         "terminal_growth": False,
         "per_share_fcf": False,
     }
-    base_value = _num(valuation.get("base_value_per_share"))
-    if base_value is None:
-        base_value = _num(analysis.get("base_value_per_share_published"))
+    # WP3 invariant: a withheld/diagnostic point estimate must never become an
+    # actionable expected return, even if a diagnostic calculation is present under
+    # valuation.* or diagnostic_valuation.*.
+    valuation_withheld = _is_valuation_withheld(analysis, valuation)
+    if valuation_withheld:
+        base_value = None
+    else:
+        base_value = _num(valuation.get("base_value_per_share"))
+        if base_value is None:
+            base_value = _num(analysis.get("base_value_per_share_published"))
     if base_value is None or base_value <= 0:
         base_value = None
     else:
@@ -96,7 +323,22 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
     else:
         availability["market_price"] = True
 
-    shares = _num((valuation.get("claims") or {}).get("diluted_shares")) or _num(profile.get("shares")) or _num(valuation.get("shares"))
+    # Denominator in listed-security units, consistent with base_value_per_share.
+    # The source is recorded (share-count audit) instead of collapsing every share
+    # concept into one undifferentiated number; top-level production claims are a
+    # legitimate fallback when valuation.claims is absent in legacy exports.
+    shares = None
+    shares_source = None
+    for candidate, source in (
+        ((valuation.get("claims") or {}).get("diluted_shares"), "valuation.claims.diluted_shares"),
+        ((analysis.get("claims") or {}).get("diluted_shares"), "analysis.claims.diluted_shares"),
+        (profile.get("shares"), "profile.shares"),
+        (valuation.get("shares"), "valuation.shares"),
+    ):
+        value = _num(candidate)
+        if value and value > 0:
+            shares, shares_source = value, source
+            break
     if shares and shares > 0:
         availability["shares"] = True
 
@@ -137,10 +379,17 @@ def extract_valuation_inputs(analysis: dict | None) -> dict:
 
     availability["dcf_model"] = bool(model.get("available"))
     value_growth_factors = _value_growth_factors(model, {"terminal_growth": terminal_growth}) if model.get("available") else None
+    share_count_audit = _share_count_audit(analysis, profile, shares, shares_source, shares_growth)
     return {
         "base_value_per_share": base_value,
         "market_price": price,
         "shares": shares,
+        "shares_source": shares_source,
+        "share_count_audit": share_count_audit,
+        "shares_outstanding_current": share_count_audit["current_shares_outstanding"],
+        "valuation_withheld": valuation_withheld,
+        "point_estimate_publishable": eligibility.get("point_estimate_publishable"),
+        "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
         "wacc": wacc,
         "terminal_growth": terminal_growth,
         "per_share_fcf": per_share_fcf,
@@ -268,6 +517,7 @@ def dcf_parameters(valuation: dict) -> dict:
         "long_run_growth": growth_stats["long_run_growth"],
         "growth_runway_years": growth_stats["runway_years"],
         "shares": shares,
+        "shares_denominator_basis": "equity_bridge_diluted_shares",
         "currency": valuation.get("valuation_currency"),
         "archetype": valuation.get("archetype") or (valuation.get("method_combination") or {}).get("archetype"),
         "basis": "dcf_roll_forward",
@@ -621,6 +871,14 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
 
     central_total, central_detail = total_return(1.0, convergence_fraction)
     bear_total, _ = total_return(1.0 - band, convergence_fraction - 1.0)
+    if bear_total > central_total:
+        # Bear construction artifact: when the impaired price-to-value ratio exceeds 1
+        # (overvalued/at-value assets), negative convergence widens the premium enough
+        # to invert the downside case above central.  Fall back to the value-impaired
+        # bear case at central convergence; the downside case must remain the downside.
+        bear_total, _ = total_return(1.0 - band, convergence_fraction)
+    if bear_total > central_total:
+        bear_total = central_total
     bull_total, _ = total_return(1.0 + band, 1.0)
     if not math.isfinite(central_total):
         return {"horizon_years": years, "available": False, "reason": "noise_or_missing_inputs", "convergence_fraction": convergence_fraction}
@@ -633,6 +891,22 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
 
     # Fundamental-only return: growth + buyback with NO convergence (ratio held at today's).
     fundamental_path_total, _ = total_return(1.0, 0.0)
+    if dist_info.get("explicit"):
+        row_return_basis = "price_return_plus_reported_dividends"
+    elif dist_info.get("available"):
+        row_return_basis = "conditional_total_return_implied_payout"
+    else:
+        row_return_basis = "price_return_only_distributions_unavailable"
+    row_canonical_basis = canonical_return_basis(
+        {
+            "expected_return": central_total,
+            "company_specific": True,
+            "return_basis": row_return_basis,
+            "distribution_basis": dist_info["basis"],
+            "distribution_available": bool(dist_info.get("available")),
+            "total_return_conditional": bool(central_detail.get("total_is_conditional")) if central_detail else True,
+        }
+    )
     return {
         "horizon_years": years,
         "available": True,
@@ -658,6 +932,24 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
         "total_return_conditional": bool(central_detail.get("total_is_conditional")) if central_detail else True,
         "price_return_total_central": round(central_detail.get("price_total", float("nan")), 6) if central_detail else None,
         "distribution_return_central": round(central_detail.get("distribution_total", 0.0), 6) if central_detail else None,
+        # WP7 horizons: annualized and cumulative forms are both exposed, with the
+        # downside/central/upside triple, uncertainty and source provenance.
+        "annualized_return_bear": round(_annual(bear_total), 6),
+        "annualized_return_central": round(_annual(central_total), 6),
+        "annualized_return_bull": round(_annual(bull_total), 6),
+        "cumulative_return_bear": round(bear_total, 6),
+        "cumulative_return_central": round(central_total, 6),
+        "cumulative_return_bull": round(bull_total, 6),
+        "cumulative_price_return_central": round(central_detail.get("price_total", float("nan")), 6) if central_detail else None,
+        "uncertainty_band": round(band, 6),
+        "return_basis": row_return_basis,
+        "canonical_return_basis": row_canonical_basis,
+        "source_provenance": {
+            "distribution_basis": dist_info["basis"],
+            "dcf_model_basis": model.get("basis"),
+            "confidence_label": _confidence_label(inputs),
+            "convergence_fraction": convergence_fraction,
+        },
     }
 
 
@@ -698,6 +990,11 @@ def investment_return_scenarios(
         "buybacks_available": inputs.get("shares_growth_annual") is not None,
         "buyback_applied": bool(inputs.get("shares_growth_annual")),
         "dcf_model": inputs.get("dcf_model"),
+        "share_count_audit": inputs.get("share_count_audit"),
+        "valuation_withheld": bool(inputs.get("valuation_withheld")),
+        "point_estimate_publishable": inputs.get("point_estimate_publishable"),
+        "horizons_supported": list(HORIZONS),
+        "canonical_return_basis": RETURN_BASIS_MISSING,
         "return_basis": "price_return_plus_reported_dividends" if inputs.get("dividend_yield") is not None else "price_return_only_distributions_unavailable",
         "distributions_gap_note": (
             "Price return is the DCF roll-forward of retained operating cash flow (reinvestment, capex, working capital and "
@@ -713,7 +1010,9 @@ def investment_return_scenarios(
     if not (availability["base_value"] and availability["market_price"] and availability.get("dcf_model")):
         missing = [key for key, value in availability.items() if not value]
         result["status"] = "insufficient_evidence"
-        if not availability["base_value"]:
+        if inputs.get("valuation_withheld"):
+            result["refusal_reason"] = "valuation_withheld_not_publishable"
+        elif not availability["base_value"]:
             result["refusal_reason"] = "no_credible_valuation"
         elif not availability["market_price"]:
             result["refusal_reason"] = "missing_market_price"
@@ -745,9 +1044,18 @@ def investment_return_scenarios(
         result["expected_return_real_annual"] = headline.get("cagr_central_real")
         result["downside_return_annual"] = headline["cagr_bear"]
         result["upside_return_annual"] = headline["cagr_bull"]
+        result["expected_return_cumulative"] = headline["total_return_central"]
+        result["downside_return_cumulative"] = headline["total_return_bear"]
+        result["upside_return_cumulative"] = headline["total_return_bull"]
         result["fundamental_component"] = headline["cagr_fundamental_only"]
         result["convergence_component"] = headline["cagr_convergence_component"]
         result["headline_horizon_years"] = headline["horizon_years"]
+        result["canonical_return_basis"] = headline.get("canonical_return_basis") or canonical_return_basis(
+            {"expected_return": headline["cagr_central"], "company_specific": True, "return_basis": headline.get("return_basis")}
+        )
+        if headline.get("return_basis"):
+            result["return_basis"] = headline["return_basis"]
+        result["distribution_basis"] = headline.get("distribution_basis")
         result["sensitivity"] = _sensitivity(result["results"], headline)
     else:
         result["status"] = "insufficient_evidence"
@@ -803,8 +1111,23 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
             "confidence": scenarios.get("confidence"),
             "company_specific": False,
             "basis": "refused",
+            "return_basis": RETURN_BASIS_MISSING,
+            "canonical_return_basis": RETURN_BASIS_MISSING,
+            "total_return_conditional": False,
+            "distribution_available": False,
         }
     capped = max(min_return, min(max_return, float(annual)))
+    headline_row = (scenarios.get("horizons") or {}).get(str(scenarios.get("headline_horizon_years"))) or {}
+    canonical = scenarios.get("canonical_return_basis") or canonical_return_basis(
+        {
+            "expected_return": float(annual),
+            "company_specific": True,
+            "return_basis": scenarios.get("return_basis"),
+            "distribution_basis": headline_row.get("distribution_basis") or scenarios.get("distribution_basis"),
+            "distribution_available": scenarios.get("distribution_available", scenarios.get("distributions_available")),
+            "total_return_conditional": _headline_conditional(scenarios),
+        }
+    )
     return {
         "available": True,
         "expected_return": round(capped, 6),
@@ -822,6 +1145,9 @@ def bounded_expected_return(scenarios: dict, *, max_return: float = DEFAULT_MAX_
         # Basis propagation: distinguish a complete TOTAL-return estimate from a PRICE-ONLY estimate
         # (distributions unavailable). Downstream must not present price-only as total return.
         "return_basis": scenarios.get("return_basis"),
+        "canonical_return_basis": canonical,
+        "horizon_years": scenarios.get("headline_horizon_years"),
+        "distribution_basis": headline_row.get("distribution_basis") or scenarios.get("distribution_basis"),
         "distribution_available": scenarios.get("distribution_available", scenarios.get("distributions_available")),
         "total_return_conditional": _headline_conditional(scenarios),
     }
@@ -852,6 +1178,11 @@ def market_baseline_fallback(expected_return: float) -> dict:
         "available": True,
         "capped": False,
         "basis": "market_baseline_fallback",
+        "company_specific": False,
+        "return_basis": RETURN_BASIS_GENERIC,
+        "canonical_return_basis": RETURN_BASIS_GENERIC,
+        "total_return_conditional": False,
+        "distribution_available": False,
         "confidence": "low",
         "uncertainty": 0.5,
         "downside": expected_return - 0.15,
@@ -886,12 +1217,22 @@ def cost_of_capital_gap(inputs: dict) -> float | None:
 
 
 __all__ = [
+    "CANONICAL_RETURN_BASES",
     "CONVERGENCE_CASES",
     "DEFAULT_MAX_EXPECTED_RETURN",
     "DEFAULT_MIN_EXPECTED_RETURN",
     "HORIZONS",
+    "RETURN_BASIS_CASH",
+    "RETURN_BASIS_CONDITIONAL_TOTAL",
+    "RETURN_BASIS_GENERIC",
+    "RETURN_BASIS_GROUPS",
+    "RETURN_BASIS_MISSING",
+    "RETURN_BASIS_PRICE_ONLY",
+    "RETURN_BASIS_STRATEGIC",
+    "RETURN_BASIS_VERIFIED_TOTAL",
     "bounded_expected_return",
     "cagr_from_total",
+    "canonical_return_basis",
     "cost_of_capital_gap",
     "extract_valuation_inputs",
     "inflation_adjust",

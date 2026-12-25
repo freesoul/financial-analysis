@@ -37,6 +37,7 @@ from .counterfactuals import compare_alternatives
 from .coverage import coverage_report, expected_return_distribution
 from .decisions import build_decisions
 from .eligibility import action_permissions, calibrate_findings
+from .expected_returns import canonical_return_basis
 from .multiaccount import compute_trades
 from .optimizer import asset_class_targets, build_investable_base, optimize_portfolio
 from .research_decisions import decisions_for_issuer, load_decisions
@@ -516,7 +517,12 @@ def build_decision_report(
 
     # Every alternative builds and costs its OWN implementable transaction plan, then is valued from the
     # reconstructed post-trade portfolio NET of transaction + tax costs.
-    base_for_compare = dict(base, expected_returns=expected_map_full)
+    base_for_compare = dict(base, expected_returns=expected_map_full, contributions=contributions)
+    strategic_targets = None
+    if isinstance(strategic_allocation, dict):
+        strategic_targets = strategic_allocation.get("target_weights") or strategic_allocation.get("strategic_target_weights")
+    if isinstance(strategic_targets, dict) and strategic_targets:
+        base_for_compare["strategic_target_weights"] = strategic_targets
 
     def _build_plan(targets):
         plan = _trades_for(targets)
@@ -535,6 +541,7 @@ def build_decision_report(
     )
     selection = (counterfactual.get("recommendation") or {}).get("selection")
     # The final proposed transactions must correspond to the SELECTED alternative.
+    selected_scenario = (counterfactual.get("alternatives") or {}).get(selection or "") or {}
     effective_targets, effective_trades = _effective_plan(
         selection=selection,
         base=base,
@@ -544,6 +551,7 @@ def build_decision_report(
         trades_full=_build_plan(full_targets),
         build_trades=_trades_for,
         no_sales=no_sales,
+        selected_target_weights=selected_scenario.get("target_weights"),
     )
     trades = effective_trades
     tax_block = _apply_tax_estimate(trades, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
@@ -568,7 +576,9 @@ def build_decision_report(
         eligible_nav=redflags.get("research_eligible_nav"),
     )
     er_distribution = expected_return_distribution(assessments, optimizer_result)
-    research = _research_block(assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution)
+    research = _research_block(
+        assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution, counterfactual=counterfactual
+    )
     return {
         "command": "decision-report",
         "view": "decision-report",
@@ -609,6 +619,7 @@ def build_decision_report(
                 "methods": _method_rows(base, optimizer_result),
                 "current_weights": optimizer_result.get("current_weights") if "current_weights" in optimizer_result else None,
                 "expected_returns": optimizer_result.get("expected_returns_used"),
+                "expected_return_rows": expected_map_full,
                 "optimality_diagnostics": optimizer_result.get("optimality_diagnostics"),
                 "covariance_notes": optimizer_result.get("covariance_notes"),
             },
@@ -745,19 +756,27 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
     for issuer_id, assessment in by_issuer.items():
         bounded = assessment.get("expected_return_bounded") or {}
         rate = bounded.get("expected_return")
-        served = bounded.get("available") and rate is not None and bounded.get("basis") != "market_baseline_fallback"
-        out[f"issuer:{issuer_id}"] = {
-            "expected_return": rate if rate is not None else baseline_return,
-            "downside": bounded.get("downside"),
-            "upside": bounded.get("upside"),
+        # WP3 defence in depth: a withheld (non-publishable) point estimate is never
+        # served as a company-specific return, even if a stale bounded row claims one.
+        publishable_withheld = (assessment.get("eligibility") or {}).get("point_estimate_publishable") is False
+        served = bool(bounded.get("available") and rate is not None and bounded.get("basis") != "market_baseline_fallback" and not publishable_withheld)
+        served_row = {
+            "expected_return": rate if served else baseline_return,
+            "downside": bounded.get("downside") if served else baseline_return - 0.15,
+            "upside": bounded.get("upside") if served else baseline_return + 0.15,
             "available": True,
-            "company_specific": bool(served),
+            "company_specific": served,
             "basis": "company_valuation" if served else "market_baseline_fallback",
             "return_basis": bounded.get("return_basis") if served else "generic_market_baseline",
             "total_return_conditional": bounded.get("total_return_conditional") if served else False,
             "distribution_available": bounded.get("distribution_available") if served else False,
             "confidence": bounded.get("confidence") or "low",
         }
+        if served:
+            served_row["canonical_return_basis"] = bounded.get("canonical_return_basis") or canonical_return_basis(served_row)
+        else:
+            served_row["canonical_return_basis"] = "generic_market_baseline"
+        out[f"issuer:{issuer_id}"] = served_row
     if base:
         for asset_id in base.get("holdings") or {}:
             if asset_id in out:
@@ -771,6 +790,7 @@ def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline
                 "company_specific": False,
                 "basis": "market_baseline_fallback",
                 "return_basis": "generic_market_baseline",
+                "canonical_return_basis": "generic_market_baseline",
                 "total_return_conditional": False,
                 "distribution_available": False,
                 "confidence": "low",
@@ -828,15 +848,29 @@ def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, a
     return None
 
 
-def _research_block(assessments: list[dict], rp: dict, *, coverage: dict | None = None, acquisition_diagnostics: dict | None = None, er_distribution: dict | None = None) -> dict:
+def _research_block(
+    assessments: list[dict],
+    rp: dict,
+    *,
+    coverage: dict | None = None,
+    acquisition_diagnostics: dict | None = None,
+    er_distribution: dict | None = None,
+    counterfactual: dict | None = None,
+) -> dict:
     coverage = coverage or {}
     capabilities = coverage.get("capabilities") or {}
+    counterfactual = counterfactual or {}
+    provenance = counterfactual.get("expected_return_provenance") or counterfactual.get("return_basis_provenance")
+    if provenance is None:
+        provenance = ((counterfactual.get("alternatives") or {}).get("do_nothing") or {}).get("return_basis_provenance")
     out = {
         "issuers": coverage.get("issuers_assessed") or len(assessments),
         "capabilities_by_issuer_and_nav": capabilities,
         "company_specific_expected_return": coverage.get("company_specific_expected_return"),
         "baseline_or_missing_expected_return": coverage.get("baseline_or_missing_expected_return"),
         "expected_return_distribution": er_distribution,
+        "expected_return_provenance": provenance,
+        "return_basis_provenance": provenance,
         "acquisition_diagnostics": acquisition_diagnostics,
         "priority": (rp.get("research_priority") or [])[:15],
         "unresolved_holdings": rp.get("unresolved_holdings"),
@@ -846,14 +880,20 @@ def _research_block(assessments: list[dict], rp: dict, *, coverage: dict | None 
     return out
 
 
-def _effective_plan(*, selection: str | None, base: dict, full_targets: dict, current_weights: dict, cash_weight: float, trades_full: dict, build_trades, no_sales: bool) -> tuple[dict, dict]:
+def _effective_plan(
+    *, selection: str | None, base: dict, full_targets: dict, current_weights: dict, cash_weight: float, trades_full: dict, build_trades, no_sales: bool, selected_target_weights: dict | None = None
+) -> tuple[dict, dict]:
     """Return the effective target weights and trades for the counterfactual-selected alternative.
 
-    Guarantees the reported transactions match the final recommendation: do_nothing/wait -> no
-    trades; lower_turnover -> 50% blend of current and full target; high_confidence/cash_only/apply ->
-    the plan consistent with that alternative. An infeasible full plan falls back to do_nothing.
+    Guarantees the reported transactions match the final recommendation: do_nothing/wait ->
+    no trades; deferred_pending_research -> no trades (retained pending research);
+    lower_turnover -> 50% blend of current and full target; contributions_only -> current
+    weights with the trade engine deploying only contributions/available cash;
+    risk_reduction_only/strategic_adjustment -> the selected alternative's own target when
+    supplied; high_confidence/cash_only/apply -> the plan consistent with that alternative.
+    An infeasible full plan falls back to do_nothing.
     """
-    if selection in {None, "do_nothing", "wait"}:
+    if selection in {None, "do_nothing", "wait", "deferred_pending_research"}:
         no_action = {
             "status": "no_action",
             "reason": f"counterfactual recommendation: {selection or 'do_nothing'}",
@@ -873,8 +913,10 @@ def _effective_plan(*, selection: str | None, base: dict, full_targets: dict, cu
         return blended, build_trades(blended)
     # apply / high_confidence / cash_only: full target (cash_only keeps current and only deploys cash,
     # which the trade engine already handles via funding).
-    if selection == "cash_only":
+    if selection in {"cash_only", "contributions_only"}:
         return dict(current_weights), build_trades(current_weights)
+    if selection in {"risk_reduction_only", "strategic_adjustment"} and isinstance(selected_target_weights, dict):
+        return dict(selected_target_weights), build_trades(selected_target_weights)
     return dict(full_targets), trades_full
 
 
@@ -889,6 +931,8 @@ def _summary_block(*, computations: dict, redflags: dict, decisions: dict, count
         "recommended_method": (optimizer_result.get("recommended_method") or {}).get("method"),
         "counterfactual_selection": (counterfactual.get("recommendation") or {}).get("selection"),
         "counterfactual_status": (counterfactual.get("recommendation") or {}).get("status"),
+        "counterfactual_reason_code": (counterfactual.get("recommendation") or {}).get("reason_code"),
+        "expected_return_provenance": counterfactual.get("expected_return_provenance") or counterfactual.get("return_basis_provenance"),
         "by_classification": by_class,
         "actionable_issuers": by_class.get("increase", 0) + by_class.get("reduce", 0) + by_class.get("exit", 0),
         "manual_review_issuers": by_class.get("investigate", 0),
@@ -1010,7 +1054,26 @@ def render_decision_markdown(report: dict, *, view: str = "decision-report") -> 
             ],
         )
     )
-    lines.extend(["", f"Recommendation: **{(counterfactual.get('recommendation') or {}).get('selection')}** — {(counterfactual.get('recommendation') or {}).get('reason')}", ""])
+    _rec = counterfactual.get("recommendation") or {}
+    lines.extend(["", f"Recommendation: **{_rec.get('selection')}** ({_rec.get('status')}{'; ' + str(_rec.get('reason_code')) if _rec.get('reason_code') else ''}) — {_rec.get('reason')}", ""])
+    _provenance = counterfactual.get("expected_return_provenance") or {}
+    if _provenance:
+        lines.append(
+            "Expected-return provenance (weight fractions): "
+            + ", ".join(
+                f"{key}={_provenance.get(key)}"
+                for key in (
+                    "company_specific_financial_research_weight_fraction",
+                    "asset_class_assumptions_weight_fraction",
+                    "generic_fallback_weight_fraction",
+                    "cash_assumptions_weight_fraction",
+                    "unresolved_exposures_weight_fraction",
+                )
+                if _provenance.get(key) is not None
+            )
+            + ". Generic fallback is not company-specific research."
+        )
+        lines.append("")
     lines.extend(["## Hidden economic concentration", ""])
     concentration = (report.get("portfolio_construction") or {}).get("concentration") or {}
     factor_rows = concentration.get("factor_exposure") or []
