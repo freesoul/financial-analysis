@@ -1,0 +1,44 @@
+{
+  "scenario": "NFLX deep: cold vs identical repeat (fresh HTTP cache each run)",
+  "as_of": "2026-12-20T00:00:00Z",
+  "cold_run": {
+    "calls": 16,
+    "calls_avoided_local_cache": 2,
+    "input_tokens": 56238,
+    "cached_input_tokens": 0,
+    "output_tokens": 17543,
+    "reasoning_tokens": 5586,
+    "estimated_cost_eur": 0.134448,
+    "provider_prompt_cache_calls": 0,
+    "base_value_per_share": 36.07,
+    "status": "complete"
+  },
+  "repeat_run": {
+    "calls": 16,
+    "calls_avoided_local_cache": 14,
+    "input_tokens": 3269,
+    "cached_input_tokens": 3266,
+    "output_tokens": 1400,
+    "reasoning_tokens": 1400,
+    "estimated_cost_eur": 0.006693,
+    "provider_prompt_cache_calls": 1,
+    "base_value_per_share": 36.07,
+    "status": "complete"
+  },
+  "cost_reduction_pct": 95.0,
+  "historical_reference": {
+    "calls": 15,
+    "input_tokens": 81889,
+    "output_tokens": 19212
+  },
+  "vs_historical": {
+    "input_reduction_pct": 31.3,
+    "output_reduction_pct": 8.7
+  },
+  "quality": {
+    "status": "complete",
+    "red_flag_findings": 35,
+    "ledger_present": true,
+    "dependencies_present": true
+  }
+}
