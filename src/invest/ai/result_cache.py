@@ -83,18 +83,12 @@ class AIConclusionCache:
             return None
         if not isinstance(entry, dict) or entry.get("cache_format_version") != CACHE_FORMAT_VERSION:
             return None
-        if max_created_at is not None:
-            try:
-                created = datetime.fromisoformat(entry["created_at"])
-                cutoff = datetime.fromisoformat(max_created_at)
-                if created.tzinfo is None:
-                    created = created.replace(tzinfo=UTC)
-                if cutoff.tzinfo is None:
-                    cutoff = cutoff.replace(tzinfo=UTC)
-                if created > cutoff:
-                    return None
-            except (KeyError, ValueError, TypeError, AttributeError):
-                return None
+        # Point-in-time isolation is enforced by including the as_of cutoff in the KEY (a run with a
+        # different cutoff has a different key), not by wall-clock creation time: a historical analysis
+        # executed today is legitimately reused for another run of the SAME cutoff. ``max_created_at`` is
+        # accepted for API compatibility but is not used to evict, because the evidence pipeline (not the
+        # AI cache) is responsible for point-in-time evidence selection.
+        del max_created_at
         payload = entry.get("payload")
         return payload if isinstance(payload, dict) else None
 

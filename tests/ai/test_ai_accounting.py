@@ -321,7 +321,9 @@ class ResultCacheTests(unittest.TestCase):
             for thread in threads:
                 thread.join()
             self.assertIsNotNone(cache.get(key))
-            self.assertIsNone(cache.get(key, max_created_at="2000-01-01T00:00:00Z"))
+            # Point-in-time isolation is via the key (cutoff included), not wall-clock eviction.
+            self.assertNotEqual(key, cache.key(**args, max_output_tokens=100, as_of_cutoff="2026-01-01T00:00:00Z"))
+            self.assertIsNotNone(cache.get(key, max_created_at="2000-01-01T00:00:00Z"))
 
     def _transport_with_counter(self):
         transport = _ChatTransport(prompt_tokens=1200, completion_tokens=80)
