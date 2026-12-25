@@ -1,0 +1,377 @@
+{
+  "schema": "m7_5_2_component_testing_results_v1",
+  "generated_at": "2026-12-25T18:22:57.715843+00:00",
+  "results": [
+    {
+      "name": "sec_20f_extraction_recorded_filing",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py acquire-financials --ticker 'ASML' --offline",
+      "returncode": 0,
+      "wall_seconds": 1.167,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "status": "acquired",
+        "route": "sec_edgar",
+        "canonical_ticker": "ASML",
+        "canonical_cik": "937966",
+        "runtime_seconds": 1.066,
+        "provider_requests": 0,
+        "cache_hits": 11,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "completeness": {
+          "status": "sufficiently_complete_reconciled",
+          "usable_for_fundamental_analysis": true,
+          "reconciled": true,
+          "reconciliation_basis": "independent_identities",
+          "missing_observations": [],
+          "shares_basis": "reported_shares_outstanding"
+        }
+      }
+    },
+    {
+      "name": "non_sec_bank_esef_extraction",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py acquire-financials --ticker 'BNP' --offline",
+      "returncode": 0,
+      "wall_seconds": 0.314,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "status": "acquired",
+        "route": "non_sec_primary",
+        "canonical_ticker": "BNP.PA",
+        "canonical_cik": null,
+        "runtime_seconds": 0.218,
+        "provider_requests": 0,
+        "cache_hits": 1,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "completeness": {
+          "status": "sufficiently_complete_reconciled",
+          "usable_for_fundamental_analysis": true,
+          "reconciled": true,
+          "reconciliation_basis": "independent_identities",
+          "missing_observations": [
+            "capex"
+          ],
+          "shares_basis": "derived_eps_profit"
+        }
+      }
+    },
+    {
+      "name": "non_sec_uk_esef_extraction",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py acquire-financials --ticker 'Rolls-Royce' --offline",
+      "returncode": 0,
+      "wall_seconds": 0.289,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "status": "acquired",
+        "route": "non_sec_primary",
+        "canonical_ticker": "RR.L",
+        "canonical_cik": null,
+        "runtime_seconds": 0.197,
+        "provider_requests": 0,
+        "cache_hits": 1,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "completeness": {
+          "status": "sufficiently_complete_reconciled",
+          "usable_for_fundamental_analysis": true,
+          "reconciled": true,
+          "reconciliation_basis": "independent_identities",
+          "missing_observations": [],
+          "shares_basis": "derived_eps_profit"
+        }
+      }
+    },
+    {
+      "name": "debt_reconstruction_industrial",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage debt --ticker 'ASML'  --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.097,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "debt",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.0234,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "validation_status": "pass",
+        "outputs": {
+          "business_model": "industrial",
+          "reported_total_debt": {
+            "value_m": 2709.0,
+            "source_key": "total_debt",
+            "state": "verified",
+            "evidence_status": "verified"
+          },
+          "component_total_m": 2709.0,
+          "reported_reconciliation": {
+            "status": "reconciled",
+            "reported_total_debt_m": 2709.0,
+            "component_total_m": 2709.0,
+            "difference_m": 0.0,
+            "relative_difference": 0.0,
+            "note": "component overlap possible when leases are already included in reported total debt"
+          },
+          "recomputation": {
+            "executed": true,
+            "function": "invest.analysis.statement_components.reconstruct_debt + invest.analysis.financials._apply_inline_xbrl_summary"
+          }
+        }
+      }
+    },
+    {
+      "name": "debt_reconstruction_bank",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage debt --ticker 'BNP'  --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.075,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "debt",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.0098,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "validation_status": "pass",
+        "outputs": {
+          "business_model": "bank",
+          "reported_total_debt": {
+            "value_m": 208401.0,
+            "source_key": "total_debt",
+            "state": "verified",
+            "evidence_status": "observed"
+          },
+          "component_total_m": 208401.0,
+          "reported_reconciliation": {
+            "status": "reconciled",
+            "reported_total_debt_m": 208401.0,
+            "component_total_m": 208401.0,
+            "difference_m": 0.0,
+            "relative_difference": 0.0,
+            "note": null
+          },
+          "recomputation": {
+            "executed": true,
+            "function": "invest.analysis.statement_components.reconstruct_debt"
+          }
+        }
+      }
+    },
+    {
+      "name": "cash_and_investment_reconciliation",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage cash-flow --ticker 'ASML'  --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.084,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "cash_flow",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.0179,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "validation_status": "pass",
+        "outputs": {
+          "cash": {
+            "cash_and_equivalents": {
+              "value_m": 12916.0,
+              "state": "verified",
+              "source_key": "cash_and_equivalents",
+              "evidence_status": "verified"
+            },
+            "short_term_investments": {
+              "value_m": 405.9,
+              "state": "verified",
+              "source_key": "short_term_investments",
+              "evidence_status": "verified"
+            },
+            "cash_and_investments": {
+              "value_m": 13321.9,
+              "source_key": "cash_and_investments",
+              "state": "reported",
+              "basis": "reported cash_and_investments"
+            }
+          },
+          "free_cash_flow_m": 11027.3,
+          "recomputation": {
+            "executed": true,
+            "function": "invest.analysis.statement_components.reconstruct_cash"
+          }
+        }
+      }
+    },
+    {
+      "name": "financial_completeness_bank",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage financials --ticker 'BNP'  --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.069,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "financials",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.0041,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "validation_status": "warning",
+        "outputs": {
+          "completeness_status": "sufficiently_complete_reconciled",
+          "recomputation": {
+            "executed": true,
+            "function": "invest.analysis.statement_components.assess_statement_components",
+            "completeness": "sufficiently_complete_reconciled",
+            "reconciliation": "reconciled",
+            "missing_priority_claims": []
+          },
+          "missing_priority_claims": []
+        }
+      }
+    },
+    {
+      "name": "financial_completeness_reit",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage financials --ticker 'WP Carey Inc' --evidence .cache/invest/analyze/wpc/analysis.json --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.072,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "financials",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.0049,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "validation_status": "pass",
+        "outputs": {
+          "completeness_status": "sufficiently_complete_reconciled",
+          "recomputation": {
+            "executed": true,
+            "function": "invest.analysis.statement_components.assess_statement_components",
+            "completeness": "sufficiently_complete_reconciled",
+            "reconciliation": "reconciled",
+            "missing_priority_claims": [
+              "short_term_investments"
+            ]
+          },
+          "missing_priority_claims": [
+            "short_term_investments"
+          ]
+        }
+      }
+    },
+    {
+      "name": "claim_bound_revalidation_nflx",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage valuation_eligibility --ticker 'NFLX' --evidence .cache/reports/research/NFLX_72g2.json --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.083,
+      "stdout": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "valuation_eligibility",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.0198,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "validation_status": "pass",
+        "outputs": {
+          "point_estimate_publishable": true,
+          "publication_blockers": [],
+          "translation_treatment": "verified_identity_conversion",
+          "translation_reason": "same_currency_verified_identity",
+          "stale_metric_count": 1,
+          "stale_metrics_used": [
+            "capex_intangible"
+          ]
+        }
+      }
+    },
+    {
+      "name": "currency_ads_identity_treatment",
+      "command": "scripts/run-tests.sh uv run python -m unittest tests.analysis.test_m7_5_2_translation",
+      "returncode": 0,
+      "wall_seconds": 0.264,
+      "stdout": "",
+      "stderr_tail": "..........\n----------------------------------------------------------------------\nRan 10 tests in 0.190s\n\nOK",
+      "expected": {
+        "ADBE/AMZN/NFLX": "ordinary share; low-confidence ADS fallback not applicable; verified identity conversion",
+        "ASML/RACE (cover evidence)": "cross-listed ordinary share; FX required and verified; no share-ratio adjustment",
+        "TSM/NVO (cover evidence)": "depositary receipt; verified disclosed ratio 5.0 / 1.0; FX verified",
+        "unresolved/ambiguous fixture": "blocked: ambiguous_security_identity / unverified_share_class_relationship / required_but_unavailable"
+      }
+    },
+    {
+      "name": "annual_to_ttm_reconciliation_and_independent_accuracy",
+      "command": "uv run python docs/audit/m7_5_2_financial_accuracy.py",
+      "returncode": 0,
+      "wall_seconds": 1.221,
+      "stdout": {
+        "cases": [
+          [
+            "rolls_royce",
+            true,
+            []
+          ],
+          [
+            "bnp_paribas",
+            true,
+            []
+          ],
+          [
+            "wp_carey",
+            true,
+            []
+          ],
+          [
+            "coca_cola",
+            true,
+            []
+          ],
+          [
+            "asml_holding",
+            true,
+            []
+          ]
+        ],
+        "ttm": true,
+        "out": "/home/freesoul/projects/financial-analysis/docs/audit/m7_5_2_financial_accuracy_results.json"
+      },
+      "stderr_tail": null,
+      "expected": "5 independent primary-document cases match production; WP Carey TTM revenue/net income/OCF match FY2025 + YTD2026Q3 - YTD2025Q3"
+    },
+    {
+      "name": "component_isolation_no_unrelated_stages",
+      "command": "scripts/run-tests.sh uv run python -m unittest tests.statements.test_m7_5_2_component_isolation",
+      "returncode": 0,
+      "wall_seconds": 1.469,
+      "stdout": "",
+      "stderr_tail": "...\n----------------------------------------------------------------------\nRan 3 tests in 1.350s\n\nOK"
+    },
+    {
+      "name": "stale_metric_revalidation_regression",
+      "command": "scripts/run-tests.sh uv run python -m unittest tests.analysis.test_m7_5_2_translation tests.dev.test_stages",
+      "returncode": 0,
+      "wall_seconds": 0.756,
+      "stdout": "",
+      "stderr_tail": "..................\n----------------------------------------------------------------------\nRan 18 tests in 0.673s\n\nOK"
+    }
+  ],
+  "all_commands_succeeded": true,
+  "ai_calls": 0,
+  "ai_eur": 0.0,
+  "offline_external_calls": 0
+}

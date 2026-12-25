@@ -102,3 +102,17 @@ python docs/audit/m7_5_1_revalidation.py
   `docs/audit/m7_5_1_portfolio_coverage.md`
 - Private corrected copies and rebuilt report: `.cache/rebuild/portfolio/m7_5_1/` and
   `.cache/rebuild/portfolio/m7_5_1_revalidated_report.json` (original frozen files untouched).
+
+## Milestone 7.5.2 update (financial data acquisition and statement completeness)
+
+The guide above remains valid. Milestone 7.5.2 adds lightweight issuer-level statements acquisition and explicit
+recomputation modes; see `docs/audit/m7_5_2_component_testing_guide.md` for the current command set:
+
+- `python scripts/dev.py acquire-financials --ticker <id> [--documents-only|--mode annual|interim|documents] [--live]`
+- `python scripts/dev.py run-stage --stage financials|debt|cash-flow|valuation_eligibility|expected_return --mode inspect|validate|recompute --offline`
+- Focused offline suites: `tests.analysis.test_m7_5_2_translation`, `tests.statements.test_m7_5_2_inline_statements`,
+  `tests.statements.test_m7_5_2_component_isolation`, `tests.redflags.test_m7_5_2_issuer_identity`,
+  `tests.portfolio.test_m7_5_2_history_coverage`.
+
+All new offline component demonstrations make zero external/AI calls and do not invoke research, valuation or
+portfolio optimization. Live public acquisition is explicit (`--live`) and cached once.

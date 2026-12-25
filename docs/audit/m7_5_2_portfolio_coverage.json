@@ -1,0 +1,366 @@
+{
+  "schema": "m7_5_2_portfolio_financial_coverage_v1",
+  "report_as_of": "2026-12-25",
+  "baseline_reported_by_milestone_7_5_1": {
+    "total_rows": 55,
+    "with_statements": 24,
+    "without_compatible_cached_research": 31,
+    "financial_statement_nav_pct": 44.98,
+    "publishable_valuations": 5,
+    "ads_fx_blocked_diagnostic_valuations": 3,
+    "allocation_eligible": 0,
+    "historical_market_data_coverage": "unknown_all_instruments"
+  },
+  "issuer_inventory_reconciliation": {
+    "original_research_eligible_rows": 55,
+    "unique_operating_issuers_after_dedup_and_fund_exclusion": 48,
+    "rows_merged_as_duplicate_economic_issuers": 6,
+    "fund_excluded": 1,
+    "removed_row_count": 7,
+    "verified_issuer_identity_count": 46,
+    "original_missing_rows": 31,
+    "original_missing_root_causes": {
+      "ambiguous_identity_sec_fuzzy_collision_rejected_no_non_sec_source": 1,
+      "new_public_acquisition": 3,
+      "non_company_fund_or_instrument_excluded": 1,
+      "non_sec_jurisdiction_source_inaccessible_or_absent": 1,
+      "non_sec_primary_source_pdf_only_unsupported_format": 1,
+      "recovered_existing_cache_via_verified_identity_or_cross_listing": 23,
+      "sec_filer_only_f6_no_financial_facts_non_sec_source_unstructured": 1
+    },
+    "resolved_from_existing_caches": 23,
+    "resolved_through_new_public_acquisition": 3
+  },
+  "before_public_acquisition_existing_evidence_only": {
+    "issuer_count": 48,
+    "note": "Same 48 unique issuers as after; the three issuers acquired through new public primary documents are counted as unavailable to keep the denominator comparable.",
+    "stages": {
+      "financial_statement_availability": {
+        "issuer_counts": {
+          "available": 40,
+          "unavailable": 7,
+          "partial": 1
+        },
+        "nav_weighted_pct": {
+          "available": 92.16,
+          "partial": 1.05,
+          "unavailable": 6.79,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "research_availability": {
+        "issuer_counts": {
+          "partial": 40,
+          "unavailable": 7,
+          "available": 1
+        },
+        "nav_weighted_pct": {
+          "available": 1.6,
+          "partial": 91.61,
+          "unavailable": 6.79,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "historical_market_data_coverage": {
+        "issuer_counts": {
+          "available": 44,
+          "partial": 3,
+          "unavailable": 1
+        },
+        "nav_weighted_pct": {
+          "available": 96.0,
+          "partial": 4.0,
+          "unavailable": 0.0,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "publishable_valuation": {
+        "issuer_counts": {
+          "available": 10,
+          "unavailable": 38
+        },
+        "nav_weighted_pct": {
+          "available": 46.26,
+          "partial": 0.0,
+          "unavailable": 53.74,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "expected_return_availability": {
+        "issuer_counts": {
+          "available": 10,
+          "unavailable": 34,
+          "baseline_only": 4
+        },
+        "nav_weighted_pct": {
+          "available": 46.26,
+          "partial": 0.0,
+          "unavailable": 48.27,
+          "baseline_only": 5.46,
+          "unknown": 0.0
+        }
+      },
+      "allocation_eligibility": {
+        "issuer_counts": {
+          "unavailable": 48
+        },
+        "nav_weighted_pct": {
+          "available": 0.0,
+          "partial": 0.0,
+          "unavailable": 100.0,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      }
+    }
+  },
+  "after_public_acquisition": {
+    "issuer_count": 48,
+    "stages": {
+      "financial_statement_availability": {
+        "issuer_counts": {
+          "available": 43,
+          "unavailable": 4,
+          "partial": 1
+        },
+        "nav_weighted_pct": {
+          "available": 93.49,
+          "partial": 1.05,
+          "unavailable": 5.46,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "research_availability": {
+        "issuer_counts": {
+          "partial": 41,
+          "unavailable": 4,
+          "available": 3
+        },
+        "nav_weighted_pct": {
+          "available": 2.52,
+          "partial": 92.01,
+          "unavailable": 5.46,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "historical_market_data_coverage": {
+        "issuer_counts": {
+          "available": 44,
+          "partial": 3,
+          "unavailable": 1
+        },
+        "nav_weighted_pct": {
+          "available": 96.0,
+          "partial": 4.0,
+          "unavailable": 0.0,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "publishable_valuation": {
+        "issuer_counts": {
+          "available": 10,
+          "unavailable": 38
+        },
+        "nav_weighted_pct": {
+          "available": 46.26,
+          "partial": 0.0,
+          "unavailable": 53.74,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      },
+      "expected_return_availability": {
+        "issuer_counts": {
+          "available": 10,
+          "unavailable": 34,
+          "baseline_only": 4
+        },
+        "nav_weighted_pct": {
+          "available": 46.26,
+          "partial": 0.0,
+          "unavailable": 48.27,
+          "baseline_only": 5.46,
+          "unknown": 0.0
+        }
+      },
+      "allocation_eligibility": {
+        "issuer_counts": {
+          "unavailable": 48
+        },
+        "nav_weighted_pct": {
+          "available": 0.0,
+          "partial": 0.0,
+          "unavailable": 100.0,
+          "baseline_only": 0.0,
+          "unknown": 0.0
+        }
+      }
+    }
+  },
+  "acquisition_experiment": {
+    "bnp": {
+      "status": "acquired",
+      "route": "non_sec_primary",
+      "canonical_ticker": "BNP.PA",
+      "canonical_cik": null,
+      "completeness": {
+        "status": "sufficiently_complete_reconciled",
+        "usable_for_fundamental_analysis": true,
+        "reconciled": true,
+        "reconciliation_basis": "independent_identities",
+        "missing_observations": [
+          "capex"
+        ],
+        "income_statement_complete": true,
+        "balance_sheet_complete": true,
+        "cash_flow_complete": false,
+        "shares_basis": "derived_eps_profit"
+      },
+      "provider_requests_recorded_offline_replay": 0,
+      "cache_hits_recorded_offline_replay": 1,
+      "root_cause": null,
+      "failure_classification": null,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0
+    },
+    "rolls_royce": {
+      "status": "acquired",
+      "route": "non_sec_primary",
+      "canonical_ticker": "RR.L",
+      "canonical_cik": null,
+      "completeness": {
+        "status": "sufficiently_complete_reconciled",
+        "usable_for_fundamental_analysis": true,
+        "reconciled": true,
+        "reconciliation_basis": "independent_identities",
+        "missing_observations": [],
+        "income_statement_complete": true,
+        "balance_sheet_complete": true,
+        "cash_flow_complete": true,
+        "shares_basis": "derived_eps_profit"
+      },
+      "provider_requests_recorded_offline_replay": 0,
+      "cache_hits_recorded_offline_replay": 1,
+      "root_cause": null,
+      "failure_classification": null,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0
+    },
+    "wp_carey": {
+      "status": "acquired",
+      "route": "sec_edgar",
+      "canonical_ticker": "WPC",
+      "canonical_cik": "1025378",
+      "completeness": {
+        "status": "sufficiently_complete_reconciled",
+        "usable_for_fundamental_analysis": true,
+        "reconciled": true,
+        "reconciliation_basis": "independent_identities",
+        "missing_observations": [
+          "capex"
+        ],
+        "income_statement_complete": true,
+        "balance_sheet_complete": true,
+        "cash_flow_complete": false,
+        "shares_basis": "reported_shares_outstanding"
+      },
+      "provider_requests_recorded_offline_replay": 0,
+      "cache_hits_recorded_offline_replay": 7,
+      "root_cause": null,
+      "failure_classification": null,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0
+    },
+    "aem_refresh": {
+      "status": "acquired",
+      "route": "sec_edgar",
+      "canonical_ticker": "AEM",
+      "canonical_cik": "2809",
+      "completeness": {
+        "status": "sufficiently_complete_reconciled",
+        "usable_for_fundamental_analysis": true,
+        "reconciled": true,
+        "reconciliation_basis": "independent_identities",
+        "missing_observations": [],
+        "income_statement_complete": true,
+        "balance_sheet_complete": true,
+        "cash_flow_complete": true,
+        "shares_basis": "reported_shares_outstanding"
+      },
+      "provider_requests_recorded_offline_replay": 83,
+      "cache_hits_recorded_offline_replay": 5,
+      "root_cause": null,
+      "failure_classification": null,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0
+    },
+    "rms": {
+      "status": "acquisition_failed",
+      "route": "sec_edgar",
+      "canonical_ticker": "HESAF",
+      "canonical_cik": "1436949",
+      "completeness": null,
+      "provider_requests_recorded_offline_replay": 1,
+      "cache_hits_recorded_offline_replay": 0,
+      "root_cause": "MissingDataError: HTTP 404 missing data from https://data.sec.gov/api/xbrl/companyfacts/CIK0001436949.json",
+      "failure_classification": "provider_or_format_failure",
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0
+    }
+  },
+  "detailed_package_coverage": {
+    "counts": {
+      "matched_analysis_documents": 44,
+      "verified_reporting_currency": 44,
+      "latest_annual_statements_present": 44,
+      "latest_interim_statements_present": 34,
+      "five_year_annual_history_available": 42,
+      "ttm_statements_available": 33,
+      "financially_usable_issuer_packages": 41,
+      "income_statement_complete": 41,
+      "balance_statement_complete": 43,
+      "cash_flow_statement_complete": 35,
+      "reconciled_financial_claims": 31,
+      "verified_cash_and_debt": 43,
+      "verified_currency_ads_basis_non_blocking": 15,
+      "no_matched_analysis": 4,
+      "companies_still_missing_material_financial_information": 4
+    },
+    "usable_status_counts": {
+      "usable_not_fully_reconciled": 37,
+      "partially_complete": 3,
+      "sufficiently_complete_reconciled": 4
+    },
+    "not_usable_reason_count": 3,
+    "strict_usable_issuer_nav_weighted_pct": 88.57,
+    "strict_partial_issuer_nav_weighted_pct": 5.97,
+    "strict_missing_issuer_nav_weighted_pct": 5.46,
+    "note": "Strict package completeness: presence of a financial_package object alone is never counted as usable; legacy income partials (missing revenue observations) remain explicitly partial."
+  },
+  "frozen_eight_full_analyses_revalidation": {
+    "analyses": [
+      "ASML",
+      "AVGO",
+      "GOOG",
+      "MU",
+      "NVDA",
+      "NFLX",
+      "AMZN",
+      "ADBE"
+    ],
+    "previously_publishable": 5,
+    "previously_blocked_fx_ads": 3,
+    "publishable_after_corrected_calculation": 8,
+    "previous_five_still_publishable": true
+  },
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "notes": "Sanitized aggregate evidence only. Individual issuer holdings/amounts are kept in gitignored .cache/audit/m7_5_2_issuer_inventory.json."
+}

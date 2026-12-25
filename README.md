@@ -70,6 +70,34 @@ optimality. See `docs/audit/m7_4_acceptance.md`, `m7_4_analytical_contracts.md`,
 `m7_4_research_coverage.md`, `m7_4_expected_return_validation.md`, `m7_4_risk_reconciliation.md`,
 `m7_4_integration_review.md` and `m7_4_recommended_next_priorities.md`. Not merged into `main`.
 
+## Milestone 7.5.2 status (global financial data acquisition and statement completeness)
+
+Branch `feat/financial-data-acquisition` improves reliable financial statement acquisition across the real
+portfolio and unseen international issuers without new AI spend or paid provider upgrades. It adds verified
+issuer identity/cross-listing reuse (broker WKN/local symbol → verified canonical issuer, duplicate merge,
+fuzzy-collision rejection), a lightweight issuer-level `scripts/dev.py acquire-financials` pipeline (documents,
+annual, interim and statements modes; SEC EDGAR + issuer-hosted ESEF/Inline XBRL), generic IFRS/ESEF statement
+extraction/reconciliation with business-model-aware completeness (industrial/bank/REIT), explicit
+currency/ADS/instrument translation treatment shared by production and isolated revalidation, historical
+market-data coverage propagation, and explicit INSPECT/VALIDATE/RECOMPUTE component modes.
+
+Measured against the 7.5.1 baseline (24/55 rows with statements, 44.98% NAV; 5 publishable valuations and 3
+FX/ADS refusals): 23 of the 31 missing rows were recovered from existing caches via verified identity reuse
+(17 distinct issuers + 6 duplicate listings); 3 new issuers (BNP Paribas, Rolls-Royce, W. P. Carey) and a stale
+AEM cache refresh were acquired from free public primary documents with 0 AI calls and €0.00 live AI spend;
+unique operating issuers are 48 (6 duplicates merged, 1 fund excluded); 44/48 now have annual statements;
+strict usable financial packages cover **41/48 issuers (85.4%) and 88.57% of research-eligible NAV** (94.54%
+NAV including the one partial legacy package); the 3 FX/ADS blockers are resolved and the previous 5
+publishable valuations remain publishable (8/8 previously cached full analyses; 10 publishable valuations in
+the integrated report). All 5 independent primary-document accuracy cases plus the interim/TTM case match;
+offline component demonstrations use 0 external calls, 0 AI calls and <1.2 s each. Four issuers (5.46% NAV)
+remain genuinely unsupported due to PDF-only/absent structured public sources or ambiguous/non-SEC access,
+not missing paid entitlements. Not merged into `main`.
+
+Documentation: `docs/02_development_plan/milestone_7.5.2.md`, `docs/audit/m7_5_2_acceptance.md`,
+`m7_5_2_financial_coverage.md`, `m7_5_2_acquisition_root_causes.md`, `m7_5_2_financial_accuracy.md`,
+`m7_5_2_component_testing.md` and `m7_5_2_component_testing_guide.md`.
+
 ## Requirements
 
 - Python **3.11+**
