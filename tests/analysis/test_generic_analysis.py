@@ -221,6 +221,81 @@ class EligibilityTests(unittest.TestCase):
         self.assertFalse(result["eligible_for_valuation_driven_allocation"])
         self.assertTrue(result["manual_review_required"])
 
+    def test_bounded_immaterial_optional_claims_are_publishable_with_manual_review_flag(self):
+        inputs = self._inputs(
+            claims_bounds={
+                "unresolved_items": ["minority_interest", "preferred_stock"],
+                "claim_bounds": [{"item": "minority_interest", "bound": 0.0}, {"item": "preferred_stock", "bound": 0.0}],
+                "unbounded_items": [],
+                "total_claim_bound": 0.0,
+                "base_equity_value": 1000.0,
+                "claim_bounds_material": False,
+                "point_estimate_refused": False,
+                "low_value_per_share": 99.0,
+                "high_value_per_share": 101.0,
+                "method": "bounded_optional_claims",
+            },
+            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+        )
+        result = assess_eligibility(**inputs)
+        self.assertFalse(result["conditional_valuation"])
+        self.assertTrue(result["bounded_claim_uncertainty"])
+        self.assertTrue(result["point_estimate_publishable"])
+        self.assertIn("bounded_optional_claim_uncertainty", result["flags"])
+        # Publication is separated from investment eligibility: bounded optional-claim uncertainty
+        # still requires manual review and does not permit valuation-driven allocation.
+        self.assertTrue(result["manual_review_required"])
+        self.assertFalse(result["eligible_for_valuation_driven_allocation"])
+        self.assertTrue(result["eligible_for_portfolio_risk_analysis"])
+        details = result["bounded_claim_uncertainty_details"]
+        self.assertEqual(details["unresolved_items"], ["minority_interest", "preferred_stock"])
+        self.assertFalse(details["claim_bounds_material"])
+        self.assertFalse(details["unbounded"])
+
+    def test_bounded_but_material_claims_remain_conditional_and_unpublishable(self):
+        inputs = self._inputs(
+            claims_bounds={
+                "unresolved_items": ["minority_interest"],
+                "claim_bounds": [{"item": "minority_interest", "bound": 200.0}],
+                "unbounded_items": [],
+                "claim_bounds_material": True,
+                "point_estimate_refused": False,
+            },
+            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+        )
+        result = assess_eligibility(**inputs)
+        self.assertTrue(result["conditional_valuation"])
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertFalse(result["point_estimate_publishable"])
+        self.assertIn("conditional_claim_bridge", result["flags"])
+
+    def test_unbounded_or_refused_claims_cannot_be_treated_as_bounded_immaterial(self):
+        inputs = self._inputs(
+            claims_bounds={
+                "unresolved_items": ["minority_interest"],
+                "claim_bounds": [],
+                "unbounded_items": [{"item": "minority_interest"}],
+                "claim_bounds_material": False,
+                "point_estimate_refused": True,
+            },
+            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+        )
+        result = assess_eligibility(**inputs)
+        self.assertTrue(result["conditional_valuation"])
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertFalse(result["point_estimate_publishable"])
+        self.assertFalse(result["eligible_for_portfolio_risk_analysis"])
+
+    def test_legacy_bridge_without_claim_bounds_remains_conditional(self):
+        inputs = self._inputs(
+            claims_bounds={},
+            provenance={**self._inputs()["provenance"], "claims": {"bridge_conditional": True}},
+        )
+        result = assess_eligibility(**inputs)
+        self.assertTrue(result["conditional_valuation"])
+        self.assertFalse(result["bounded_claim_uncertainty"])
+        self.assertFalse(result["point_estimate_publishable"])
+
 
 class EconomicValidationTests(unittest.TestCase):
     """Tests for economic challenge and mechanism-justification behavior."""

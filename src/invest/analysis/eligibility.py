@@ -35,9 +35,29 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     valuation_reliability = valuation.get("valuation_reliability") or {}
     cost_cap_refused = bool(valuation_reliability.get("central_estimate_refused"))
     bridge_conditional = bool((provenance.get("claims") or {}).get("bridge_conditional"))
-    conditional_valuation = bool(bridge_conditional or claims_bounds.get("claim_bounds_material") or provenance.get("fx_ads_low_confidence") or cost_cap_refused)
-    short_window_beta = provenance.get("short_window_beta", False)
     material_claim = bool(claims_bounds.get("claim_bounds_material"))
+    # WP5 (Milestone 7.5): an unresolved optional claim is only a conditional publication
+    # blocker when its bridge is material or unbounded. When the claim-bridge layer explicitly
+    # bounded every unresolved optional claim to an immaterial upper bound (below the materiality
+    # threshold, no unbounded items, point estimate not refused), the point estimate remains
+    # publishable with an explicit bounded-claim disclosure and manual-review flag rather than
+    # being withheld outright. Required-claim refusals arrive as point_estimate_refused/refused
+    # and are unaffected.
+    claim_bounds_evaluated = "unresolved_items" in claims_bounds and "point_estimate_refused" in claims_bounds
+    bounded_optional_claims = bool(
+        bridge_conditional
+        and claim_bounds_evaluated
+        and not material_claim
+        and not point_refused
+    )
+    conditional_valuation = bool(
+        (bridge_conditional and not bounded_optional_claims)
+        or material_claim
+        or point_refused
+        or provenance.get("fx_ads_low_confidence")
+        or cost_cap_refused
+    )
+    short_window_beta = provenance.get("short_window_beta", False)
     material_ai_instability = bool(stability and stability.get("material_instability_detected"))
     primary_outside = bool(stability and (stability.get("primary_comparison") or {}).get("within_observed_range") is False)
     high_challenges = [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]
@@ -107,7 +127,9 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         flags_for_review.append("point_estimate_refused_unbounded_claims")
     if cost_cap_refused:
         flags_for_review.append("cost_of_capital_valuation_reliability_refusal")
-    if bridge_conditional:
+    if bounded_optional_claims:
+        flags_for_review.append("bounded_optional_claim_uncertainty")
+    elif bridge_conditional:
         flags_for_review.append("conditional_claim_bridge")
     if material_claim:
         flags_for_review.append("material_bounded_claim_uncertainty")
@@ -168,6 +190,18 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         "point_estimate_publishable": point_estimate_publishable,
         "diagnostic_value_available": bool(valuation_mathematically_computed and not point_estimate_publishable),
         "conditional_valuation": conditional_valuation,
+        "bounded_claim_uncertainty": bounded_optional_claims,
+        "bounded_claim_uncertainty_details": {
+            "unresolved_items": list(claims_bounds.get("unresolved_items") or []),
+            "total_claim_bound": claims_bounds.get("total_claim_bound"),
+            "base_equity_value": claims_bounds.get("base_equity_value"),
+            "claim_bounds_material": material_claim,
+            "unbounded": bool(claims_bounds.get("unbounded_items")),
+            "bounded_range_low_per_share": claims_bounds.get("low_value_per_share"),
+            "bounded_range_high_per_share": claims_bounds.get("high_value_per_share"),
+        }
+        if bounded_optional_claims
+        else None,
         "analytical_blockers": analytical_blockers,
         "analytical_validity": {
             "execution_completed": True,
@@ -233,7 +267,12 @@ def assess_eligibility(  # pylint: disable=too-many-locals
                 "and no unbounded/unreliable-input refusal."
             ),
             "point_estimate_publishable": "A central point estimate may be published as an authoritative conclusion; false means any computed value is diagnostic only.",
-            "conditional_valuation": "Value remains conditional on bounded/unresolved claims or low-confidence FX/ADS translation.",
+            "conditional_valuation": "Value remains conditional on material/unbounded claims or low-confidence FX/ADS translation.",
+            "bounded_claim_uncertainty": (
+                "Unresolved optional claims are fully bounded to an immaterial upper bound (no unbounded items, "
+                "point estimate not refused); the estimate is publishable with disclosure and manual review rather "
+                "than withheld."
+            ),
             "eligible_for_portfolio_risk_analysis": (
                 "Valuation is financially defensible on reconciled financials (material economic inconsistencies "
                 "block risk eligibility); usable for risk inventory with flags."

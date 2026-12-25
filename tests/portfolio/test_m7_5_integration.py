@@ -120,6 +120,23 @@ class PublicationEvidenceTests(unittest.TestCase):
         self.assertEqual(scenarios["status"], "insufficient_evidence")
         self.assertTrue(investment_return_scenarios(analysis, allow_diagnostic=True)["diagnostic_only"])
 
+    def test_bounded_immaterial_conditional_bridge_is_affirmatively_publishable(self):
+        analysis = copy.deepcopy(_dcf_analysis()[0])
+        analysis["valuation"]["valuation_status"] = "conditional_on_unresolved_claims"
+        analysis["eligibility"] = {
+            "valuation_available": True,
+            "point_estimate_publishable": True,
+            "conditional_valuation": False,
+            "bounded_claim_uncertainty": True,
+            "eligible_for_valuation_driven_allocation": False,
+        }
+        publication = valuation_publication(analysis)
+        self.assertTrue(publication["publishable"])
+        self.assertFalse(publication["conditional"])
+        self.assertEqual(publication["status"], "publishable")
+        assessment = build_security_assessment(_issuer("X"), analysis, _redflag_item(), [_position("X")])
+        self.assertTrue(assessment["expected_return_bounded"]["company_specific"])
+
     def test_publishable_but_allocation_ineligible_is_observation_only_not_authoritative(self):
         analysis = copy.deepcopy(_dcf_analysis()[0])
         analysis["eligibility"] = {

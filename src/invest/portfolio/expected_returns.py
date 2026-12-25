@@ -177,10 +177,19 @@ def valuation_publication(analysis: dict | None) -> dict:
         or publication.get("authoritative_valuation_fields_withheld") is True
         or analysis.get("point_estimate_justified") is False
     )
+    # A conditional claim bridge whose unresolved optional claims are explicitly bounded and
+    # immaterial is publishable with disclosure (WP5 7.5); eligibility.bounded_claim_uncertainty
+    # records that resolution while legacy/conditional eligibility still blocks publication.
+    bounded_claim_uncertainty = bool(eligibility.get("bounded_claim_uncertainty"))
     conditional = bool(
         eligibility.get("conditional_valuation")
-        or str(valuation.get("valuation_status") or "").lower().startswith("conditional")
-        or str(publication.get("valuation_status") or "").lower().startswith("conditional")
+        or (
+            not bounded_claim_uncertainty
+            and (
+                str(valuation.get("valuation_status") or "").lower().startswith("conditional")
+                or str(publication.get("valuation_status") or "").lower().startswith("conditional")
+            )
+        )
     )
     affirmative: list[str] = []
     if elig_flag is True:
