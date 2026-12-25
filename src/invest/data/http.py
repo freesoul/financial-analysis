@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import http.client
 import json
+import os
 import random
 import threading
 import time
@@ -135,6 +136,27 @@ class Transport(Protocol):
     ) -> tuple[int, str, bytes] | tuple[int, str, bytes, dict[str, str]]:
         """Execute an HTTP request through the transport."""
         ...
+
+
+class OfflineViolation(RuntimeError):
+    """Raised when an offline run attempts an external network request.
+
+    Offline mode replays only recorded caches; any request that would leave the machine fails explicitly
+    rather than silently going live.
+    """
+
+
+class OfflineTransport:
+    """Transport that forbids all external network requests (offline / hermetic development)."""
+
+    def request(self, method: str, url: str, headers: dict[str, str], body: bytes | None, timeout) -> tuple[int, str, bytes]:
+        """Fail explicitly: offline mode must never contact an external provider."""
+        raise OfflineViolation(f"offline: external request blocked: {method} {url}")
+
+
+def offline_mode_requested() -> bool:
+    """Return True when the INVEST_OFFLINE env flag is set (offline/hermetic development)."""
+    return str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
 
 
 class UrllibTransport:
@@ -295,7 +317,7 @@ class CachedHttpClient:
         random_source: random.Random | None = None,
     ) -> None:
         """Initialize the client with optional cache and policy overrides."""
-        self.transport = transport or UrllibTransport()
+        self.transport = transport or (OfflineTransport() if offline_mode_requested() else UrllibTransport())
         self.store = ResponseStore(cache_dir) if cache_dir is not None else None
         self.user_agent = user_agent
         self.min_interval_seconds = min_interval_seconds

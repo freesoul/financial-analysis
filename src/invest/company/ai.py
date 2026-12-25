@@ -333,6 +333,11 @@ class OpenAIClient:
         max_calls: int | None = None,
     ) -> None:
         self.api_key = (api_key or env("OPENAI_API_KEY") or "").strip()
+        # Offline/hermetic mode: allow cache-only operation without a real key; any cache miss hits the
+        # OfflineTransport and fails explicitly instead of going live.
+        self.offline = str(env("INVEST_OFFLINE", "") or "").strip().lower() in {"1", "true", "yes", "on"}
+        if self.offline and not self.api_key:
+            self.api_key = "offline-placeholder"
         self.model = model
         if not known_model(model):  # Fail visibly on a misconfigured (unpriced / pre-GPT-6) model.
             raise ValueError(f"unsupported or unpriced AI model {model!r}; configured models: {', '.join(sorted(MODEL_PRICING))}")

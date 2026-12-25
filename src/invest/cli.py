@@ -555,6 +555,7 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     analyze.add_argument("--estimate-only", action="store_true", help="Print a dry-run AI cost estimate and exit (no billable inference)")
     analyze.add_argument("--no-ai-cache", action="store_true", help="Do not reuse the local AI response cache (fresh provider calls; billable)")
     analyze.add_argument("--max-ai-calls", type=int, default=None, help="Hard cap on AI calls for this run (deterministic refusal beyond it)")
+    analyze.add_argument("--offline", action="store_true", help="Use only recorded local caches; any external provider/AI request fails explicitly (never silently live)")
     valuation_stock = subparsers.add_parser(
         "valuation-stock",
         help="Generic cold-cache stock valuation for arbitrary SEC-supported tickers using the production engine",
@@ -2044,6 +2045,9 @@ def _handle_analyze(args) -> None:
         tickers.extend([item.strip().upper() for item in raw.split(",") if item.strip()])
     if not tickers:
         raise ValueError("at least one ticker is required")
+    offline_requested = bool(getattr(args, "offline", False)) or str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
+    if offline_requested:
+        os.environ["INVEST_OFFLINE"] = "1"
     if getattr(args, "estimate_only", False):
         from .ai.cli import _render_estimate, estimate_ticker
 
@@ -2051,7 +2055,10 @@ def _handle_analyze(args) -> None:
             print(_render_estimate(estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()))))
         return 0
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
-    base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
+    if offline_requested and not args.refresh and not args.cache_dir:
+        base_cache = Path(_default_cache_dir()) / "analyze"
+    else:
+        base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
     base_cache.mkdir(parents=True, exist_ok=True)
     ai_cache = Path(tempfile.mkdtemp(prefix="invest_ai_nocache_")) if getattr(args, "no_ai_cache", False) else base_cache / "_ai_cache"
     ai_cache.mkdir(parents=True, exist_ok=True)
