@@ -1,0 +1,1985 @@
+{
+  "as_of": "2026-12-24",
+  "experiments": [
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "1_current_vs_itself",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "2_no_trading",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "3_purchases_blocked",
+      "feasibility_status": "infeasible",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "current",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "4_sales_blocked",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "5_contributions_only",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "6_high_confidence_only",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "7_lower_turnover",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "current",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "8_standard_policy",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "9_impossible_mandate",
+      "feasibility_status": "infeasible",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "current",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "10_high_costs",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "11_reduced_confidence",
+      "feasibility_status": "infeasible",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.021679740303725947
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.021679740303725947
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.021679740303725947
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.021679740303725947
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.021679740303725947
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.021679740303725947
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "diagonal_security_vol_fallback",
+      "covariance_fingerprint": null,
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "12_alt_covariance",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.168
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.04728520279276967
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.04728520279276967
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.04728520279276967
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.04728520279276967
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.04728520279276967
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.04728520279276967
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "adb8512404013add",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "13_higher_correlation_stress",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 4.729
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7505994175588152,
+          "eligible": true,
+          "high_bound": 1.1250897594416123,
+          "low_bound": 1.1250897594416123,
+          "net": 1.1250897594416123,
+          "ret": 0.03315212419931247,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7505994175588152,
+          "eligible": true,
+          "high_bound": 1.1250897594416123,
+          "low_bound": 1.1250897594416123,
+          "net": 1.1250897594416123,
+          "ret": 0.03315212419931247,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7505994175588152,
+          "eligible": true,
+          "high_bound": 1.1250897594416123,
+          "low_bound": 1.1250897594416123,
+          "net": 1.1250897594416123,
+          "ret": 0.03315212419931247,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7505994175588152,
+          "eligible": true,
+          "high_bound": 1.1250897594416123,
+          "low_bound": 1.1250897594416123,
+          "net": 1.1250897594416123,
+          "ret": 0.03315212419931247,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7505994175588152,
+          "eligible": true,
+          "high_bound": 1.1250897594416123,
+          "low_bound": 1.1250897594416123,
+          "net": 1.1250897594416123,
+          "ret": 0.03315212419931247,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7505994175588152,
+          "eligible": true,
+          "high_bound": 1.1250897594416123,
+          "low_bound": 1.1250897594416123,
+          "net": 1.1250897594416123,
+          "ret": 0.03315212419931247,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 75059.94,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 3.315,
+      "expected_wealth_per_100k": 117712.17,
+      "experiment": "14_alt_convergence",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1250897594416123,
+      "net_wealth_per_100k": 112508.98,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "15_exclude_unreliable_valuation",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "16_strategic_integration",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "17_missing_or_stale_research",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "cash_only": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "do_nothing": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "high_confidence": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        },
+        "wait": {
+          "downside_wealth": 0.7647709502268583,
+          "eligible": true,
+          "high_bound": 1.1615762637718934,
+          "low_bound": 1.1615762637718934,
+          "net": 1.1615762637718934,
+          "ret": 0.042264389758607794,
+          "trades": 0,
+          "vol": 0.02261145254857891
+        }
+      },
+      "cash_conservation_ok": null,
+      "covariance_basis": "shared_covariance_matrix",
+      "covariance_fingerprint": "fcca19cbdd73bfc5",
+      "coverage_company_specific_issuers": 5,
+      "downside_wealth_per_100k": 76477.1,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 4.226,
+      "expected_wealth_per_100k": 122995.58,
+      "experiment": "18_pending_and_withdrawal",
+      "feasibility_status": "feasible_do_nothing",
+      "hhi": 0.0333,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "optimizer_method": "risk_budget",
+      "permits_blocked": {
+        "insufficient evidence": 61,
+        "investigate": 5
+      },
+      "rebalance_status": "no_action",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "tax_statuses": [],
+      "trades": 0,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 2.261
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.7634125037701623,
+          "eligible": true,
+          "high_bound": 1.7228105103863656,
+          "low_bound": 1.7228105103863656,
+          "net": 1.7228105103863656,
+          "trades": 1
+        },
+        "cash_only": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.6500727445439168,
+          "eligible": true,
+          "high_bound": 1.6659051382229344,
+          "low_bound": 1.6659051382229344,
+          "net": 1.6659051382229344,
+          "trades": 1
+        },
+        "wait": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        }
+      },
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0315,
+      "executed_trades": 1,
+      "expected_return_pct": 16.429,
+      "experiment": "19_controlled_actionable_low_cost",
+      "feasibility_status": "recommended",
+      "net_wealth_multiplier": 1.7228105103863656,
+      "net_wealth_per_100k": 172281.05,
+      "recommendation": "apply",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 9.426
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.5116475465031571,
+          "eligible": true,
+          "high_bound": 1.1546467556869062,
+          "low_bound": 1.1546467556869062,
+          "net": 1.1546467556869062,
+          "trades": 1
+        },
+        "cash_only": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.5428962478532074,
+          "eligible": true,
+          "high_bound": 1.3912499122773339,
+          "low_bound": 1.3912499122773339,
+          "net": 1.3912499122773339,
+          "trades": 1
+        },
+        "wait": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        }
+      },
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 10.0,
+      "experiment": "20_controlled_actionable_high_cost",
+      "feasibility_status": "feasible_do_nothing",
+      "net_wealth_multiplier": 1.6105100000000006,
+      "net_wealth_per_100k": 161051.0,
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 11.759
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 1.2256664994322228,
+          "eligible": true,
+          "high_bound": 2.359916151165962,
+          "low_bound": 2.359916151165962,
+          "net": 2.359916151165962,
+          "trades": 2
+        },
+        "cash_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "lower_turnover": {
+          "downside_wealth": 1.1082518757505666,
+          "eligible": true,
+          "high_bound": 1.8520692570158817,
+          "low_bound": 1.8520692570158817,
+          "net": 1.8520692570158817,
+          "trades": 2
+        },
+        "wait": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        }
+      },
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0625,
+      "executed_trades": 2,
+      "expected_return_pct": 45.0,
+      "experiment": "21_controlled_multiaccount_partial",
+      "feasibility_status": "recommended",
+      "net_wealth_multiplier": 2.359916151165962,
+      "net_wealth_per_100k": 235991.62,
+      "recommendation": "apply",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 11.393
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 1.2256664994322228,
+          "eligible": false,
+          "high_bound": 2.359916151165962,
+          "low_bound": 2.1946187096834184,
+          "net": 2.359916151165962,
+          "trades": 2
+        },
+        "cash_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "lower_turnover": {
+          "downside_wealth": 1.1082518757505666,
+          "eligible": false,
+          "high_bound": 1.8520692570158817,
+          "low_bound": 1.7872265696805334,
+          "net": 1.8520692570158817,
+          "trades": 2
+        },
+        "wait": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        }
+      },
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 22.5,
+      "experiment": "22_controlled_unknown_tax",
+      "feasibility_status": "feasible_do_nothing",
+      "net_wealth_multiplier": 1.4356293261718747,
+      "net_wealth_per_100k": 143562.93,
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 4.74
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.8146183458719134,
+          "eligible": true,
+          "high_bound": 1.076721994628906,
+          "low_bound": 1.076721994628906,
+          "net": 1.076721994628906,
+          "trades": 1
+        },
+        "cash_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.7621613399972638,
+          "eligible": true,
+          "high_bound": 1.2736956440871958,
+          "low_bound": 1.2736956440871958,
+          "net": 1.2736956440871958,
+          "trades": 2
+        },
+        "wait": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        }
+      },
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 22.5,
+      "experiment": "23_controlled_conflicting_cost",
+      "feasibility_status": "feasible_do_nothing",
+      "net_wealth_multiplier": 1.4356293261718747,
+      "net_wealth_per_100k": 143562.93,
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 4.74
+    }
+  ],
+  "invariant_failures": [],
+  "milestone": "7.3.2",
+  "mode": "offline_cached_research",
+  "privacy": "sanitized: percentages, wealth per 100,000 NAV and counts only; no balances/quantities/accounts/tax lots"
+}

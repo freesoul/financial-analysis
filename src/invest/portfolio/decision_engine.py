@@ -25,23 +25,27 @@ from ..redflags.portfolio_service import (
     DEFAULT_ANALYSES_DIR,
     DEFAULT_CACHE_DIR,
     _acquire_analyses,
+    _load_analysis_file,
     build_portfolio_report,
     resolve_positions,
 )
 from ..reporting.render import report_to_json
 from ..valuation.workbook import write_xlsx
 from .ai_review import adversarial_review
-from .concentration import analyse_concentration
+from .concentration import analyse_concentration, factor_exposure_by_asset
 from .costs import default_cost_profile, disposal_tax, holding_period_months, lot_gains, tax_rules
 from .counterfactuals import compare_alternatives
+from .coverage import coverage_report, expected_return_distribution
 from .decisions import build_decisions
 from .eligibility import action_permissions, calibrate_findings
+from .expected_returns import canonical_return_basis
 from .multiaccount import compute_trades
 from .optimizer import asset_class_targets, build_investable_base, optimize_portfolio
 from .research_decisions import decisions_for_issuer, load_decisions
 from .research_plan import research_plan
 from .security_assessment import build_security_assessment, market_baseline_assessment
-from .security_covariance import build_security_covariance, covariance_for_assets
+from .security_covariance import build_security_covariance, correlation_fingerprint, covariance_for_assets, stress_covariance
+from .strategic import equity_sleeve_constraints, implementation_gaps
 
 DEFAULT_OUT_DIR = Path(".cache/rebuild/portfolio")
 STALE_SESSION_DAYS = 3
@@ -78,17 +82,52 @@ def _parse_date(value):
     return None
 
 
-def _covariance_block(market_data: dict, base: dict, as_of: str | None) -> dict:
-    assets = []
-    for asset_id in base.get("investable_asset_ids") or []:
-        holding = (base.get("holdings") or {}).get(asset_id) or {}
-        listings = holding.get("listings") or []
-        listing_id = listings[0].get("listing_id") if listings else None
-        assets.append({"asset_id": asset_id, "symbol": holding.get("symbol"), "listing_id": listing_id})
+def _rekey_listing_covariance(result: dict, listing_to_asset: dict[str, str]) -> dict:
+    """Map a listing-level covariance result onto optimiser asset ids (first listing per asset)."""
+    est_order = result.get("asset_order") or []
+    cov = result.get("covariance") or []
+    keep = [(i, listing_to_asset[lid]) for i, lid in enumerate(est_order) if lid in listing_to_asset]
+    if not keep:
+        return {**result, "asset_order": [], "covariance": [], "missing_assets": []}
+    new_order = [asset for _, asset in keep]
+    idx = [i for i, _ in keep]
+    new_cov = [[cov[a][b] for b in idx] for a in idx]
+    return {**result, "asset_order": new_order, "covariance": new_cov}
+
+
+def _covariance_block(computed: dict, market_data: dict, base: dict, as_of: str | None) -> dict:
+    """Security-level covariance via the shared pairwise engine, mapped to the optimiser asset order.
+
+    The engine keys positions by ``issuer:<issuer_id>`` (or listing) in the computed portfolio; the
+    optimiser uses the same ``asset_id`` scheme, so the mapping is direct.  Securities the engine
+    cannot estimate receive a conservative proxy variance/correlation (never zero correlation).
+    """
     if not market_data:
         return {"status": "unavailable", "reason": "no market data supplied", "asset_order": [], "covariance": [], "missing_assets": []}
-    result = build_security_covariance(market_data, assets, as_of=as_of)
-    mapping = covariance_for_assets(result, base.get("investable_asset_ids") or [], 0.0225)
+    # The shared engine keys positions by their listing id. Map each optimiser asset_id (issuer:<id>
+    # or listing:<id>) to the listing-level asset that represents it (first investable listing).
+    listing_to_asset = {}
+    for asset_id in base.get("investable_asset_ids") or []:
+        holding = (base.get("holdings") or {}).get(asset_id) or {}
+        for listing in holding.get("listings") or []:
+            lid = listing.get("listing_id")
+            if lid and lid not in listing_to_asset:
+                listing_to_asset[lid] = asset_id
+                break
+    result = build_security_covariance(computed, market_data, assets=None, as_of=as_of)
+    # Re-key the engine's listing-level covariance onto optimiser asset ids.
+    result = _rekey_listing_covariance(result, listing_to_asset)
+    order = base.get("investable_asset_ids") or []
+    # Realistic proxy variance: average estimated variance (falls back to a 15%-vol default).
+    est = result.get("covariance") or []
+    est_order = result.get("asset_order") or []
+    if est:
+        idx = {aid: i for i, aid in enumerate(est_order)}
+        variances = [est[idx[a]][idx[a]] for a in est_order if a in idx]
+        proxy_var = (sum(variances) / len(variances)) if variances else 0.0225
+    else:
+        proxy_var = 0.0225
+    mapping = covariance_for_assets(result, order, proxy_var, proxy_variance=proxy_var)
     return {**result, **mapping, "asset_status": result.get("asset_status"), "correlation_extremes": result.get("correlation_extremes")}
 
 
@@ -151,6 +190,16 @@ def _nav_targets(base: dict, weights: dict[str, float], *, budget: float) -> dic
     return {asset_id: value / total * budget for asset_id, value in weights.items()}
 
 
+def _merge_cost_overrides(profiles: dict, overrides: dict | None) -> dict:
+    if not overrides:
+        return profiles
+    merged = {broker: dict(profile) for broker, profile in profiles.items()}
+    for broker, patch in overrides.items():
+        bucket = merged.setdefault(broker, dict(profiles.get("default") or {}))
+        bucket.update(patch)
+    return merged
+
+
 def _legacy_costs(computed: dict) -> dict:
     profiles = {}
     for account in (computed.get("accounts") or {}).values():
@@ -161,7 +210,12 @@ def _legacy_costs(computed: dict) -> dict:
 
 def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dict, *, as_of: str, jurisdiction: str) -> dict:
     rules = tax_rules(jurisdiction, as_of=as_of)
+    lots_by_key: dict[tuple[str, str, str], list[dict]] = {}
     lots_by_symbol: dict[str, list[dict]] = {}
+
+    def _lot_key(account_id, listing_id, symbol):
+        return (str(account_id or ""), str(listing_id or ""), str(symbol or "").upper())
+
     for position in computed.get("positions") or []:
         if position.get("nontradable"):
             continue
@@ -172,28 +226,59 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
         base_currency = _num(position.get("market_value_base"))
         per_unit = (cost_basis / quantity) if quantity and cost_basis is not None else None
         currency_price = (base_currency / quantity) if quantity and base_currency is not None else price
-        lots_by_symbol.setdefault(symbol, []).append(
-            {
-                "lot_id": position.get("lot_id"),
-                "quantity": quantity,
-                "cost_basis_per_unit": per_unit,
-                "acquisition_date": position.get("acquisition_date"),
-                "currency": position.get("currency"),
-                "market_price": currency_price,
-            }
-        )
+        # Never fabricate a true acquisition date from a snapshot: when the broker does not assert
+        # a true acquisition source, a snapshot-provided date cannot establish holding period.
+        acquisition_source = position.get("acquisition_source") or "snapshot"
+        lot = {
+            "lot_id": position.get("lot_id"),
+            "quantity": quantity,
+            "cost_basis_per_unit": per_unit,
+            "acquisition_date": position.get("acquisition_date"),
+            "acquisition_source": acquisition_source,
+            "currency": position.get("currency"),
+            "market_price": currency_price,
+        }
+        lots_by_key.setdefault(_lot_key(position.get("account_id"), position.get("listing_id"), symbol), []).append(lot)
+        lots_by_symbol.setdefault(symbol, []).append(lot)
     tax_rows = []
     for sell in trades.get("sells") or []:
         symbol = str(sell.get("symbol") or "").upper()
-        lots = lots_by_symbol.get(symbol) or []
+        key = _lot_key(sell.get("account_id"), sell.get("listing_id"), symbol)
+        lots = lots_by_key.get(key) or lots_by_symbol.get(symbol) or []
         if not lots:
-            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data"})
+            unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "insufficient lot data for disposal; tax not assumed zero"}
+            sell["tax"] = {"estimate": unknown, "lot_gains": None, "lot_selection": "fifo", "reason": "insufficient_lot_data"}
+            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information"})
             continue
-        price = lots[0].get("market_price") or sell.get("price")
-        gain = lot_gains(lots, sell.get("quantity") or 0.0, price)
-        months = [holding_period_months(lot.get("acquisition_date"), as_of) for lot in lots]
+        quantity = abs(_num(sell.get("quantity")) or 0.0)
+        value_base = abs(_num(sell.get("value_base")) or 0.0)
+        unit_base = (value_base / quantity) if quantity > 0 and value_base > 0 else (lots[0].get("market_price") or sell.get("price"))
+        if any(lot.get("cost_basis_per_unit") is None for lot in lots):
+            unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "cost basis missing for at least one tax lot; tax not assumed zero"}
+            sell["tax"] = {
+                "rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")},
+                "estimate": unknown,
+                "lot_gains": None,
+                "lot_selection": "fifo",
+                "reason": "insufficient_cost_basis",
+            }
+            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information"})
+            continue
+        gain = lot_gains(lots, quantity, unit_base)
+        months = [holding_period_months(lot.get("acquisition_date"), as_of, lot.get("acquisition_source")) for lot in lots]
         months = [m for m in months if m is not None]
         holding = min(months) if months else None
+        if not gain["fifo"]["covered"]:
+            unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "disposal exceeds documented lot quantity; uncovered gain tax not assumed zero"}
+            sell["tax"] = {
+                "rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")},
+                "estimate": unknown,
+                "lot_gains": gain,
+                "lot_selection": "fifo",
+                "reason": "insufficient_lot_quantity",
+            }
+            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information", "realized_gain": gain["fifo"]["realized_gain"]})
+            continue
         tax = disposal_tax(jurisdiction=jurisdiction, realized_gain=gain["fifo"]["realized_gain"], holding_months=holding, rules=rules)
         sell["tax"] = {"rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")}, "estimate": tax, "lot_gains": gain, "lot_selection": "fifo"}
         tax_rows.append({"symbol": symbol, "status": tax.get("status"), "tax": tax.get("tax"), "confidence": tax.get("confidence"), "realized_gain": gain["fifo"]["realized_gain"]})
@@ -232,6 +317,18 @@ def build_decision_report(
     skip_redflags: bool = False,
     redflag_report: dict | None = None,
     covariance: dict | None = None,
+    strategic_allocation: dict | None = None,
+    mode: str | None = None,
+    cost_profile_overrides: dict | None = None,
+    convergence_primary_case: str = "partial",
+    covariance_override: dict | None = None,
+    stress_correlation: float | None = None,
+    user_target=None,
+    refresh_tickers: list[str] | None = None,
+    force_refresh: bool = False,
+    max_workers: int = 4,
+    research_plan_result: dict | None = None,
+    research_execution: dict | None = None,
 ) -> dict:
     """Build the private 7.3 portfolio decision report."""
     as_of_text = as_of or computed.get("as_of") or datetime.now(UTC).date().isoformat()
@@ -239,7 +336,20 @@ def build_decision_report(
     constraints = dict(constraints or {})
     if high_confidence_only:
         constraints.setdefault("max_single_position", 0.15)
-    # 1. Reuse the 7.2E portfolio assessment for findings and cached analyses.
+    # 1. Reuse the 7.2E portfolio assessment for findings and cached analyses. When the unified
+    # analyzer supplies an executed research plan, its per-issuer outcomes are reused so the
+    # research engine is not run twice and the budget cap is not bypassed.
+    preacquired_outcomes = None
+    if research_execution is not None:
+        execution_analyses = research_execution.get("analyses") or {}
+        preacquired_outcomes = {}
+        for issuer_id, outcome in (research_execution.get("outcomes") or {}).items():
+            merged = dict(outcome or {})
+            if execution_analyses.get(issuer_id) is not None:
+                merged["analysis"] = execution_analyses[issuer_id]
+                merged.setdefault("source", "research_orchestration")
+                merged.setdefault("schema_status", "compatible")
+            preacquired_outcomes[issuer_id] = merged
     if skip_redflags and redflag_report is not None:
         redflags = redflag_report
     else:
@@ -251,35 +361,181 @@ def build_decision_report(
             ai_client=ai_client,
             budget_eur=budget_eur,
             offline=offline,
+            preacquired_outcomes=preacquired_outcomes,
         )
     per_issuer = redflags.get("per_issuer") or {}
     issued = redflags.get("issuers") or []
-    # 2. Acquire (or reuse cached) company analyses directly, keyed by issuer, so expected returns
-    # can be computed without duplicating the research pipeline. Reuses the exact 7.2E acquisition
-    # chain (cached library -> statements -> live analysis) and never re-runs valuation.
+    # 2. Acquire (or reuse cached) company analyses directly, keyed by issuer, reusing the exact
+    # 7.2E acquisition chain. The batch acquisition isolates every issuer so a single failure can
+    # NEVER discard the successes of the rest: a failure is classified and reported, and every
+    # successfully acquired analysis is preserved. When the unified analyzer supplies an executed
+    # research plan, its outcomes are reused instead of acquiring twice.
     eligible = []
-    outcomes = {}
+    outcomes_by_issuer = {}
+    acquisition_diagnostics = {"attempted": 0, "succeeded": 0, "failed": 0, "failures": [], "provider": "cached_analysis_library"}
     try:
         resolved_positions = resolve_positions(computed)
         eligible = [row for row in resolved_positions if row.get("research_eligible")]
-        outcomes = _acquire_analyses(
-            eligible,
-            analyses_dir=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
-            cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
-            as_of_text=as_of_text,
-            offline=offline,
-            ai_client=ai_client,
-            budget_eur=budget_eur,
-            skip_governance=True,
-            max_workers=1,
-        )
-    except Exception:  # pylint: disable=broad-except
-        outcomes = {}
-    outcomes_by_ticker = {}
+    except Exception as exc:  # pylint: disable=broad-except
+        eligible = []
+        resolved_positions = []
+        acquisition_diagnostics["failures"].append({"stage": "resolve_positions", "error_type": type(exc).__name__, "error": str(exc)[:300], "retryable": True})
+
+    def _failure_classification(outcome: dict) -> tuple[str, bool]:
+        schema_status = str(outcome.get("schema_status") or "").casefold()
+        limitation = str(outcome.get("limitation") or "")
+        rejection = str(outcome.get("rejection_reason") or "").casefold()
+        if schema_status in {"legacy", "legacy_schema"}:
+            return "legacy_schema", False
+        if schema_status in {"incompatible", "incompatible_schema", "unsupported", "invalid"}:
+            return "incompatible_schema", False
+        if schema_status == "superseded":
+            return "superseded_evidence", False
+        if "point_in_time" in rejection or "future" in rejection or ("as_of" in rejection and "later" in rejection):
+            return "point_in_time_refused", False
+        if "offline" in limitation.casefold():
+            return "unavailable_offline", True
+        if schema_status in {"stale", "stale_data"}:
+            return "stale_data", True
+        return "unavailable_or_refused", True
+
+    refresh_set = {str(item).strip().casefold() for item in (refresh_tickers or []) if str(item).strip()}
+    if research_execution is not None:
+        execution_analyses = research_execution.get("analyses") or {}
+        execution_rows = {str(row.get("issuer_id")): row for row in (research_execution.get("issuers") or []) if isinstance(row, dict)}
+        for row in eligible:
+            issuer_id = str(row.get("issuer_id"))
+            exec_row = execution_rows.get(issuer_id) or {}
+            outcome = dict((research_execution.get("outcomes") or {}).get(issuer_id) or {})
+            analysis = execution_analyses.get(issuer_id)
+            if analysis is not None:
+                outcome.update(
+                    {
+                        "analysis": analysis,
+                        "source": outcome.get("source") or outcome.get("source_label") or "research_orchestration",
+                        "cache_match_basis": outcome.get("cache_match_basis") or exec_row.get("cache_match_basis"),
+                        "schema_status": outcome.get("schema_status") or exec_row.get("schema_status") or "compatible",
+                        "analysis_as_of": outcome.get("analysis_as_of") or exec_row.get("analysis_as_of"),
+                        "auto_analyzed": outcome.get("source_label") == "live_analysis" or outcome.get("auto_analyzed", False),
+                    }
+                )
+            if outcome:
+                outcomes_by_issuer[issuer_id] = outcome
+    elif eligible:
+        acquired: dict = {}
+        refresh_rows = []
+        batch_rows = []
+        for row in eligible:
+            keys = {str(row.get(field) or "").strip().casefold() for field in ("issuer_id", "ticker", "symbol", "name", "issuer_name")}
+            if refresh_set and keys & refresh_set:
+                refresh_rows.append(row)
+            else:
+                batch_rows.append(row)
+        try:
+            if batch_rows:
+                acquired.update(
+                    _acquire_analyses(
+                        batch_rows,
+                        analyses_dir=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
+                        cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
+                        as_of_text=as_of_text,
+                        offline=offline,
+                        ai_client=ai_client,
+                        budget_eur=budget_eur,
+                        skip_governance=True,
+                        max_workers=max_workers,
+                        force_refresh=force_refresh,
+                    )
+                )
+            for row in refresh_rows:
+                single = _acquire_analyses(
+                    [row],
+                    analyses_dir=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
+                    cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
+                    as_of_text=as_of_text,
+                    offline=offline,
+                    ai_client=ai_client,
+                    budget_eur=budget_eur,
+                    skip_governance=True,
+                    max_workers=1,
+                    force_refresh=True,
+                )
+                acquired.update(single)
+        except Exception as exc:  # pylint: disable=broad-except
+            acquisition_diagnostics["failures"].append(
+                {
+                    "stage": "acquire_batch",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:300],
+                    "classification": _classify_acquisition_exception(exc)["classification"],
+                    "retryable": _classify_acquisition_exception(exc)["retryable"],
+                }
+            )
+        for row in eligible:
+            issuer_id = str(row.get("issuer_id"))
+            outcome = acquired.get(issuer_id) or {}
+            outcomes_by_issuer[issuer_id] = outcome
+
+    source_counts: dict[str, int] = {}
+    match_basis_counts: dict[str, int] = {}
+    schema_status_counts: dict[str, int] = {}
+    limitation_counts: dict[str, int] = {}
     for row in eligible:
-        outcome = outcomes.get(row.get("issuer_id"))
-        if outcome and outcome.get("analysis"):
-            outcomes_by_ticker[str(row.get("ticker") or row.get("symbol") or "").upper()] = outcome["analysis"]
+        acquisition_diagnostics["attempted"] += 1
+        issuer_id = str(row.get("issuer_id"))
+        outcome = outcomes_by_issuer.get(issuer_id) or {}
+        if outcome.get("analysis"):
+            acquisition_diagnostics["succeeded"] += 1
+            source = str(outcome.get("source") or "unknown")
+            source_counts[source] = source_counts.get(source, 0) + 1
+            basis = outcome.get("cache_match_basis")
+            if basis:
+                match_basis_counts[str(basis)] = match_basis_counts.get(str(basis), 0) + 1
+            schema_status = outcome.get("schema_status")
+            if schema_status:
+                schema_status_counts[str(schema_status)] = schema_status_counts.get(str(schema_status), 0) + 1
+            if outcome.get("auto_analyzed"):
+                acquisition_diagnostics["auto_analyzed"] = int(acquisition_diagnostics.get("auto_analyzed") or 0) + 1
+        else:
+            acquisition_diagnostics["failed"] += 1
+            classification, retryable = _failure_classification(outcome)
+            limitation = outcome.get("limitation") or outcome.get("reason")
+            if limitation:
+                lim_key = str(limitation)[:120]
+                limitation_counts[lim_key] = limitation_counts.get(lim_key, 0) + 1
+            acquisition_diagnostics["failures"].append(
+                {
+                    "issuer_id": row.get("issuer_id"),
+                    "ticker": row.get("ticker") or row.get("symbol"),
+                    "name": row.get("name") or row.get("issuer_name"),
+                    "nav": row.get("nav"),
+                    "stage": "acquire_none",
+                    "limitation": limitation,
+                    "rejection_reason": outcome.get("rejection_reason"),
+                    "schema_status": outcome.get("schema_status"),
+                    "cache_match_basis": outcome.get("cache_match_basis"),
+                    "retryable": retryable,
+                    "classification": classification,
+                }
+            )
+    acquisition_diagnostics["affected_nav"] = sum(float(f.get("nav") or 0.0) for f in acquisition_diagnostics["failures"])
+    acquisition_diagnostics["success_by_source"] = source_counts
+    acquisition_diagnostics["cache_match_basis_counts"] = match_basis_counts
+    acquisition_diagnostics["schema_status_counts"] = schema_status_counts
+    acquisition_diagnostics["failure_limitation_counts"] = limitation_counts
+    if research_plan_result is not None:
+        acquisition_diagnostics["research_plan"] = research_plan_result
+    if research_execution is not None:
+        acquisition_diagnostics["research_execution"] = {
+            "status": research_execution.get("status"),
+            "estimated_spent_eur": research_execution.get("estimated_spent_eur"),
+            "budget_eur": research_execution.get("budget_eur"),
+            "summary": research_execution.get("summary"),
+            "remaining_priorities": research_execution.get("remaining_priorities"),
+        }
+
+    # Issuer-id-keyed successful analyses (the stable key; tickers/names differ across sources).
+    analyses_by_issuer = {str(iid): outcome["analysis"] for iid, outcome in outcomes_by_issuer.items() if outcome and outcome.get("analysis")}
     # 2a. Build 7.3A assessments per issuer using the analysis embedded in the red-flag report.
     assessments = []
     positions_by_issuer: dict[str, list[dict]] = {}
@@ -290,17 +546,34 @@ def build_decision_report(
         issuer_id = str(issuer.get("issuer_id"))
         item = per_issuer.get(issuer_id) or {}
         listings = positions_by_issuer.get(issuer_id) or positions_by_issuer.get(str(issuer.get("symbol"))) or []
-        if not item.get("analysis_available"):
+        # Prefer an analysis *this* engine acquired (issuer-keyed), falling back to the red-flag
+        # report flag and the exported-analysis file. A success in our own acquisition is never
+        # discarded because the separate red-flag pass missed it (and vice versa).
+        analysis = analyses_by_issuer.get(issuer_id)
+        if analysis is None and research_execution is None:
+            # Point-in-time / refresh / offline orchestration decisions are authoritative: when a
+            # research execution was supplied, a deferred/refused/stale outcome must NOT be bypassed
+            # by reloading an arbitrary cached file.
+            analysis = _load_issuer_analysis(
+                redflags,
+                issuer_id,
+                cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
+                analyses_root=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
+                as_of_text=as_of_text,
+            )
+        if analysis is None and not item.get("analysis_available"):
             assessments.append(market_baseline_assessment(issuer, listings, baseline_return=baseline_return, base_currency=base_currency, reason="no current company analysis"))
             continue
-        analysis = _load_issuer_analysis(
-            redflags,
-            issuer_id,
-            cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
-            analyses_root=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
-            outcomes_by_ticker=outcomes_by_ticker,
+        assessment = build_security_assessment(
+            issuer,
+            analysis,
+            item,
+            listings,
+            portfolio_id=computed.get("portfolio_id"),
+            inflation=inflation,
+            base_currency=base_currency,
+            primary_case=convergence_primary_case,
         )
-        assessment = build_security_assessment(issuer, analysis, item, listings, portfolio_id=computed.get("portfolio_id"), inflation=inflation, base_currency=base_currency)
         assessments.append(assessment)
     # 2b. Eligibility/calibration and permissions.
     decisions_store = load_decisions(review_decisions_path)
@@ -312,11 +585,40 @@ def build_decision_report(
         permissions_by_issuer[issuer_id] = action_permissions(assessment, restricted=restricted, review_overrides=overrides)
     calibration = calibrate_findings(issued, per_issuer, total_nav=redflags.get("total_nav"), eligible_nav=redflags.get("research_eligible_nav"))
     # 3. Portfolio construction and optimization.
-    base = build_investable_base(computed, assessments, baseline_return=baseline_return)
-    cov = covariance if covariance is not None else _covariance_block(market_data or {}, base, as_of_text)
+    issuer_map = _issuer_map_from_resolved(computed, resolved_positions)
+    base = build_investable_base(computed, assessments, baseline_return=baseline_return, issuer_map=issuer_map)
+    # Strategic-allocation mode: keep it explicit; the equity sleeve bounds the security solve.
+    sleeve = equity_sleeve_constraints(base, strategic=strategic_allocation, mode=mode, user_target=user_target)
+    base["strategic_sleeve"] = sleeve
+    if sleeve.get("hard_mandate") and sleeve.get("equity_upper") is not None:
+        # Reduce the deployable equity budget to the strategic upper band if it is below the current.
+        equity_cap = float(sleeve.get("equity_upper") or 1.0)
+        base["strategic_equity_cap"] = min(equity_cap, float(base.get("current_investable_share_of_nav") or 0.0))
+    cov = covariance_override or (covariance if covariance is not None else _covariance_block(computed, market_data or {}, base, as_of_text))
     if cov.get("status") == "unavailable":
         cov = {**cov, "status": "unavailable"}
-    optimizer_result = optimize_portfolio(base, assessments, covariance=None if cov.get("status") == "unavailable" else cov, constraints=constraints, baseline_return=baseline_return)
+    if stress_correlation is not None and cov.get("covariance"):
+        cov = stress_covariance(cov, floor_correlation=float(stress_correlation))
+    # Translate security permissions into admissible weight bounds applied INSIDE the solve so the
+    # optimizer never proposes a target it cannot implement (blocked purchase, locked, restricted).
+    weight_bounds = _permission_weight_bounds(base, permissions_by_issuer)
+    factor_exposure = _factor_exposure_for_base(base, factor_analysis)
+    per_broker_cash = _per_broker_cash_weights(computed, _num(base.get("nav")) or 0.0)
+    restricted_assets = {asset_id for asset_id, holding in (base.get("holdings") or {}).items() if isinstance(holding, dict) and (holding.get("restricted") or holding.get("investable") is False)}
+    tradable_map = {asset_id: bool(holding.get("investable", True) and not holding.get("restricted")) for asset_id, holding in (base.get("holdings") or {}).items() if isinstance(holding, dict)}
+    optimizer_result = optimize_portfolio(
+        base,
+        assessments,
+        covariance=None if cov.get("status") == "unavailable" else cov,
+        constraints=constraints,
+        baseline_return=baseline_return,
+        weight_bounds=weight_bounds,
+        factor_exposure=factor_exposure,
+        strategic_sleeve=sleeve,
+        per_broker_cash=per_broker_cash,
+        restricted_assets=restricted_assets,
+        tradable=tradable_map,
+    )
     target_weights = optimizer_result["methods"].get((optimizer_result.get("recommended_method") or {}).get("method") or "current")["weights"] if optimizer_result.get("methods") else {}
     nav = _num(base.get("nav")) or 0.0
     # Target weights from the optimiser are fractions of NAV already; the optimiser budget is the
@@ -333,7 +635,7 @@ def build_decision_report(
         current_nav_weights,
         factor_analysis=factor_analysis,
         covariance_model={"asset_order": cov.get("asset_order") or [], "matrix": cov.get("covariance") or []} if cov.get("covariance") else None,
-        expected_returns={a: (r.get("expected_return") or 0.0) for a, r in _expected_map(assessments).items()},
+        expected_returns={a: (r.get("expected_return") or 0.0) for a, r in _expected_map(assessments, base).items()},
     )
     # 4. Multi-broker implementable trades. Purchases are only permitted for issuers whose
     # purchase action is permitted (or permitted under conditions); a blocked/manual-review/insufficient
@@ -350,67 +652,138 @@ def build_decision_report(
         issuer_id = holding.get("issuer_id")
         if issuer_id and str(issuer_id) in allowed_issuers:
             increase_allowed.add(asset_id)
-    expected_map = _expected_map(assessments)
+    expected_map = _expected_map(assessments, base)
     high_confidence_assets = set()
     for asset_id, holding in (base.get("holdings") or {}).items():
         issuer_id = holding.get("issuer_id")
-        if issuer_id and (expected_map.get(f"issuer:{issuer_id}") or {}).get("available"):
+        if issuer_id and (expected_map.get(f"issuer:{issuer_id}") or {}).get("company_specific"):
             high_confidence_assets.add(asset_id)
     actionable = bool(optimizer_result.get("actionable", True))
     no_sales = no_sales or contributions_only
-    if actionable:
-        trades = compute_trades(
+    expected_map_full = _expected_map(assessments, base)
+    covariance_model = {"asset_order": cov.get("asset_order") or [], "covariance": cov.get("covariance") or []}
+    current_inv = {aid: base.get("current_investable_weights", {}).get(aid, 0.0) for aid in (base.get("holdings") or {})}
+
+    def _trades_for(targets_weights):
+        if not actionable:
+            return {
+                "status": "no_action",
+                "reason": (optimizer_result.get("recommended_method") or {}).get("reason"),
+                "trades": [],
+                "sells": [],
+                "funded_buys": [],
+                "unfunded_buys": [],
+                "rejected": [],
+                "restricted_or_unsellable": [],
+                "warnings": ["no feasible actionable plan; no trades proposed"],
+                "cash": {},
+                "pending_orders": [],
+            }
+        return compute_trades(
             base,
-            full_targets if nav else {},
+            targets_weights if nav else {},
             computed,
             contributions=contributions,
             withdrawals=withdrawals,
-            cost_profiles=_legacy_costs(computed),
+            cost_profiles=_merge_cost_overrides(_legacy_costs(computed), cost_profile_overrides),
             no_sales=no_sales,
             high_confidence_only=high_confidence_only,
             high_confidence_set=high_confidence_assets & increase_allowed,
             allowed_increase_assets=increase_allowed,
         )
-    else:
-        # Infeasible mandate / no actionable plan: no trades are proposed.
-        trades = {
-            "status": "no_action",
-            "reason": (optimizer_result.get("recommended_method") or {}).get("reason"),
-            "trades": [],
-            "sells": [],
-            "funded_buys": [],
-            "unfunded_buys": [],
-            "rejected": [],
-            "restricted_or_unsellable": [],
-            "warnings": ["no feasible actionable plan; no trades proposed"],
-            "cash": {},
-            "pending_orders": [],
-        }
-    tax_block = _apply_tax_estimate(trades, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
-    # 5. Decisions, counterfactuals, AI review.
+
+    # Every alternative builds and costs its OWN implementable transaction plan, then is valued from the
+    # reconstructed post-trade portfolio NET of transaction + tax costs.
+    base_for_compare = dict(base, expected_returns=expected_map_full, contributions=contributions)
+    strategic_targets = None
+    if isinstance(strategic_allocation, dict):
+        strategic_targets = strategic_allocation.get("target_weights") or strategic_allocation.get("strategic_target_weights")
+    if isinstance(strategic_targets, dict) and strategic_targets:
+        base_for_compare["strategic_target_weights"] = strategic_targets
+
+    def _build_plan(targets):
+        plan = _trades_for(targets)
+        return _apply_tax_estimate(plan, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
+
     counterfactual = compare_alternatives(
-        base,
-        current_weights=current_nav_weights,
+        base_for_compare,
+        current_weights=current_inv,
         target_weights=full_targets,
         cash_weight=(base.get("cash_weight") or 0.0),
-        expected_returns=_expected_map(assessments),
-        trades=trades,
+        expected_returns=expected_map_full,
+        build_plan=_build_plan,
         constraints=constraints,
+        covariance=covariance_model,
+        nav=nav,
     )
-    preliminary = build_decisions(base, assessments, permissions_by_issuer, trades, target_weights=full_targets, portfolio_id=computed.get("portfolio_id"), as_of=as_of_text)
+    feasibility_status = optimizer_result.get("feasibility_status")
+    mandate_infeasible = optimizer_result.get("mandate_feasible") is False or str(feasibility_status or "").casefold() == "infeasible_mandate"
+    if mandate_infeasible:
+        prior_rec = dict(counterfactual.get("recommendation") or {})
+        counterfactual["recommendation"] = {
+            "selection": "do_nothing",
+            "status": "infeasible",
+            "reason_code": "infeasible_mandate",
+            "reason": "mandate is infeasible: "
+            + "; ".join(
+                str(item)
+                for item in (optimizer_result.get("mandate_infeasible_reasons") or optimizer_result.get("unsatisfied_mandatory_constraints") or ["no portfolio satisfies the hard constraints"])
+            )[:800],
+            "candidates": prior_rec.get("candidates") or {},
+            "rejections": prior_rec.get("rejections") or {},
+        }
+    selection = (counterfactual.get("recommendation") or {}).get("selection")
+    # The final proposed transactions must correspond to the SELECTED alternative.
+    selected_scenario = (counterfactual.get("alternatives") or {}).get(selection or "") or {}
+    effective_targets, effective_trades = _effective_plan(
+        selection=selection,
+        base=base,
+        full_targets=full_targets,
+        current_weights=current_inv,
+        cash_weight=(base.get("cash_weight") or 0.0),
+        trades_full=_build_plan(full_targets),
+        build_trades=_trades_for,
+        no_sales=no_sales,
+        selected_target_weights=selected_scenario.get("target_weights"),
+    )
+    trades = effective_trades
+    tax_block = _apply_tax_estimate(trades, base, computed, portfolio, as_of=as_of_text, jurisdiction=jurisdiction)
+    preliminary = build_decisions(base, assessments, permissions_by_issuer, trades, target_weights=effective_targets, portfolio_id=computed.get("portfolio_id"), as_of=as_of_text)
     ai_result = adversarial_review(assessments, preliminary.get("decisions") or [], ai_client=ai_client, budget_eur=budget_eur if not offline else 0.0)
     decisions = build_decisions(
         base,
         assessments,
         permissions_by_issuer,
         trades,
-        target_weights=full_targets,
+        target_weights=effective_targets,
         portfolio_id=computed.get("portfolio_id"),
         as_of=as_of_text,
         adversarial_review=ai_result.get("reviews") or None,
     )
     rp = research_plan(assessments, portfolio_nav=nav, permissions_by_issuer=permissions_by_issuer)
-    research = _research_block(assessments, rp)
+    relevant_by_class: dict[str, float] = {}
+    for holding in (base.get("holdings") or {}).values():
+        if not isinstance(holding, dict):
+            continue
+        asset_class = str(holding.get("asset_class") or "unknown").strip() or "unknown"
+        relevant_by_class[asset_class] = relevant_by_class.get(asset_class, 0.0) + float(holding.get("value_base") or 0.0)
+    if base.get("cash_weight") and nav:
+        relevant_by_class["cash"] = relevant_by_class.get("cash", 0.0) + float(base.get("cash_weight") or 0.0) * nav
+    coverage = coverage_report(
+        assessments,
+        base=base,
+        permissions_by_issuer=permissions_by_issuer,
+        decisions=decisions,
+        eligible_nav=redflags.get("research_eligible_nav"),
+        redflags=redflags,
+        positions=computed.get("positions"),
+        denominators={"relevant_asset_class_nav": relevant_by_class} if relevant_by_class else None,
+        as_of=as_of_text,
+    )
+    er_distribution = expected_return_distribution(assessments, optimizer_result)
+    research = _research_block(assessments, rp, coverage=coverage, acquisition_diagnostics=acquisition_diagnostics, er_distribution=er_distribution, counterfactual=counterfactual)
+    if research_plan_result is not None:
+        research["research_plan"] = research_plan_result
     return {
         "command": "decision-report",
         "view": "decision-report",
@@ -418,7 +791,7 @@ def build_decision_report(
         "as_of": as_of_text,
         "base_currency": base_currency,
         "report_metadata": {"what_if": bool(what_if), "contributions": contributions, "withdrawals": withdrawals, "brokers": brokers or ["ibkr", "etoro"], "jurisdiction": jurisdiction},
-        "summary": _summary_block(computations=computed, redflags=redflags, decisions=decisions, counterfactual=counterfactual, optimizer_result=optimizer_result),
+        "summary": _summary_block(computations=computed, redflags=redflags, decisions=decisions, counterfactual=counterfactual, optimizer_result=optimizer_result, coverage=coverage),
         "disclosures": _disclosures(portfolio, computed, as_of=as_of_text),
         "security_assessments": assessments,
         "eligibility": {
@@ -437,7 +810,21 @@ def build_decision_report(
                 "metadata": base.get("metadata"),
                 "excluded_holdings": base.get("excluded_holdings"),
             },
-            "covariance": {k: cov.get(k) for k in ("status", "n_observations", "shrinkage", "asset_order", "missing_assets", "substituted_assets", "psd", "basis")},
+            "covariance": {
+                **{k: cov.get(k) for k in ("status", "n_observations", "shrinkage", "asset_order", "missing_assets", "substituted_assets", "psd", "basis")},
+                "annualized": cov.get("annualized", True) if cov.get("covariance") else None,
+                "periods_per_year": cov.get("periods_per_year", 12) if cov.get("covariance") else None,
+                "units": "annualized_return_variance" if cov.get("covariance") else None,
+                "estimated_assets": cov.get("estimated_assets"),
+                "proxy_correlation": cov.get("proxy_correlation"),
+                "proxy_variance": cov.get("proxy_variance"),
+                "fingerprint": correlation_fingerprint(cov) if cov.get("covariance") else None,
+                "stressed": cov.get("stressed", False),
+                "floor_correlation": cov.get("floor_correlation"),
+                "original_fingerprint": cov.get("original_fingerprint"),
+                "changed_pairs": cov.get("changed_pairs"),
+            },
+            "stress_correlation": cov.get("floor_correlation") if cov.get("stressed") else None,
             "optimizer": {
                 "actionable": optimizer_result.get("actionable", False),
                 "recommended_method": optimizer_result.get("recommended_method"),
@@ -445,15 +832,31 @@ def build_decision_report(
                 "methods": _method_rows(base, optimizer_result),
                 "current_weights": optimizer_result.get("current_weights") if "current_weights" in optimizer_result else None,
                 "expected_returns": optimizer_result.get("expected_returns_used"),
+                "expected_return_rows": expected_map_full,
                 "optimality_diagnostics": optimizer_result.get("optimality_diagnostics"),
                 "covariance_notes": optimizer_result.get("covariance_notes"),
+                "feasibility_status": optimizer_result.get("feasibility_status"),
+                "mathematical_feasibility": optimizer_result.get("mathematical_feasibility"),
+                "economic_eligibility": optimizer_result.get("economic_eligibility"),
+                "implementation_feasibility": optimizer_result.get("implementation_feasibility"),
+                "recommendation_eligibility": optimizer_result.get("recommendation_eligibility"),
+                "mandate_feasible": optimizer_result.get("mandate_feasible"),
+                "mandate_infeasible_reasons": optimizer_result.get("mandate_infeasible_reasons"),
+                "mandatory_constraints_satisfied": optimizer_result.get("mandatory_constraints_satisfied"),
+                "unsatisfied_mandatory_constraints": optimizer_result.get("unsatisfied_mandatory_constraints"),
+                "authoritative_recommendation_eligible": optimizer_result.get("authoritative_recommendation_eligible"),
+                "constraint_enforcement": optimizer_result.get("constraint_enforcement"),
+                "pre_solve_conflicts": optimizer_result.get("pre_solve_conflicts"),
+                "strategic_mode": sleeve.get("mode"),
+                "strategic_integration_semantic": sleeve.get("integration_semantic"),
             },
             "concentration": concentration,
+            "strategic": {**sleeve, "implementation_gaps": implementation_gaps(base, sleeve)},
             "asset_class_targets": asset_class_targets(base, target_weights, cash_weight=(base.get("cash_weight") or 0.0)) if target_weights else None,
         },
         "rebalance": {
             "status": trades.get("status"),
-            "targets": _target_rows(base, full_targets, computed),
+            "targets": _target_rows(base, effective_targets, computed),
             "trades": trades,
             "unfunded_buys": trades.get("unfunded_buys") or [],
             "warnings": trades.get("warnings") or [],
@@ -476,22 +879,154 @@ def _method_rows(base: dict, optimizer_result: dict) -> dict:
             "cash_weight": result.get("cash_weight"),
             "turnover_vs_current": result.get("turnover_vs_current"),
             "constraints": result.get("constraints"),
+            "feasible": bool((result.get("constraints") or {}).get("feasible", result.get("feasible", False))),
+            "feasibility_status": result.get("feasibility_status") or ("feasible" if (result.get("constraints") or {}).get("feasible", result.get("feasible")) else "infeasible"),
+            "solution_status": result.get("solution_status"),
+            "mandate_feasible": result.get("mandate_feasible"),
+            "authoritative_recommendation_eligible": result.get("authoritative_recommendation_eligible"),
         }
     return rows
 
 
-def _expected_map(assessments: list[dict]) -> dict:
+def _classify_acquisition_exception(exc: Exception) -> dict:
+    """Classify an acquisition exception for diagnostics (retryability and likely cause)."""
+    text = str(exc).lower()
+    if isinstance(exc, (TimeoutError, ConnectionError)) or "timeout" in text or "connection" in text or "temporarily" in text:
+        return {"classification": "transient_network", "retryable": True}
+    if isinstance(exc, (FileNotFoundError, PermissionError)) or "no such file" in text or "permission denied" in text:
+        return {"classification": "io", "retryable": True}
+    if "rate limit" in text or "429" in text or "quota" in text:
+        return {"classification": "provider_rate_limit", "retryable": True}
+    if isinstance(exc, (ValueError, KeyError, TypeError)) or "parse" in text or "schema" in text:
+        return {"classification": "data_or_schema", "retryable": False}
+    return {"classification": "unexpected", "retryable": False}
+
+
+def _issuer_map_from_resolved(computed: dict, resolved_positions: list[dict]) -> dict[str, str]:
+    """Map raw position identifiers to the canonical issuer_id resolved by resolve_positions.
+
+    ``resolve_positions`` performs issuer identity resolution (ISIN/name/symbol aliases) while raw
+    ``computed`` positions usually lack ``issuer_id``. This reconstructs the listing/isin/symbol ->
+    issuer_id mapping so the investable base groups holdings by the SAME issuer used for research.
+    """
+    by_isin = {}
+    by_symbol = {}
+    by_name = {}
+    for row in resolved_positions or []:
+        iid = str(row.get("issuer_id") or "")
+        if not iid:
+            continue
+        if row.get("isin"):
+            by_isin[str(row.get("isin")).upper()] = iid
+        if row.get("symbol"):
+            by_symbol[str(row.get("symbol")).upper()] = iid
+        if row.get("ticker"):
+            by_symbol.setdefault(str(row.get("ticker")).upper(), iid)
+        for name_key in (row.get("name"), row.get("issuer_name")):
+            if name_key:
+                by_name[str(name_key).casefold()] = iid
+    mapping: dict[str, str] = {}
+    for position in computed.get("positions") or []:
+        iid = str(position.get("issuer_id") or "")
+        if not iid:
+            iid = by_isin.get(str(position.get("isin") or "").upper()) or by_symbol.get(str(position.get("symbol") or "").upper()) or by_name.get(str(position.get("name") or "").casefold()) or ""
+        if not iid:
+            continue
+        for key in (position.get("listing_id"), position.get("isin"), (str(position.get("symbol") or "").upper())):
+            if key:
+                mapping[str(key)] = iid
+    return mapping
+
+
+def _permission_weight_bounds(base: dict, permissions_by_issuer: dict[str, dict]) -> dict[str, dict]:
+    """Map action permissions to {lower, upper, locked} bounds on optimizable weight (fraction of NAV).
+
+    - restricted/inaccessible -> locked at current weight.
+    - purchase blocked (incl. requires_manual_review) -> upper = current weight (cannot add).
+    - sale blocked -> lower = current weight (cannot reduce); with a full lock, locked.
+    - permitted -> bounds handled by the global single-position cap (no override).
+    Assets without an assessment inherit the market-baseline path and are not purchase-eligible
+    (upper = current weight) so unresearched names never receive capital.
+    """
+    bounds: dict[str, dict] = {}
+    current = base.get("current_investable_weights") or {}
+    for asset_id, holding in (base.get("holdings") or {}).items():
+        if not holding.get("investable"):
+            continue
+        issuer_id = str(holding.get("issuer_id") or "")
+        cur = float(current.get(asset_id, 0.0))
+        perms = permissions_by_issuer.get(issuer_id) or {}
+        actions = perms.get("actions") or {}
+        if perms.get("restricted"):
+            bounds[asset_id] = {"lower": cur, "upper": cur, "locked": True, "reason": "restricted"}
+            continue
+        if not issuer_id or not actions:
+            # Unresearched/unassessed listing: keep at current weight, never add capital.
+            bounds[asset_id] = {"upper": cur, "reason": "no_purchase_permission"}
+            continue
+        increase_perm = (actions.get("increase_existing_position") or {}).get("permission")
+        reduce_perm = (actions.get("reduce_for_risk_management") or {}).get("permission")
+        if increase_perm not in {"permitted", "permitted_with_conditions"}:
+            bounds[asset_id] = {"upper": cur, "reason": f"purchase_{increase_perm or 'blocked'}"}
+        if reduce_perm == "blocked":
+            bounds.setdefault(asset_id, {})["lower"] = cur
+            bounds[asset_id]["reason"] = "sale_blocked"
+    return bounds
+
+
+def _expected_map(assessments: list[dict], base: dict | None = None, *, baseline_return: float = 0.05) -> dict:
+    """Asset-keyed expected returns covering *every* optimizable/covariance asset.
+
+    Each optimisable asset_id (``issuer:<id>`` or ``listing:<id>``) maps to a row carrying the
+    company-specific expected return when an assessment exists, otherwise the labelled market
+    baseline with its provenance and wide uncertainty.  A security never maps to a silent 0%:
+    a missing company return becomes an explicit ``market_baseline`` row, and the provenance is
+    preserved so downstream (counterfactuals, decisions) can distinguish it from researched names.
+    """
     out = {}
     by_issuer = {str(a.get("issuer_id")): a for a in assessments if a.get("issuer_id")}
     for issuer_id, assessment in by_issuer.items():
         bounded = assessment.get("expected_return_bounded") or {}
-        out[f"issuer:{issuer_id}"] = {
-            "expected_return": bounded.get("expected_return"),
-            "downside": bounded.get("downside"),
-            "upside": bounded.get("upside"),
-            "available": bool(bounded.get("available")),
-            "confidence": bounded.get("confidence"),
+        rate = bounded.get("expected_return")
+        # WP3 defence in depth: a withheld (non-publishable) point estimate is never
+        # served as a company-specific return, even if a stale bounded row claims one.
+        publishable_withheld = (assessment.get("eligibility") or {}).get("point_estimate_publishable") is False
+        served = bool(bounded.get("available") and rate is not None and bounded.get("basis") != "market_baseline_fallback" and not publishable_withheld)
+        served_row = {
+            "expected_return": rate if served else baseline_return,
+            "downside": bounded.get("downside") if served else baseline_return - 0.15,
+            "upside": bounded.get("upside") if served else baseline_return + 0.15,
+            "available": True,
+            "company_specific": served,
+            "basis": "company_valuation" if served else "market_baseline_fallback",
+            "return_basis": bounded.get("return_basis") if served else "generic_market_baseline",
+            "total_return_conditional": bounded.get("total_return_conditional") if served else False,
+            "distribution_available": bounded.get("distribution_available") if served else False,
+            "confidence": bounded.get("confidence") or "low",
         }
+        if served:
+            served_row["canonical_return_basis"] = bounded.get("canonical_return_basis") or canonical_return_basis(served_row)
+        else:
+            served_row["canonical_return_basis"] = "generic_market_baseline"
+        out[f"issuer:{issuer_id}"] = served_row
+    if base:
+        for asset_id in base.get("holdings") or {}:
+            if asset_id in out:
+                continue
+            # No company assessment: explicit baseline, wide uncertainty, labelled provenance.
+            out[asset_id] = {
+                "expected_return": baseline_return,
+                "downside": baseline_return - 0.15,
+                "upside": baseline_return + 0.15,
+                "available": True,
+                "company_specific": False,
+                "basis": "market_baseline_fallback",
+                "return_basis": "generic_market_baseline",
+                "canonical_return_basis": "generic_market_baseline",
+                "total_return_conditional": False,
+                "distribution_available": False,
+                "confidence": "low",
+            }
     return out
 
 
@@ -516,8 +1051,12 @@ def _target_rows(base: dict, nav_targets: dict, computed: dict) -> list[dict]:
     return rows
 
 
-def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, analyses_root: Path, outcomes_by_ticker: dict | None = None) -> dict | None:
-    """Return an acquired analysis for the issuer, falling back to the exported analysis file."""
+def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, analyses_root: Path, outcomes_by_ticker: dict | None = None, as_of_text: str | None = None) -> dict | None:
+    """Return an acquired analysis for the issuer, falling back to the exported analysis file.
+
+    Only used when no research orchestration execution was supplied; still refuses future-dated
+    (non-point-in-time) documents.
+    """
     ticker = None
     for issuer in redflags.get("issuers") or []:
         if str(issuer.get("issuer_id")) == issuer_id:
@@ -536,54 +1075,139 @@ def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, a
     ]
     for path in path_options:
         if path.is_file():
-            try:
-                import json  # pylint: disable=import-outside-toplevel
-
-                return json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            analysis = _load_analysis_file(path)
+            if analysis is None:
                 continue
+            if as_of_text:
+                doc_as_of = analysis.get("as_of") or analysis.get("analysis_as_of")
+                if not doc_as_of and isinstance(analysis.get("point_in_time"), dict):
+                    doc_as_of = analysis["point_in_time"].get("requested_as_of") or analysis["point_in_time"].get("as_of")
+                if doc_as_of and str(doc_as_of)[:10] > str(as_of_text)[:10]:
+                    continue
+            return analysis
     return None
 
 
-def _research_block(assessments: list[dict], rp: dict) -> dict:
-    coverage = {
-        "company_diagnostics": 0,
-        "independent_valuation": 0,
-        "expected_returns": 0,
-        "management_assessment": 0,
-        "economic_dependencies": 0,
-        "investment_eligibility": 0,
-        "tax_lot_information": None,
-        "implementable_rebalance_decisions": 0,
+def _factor_exposure_for_base(base: dict, factor_analysis: dict | None) -> dict[str, dict[str, float]] | None:
+    """Map listing-level factor exposures onto optimiser asset ids (qualified by available data)."""
+    raw = factor_exposure_by_asset(factor_analysis or {})
+    if not raw:
+        return None
+    mapped: dict[str, dict[str, float]] = {}
+    for asset_id, holding in (base.get("holdings") or {}).items():
+        totals: dict[str, float] = {}
+        for listing in holding.get("listings") or []:
+            listing_id = str(listing.get("listing_id") or "")
+            for factor, value in (raw.get(listing_id) or {}).items():
+                totals[factor] = totals.get(factor, 0.0) + float(value or 0.0)
+        if totals:
+            mapped[str(asset_id)] = totals
+    return mapped or None
+
+
+def _per_broker_cash_weights(computed: dict, nav: float) -> dict[str, float] | None:
+    """Account-level cash reserves expressed as NAV weights for constraint enforcement."""
+    if nav <= 0:
+        return None
+    try:
+        from .multiaccount import available_cash_by_account  # pylint: disable=import-outside-toplevel
+
+        buckets = available_cash_by_account(computed)
+    except Exception:  # pylint: disable=broad-except
+        return None
+    weights = {}
+    for account_id, bucket in (buckets or {}).items():
+        available = float((bucket or {}).get("available_base") or 0.0)
+        weights[str(account_id)] = available / nav
+    return weights or None
+
+
+def _research_block(
+    assessments: list[dict],
+    rp: dict,
+    *,
+    coverage: dict | None = None,
+    acquisition_diagnostics: dict | None = None,
+    er_distribution: dict | None = None,
+    counterfactual: dict | None = None,
+) -> dict:
+    coverage = coverage or {}
+    capabilities = coverage.get("capabilities") or {}
+    counterfactual = counterfactual or {}
+    provenance = counterfactual.get("expected_return_provenance") or counterfactual.get("return_basis_provenance")
+    if provenance is None:
+        provenance = ((counterfactual.get("alternatives") or {}).get("do_nothing") or {}).get("return_basis_provenance")
+    out = {
+        "issuers": coverage.get("issuers_assessed") or len(assessments),
+        "capabilities_by_issuer_and_nav": capabilities,
+        "company_specific_expected_return": coverage.get("company_specific_expected_return"),
+        "baseline_or_missing_expected_return": coverage.get("baseline_or_missing_expected_return"),
+        "expected_return_distribution": er_distribution,
+        "expected_return_provenance": provenance,
+        "return_basis_provenance": provenance,
+        "acquisition_diagnostics": acquisition_diagnostics,
+        "priority": (rp.get("research_priority") or [])[:15],
+        "unresolved_holdings": rp.get("unresolved_holdings"),
+        "blocked_decision_count": rp.get("blocked_decision_count"),
+        "coverage_denominators": coverage.get("denominators"),
+        "denominator_navs": coverage.get("denominator_navs"),
+        "coverage_funnel": coverage.get("coverage_funnel"),
+        "per_issuer_coverage": coverage.get("per_issuer_funnel"),
+        "per_instrument_coverage": coverage.get("per_instrument_funnel"),
+        "missing_coverage_root_causes": coverage.get("root_causes") or coverage.get("missing_coverage_root_causes"),
+        "secondary_coverage_root_causes": coverage.get("secondary_root_causes"),
+        "capability_readiness": coverage.get("capability_readiness"),
+        "unresolved_coverage_holdings": coverage.get("unresolved_holdings"),
+        "note": "Each capability is reported by issuer count and NAV independently; a generic market baseline is not counted as company-specific research. Missing coverage is not treated as healthy.",
     }
-    total = len(assessments)
-    for assessment in assessments:
-        components = assessment.get("components") or {}
-        if (components.get("financial_performance") or {}).get("state") == "available":
-            coverage["company_diagnostics"] += 1
-        if (components.get("intrinsic_valuation") or {}).get("state") == "available":
-            coverage["independent_valuation"] += 1
-        if (assessment.get("expected_return_bounded") or {}).get("available"):
-            coverage["expected_returns"] += 1
-        if (components.get("management_integrity") or {}).get("state") == "available":
-            coverage["management_assessment"] += 1
-        if (components.get("economic_exposure") or {}).get("state") == "available":
-            coverage["economic_dependencies"] += 1
-        if (assessment.get("eligibility") or {}).get("eligible_for_portfolio_risk_analysis"):
-            coverage["investment_eligibility"] += 1
-    coverage["issuers"] = total
-    out = {key: (round(value / total, 4) if isinstance(value, int) and key != "issuers" else value) for key, value in coverage.items()}
-    out["issuers"] = total
-    out["priority"] = (rp.get("research_priority") or [])[:15]
-    out["unresolved_holdings"] = rp.get("unresolved_holdings")
-    out["blocked_decision_count"] = rp.get("blocked_decision_count")
-    out["note"] = "Coverage is reported separately per category; missing coverage is not treated as healthy."
     return out
 
 
-def _summary_block(*, computations: dict, redflags: dict, decisions: dict, counterfactual: dict, optimizer_result: dict) -> dict:
+def _effective_plan(
+    *, selection: str | None, base: dict, full_targets: dict, current_weights: dict, cash_weight: float, trades_full: dict, build_trades, no_sales: bool, selected_target_weights: dict | None = None
+) -> tuple[dict, dict]:
+    """Return the effective target weights and trades for the counterfactual-selected alternative.
+
+    Guarantees the reported transactions match the final recommendation: do_nothing/wait ->
+    no trades; deferred_pending_research -> no trades (retained pending research);
+    lower_turnover -> 50% blend of current and full target; contributions_only -> current
+    weights with the trade engine deploying only contributions/available cash;
+    risk_reduction_only/strategic_adjustment -> the selected alternative's own target when
+    supplied; high_confidence/cash_only/apply -> the plan consistent with that alternative.
+    An infeasible full plan falls back to do_nothing.
+    """
+    if selection in {None, "do_nothing", "wait", "deferred_pending_research"}:
+        no_action = {
+            "status": "no_action",
+            "reason": f"counterfactual recommendation: {selection or 'do_nothing'}",
+            "trades": [],
+            "sells": [],
+            "funded_buys": [],
+            "unfunded_buys": [],
+            "rejected": [],
+            "restricted_or_unsellable": [],
+            "warnings": [],
+            "cash": trades_full.get("cash") or {},
+            "pending_orders": trades_full.get("pending_orders") or [],
+        }
+        return dict(current_weights), no_action
+    if selection == "lower_turnover":
+        blended = {aid: 0.5 * (current_weights.get(aid, 0.0) + full_targets.get(aid, 0.0)) for aid in set(current_weights) | set(full_targets)}
+        return blended, build_trades(blended)
+    # Alternatives with their own stored target weights (high_confidence subset, cash/contribution
+    # deployment, risk reduction, strategic adjustment) must execute exactly that target.
+    if selection in {"cash_only", "contributions_only", "high_confidence", "risk_reduction_only", "strategic_adjustment"} and isinstance(selected_target_weights, dict):
+        return dict(selected_target_weights), build_trades(selected_target_weights)
+    if selection in {"cash_only", "contributions_only"}:
+        return dict(current_weights), build_trades(current_weights)
+    return dict(full_targets), trades_full
+
+
+def _summary_block(*, computations: dict, redflags: dict, decisions: dict, counterfactual: dict, optimizer_result: dict, coverage: dict | None = None) -> dict:
     by_class = decisions.get("by_classification") or {}
     totals = computations.get("totals") or {}
+    enforcement = optimizer_result.get("constraint_enforcement") or {}
+    coverage = coverage or {}
     return {
         "nav": totals.get("total_net_assets"),
         "available_cash": totals.get("available_cash"),
@@ -591,16 +1215,30 @@ def _summary_block(*, computations: dict, redflags: dict, decisions: dict, count
         "research_eligible_nav": redflags.get("research_eligible_nav"),
         "recommended_method": (optimizer_result.get("recommended_method") or {}).get("method"),
         "counterfactual_selection": (counterfactual.get("recommendation") or {}).get("selection"),
+        "counterfactual_status": (counterfactual.get("recommendation") or {}).get("status"),
+        "counterfactual_reason_code": (counterfactual.get("recommendation") or {}).get("reason_code"),
+        "expected_return_provenance": counterfactual.get("expected_return_provenance") or counterfactual.get("return_basis_provenance"),
         "by_classification": by_class,
         "actionable_issuers": by_class.get("increase", 0) + by_class.get("reduce", 0) + by_class.get("exit", 0),
         "manual_review_issuers": by_class.get("investigate", 0),
         "insufficient_evidence_issuers": by_class.get("insufficient evidence", 0),
+        "mandate_feasible": optimizer_result.get("mandate_feasible"),
+        "feasibility_status": optimizer_result.get("feasibility_status"),
+        "mandatory_constraints_satisfied": optimizer_result.get("mandatory_constraints_satisfied"),
+        "authoritative_recommendation_eligible": optimizer_result.get("authoritative_recommendation_eligible"),
+        "constraint_enforcement_statuses": {k: (v or {}).get("status") if isinstance(v, dict) else v for k, v in enforcement.items()} if isinstance(enforcement, dict) else None,
+        "coverage_denominators": coverage.get("denominators"),
+        "coverage_root_causes": coverage.get("root_causes") or coverage.get("missing_coverage_root_causes"),
     }
 
 
 def _disclosures(portfolio: dict, computations: dict, *, as_of: str) -> dict:
     from .multiaccount import available_cash_by_account  # pylint: disable=import-outside-toplevel
 
+    data_quality = computations.get("data_quality") or {}
+    errors = data_quality.get("errors") or []
+    fx_errors = [row for row in errors if isinstance(row, dict) and str(row.get("type") or "").lower() == "missing_fx_rate"]
+    fx_currencies = sorted({str(row.get("currency")) for row in fx_errors if row.get("currency")})
     return {
         "stale_broker_sessions": _stale_sessions(portfolio, as_of),
         "stale_prices": _stale_prices(computations, as_of),
@@ -608,7 +1246,22 @@ def _disclosures(portfolio: dict, computations: dict, *, as_of: str) -> dict:
         "tax_lot_coverage": _lot_coverage(computations),
         "restricted_assets": _portfolio_restricted(computations),
         "cash_by_account": available_cash_by_account(computations),
-        "note": "Stale sessions/prices, missing transaction history and incomplete tax-lot data are disclosed explicitly; no decision is pretended executable when an input is stale or missing.",
+        "fx_conversion": {
+            "status": "incomplete" if fx_errors else "ok",
+            "missing_fx_error_count": len(fx_errors),
+            "currencies": fx_currencies,
+            "data_quality_status": data_quality.get("status"),
+            "note": (
+                "Some base-currency values were excluded because no point-in-time FX rate was available; NAV/weights cover included lots only. Supply --market-data or populate document FX rates."
+                if fx_errors
+                else "All included lots cash were converted with available FX rates."
+            ),
+        },
+        "note": (
+            "Stale sessions/prices, missing FX conversion, missing transaction history and incomplete "
+            "tax-lot data are disclosed explicitly; no decision is pretended executable when an input is "
+            "stale or missing."
+        ),
     }
 
 
@@ -696,21 +1349,42 @@ def render_decision_markdown(report: dict, *, view: str = "decision-report") -> 
     counterfactual = report.get("counterfactuals") or {}
     lines.extend(
         _table(
-            ["Alternative", "Expected return", "Downside", "Volatility", "HHI", "Cost"],
+            ["Alternative", "Return(covered)", "Unresolved", "Wealth net", "Downside", "Vol", "HHI", "Eligible"],
             [
                 [
                     name,
-                    _cell(s.get("expected_annual_return")),
+                    _cell(s.get("expected_annual_return_on_covered")),
+                    _cell(s.get("unresolved_weight")),
+                    _cell(s.get("wealth_after_known_taxes") if s.get("recommendation_eligible", True) else s.get("conditional_net_wealth_low")),
                     _cell(s.get("downside_annual_return")),
                     _cell(s.get("volatility")),
                     _cell((s.get("concentration") or {}).get("hhi")),
-                    _cell(s.get("estimated_cost_base")),
+                    _cell(s.get("recommendation_eligible")),
                 ]
                 for name, s in (counterfactual.get("alternatives") or {}).items()
             ],
         )
     )
-    lines.extend(["", f"Recommendation: **{(counterfactual.get('recommendation') or {}).get('selection')}** — {(counterfactual.get('recommendation') or {}).get('reason')}", ""])
+    _rec = counterfactual.get("recommendation") or {}
+    lines.extend(["", f"Recommendation: **{_rec.get('selection')}** ({_rec.get('status')}{'; ' + str(_rec.get('reason_code')) if _rec.get('reason_code') else ''}) — {_rec.get('reason')}", ""])
+    _provenance = counterfactual.get("expected_return_provenance") or {}
+    if _provenance:
+        lines.append(
+            "Expected-return provenance (weight fractions): "
+            + ", ".join(
+                f"{key}={_provenance.get(key)}"
+                for key in (
+                    "company_specific_financial_research_weight_fraction",
+                    "asset_class_assumptions_weight_fraction",
+                    "generic_fallback_weight_fraction",
+                    "cash_assumptions_weight_fraction",
+                    "unresolved_exposures_weight_fraction",
+                )
+                if _provenance.get(key) is not None
+            )
+            + ". Generic fallback is not company-specific research."
+        )
+        lines.append("")
     lines.extend(["## Hidden economic concentration", ""])
     concentration = (report.get("portfolio_construction") or {}).get("concentration") or {}
     factor_rows = concentration.get("factor_exposure") or []

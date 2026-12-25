@@ -1,0 +1,3280 @@
+{
+  "as_of": "2026-12-25",
+  "experiments": [
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "1_current_vs_itself",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "2_no_trading",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "3_existing_policy",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 0,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "4_cached_research_only",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 0,
+      "plan_estimated_cost_eur": 0,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 0,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "ai_calls": 0,
+      "budget_eur": 0.5,
+      "classification": "real_portfolio",
+      "completed": 24,
+      "deferred_budget": 28,
+      "estimated_spent_eur": 0.400671,
+      "execution_status": "budget_exhausted",
+      "experiment": "5_budget_limited_incremental_research",
+      "failed_or_empty": 3,
+      "network_calls": 0,
+      "remaining_priorities": 28,
+      "success_preserved": true,
+      "within_budget": true
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "6_strategic_soft_preference",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": true,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.0,
+        1.0
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "soft_preference",
+      "strategy_mode": "strategic_soft_preference",
+      "strategy_semantic": "strategic_allocation_soft_preference",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 9,
+        "partially_enforced": 3
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "7_strategic_hard_mandate",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": true,
+      "is_soft_preference": false,
+      "mandate_feasible": true,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.5,
+        0.7
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "feasible",
+      "strategy_mode": "implement_strategic_allocation",
+      "strategy_semantic": "strategic_allocation_hard_mandate",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": false,
+      "authoritative_recommendation_eligible_flag": false,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 9,
+        "partially_enforced": 3
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "8_impossible_mandate",
+      "feasibility_status": "infeasible_mandate",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": true,
+      "is_soft_preference": false,
+      "mandate_feasible": false,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "infeasible_mandate",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "infeasible",
+      "strategy_equity_band": [
+        1.0,
+        1.0
+      ],
+      "strategy_gap_count": 1,
+      "strategy_mandate_status": "infeasible",
+      "strategy_mode": "user_specified_target",
+      "strategy_semantic": "user_specified_target_allocation",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "classification": "controlled_fixture",
+      "executed_trades": 0,
+      "experiment": "9_restricted_asset_present",
+      "investable_fraction_of_accounting_nav": 0.961892,
+      "restricted_deployed_or_traded": false,
+      "restricted_excluded_from_investable_nav": true,
+      "restricted_value_pct_nav": 3.8108
+    },
+    {
+      "blocked_security_cannot_be_increased": true,
+      "blocked_security_increase_permission": "blocked",
+      "blocked_security_traded": 0,
+      "classification": "real_portfolio_plus_controlled_gate",
+      "critical_gate_applied": true,
+      "experiment": "10_critical_red_flag_present"
+    },
+    {
+      "classification": "real_portfolio",
+      "experiment": "11_manual_review_security",
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "manual_review_not_actioned": true,
+      "selection": "do_nothing"
+    },
+    {
+      "baseline_or_missing_issuers": 59,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "experiment": "12_missing_company_valuation",
+      "missing_or_withheld_valuation_issuers": 67,
+      "missing_valuation_not_company_specific": true
+    },
+    {
+      "classification": "controlled_fixture",
+      "diagnostic_cannot_drive_authoritative_decision": true,
+      "expected_return_available": false,
+      "expected_return_company_specific": false,
+      "experiment": "13_diagnostic_only_valuation",
+      "increase_permission": "requires_manual_review",
+      "intrinsic_valuation_state": "unavailable",
+      "return_basis": "missing",
+      "valuation_optimization_permission": "blocked"
+    },
+    {
+      "classification": "controlled_fixture",
+      "experiment": "14_price_only_vs_total_return_incompatibility",
+      "provenance_weight_fractions": {
+        "asset_class_assumptions": 0.0,
+        "cash_assumptions": 0.0,
+        "company_specific_financial_research": 1.0,
+        "generic_fallback": 0.0,
+        "unresolved_exposures": 0.0
+      },
+      "reason_code": "incompatible_return_bases",
+      "selection": "do_nothing",
+      "status": "withheld_incompatible_return_bases",
+      "withheld_incompatible_bases": true
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 1.2256664994322228,
+          "eligible": false,
+          "high_bound": 2.359916151165962,
+          "low_bound": 2.1946187096834184,
+          "net": 2.359916151165962,
+          "trades": 2
+        },
+        "cash_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "contributions_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "deferred_pending_research": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 1.2256664994322228,
+          "eligible": false,
+          "high_bound": 2.359916151165962,
+          "low_bound": 2.1946187096834184,
+          "net": 2.359916151165962,
+          "trades": 2
+        },
+        "lower_turnover": {
+          "downside_wealth": 1.1082518757505666,
+          "eligible": false,
+          "high_bound": 1.8520692570158817,
+          "low_bound": 1.7872265696805334,
+          "net": 1.8520692570158817,
+          "trades": 2
+        },
+        "risk_reduction_only": {
+          "downside_wealth": 1.0209438563530375,
+          "eligible": false,
+          "high_bound": 1.435539599338989,
+          "low_bound": 1.4104160861309811,
+          "net": 1.435539599338989,
+          "trades": 1
+        },
+        "strategic_adjustment": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        },
+        "wait": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.4356293261718747,
+          "low_bound": 1.4356293261718747,
+          "net": 1.4356293261718747,
+          "trades": 0
+        }
+      },
+      "all_alternatives_full": {
+        "apply": {
+          "conditional_net_wealth_high": 2.359916151165962,
+          "conditional_net_wealth_low": 2.1946187096834184,
+          "executed_trades": 2,
+          "expected_cost_fraction_base": 0.000625,
+          "recommendation_eligible": false,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.16666666666666666
+        },
+        "cash_only": {
+          "conditional_net_wealth_high": 1.4356293261718747,
+          "conditional_net_wealth_low": 1.4356293261718747,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "contributions_only": {
+          "conditional_net_wealth_high": 1.4356293261718747,
+          "conditional_net_wealth_low": 1.4356293261718747,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "deferred_pending_research": {
+          "conditional_net_wealth_high": 1.4356293261718747,
+          "conditional_net_wealth_low": 1.4356293261718747,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "do_nothing": {
+          "conditional_net_wealth_high": 1.4356293261718747,
+          "conditional_net_wealth_low": 1.4356293261718747,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "high_confidence": {
+          "conditional_net_wealth_high": 2.359916151165962,
+          "conditional_net_wealth_low": 2.1946187096834184,
+          "executed_trades": 2,
+          "expected_cost_fraction_base": 0.000625,
+          "recommendation_eligible": false,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.16666666666666666
+        },
+        "lower_turnover": {
+          "conditional_net_wealth_high": 1.8520692570158817,
+          "conditional_net_wealth_low": 1.7872265696805334,
+          "executed_trades": 2,
+          "expected_cost_fraction_base": 0.0003125,
+          "recommendation_eligible": false,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.08333333333333333
+        },
+        "risk_reduction_only": {
+          "conditional_net_wealth_high": 1.435539599338989,
+          "conditional_net_wealth_low": 1.4104160861309811,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 6.25e-05,
+          "recommendation_eligible": false,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.041666666666666664
+        },
+        "strategic_adjustment": {
+          "conditional_net_wealth_high": 1.4356293261718747,
+          "conditional_net_wealth_low": 1.4356293261718747,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "wait": {
+          "conditional_net_wealth_high": 1.4356293261718747,
+          "conditional_net_wealth_low": 1.4356293261718747,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        }
+      },
+      "apply_conditional_high": 2.359916151165962,
+      "apply_conditional_low": 2.1946187096834184,
+      "apply_recommendation_eligible": false,
+      "apply_unknown_tax_fraction": 0.16666666666666666,
+      "classification": "controlled_fixture",
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 22.5,
+      "experiment": "15_unknown_material_tax_liability",
+      "feasibility_status": "feasible_do_nothing",
+      "net_wealth_multiplier": 1.4356293261718747,
+      "net_wealth_per_100k": 143562.93,
+      "reason_code": "material_unknown_tax_requires_review",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "unknown_tax_not_silently_ignored": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 4.74
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 0.5116475465031571,
+          "eligible": true,
+          "high_bound": 1.1546467556869062,
+          "low_bound": 1.1546467556869062,
+          "net": 1.1546467556869062,
+          "trades": 1
+        },
+        "cash_only": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "contributions_only": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "deferred_pending_research": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 0.5116475465031571,
+          "eligible": true,
+          "high_bound": 1.1546467556869062,
+          "low_bound": 1.1546467556869062,
+          "net": 1.1546467556869062,
+          "trades": 1
+        },
+        "lower_turnover": {
+          "downside_wealth": 0.5428962478532074,
+          "eligible": true,
+          "high_bound": 1.3912499122773339,
+          "low_bound": 1.3912499122773339,
+          "net": 1.3912499122773339,
+          "trades": 1
+        },
+        "risk_reduction_only": {
+          "downside_wealth": 0.5375172448120118,
+          "eligible": true,
+          "high_bound": 1.3337536224687936,
+          "low_bound": 1.3337536224687936,
+          "net": 1.3337536224687936,
+          "trades": 1
+        },
+        "strategic_adjustment": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        },
+        "wait": {
+          "downside_wealth": 0.5506071017456053,
+          "eligible": true,
+          "high_bound": 1.6105100000000006,
+          "low_bound": 1.6105100000000006,
+          "net": 1.6105100000000006,
+          "trades": 0
+        }
+      },
+      "all_alternatives_full": {
+        "apply": {
+          "conditional_net_wealth_high": 1.1546467556869062,
+          "conditional_net_wealth_low": 1.1546467556869062,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.33,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "cash_only": {
+          "conditional_net_wealth_high": 1.6105100000000006,
+          "conditional_net_wealth_low": 1.6105100000000006,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "contributions_only": {
+          "conditional_net_wealth_high": 1.6105100000000006,
+          "conditional_net_wealth_low": 1.6105100000000006,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "deferred_pending_research": {
+          "conditional_net_wealth_high": 1.6105100000000006,
+          "conditional_net_wealth_low": 1.6105100000000006,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "do_nothing": {
+          "conditional_net_wealth_high": 1.6105100000000006,
+          "conditional_net_wealth_low": 1.6105100000000006,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "high_confidence": {
+          "conditional_net_wealth_high": 1.1546467556869062,
+          "conditional_net_wealth_low": 1.1546467556869062,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.33,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "lower_turnover": {
+          "conditional_net_wealth_high": 1.3912499122773339,
+          "conditional_net_wealth_low": 1.3912499122773339,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.165,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "risk_reduction_only": {
+          "conditional_net_wealth_high": 1.3337536224687936,
+          "conditional_net_wealth_low": 1.3337536224687936,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.20625,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "strategic_adjustment": {
+          "conditional_net_wealth_high": 1.6105100000000006,
+          "conditional_net_wealth_low": 1.6105100000000006,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "wait": {
+          "conditional_net_wealth_high": 1.6105100000000006,
+          "conditional_net_wealth_low": 1.6105100000000006,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        }
+      },
+      "classification": "controlled_fixture",
+      "controlled": true,
+      "costs_match_transactions": true,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 10.0,
+      "experiment": "16_high_transaction_costs",
+      "feasibility_status": "feasible_do_nothing",
+      "high_cost_reduces_net_wealth": true,
+      "high_cost_rejection_reason": "costs_exceed_expected_benefits",
+      "low_cost_net_wealth_multiplier": 1.7228105103863656,
+      "low_cost_selection": null,
+      "net_wealth_multiplier": 1.6105100000000006,
+      "net_wealth_per_100k": 161051.0,
+      "reason_code": "costs_exceed_expected_benefits",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 11.759
+    },
+    {
+      "all_alternatives": {
+        "apply": {
+          "downside_wealth": 1.1309839348107904,
+          "eligible": true,
+          "high_bound": 1.7034806600056842,
+          "low_bound": 1.7034806600056842,
+          "net": 1.7034806600056842,
+          "trades": 1
+        },
+        "cash_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.7041197048950198,
+          "low_bound": 1.7041197048950198,
+          "net": 1.7041197048950198,
+          "trades": 0
+        },
+        "contributions_only": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.7041197048950198,
+          "low_bound": 1.7041197048950198,
+          "net": 1.7041197048950198,
+          "trades": 0
+        },
+        "deferred_pending_research": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.7041197048950198,
+          "low_bound": 1.7041197048950198,
+          "net": 1.7041197048950198,
+          "trades": 0
+        },
+        "do_nothing": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.7041197048950198,
+          "low_bound": 1.7041197048950198,
+          "net": 1.7041197048950198,
+          "trades": 0
+        },
+        "high_confidence": {
+          "downside_wealth": 1.1309839348107904,
+          "eligible": true,
+          "high_bound": 1.7034806600056842,
+          "low_bound": 1.7034806600056842,
+          "net": 1.7034806600056842,
+          "trades": 1
+        },
+        "lower_turnover": {
+          "downside_wealth": 1.0638826382216833,
+          "eligible": true,
+          "high_bound": 1.703800182450352,
+          "low_bound": 1.703800182450352,
+          "net": 1.703800182450352,
+          "trades": 1
+        },
+        "risk_reduction_only": {
+          "downside_wealth": 1.0315463575069899,
+          "eligible": true,
+          "high_bound": 1.703959943672686,
+          "low_bound": 1.703959943672686,
+          "net": 1.703959943672686,
+          "trades": 1
+        },
+        "strategic_adjustment": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.7041197048950198,
+          "low_bound": 1.7041197048950198,
+          "net": 1.7041197048950198,
+          "trades": 0
+        },
+        "wait": {
+          "downside_wealth": 1.0,
+          "eligible": true,
+          "high_bound": 1.7041197048950198,
+          "low_bound": 1.7041197048950198,
+          "net": 1.7041197048950198,
+          "trades": 0
+        }
+      },
+      "all_alternatives_full": {
+        "apply": {
+          "conditional_net_wealth_high": 1.7034806600056842,
+          "conditional_net_wealth_low": 1.7034806600056842,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.000375,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "cash_only": {
+          "conditional_net_wealth_high": 1.7041197048950198,
+          "conditional_net_wealth_low": 1.7041197048950198,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "contributions_only": {
+          "conditional_net_wealth_high": 1.7041197048950198,
+          "conditional_net_wealth_low": 1.7041197048950198,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "deferred_pending_research": {
+          "conditional_net_wealth_high": 1.7041197048950198,
+          "conditional_net_wealth_low": 1.7041197048950198,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "do_nothing": {
+          "conditional_net_wealth_high": 1.7041197048950198,
+          "conditional_net_wealth_low": 1.7041197048950198,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "high_confidence": {
+          "conditional_net_wealth_high": 1.7034806600056842,
+          "conditional_net_wealth_low": 1.7034806600056842,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.000375,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "lower_turnover": {
+          "conditional_net_wealth_high": 1.703800182450352,
+          "conditional_net_wealth_low": 1.703800182450352,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 0.0001875,
+          "recommendation_eligible": true,
+          "unfunded_buys": 1,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "risk_reduction_only": {
+          "conditional_net_wealth_high": 1.703959943672686,
+          "conditional_net_wealth_low": 1.703959943672686,
+          "executed_trades": 1,
+          "expected_cost_fraction_base": 9.375e-05,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "strategic_adjustment": {
+          "conditional_net_wealth_high": 1.7041197048950198,
+          "conditional_net_wealth_low": 1.7041197048950198,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        },
+        "wait": {
+          "conditional_net_wealth_high": 1.7041197048950198,
+          "conditional_net_wealth_low": 1.7041197048950198,
+          "executed_trades": 0,
+          "expected_cost_fraction_base": 0.0,
+          "recommendation_eligible": true,
+          "unfunded_buys": 0,
+          "unknown_tax_fraction_base": 0.0
+        }
+      },
+      "apply_executed_trades": 1,
+      "apply_unfunded_buys": 1,
+      "classification": "controlled_fixture",
+      "controlled": true,
+      "estimated_cost_pct_of_nav": 0.0,
+      "executed_trades": 0,
+      "expected_return_pct": 22.5,
+      "experiment": "17_multi_broker_funding_restriction",
+      "feasibility_status": "feasible_do_nothing",
+      "funding_restriction_respected": true,
+      "net_wealth_multiplier": 1.7041197048950198,
+      "net_wealth_per_100k": 170411.97,
+      "reason_code": "current_portfolio_preferable",
+      "recommendation": "do_nothing",
+      "recommendation_eligible": true,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.109
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "cash_only_available": true,
+      "cash_only_deploys_cash": true,
+      "cash_only_executed_trades": 0,
+      "cash_only_target_sum": 0.7761704500747743,
+      "cash_only_target_sum_increase": 0.05668133168226963,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1510751865380504,
+      "conditional_net_wealth_low": 1.1510751865380504,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "contributions_only_available": true,
+      "contributions_only_deploys_contributions": true,
+      "contributions_only_executed_trades": 0,
+      "contributions_only_target_sum": 0.7367376737809428,
+      "contributions_only_target_sum_increase": 0.01724855538843817,
+      "controlled_cash_only_executed_trades": 1,
+      "controlled_cash_only_unfunded_buys": 0,
+      "controlled_contributions_only_executed_trades": 1,
+      "controlled_contributions_only_unfunded_buys": 0,
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -6.6492,
+      "downside_wealth_per_100k": 70890.68,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "18_cash_only_deployment",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1510751865380504,
+      "net_wealth_per_100k": 115107.52,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 2.2121,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.3512
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "19_withdrawal_requiring_liquidity",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "baseline_volatility_pct": 7.8328,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "correlation_stress_increases_volatility": true,
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": 0.85,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -17.9406,
+      "downside_wealth_per_100k": 37208.42,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "20_increased_equity_correlations",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_correlation_applied": 0.85,
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 16.3918
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "21_interest_rate_shock",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "interest_rate_loss_pct_nav": 0.0,
+      "interest_rate_scenario_present": true,
+      "interest_rate_unresolved_pct_nav": 38.2746,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 1,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "rates_up_100bp": {
+          "loss_by_factor": {},
+          "loss_pct_nav": 0.0,
+          "loss_pct_nav_percent": 0.0,
+          "shared_factor_scenario": true,
+          "unresolved_exposure_pct_nav": 38.2746
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "classification": "controlled_fixture",
+      "experiment": "22_commodity_shock_opposing_exposures",
+      "gross_gain_pct_scenario_value": 0.2675,
+      "gross_loss_pct_scenario_value": 0.1455,
+      "net_loss_pct_scenario_value": -0.122,
+      "opposing_exposures_net": true,
+      "opposing_positions_gaining": 1,
+      "opposing_positions_losing": 1,
+      "reconciliation_difference_pct": 0.0,
+      "scenario": "oil_increase_50"
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "currency_shock_opposes": true,
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "eur_appreciation_loss_pct_nav": 2.2929,
+      "eur_depreciation_loss_pct_nav": -2.8024,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "23_currency_shock",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "eur_appreciation_10": {
+          "loss_by_factor": {
+            "fx_translation": 3499.580798654953
+          },
+          "loss_pct_nav": 2.2929,
+          "loss_pct_nav_percent": 2.2929,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        },
+        "eur_depreciation_10": {
+          "loss_by_factor": {
+            "fx_translation": -4277.265420578276
+          },
+          "loss_pct_nav": -2.8024,
+          "loss_pct_nav_percent": -2.8024,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_max_target_weight": 0.13279052450894563,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "24_material_concentration_limit",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "infeasible_mandate",
+      "recommendation_eligible": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "infeasible",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "baseline_selected_issuers_refreshed": 0,
+      "classification": "real_portfolio",
+      "experiment": "25_changed_company_filing",
+      "issuer_count": 55,
+      "other_issuers_planned_depth_unchanged": 54,
+      "selected_issuers_refreshed": 1,
+      "selective_refresh_only_selected": true
+    },
+    {
+      "affected_consumer_count": 8,
+      "ai_guidance_unaffected": true,
+      "ai_management_unaffected": true,
+      "ai_redflags_unaffected": true,
+      "classification": "real_portfolio",
+      "company_research_unaffected": true,
+      "experiment": "26_price_only_refresh",
+      "price_only_does_not_force_irrelevant_ai": true,
+      "reanalysis_required_roles": [
+        "ai_role:adversarial_review"
+      ],
+      "reusable_roles": [
+        "ai_role:dependency",
+        "ai_role:guidance",
+        "ai_role:management",
+        "ai_role:red_flags",
+        "ai_role:thesis"
+      ],
+      "unaffected_consumer_count": 7,
+      "unrelated_research_reusable": true
+    },
+    {
+      "ai_calls_repeated": 0,
+      "ai_spend_eur_repeated": 0.0,
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 59,
+      "baseline_or_missing_nav_fraction": 0.8609,
+      "by_classification": {
+        "insufficient evidence": 58,
+        "investigate": 8
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "conditional",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 8,
+      "company_specific_nav_fraction": 0.1391,
+      "conditional_net_wealth_high": 1.1615762637718934,
+      "conditional_net_wealth_low": 1.1615762637718934,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "deterministic_replay": true,
+      "downside_return_pct": -7.0849,
+      "downside_wealth_per_100k": 69251.89,
+      "executed_trades": 0,
+      "execution_cached": 24,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 31,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 31,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 4.2264,
+      "experiment": "27_repeated_identical_analysis",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "hard_mandate": false,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1615762637718934,
+      "net_wealth_per_100k": 116157.63,
+      "no_unnecessary_ai_calls": true,
+      "plan_estimated_ai_calls": 355,
+      "plan_estimated_cost_eur": 3.624723,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 31,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": -0.101283,
+          "weight_fraction": 0.069099
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.101283,
+          "weight_fraction": 0.930901
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "replay_mismatches": [],
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 6,
+      "root_causes": [
+        {
+          "category": "insufficient_management_evidence",
+          "issuers": 16,
+          "nav_fraction": 0.1354
+        },
+        {
+          "category": "unsupported_specialized_methodology",
+          "issuers": 5,
+          "nav_fraction": 0.0502
+        },
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "material_red_flags",
+          "issuers": 1,
+          "nav_fraction": 0.0153
+        },
+        {
+          "category": "unresolved_claims",
+          "issuers": 1,
+          "nav_fraction": 0.0497
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 42,
+          "nav_fraction": 0.6437
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    },
+    {
+      "assessment_count": 67,
+      "authoritative_recommendation_eligible": true,
+      "authoritative_recommendation_eligible_flag": true,
+      "available_cash_pct_nav": 5.7838,
+      "baseline_or_missing_issuers": 67,
+      "baseline_or_missing_nav_fraction": 1.0,
+      "by_classification": {
+        "insufficient evidence": 66
+      },
+      "capability_readiness_statuses": {
+        "accounting": "conditional",
+        "covariance_based_analysis": "unknown",
+        "fundamental_scenario_analysis": "ineligible",
+        "historical_performance": "unknown",
+        "manual_review_only_analysis": "eligible",
+        "market_risk": "conditional",
+        "security_level_optimization": "conditional",
+        "strategic_asset_allocation": "conditional",
+        "transaction_implementation_simulation": "conditional",
+        "valuation_driven_optimization": "ineligible"
+      },
+      "cash_conservation_ok": true,
+      "cash_conservation_reported": null,
+      "classification": "real_portfolio",
+      "company_specific_issuers": 0,
+      "company_specific_nav_fraction": 0.0,
+      "conditional_net_wealth_high": 1.1932878964575684,
+      "conditional_net_wealth_low": 1.1932878964575684,
+      "constraint_status_counts": {
+        "enforced": 4,
+        "not_applicable": 10,
+        "partially_enforced": 2
+      },
+      "cost_profile_note": "reported costs are fractions of NAV; controlled scenarios verify reconstruction",
+      "covariance_status": "limited",
+      "covariance_stress_correlation": null,
+      "coverage_denominators_fraction_of_nav": {
+        "investable_nav": 0.719489,
+        "operating_company_equity_nav": 0.719489,
+        "relevant_asset_class_nav": 1.0,
+        "research_eligible_nav": 0.620183,
+        "security_optimization_universe": 0.719489,
+        "total_accounting_nav": 1.0
+      },
+      "downside_return_pct": -7.1949,
+      "downside_wealth_per_100k": 68842.94,
+      "executed_trades": 0,
+      "execution_cached": 0,
+      "execution_deferred_budget": 0,
+      "execution_deferred_offline": 0,
+      "execution_estimated_spent_eur": 0.0,
+      "execution_remaining_priorities": 55,
+      "execution_researched": 0,
+      "execution_status": "partial",
+      "expected_cost_pct_nav": 0.0,
+      "expected_return_pct": 5.0,
+      "experiment": "28_deliberately_incomplete_research",
+      "feasibility_status": "feasible",
+      "final_actions_match_selected_alternative": true,
+      "generic_baseline_dominates": true,
+      "hard_mandate": false,
+      "incomplete_coverage_not_presented_as_healthy": true,
+      "is_soft_preference": false,
+      "mandate_feasible": null,
+      "mandatory_constraints_satisfied": true,
+      "mandatory_constraints_satisfied_flag": true,
+      "manual_review_issuers": 67,
+      "manual_review_issuers_with_trades": 0,
+      "missing_or_withheld_valuation_issuers": 67,
+      "nav_decomposition_fraction": 0.0,
+      "net_wealth_multiplier": 1.1932878964575684,
+      "net_wealth_per_100k": 119328.79,
+      "no_company_specific_research": true,
+      "plan_estimated_ai_calls": 0,
+      "plan_estimated_cost_eur": 0,
+      "plan_issuers": 67,
+      "plan_planned_research_count": 0,
+      "plan_refresh_tickers": [],
+      "position_limit_status": "enforced",
+      "pre_solve_conflict_count": 0,
+      "provenance_categories": {
+        "asset_class_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "cash_assumptions": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "company_specific_financial_research": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        },
+        "generic_fallback": {
+          "share_of_covered_expected_return": 1.0,
+          "weight_fraction": 1.0
+        },
+        "unresolved_exposures": {
+          "share_of_covered_expected_return": null,
+          "weight_fraction": 0.0
+        }
+      },
+      "reason_code": "insufficient_company_specific_research",
+      "recommendation_eligible": true,
+      "recommendation_withheld_or_insufficient": true,
+      "research_execution_estimate_only": false,
+      "restricted_value_pct_nav": 0.0,
+      "root_cause_count": 2,
+      "root_causes": [
+        {
+          "category": "unavailable_external_provider",
+          "issuers": 2,
+          "nav_fraction": 0.0478
+        },
+        {
+          "category": "missing_company_research",
+          "issuers": 65,
+          "nav_fraction": 0.8943
+        }
+      ],
+      "selected_alternative_trades": 0,
+      "selection": "do_nothing",
+      "shared_factor_scenario_count": 0,
+      "status": "withheld_insufficient_research",
+      "strategy_equity_band": [
+        0.9354084897600258,
+        0.9354084897600258
+      ],
+      "strategy_gap_count": 0,
+      "strategy_mandate_status": "current_preserved",
+      "strategy_mode": "security_selection_within_sleeve",
+      "strategy_semantic": "current_allocation_preserved",
+      "stress_scenarios": {
+        "equity_decline_20": {
+          "loss_by_factor": {
+            "equity_market": 28554.021995876574
+          },
+          "loss_pct_nav": 18.7082,
+          "loss_pct_nav_percent": 18.7082,
+          "shared_factor_scenario": false,
+          "unresolved_exposure_pct_nav": 0.0
+        }
+      },
+      "stress_status": "computed",
+      "tax_statuses": [],
+      "tax_uncertainty_material": false,
+      "turnover_pct": 0.0,
+      "unfunded_buys": 0,
+      "unknown_tax_fraction": 0.0,
+      "unresolved_weight": 0.0,
+      "volatility_pct": 7.8328
+    }
+  ],
+  "invariant_failures": [],
+  "invariants_passed": true,
+  "milestone": "7.4",
+  "mode": "offline_cached_research_and_controlled_fixtures",
+  "privacy": "sanitized: percentages, NAV fractions, per-100k normalised wealth, counts, statuses and booleans only; no balances/quantities/accounts/tax lots",
+  "scenario_count": 28
+}

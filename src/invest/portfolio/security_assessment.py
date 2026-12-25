@@ -206,13 +206,49 @@ def _redflag_component(redflag_item: dict | None) -> dict:
     coverage = redflag_item.get("coverage") or {}
     if assessment.get("unassessed"):
         return _component(UNAVAILABLE, reason="issuer unassessed (not healthy)", purchase_eligibility=assessment.get("purchase_eligibility"))
+    findings = redflag_item.get("findings") or []
+    purchase_eligibility = assessment.get("purchase_eligibility")
+    critical = [
+        {
+            "rule_id": finding.get("rule_id"),
+            "severity": finding.get("severity"),
+            "status": finding.get("status"),
+            "statement": finding.get("statement"),
+        }
+        for finding in findings
+        if isinstance(finding, dict)
+        and (
+            str(finding.get("severity") or "").lower() in {"critical", "serious"}
+            or str(finding.get("status") or "").lower() in {"critical", "serious", "blocked"}
+        )
+    ]
+    # A blocked red-flag eligibility is itself a critical gate even when individual findings are
+    # not surfaced in the compact list; never let a purchase slip through as "assessed".
+    if str(purchase_eligibility or "").lower() == "blocked" and not critical:
+        critical = [
+            {
+                "rule_id": "red_flag_purchase_eligibility_blocked",
+                "severity": str(assessment.get("highest_severity") or "critical"),
+                "status": "blocked",
+                "statement": assessment.get("consequence") or assessment.get("note") or "red-flag assessment blocks automatic purchase",
+            }
+        ]
+    governance_serious = sum(
+        1
+        for finding in findings
+        if isinstance(finding, dict)
+        and str(finding.get("severity") or "").lower() in {"critical", "high", "serious"}
+        and ("govern" in str(finding.get("rule_id") or "").lower() or "govern" in str(finding.get("category") or "").lower())
+    )
     return _component(
         AVAILABLE if coverage.get("overall") == "fully_assessed" else PARTIAL,
         highest_severity=assessment.get("highest_severity"),
-        purchase_eligibility=assessment.get("purchase_eligibility"),
+        purchase_eligibility=purchase_eligibility,
         coverage_overall=coverage.get("overall"),
         actionable_count=assessment.get("actionable_count"),
         coverage_gaps=redflag_item.get("coverage_gaps"),
+        critical=critical,
+        serious_governance_findings=governance_serious,
     )
 
 
@@ -237,6 +273,7 @@ def build_security_assessment(
     portfolio_id: str | None = None,
     inflation: float | None = None,
     base_currency: str = "EUR",
+    primary_case: str = "partial",
 ) -> dict:
     """Assemble the unified security assessment for one issuer across its listings."""
     analysis = analysis or {}
@@ -245,7 +282,10 @@ def build_security_assessment(
     eligibility = analysis.get("eligibility") or {}
     confidence = analysis.get("confidence") or {}
     listing_positions = positions or []
-    scenarios = investment_return_scenarios(analysis, inflation=inflation) if analysis else {"status": "insufficient_evidence", "refusal_reason": "no_analysis", "confidence": "low"}
+    if analysis:
+        scenarios = investment_return_scenarios(analysis, inflation=inflation, primary_case=primary_case)
+    else:
+        scenarios = {"status": "insufficient_evidence", "refusal_reason": "no_analysis", "confidence": "low"}
     expected = bounded_expected_return(scenarios)
 
     # ``eligibility`` is authoritative for the current analysis; fall back to the valuation block
@@ -334,9 +374,16 @@ def build_security_assessment(
     applicable = available + partial + unavailable
 
     listings = []
+    valuation_currency = valuation.get("valuation_currency")
     for position in listing_positions:
         price = _num(position.get("market_price"))
-        base_value = None if valuation_withheld else _num(valuation.get("base_value_per_share"))
+        listing_currency = position.get("currency")
+        currency_mismatch = bool(
+            valuation_currency
+            and listing_currency
+            and str(valuation_currency).upper() != str(listing_currency).upper()
+        )
+        base_value = None if (valuation_withheld or currency_mismatch) else _num(valuation.get("base_value_per_share"))
         listings.append(
             {
                 "lot_id": position.get("lot_id"),
@@ -353,11 +400,22 @@ def build_security_assessment(
                 "adr_ratio": position.get("adr_ratio"),
                 "valuation_currency": valuation.get("valuation_currency"),
                 "price_vs_intrinsic_pct": ((base_value / price - 1.0) if base_value and price else None),
-                "valuation_comparison_withheld": valuation_withheld,
+                "valuation_comparison_withheld": bool(valuation_withheld or currency_mismatch),
+                "valuation_comparison_reason": (
+                    "diagnostic_valuation_not_publishable" if valuation_withheld else ("listing_currency_differs_from_valuation_currency" if currency_mismatch else None)
+                ),
                 "note": (
                     "Intrinsic valuation comparison withheld: diagnostic valuation is not publishable."
                     if valuation_withheld
-                    else "Listing-specific price/currency/adr ratio preserved; issuer research reused."
+                    else (
+                        (
+                            "Intrinsic valuation comparison withheld: listing currency differs from valuation "
+                            "currency and no verified currency/ADR conversion is available; issuer research reused "
+                            "without transferring price."
+                        )
+                        if currency_mismatch
+                        else "Listing-specific price/currency/adr ratio preserved; issuer research reused."
+                    )
                 ),
             }
         )
@@ -383,6 +441,8 @@ def build_security_assessment(
         "expected_return_bounded": expected,
         "eligibility": {
             "valuation_available": valuation_available,
+            "point_estimate_publishable": eligibility.get("point_estimate_publishable", scenarios.get("point_estimate_publishable")),
+            "conditional_valuation": eligibility.get("conditional_valuation", scenarios.get("conditional_valuation")),
             "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
             "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
             "manual_review_required": eligibility.get("manual_review_required"),

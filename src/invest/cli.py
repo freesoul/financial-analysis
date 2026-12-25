@@ -138,8 +138,8 @@ def _render_offline_report(report: dict, output_format: str) -> str:
 SECURITY_COMMANDS = ("security-assessment", "opportunities-existing", "optimize", "rebalance", "actions", "decision-report")
 
 
-def _add_security_options(sub: argparse.ArgumentParser) -> None:
-    """Options shared by the 7.3 portfolio decision commands."""
+def _add_security_options(sub: argparse.ArgumentParser, *, analyze: bool = False) -> None:
+    """Options shared by the 7.3/7.4 portfolio decision commands."""
     sub.add_argument("--latest", action="store_true", default=True, help="Use the latest synchronized consolidated portfolio (default)")
     sub.add_argument("--portfolio", default=None, help="Computed portfolio overview JSON (omit to consolidate the latest synchronized brokers)")
     sub.add_argument("--portfolio-id", default="default", help="Broker portfolio id to consolidate with --latest (default: default)")
@@ -155,8 +155,10 @@ def _add_security_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--allow-network", dest="portfolio_offline", action="store_false", help="Allow network acquisition of missing company analyses")
     sub.add_argument("--cached-only", action="store_true", default=False, help="Alias for --offline: cached-only execution")
     sub.add_argument("--ai", dest="portfolio_ai", action="store_true", default=False, help="Opt-in controlled AI adversarial review of material recommendations (public facts only; budget-capped)")
-    sub.add_argument("--budget-eur", type=float, default=0.0, help="Additional live AI budget cap in EUR for the adversarial review")
-    sub.add_argument("--research-depth", choices=("quick", "standard", "deep"), default="standard", help="Research depth hint (forwarded to acquisition when network is allowed)")
+    sub.add_argument("--budget", "--budget-eur", dest="budget_eur", type=float, default=0.0, help="Overall live research/AI budget cap in EUR")
+    sub.add_argument("--research-budget-eur", type=float, default=None, help="Optional separate cap for automatic portfolio research in EUR")
+    sub.add_argument("--research-depth", choices=("auto", "cached", "quick", "standard", "deep"), default="standard", help="Research depth (auto/cached/quick/standard/deep)")
+    sub.add_argument("--refresh-tickers", default=None, help="Comma-separated tickers/issuers to selectively refresh while preserving other caches")
     sub.add_argument("--contributions", type=float, default=0.0, help="Additional contribution to invest (base currency)")
     sub.add_argument("--withdrawals", type=float, default=0.0, help="Required withdrawal (base currency)")
     sub.add_argument("--contributions-only", action="store_true", help="Invest contributions only; no sales (rebalance)")
@@ -168,8 +170,33 @@ def _add_security_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--jurisdiction", default="LU", help="Tax jurisdiction for lot/cost modelling (default LU)")
     sub.add_argument("--inflation", type=float, default=0.02, help="Assumed annual inflation for real returns (default 0.02)")
     sub.add_argument("--review-decisions", default=None, help="Dated analyst-review decisions JSON (portfolio.review-decisions)")
+    sub.add_argument(
+        "--mode",
+        choices=(
+            "security_selection_within_sleeve",
+            "implement_strategic_allocation",
+            "full_multiasset_rebalance",
+            "strategic_soft_preference",
+            "user_specified_target",
+        ),
+        default=None,
+        help="Strategic allocation mode (default: within existing equity sleeve)",
+    )
+    sub.add_argument("--strategic-allocation", default=None, help="Path to a 7.2 strategic-allocation JSON (consumed read-only for the equity sleeve target/band)")
+    sub.add_argument("--user-target", default=None, help="Path to a user-specified target allocation JSON (for user_specified_target mode)")
+    sub.add_argument("--stress-correlation", type=float, default=None, help="Raise all positive correlations to at least this floor (crisis stress)")
     sub.add_argument("--out-dir", default=".cache/rebuild/portfolio", help="Private report directory (default .cache/rebuild/portfolio)")
-    sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown"), default="text")
+    if analyze:
+        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown", "xlsx"), default="text", help="Output/report format")
+        sub.add_argument("--report", default=None, help="Optional explicit path for the private integrated report (format follows --format unless a suffix is given)")
+        sub.add_argument("--plan-only", "--estimate-only", dest="estimate_only", action="store_true", default=False, help="Produce the research plan/estimates without executing new research or AI")
+        sub.add_argument("--scenario", action="append", default=None, help="Stress scenario name (repeatable; defaults to the integrated scenario set)")
+        sub.add_argument("--risk-config", default=None, help="Optional risk/stress configuration JSON")
+        sub.add_argument("--refresh-missing", action="store_true", default=False, help="Refresh only missing/stale/incompatible research caches")
+        sub.add_argument("--refresh-all", dest="refresh_all", action="store_true", default=False, help="Refresh all research caches (subject to budget/offline)")
+        sub.add_argument("--state-path", default=None, help="Private research resume-state path (default under --out-dir)")
+    else:
+        sub.add_argument("--format", dest="portfolio_format", choices=("text", "json", "markdown"), default="text")
     sub.add_argument("--output", default=None, help="Optional output file for the chosen format")
     sub.add_argument("--output-format", dest="security_format", choices=("text", "json", "markdown", "xlsx"), default="text", help="Console output format")
 
@@ -523,6 +550,9 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     _add_security_options(p_actions)
     p_decision = portfolio_sub.add_parser("decision-report", help="Consolidated actionable portfolio decision report (7.3D)")
     _add_security_options(p_decision)
+    p_analyze = portfolio_sub.add_parser("analyze", help="Unified integrated portfolio analysis: research, coverage, risk, stress, allocation, optimization, transactions and counterfactuals (7.4)")
+    _add_security_options(p_analyze, analyze=True)
+    p_analyze.set_defaults(research_depth="auto")
     p_identify = portfolio_sub.add_parser("identify", help="Resolve portfolio issuers to typed identifiers and validate potential SEC coverage issuer by issuer (free, 7.2F)")
     p_identify.add_argument("--latest", action="store_true", default=True, help="Use the latest synchronized consolidated portfolio (default)")
     p_identify.add_argument("--portfolio", default=None, help="Computed portfolio overview JSON (omit to consolidate the latest synchronized brokers)")
@@ -1504,6 +1534,26 @@ def _portfolio_document_for_redflags(args) -> dict:
     return compute_portfolio(document, as_of=as_of_date)
 
 
+def _portfolio_inputs(args, market_data: dict | None, analysis: dict | None = None):
+    """Load raw portfolio + computed overview with market FX injected BEFORE accounting.
+
+    Market prices/FX must be applied to the raw consolidated document (lots are in their
+    trading/reporting currency) before ``compute_portfolio`` converts base-currency values.
+    Injecting FX into an already-computed overview cannot recover lots excluded for missing FX.
+    """
+    raw = _portfolio_raw_for_redflags(args)
+    if isinstance(raw, dict) and "positions" in raw and "totals" in raw:
+        return raw, raw
+    as_of_date = date.fromisoformat(str(getattr(args, "as_of", None))[:10]) if getattr(args, "as_of", None) else None
+    offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
+    raw_for_compute = inject_market_fx(raw, market_data) if market_data else raw
+    if not offline and not raw_for_compute.get("fx_rates"):
+        with contextlib.suppress(Exception):
+            _auto_acquire_fx(raw_for_compute, as_of_date)
+    computed = compute_portfolio(raw_for_compute, as_of=as_of_date, analysis_results=analysis or {}, market_data=market_data or None)
+    return raw_for_compute, computed
+
+
 def _portfolio_symbol_resolver(offline: bool):
     """Resolve broker-local issuer symbols to analyzable tickers (public identifiers only)."""
     if offline:
@@ -1638,12 +1688,8 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
     )
 
     view = args.portfolio_command
-    portfolio = _portfolio_document_for_redflags(args)
-    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None)
-    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     # Heavy market/company inputs are injected when a market-data file or analyses are supplied.
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
-    portfolio_for_compute = inject_market_fx(portfolio, market_data) if market_data else portfolio
     analysis = {}
     analysis_paths = []
     for item in getattr(args, "analysis_results", None) or []:
@@ -1654,10 +1700,9 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
             analysis_paths.append(p)
     if analysis_paths:
         analysis = load_analysis_results(analysis_paths)
-    if isinstance(portfolio_for_compute, dict) and "positions" in portfolio_for_compute and "totals" in portfolio_for_compute:
-        computed = portfolio_for_compute
-    else:
-        computed = compute_portfolio(portfolio_for_compute, as_of=as_of_date, analysis_results=analysis, market_data=market_data or None)
+    portfolio_for_compute, computed = _portfolio_inputs(args, market_data or None, analysis)
+    portfolio = portfolio_for_compute
+    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
     factor_analysis = None
     try:
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
@@ -1671,7 +1716,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
     constraints = _security_constraints(args)
     report = build_decision_report(
-        _portfolio_raw_for_redflags(args),
+        portfolio,
         computed,
         analyses_dir=Path(args.analyses_dir),
         cache=Path(args.cache_dir) if getattr(args, "cache_dir", None) else None,
@@ -1692,6 +1737,9 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         jurisdiction=getattr(args, "jurisdiction", "LU") or "LU",
         inflation=float(getattr(args, "inflation", 0.02) or 0.0),
         review_decisions_path=Path(args.review_decisions) if getattr(args, "review_decisions", None) else None,
+        strategic_allocation=json.loads(Path(args.strategic_allocation).read_text(encoding="utf-8")) if getattr(args, "strategic_allocation", None) else None,
+        mode=getattr(args, "mode", None),
+        stress_correlation=getattr(args, "stress_correlation", None),
     )
     report["command"] = view
     report["view"] = view
@@ -1713,6 +1761,116 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
     _ = public_report  # available for future console-only aggregate rendering
 
 
+def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
+    """Run the unified Milestone 7.4 integrated portfolio analysis (private, read-only)."""
+    from .portfolio.decision_engine import DEFAULT_OUT_DIR  # pylint: disable=import-outside-toplevel
+    from .portfolio.integrated import (  # pylint: disable=import-outside-toplevel
+        build_integrated_analysis,
+        export_integrated_report,
+        render_integrated_markdown,
+        render_integrated_text,
+        write_integrated_reports,
+    )
+
+    market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
+    analysis = {}
+    analysis_paths = []
+    for item in getattr(args, "analysis_results", None) or []:
+        path = Path(item)
+        if path.is_dir():
+            analysis_paths.extend(sorted(path.glob("*.json")))
+        else:
+            analysis_paths.append(path)
+    if analysis_paths:
+        analysis = load_analysis_results(analysis_paths)
+    portfolio, computed = _portfolio_inputs(args, market_data or None, analysis)
+    portfolio_for_compute = portfolio
+    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
+    factor_analysis = None
+    try:
+        factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
+    except Exception as exc:  # pylint: disable=broad-except
+        sys.stderr.write(f"factor analysis unavailable: {type(exc).__name__}: {exc}\n")
+    offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
+    budget = float(getattr(args, "budget_eur", 0.0) or 0.0)
+    ai_client = None
+    if budget > 0 and getattr(args, "portfolio_ai", False) and not offline:
+        cache_root = Path(args.cache_dir) if getattr(args, "cache_dir", None) else Path(".cache/invest/analyze")
+        ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
+    constraints = _security_constraints(args)
+    strategic_allocation = json.loads(Path(args.strategic_allocation).read_text(encoding="utf-8")) if getattr(args, "strategic_allocation", None) else None
+    user_target = json.loads(Path(args.user_target).read_text(encoding="utf-8")) if getattr(args, "user_target", None) else None
+    risk_config = json.loads(Path(args.risk_config).read_text(encoding="utf-8")) if getattr(args, "risk_config", None) else None
+    refresh_list = None
+    if getattr(args, "refresh_tickers", None):
+        refresh_list = [item.strip() for item in str(args.refresh_tickers).split(",") if item.strip()]
+    out_dir = Path(getattr(args, "out_dir", DEFAULT_OUT_DIR) or DEFAULT_OUT_DIR)
+    state_path = Path(args.state_path) if getattr(args, "state_path", None) else out_dir / "research-state.json"
+    research_budget = getattr(args, "research_budget_eur", None)
+    if research_budget is None:
+        research_budget = budget if budget > 0 and not offline else 0.0
+    report = build_integrated_analysis(
+        portfolio,
+        computed,
+        analyses_dir=Path(args.analyses_dir),
+        cache=Path(args.cache_dir) if getattr(args, "cache_dir", None) else None,
+        market_data=market_data or None,
+        factor_analysis=factor_analysis,
+        as_of=as_of,
+        offline=offline,
+        ai_client=ai_client,
+        budget_eur=budget,
+        research_budget_eur=float(research_budget or 0.0),
+        research_depth=getattr(args, "research_depth", "auto") or "auto",
+        refresh_tickers=refresh_list,
+        refresh_missing=bool(getattr(args, "refresh_missing", False)),
+        force_refresh=bool(getattr(args, "refresh_all", False)),
+        estimate_only=bool(getattr(args, "estimate_only", False)),
+        state_path=state_path,
+        scenarios=getattr(args, "scenario", None),
+        risk_config=risk_config,
+        analysis_results=analysis or None,
+        constraints=constraints,
+        contributions=float(getattr(args, "contributions", 0.0) or 0.0),
+        withdrawals=float(getattr(args, "withdrawals", 0.0) or 0.0),
+        contributions_only=bool(getattr(args, "contributions_only", False)),
+        no_sales=bool(getattr(args, "no_sales", False)),
+        high_confidence_only=bool(getattr(args, "high_confidence_only", False)),
+        what_if=bool(getattr(args, "what_if", False)),
+        brokers=[b.strip() for b in str(getattr(args, "brokers", "ibkr,etoro")).split(",") if b.strip()],
+        jurisdiction=getattr(args, "jurisdiction", "LU") or "LU",
+        inflation=float(getattr(args, "inflation", 0.02) or 0.0),
+        review_decisions_path=Path(args.review_decisions) if getattr(args, "review_decisions", None) else None,
+        strategic_allocation=strategic_allocation,
+        mode=getattr(args, "mode", None),
+        stress_correlation=getattr(args, "stress_correlation", None),
+        user_target=user_target,
+    )
+    paths = write_integrated_reports(report, out_dir=out_dir, formats=("json", "md", "xlsx"))
+    output_format = str(getattr(args, "portfolio_format", "text") or "text").casefold()
+    if getattr(args, "report", None):
+        report_path = Path(args.report)
+        fmt = report_path.suffix.lstrip(".").casefold() or output_format
+        export_integrated_report(report, report_path, fmt)
+    if output_format == "json":
+        text = report_to_json(report)
+    elif output_format in {"markdown", "md"}:
+        text = render_integrated_markdown(report)
+    elif output_format in {"xlsx", "excel"}:
+        text = ""
+        if getattr(args, "output", None):
+            export_integrated_report(report, args.output, "xlsx")
+    else:
+        text = render_integrated_text(report)
+    target = getattr(args, "output", None)
+    if target and text:
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        Path(target).write_text(text, encoding="utf-8")
+    if text:
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    sys.stderr.write(f"private 7.4 integrated reports written under {out_dir}: {', '.join(paths.values())}\n")
+
+
 def _portfolio_raw_for_redflags(args) -> dict:
     """Return the raw consolidated portfolio document (not the computed overview)."""
     if getattr(args, "portfolio", None):
@@ -1725,6 +1883,9 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     command = args.portfolio_command
     if command in {"red-flags", "thesis-changes", "management", "guidance-history"}:
         _handle_portfolio_redflags(args)
+        return
+    if command == "analyze":
+        _handle_portfolio_analyze(args)
         return
     if command in SECURITY_COMMANDS:
         _handle_portfolio_security(args)

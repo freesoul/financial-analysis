@@ -219,12 +219,9 @@ def _position_aliases(position: dict, eligible: bool, asset_class: str, index: i
     for raw in (position.get("symbol"), position.get("ticker")):
         symbol = _normalise_symbol(raw)
         if symbol:
+            # Only the full listing symbol participates in issuer grouping: a bare base symbol
+            # (e.g. "T" from "T.TO") must never merge distinct issuers sharing a ticker stem.
             aliases.add(f"{scope}:symbol:{symbol}")
-            raw_symbol = _text(raw)
-            if "." in raw_symbol:
-                base = _normalise_symbol(raw_symbol.split(".", 1)[0])
-                if base:
-                    aliases.add(f"{scope}:symbol:{base}")
     if not aliases:
         fallback = _text(position.get("instrument_id")) or _text(position.get("lot_id")) or str(index)
         aliases.add(f"{scope}:instrument:{fallback}")
@@ -403,14 +400,147 @@ def resolve_positions(portfolio: dict) -> list[dict]:
 # --------------------------------------------------------------------------------------
 
 
+def _unwrap_analysis_document(document):
+    """Return the embedded full analysis from a wrapper export, or the document itself.
+
+    Supported wrappers are ``{"results": [analysis, ...]}`` (the multi-ticker export shape,
+    whose first entry is the full analysis) and ``{"analysis": {...}}``. Unwrapping is
+    recursive so a wrapper around a wrapper still resolves. ``None`` is returned when no
+    embedded/full analysis object is present.
+    """
+    if not isinstance(document, dict):
+        return None
+    if "financial_package" in document or "company_inputs" in document:
+        return document
+    results = document.get("results")
+    if isinstance(results, list):
+        for item in results:
+            unwrapped = _unwrap_analysis_document(item)
+            if unwrapped is not None:
+                return unwrapped
+    embedded = document.get("analysis")
+    if isinstance(embedded, dict):
+        return _unwrap_analysis_document(embedded)
+    return None
+
+
+def _normalise_cik(value) -> str:
+    digits = re.sub(r"\D", "", _text(value))
+    return digits.lstrip("0") or digits
+
+
+def _analysis_ticker_of(analysis: dict) -> str:
+    if not isinstance(analysis, dict):
+        return ""
+    identity = analysis.get("identity") or {}
+    profile = analysis.get("profile") or {}
+    market = analysis.get("market") or {}
+    package = analysis.get("financial_package") or {}
+    inputs = package.get("company_inputs") or {}
+    for value in (analysis.get("ticker"), identity.get("ticker"), profile.get("ticker"), market.get("ticker"), inputs.get("ticker")):
+        text = _text(value)
+        if text:
+            return text
+    tickers = identity.get("tickers") or profile.get("tickers") or []
+    if isinstance(tickers, list):
+        for value in tickers:
+            if _text(value):
+                return _text(value)
+    return ""
+
+
+def _analysis_as_of_dt(analysis: dict) -> datetime | None:
+    if not isinstance(analysis, dict):
+        return None
+    parsed = _as_datetime(analysis.get("as_of"))
+    if parsed is not None:
+        return parsed
+    point_in_time = analysis.get("point_in_time")
+    if isinstance(point_in_time, dict):
+        return _as_datetime(point_in_time.get("requested_as_of") or point_in_time.get("as_of"))
+    return _as_datetime(point_in_time)
+
+
+def _analysis_as_of_text(analysis: dict) -> str | None:
+    parsed = _analysis_as_of_dt(analysis)
+    return parsed.date().isoformat() if parsed is not None else (_date_text(analysis.get("as_of")) if isinstance(analysis, dict) else None)
+
+
+def _analysis_schema_status(document) -> tuple[str, str]:
+    """Classify a cached document as a current validated analysis or an explicit rejection.
+
+    Returns ``(schema_status, reason)`` where ``schema_status`` is one of ``compatible``,
+    ``incompatible_schema``, ``legacy_schema`` or ``superseded``. A compatible analysis is a
+    full-schema document (``identity`` + ``market`` + ``financial_package``) or the equivalent
+    known ``company_inputs`` shape, with a ticker and a parseable as-of. Legacy/incompatible
+    documents are never silently treated as current validated research (WP2).
+    """
+    analysis = _unwrap_analysis_document(document)
+    if analysis is None:
+        return "incompatible_schema", "incompatible_schema: document is not a full company analysis"
+    # Explicit superseded / legacy markers win over structural checks.
+    status_texts: list[str] = []
+    for value in (analysis.get("schema"), analysis.get("schema_version"), analysis.get("status")):
+        if value is not None:
+            status_texts.append(str(value).casefold())
+    analysis_status = analysis.get("analysis_status")
+    if isinstance(analysis_status, dict):
+        for value in (analysis_status.get("status"), analysis_status.get("label")):
+            if value is not None:
+                status_texts.append(str(value).casefold())
+    elif analysis_status is not None:
+        status_texts.append(str(analysis_status).casefold())
+    joined = " ".join(status_texts)
+    if analysis.get("superseded") is True or analysis.get("superseded_by") or "superseded" in joined:
+        return "superseded", "superseded: cached analysis is marked superseded and must not be treated as current"
+    if analysis.get("legacy") is True or analysis.get("deprecated") is True or any(marker in joined for marker in ("legacy", "deprecated", "pre-7", "pre_7")):
+        return "legacy_schema", "legacy_schema: cached analysis uses a legacy/deprecated schema"
+    schema_version = analysis.get("schema_version") or analysis.get("analysis_schema_version") or analysis.get("schema")
+    if schema_version is not None and str(schema_version).strip():
+        try:
+            from ..portfolio.contracts import _classify_schema  # pylint: disable=import-outside-toplevel
+
+            version_status, version_reason = _classify_schema(str(schema_version))
+            if version_status == "legacy":
+                return "legacy_schema", f"legacy_schema: {version_reason}"
+            if version_status == "incompatible":
+                return "incompatible_schema", f"incompatible_schema: {version_reason}"
+        except ImportError:
+            pass
+    identity = analysis.get("identity") if isinstance(analysis.get("identity"), dict) else {}
+    market = analysis.get("market") if isinstance(analysis.get("market"), dict) else {}
+    profile = analysis.get("profile") if isinstance(analysis.get("profile"), dict) else {}
+    package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else {}
+    has_package = bool(package)
+    has_inputs = isinstance(analysis.get("company_inputs"), dict) or isinstance(package.get("company_inputs"), dict)
+    if not _analysis_ticker_of(analysis):
+        return "incompatible_schema", "incompatible_schema: cached analysis has no ticker identity"
+    if _analysis_as_of_dt(analysis) is None:
+        return "incompatible_schema", "incompatible_schema: cached analysis has no parseable as-of timestamp"
+    if has_package and identity and market:
+        return "compatible", ""
+    if has_inputs and (identity or market or profile):
+        return "compatible", ""
+    missing = [label for label, present in (("identity", bool(identity)), ("market", bool(market)), ("financial_package", has_package or has_inputs)) if not present]
+    return "incompatible_schema", f"incompatible_schema: cached analysis is missing required full-schema field(s): {', '.join(missing) or 'financial_package'}"
+
+
 def _load_analysis_file(path: Path) -> dict | None:
+    """Load a cached analysis file, unwrapping wrapper exports and validating compatibility.
+
+    Only documents classified ``compatible`` by :func:`_analysis_schema_status` are returned;
+    legacy/incompatible/superseded documents return ``None`` here and are surfaced through the
+    library diagnostics instead of being silently reused.
+    """
     try:
         document = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if isinstance(document, dict) and ("financial_package" in document or "company_inputs" in document):
-        return document
-    return None
+    analysis = _unwrap_analysis_document(document)
+    if analysis is None:
+        return None
+    status, _reason = _analysis_schema_status(analysis)
+    return analysis if status == "compatible" else None
 
 
 def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
@@ -426,48 +556,212 @@ def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
         if name:
             keys.add(("name", name))
 
+    def add_isin(value) -> None:
+        isin = _text(value).upper()
+        if isin:
+            keys.add(("isin", isin))
+
+    def add_company_id(value) -> None:
+        company_id = _text(value).casefold()
+        if company_id:
+            keys.add(("company_id", company_id))
+
+    def add_cik(value) -> None:
+        cik = _normalise_cik(value)
+        if cik:
+            keys.add(("cik", cik))
+
+    def add_symbols(values) -> None:
+        if isinstance(values, (list, tuple, set)):
+            for value in values:
+                add_symbol(value)
+        elif values:
+            add_symbol(values)
+
     identity = document.get("identity") or {}
     profile = document.get("profile") or {}
     market = document.get("market") or {}
     research = document.get("research") or {}
-    for value in (document.get("ticker"), identity.get("ticker"), profile.get("ticker")):
+    package = document.get("financial_package") or {}
+    inputs = package.get("company_inputs") or {}
+    for value in (document.get("ticker"), identity.get("ticker"), profile.get("ticker"), market.get("ticker"), market.get("symbol"), inputs.get("ticker")):
         add_symbol(value)
-    for value in (document.get("company_name"), identity.get("name"), profile.get("name"), research.get("company_name")):
+    add_symbols(identity.get("tickers"))
+    add_symbols(profile.get("tickers"))
+    add_symbols(document.get("tickers"))
+    for value in (
+        document.get("company_name"),
+        identity.get("name"),
+        profile.get("name"),
+        market.get("company_name"),
+        research.get("company_name"),
+        inputs.get("entity_name"),
+        inputs.get("company_name"),
+    ):
         add_name(value)
-    for value in (identity.get("isin"), market.get("isin"), profile.get("isin")):
-        isin = _text(value).upper()
-        if isin:
-            keys.add(("isin", isin))
-    add_symbol(path.stem)
+    for value in (identity.get("isin"), market.get("isin"), profile.get("isin"), document.get("isin")):
+        add_isin(value)
+    for value in (identity.get("company_id"), profile.get("company_id"), document.get("company_id")):
+        add_company_id(value)
+    for value in (identity.get("cik"), market.get("cik"), profile.get("cik"), document.get("cik")):
+        add_cik(value)
+    # Filename / cache-directory identity: ``<TICKER>.json`` exports and ``<ticker>/analysis.json``.
+    if path.name == "analysis.json":
+        add_symbol(path.parent.name)
+    else:
+        stem = path.stem
+        if stem.casefold().endswith("_analysis"):
+            stem = stem[: -len("_analysis")]
+        add_symbol(stem)
     return keys
 
 
 def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
+    """Verified-identity lookup keys for an issuer, in match-priority order.
+
+    Order: ``company_id``/CIK/ISIN (verified identifiers), then ticker(s)/symbols
+    (including the base before a listing suffix), then normalized exact names. Fuzzy
+    name matching is handled separately by the library and never outranks these keys.
+    """
     keys: list[tuple[str, str]] = []
-    for value in (issuer.get("ticker"), issuer.get("symbol"), issuer.get("issuer_id")):
+    for value in (issuer.get("company_id"), (issuer.get("classification") or {}).get("company_id")):
+        company_id = _text(value).casefold()
+        if company_id:
+            keys.append(("company_id", company_id))
+    for value in (issuer.get("cik"), (issuer.get("classification") or {}).get("cik")):
+        cik = _normalise_cik(value)
+        if cik:
+            keys.append(("cik", cik))
+    for raw in (
+        issuer.get("isin"),
+        (issuer.get("classification") or {}).get("isin"),
+        (issuer.get("instrument") or {}).get("isin"),
+    ):
+        isin = _text(raw).upper()
+        if isin:
+            keys.append(("isin", isin))
+
+    def add_symbol(value) -> None:
         symbol = _normalise_symbol(value)
         if symbol:
             keys.append(("symbol", symbol))
-    isin = _text(issuer.get("isin")).upper()
-    if isin:
-        keys.append(("isin", isin))
-    for value in (issuer.get("name"), issuer.get("issuer_name")):
+
+    for value in (issuer.get("ticker"), issuer.get("symbol"), issuer.get("issuer_id")):
+        add_symbol(value)
+    for field in ("tickers", "symbols"):
+        values = issuer.get(field)
+        if isinstance(values, (list, tuple, set)):
+            for value in values:
+                add_symbol(value)
+    for value in (issuer.get("name"), issuer.get("issuer_name"), issuer.get("company_name")):
         name = _normalise_name(value)
         if name:
             keys.append(("name", name))
     return list(dict.fromkeys(keys))
 
 
-class _AnalysisLibrary:
-    """Lazy reader over explicitly exported company analyses (``<ticker>.json``)."""
+def _issuer_is_fund_like(issuer: dict) -> bool:
+    asset_class = _text(issuer.get("asset_class")).casefold()
+    if issuer.get("fund_like") is True:
+        return True
+    if _is_fund_like(issuer, asset_class):
+        return True
+    return any(_FUND_NAME_PATTERN.search(_text(issuer.get(field))) for field in ("name", "issuer_name"))
 
-    def __init__(self, root: Path | None) -> None:
+
+def _doc_is_fund_like(document: dict) -> bool:
+    names = _analysis_names(document)
+    try:
+        from .issuer_resolution import _is_fund_like_name
+
+        if any(_is_fund_like_name(name) for name in names):
+            return True
+    except Exception:  # pragma: no cover - issuer_resolution is always importable in-tree
+        pass
+    return any(_FUND_NAME_PATTERN.search(name) for name in names)
+
+
+def _analysis_names(document: dict) -> list[str]:
+    if not isinstance(document, dict):
+        return []
+    identity = document.get("identity") or {}
+    profile = document.get("profile") or {}
+    market = document.get("market") or {}
+    research = document.get("research") or {}
+    package = document.get("financial_package") or {}
+    inputs = package.get("company_inputs") or {}
+    names = [
+        _text(document.get("company_name")),
+        _text(identity.get("name")),
+        _text(profile.get("name")),
+        _text(market.get("company_name")),
+        _text(research.get("company_name")),
+        _text(inputs.get("entity_name")),
+        _text(inputs.get("company_name")),
+    ]
+    return [name for name in dict.fromkeys(names) if name]
+
+
+def _collect_analysis_files(root: Path | None, cache_root: Path | None) -> list[Path]:
+    """Collect exported analyses plus ``<ticker>/analysis.json`` files under both roots."""
+    collected: list[Path] = []
+    seen: set[str] = set()
+
+    def add(path: Path) -> None:
+        try:
+            key = str(path.resolve())
+        except OSError:
+            key = str(path)
+        if key not in seen:
+            seen.add(key)
+            collected.append(path)
+
+    if root and Path(root).is_dir():
+        base = Path(root)
+        for path in sorted(base.glob("*.json")):
+            add(path)
+        for path in sorted(base.glob("*/analysis.json")):
+            add(path)
+    if cache_root and Path(cache_root).is_dir():
+        base = Path(cache_root)
+        for path in sorted(base.glob("*/analysis.json")):
+            if any(part.startswith("_") for part in path.relative_to(base).parts[:-1]):
+                continue
+            add(path)
+        for path in sorted(base.glob("*_analysis.json")):
+            add(path)
+    return collected
+
+
+def _entry_sort_key(entry: dict) -> tuple:
+    # Compatible first, exported analyses before cache-root copies, newest as-of first.
+    as_of = entry.get("as_of_dt")
+    timestamp = as_of.timestamp() if as_of is not None else float("-inf")
+    return (0 if entry.get("schema_status") == "compatible" else 1, 0 if entry.get("source_kind") == "analyses_dir" else 1, -timestamp, str(entry.get("path")))
+
+
+class _AnalysisLibrary:
+    """Lazy reader over exported company analyses and the per-ticker analysis cache.
+
+    Indexes both ``analyses_dir`` (``*.json`` exports, including ``{results:[...]}``
+    wrappers, and ``*/analysis.json``) and ``cache_root`` (``*/analysis.json``).
+    Matching uses verified identity keys first (company_id, CIK, ISIN, ticker/symbols
+    including ``identity.tickers``, normalized exact name), then a conservative strong
+    token-overlap fuzzy name match that requires a unique top candidate and never
+    matches fund/ETF-like names. Every matched document is schema-validated; rejected
+    matches are reported through :meth:`lookup` diagnostics rather than silently reused.
+    """
+
+    def __init__(self, root: Path | None, cache_root: Path | None = None) -> None:
         self.root = Path(root) if root else None
-        self._files = sorted(self.root.glob("*.json")) if self.root and self.root.is_dir() else []
+        self.cache_root = Path(cache_root) if cache_root else None
+        self._files = _collect_analysis_files(self.root, self.cache_root)
         self._loaded: dict[Path, dict | None] = {}
         self._lock = threading.Lock()
-        self._index: dict[tuple[str, str], Path] | None = None
+        self._index: dict[tuple[str, str], list[dict]] | None = None
+        self._entries: list[dict] = []
 
+    # -- loading ---------------------------------------------------------------
     def _load(self, path: Path) -> dict | None:
         with self._lock:
             if path in self._loaded:
@@ -477,60 +771,289 @@ class _AnalysisLibrary:
             self._loaded[path] = document
         return document
 
-    def get(self, issuer: dict) -> tuple[dict | None, Path | None]:
-        root = self.root
-        if root is not None:
-            for raw in (issuer.get("ticker"), issuer.get("symbol"), issuer.get("issuer_id"), issuer.get("isin")):
-                key = _text(raw)
-                if not key:
-                    continue
-                for path in (root / f"{key}.json", root / f"{key.casefold()}.json", root / key.casefold() / "analysis.json", root / f"{key.casefold()}_analysis.json"):
-                    if path.is_file():
-                        document = self._load(path)
-                        if document is not None:
-                            return document, path
-        index = self._build_index()
-        for key in _issuer_lookup_keys(issuer):
-            path = index.get(key)
-            if path is not None:
-                document = self._load(path)
-                if document is not None:
-                    return document, path
-        return None, None
+    def _entry_for_path(self, path: Path) -> dict:
+        try:
+            raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = None
+        analysis = _unwrap_analysis_document(raw) if isinstance(raw, dict) else None
+        document_for_keys = analysis or (raw if isinstance(raw, dict) else {})
+        status, reason = _analysis_schema_status(raw) if isinstance(raw, dict) else ("incompatible_schema", "incompatible_schema: unreadable cached analysis document")
+        source_kind = "analyses_dir"
+        if self.cache_root is not None and self.root != self.cache_root:
+            try:
+                path.resolve().relative_to(Path(self.cache_root).resolve())
+                under_root = False
+                if self.root is not None:
+                    try:
+                        path.resolve().relative_to(Path(self.root).resolve())
+                        under_root = True
+                    except ValueError:
+                        under_root = False
+                source_kind = "analyses_dir" if under_root else "cache_root"
+            except (OSError, ValueError):
+                pass
+        identity = document_for_keys.get("identity") or {}
+        profile = document_for_keys.get("profile") or {}
+        try:
+            from .issuer_resolution import _distinctive_tokens
 
-    def _build_index(self) -> dict[tuple[str, str], Path]:
+            tokens: set[str] = set()
+            for name in _analysis_names(document_for_keys):
+                tokens |= _distinctive_tokens(name)
+        except Exception:  # pragma: no cover - fallback to normalized names
+            tokens = set()
+            for name in _analysis_names(document_for_keys):
+                tokens |= set(_normalise_name(name).split())
+        economic_key = _normalise_cik(identity.get("cik") or profile.get("cik")) or _text(identity.get("company_id") or profile.get("company_id")).casefold()
+        ticker = _analysis_ticker_of(document_for_keys)
+        if not economic_key:
+            economic_key = _normalise_symbol(ticker) or (_normalise_name(_analysis_names(document_for_keys)[0]) if _analysis_names(document_for_keys) else str(path))
+        return {
+            "path": path,
+            "document": analysis,
+            "schema_status": status,
+            "reason": reason,
+            "reason_code": status if status != "compatible" else None,
+            "as_of_dt": _analysis_as_of_dt(document_for_keys),
+            "as_of_text": _analysis_as_of_text(document_for_keys),
+            "ticker": ticker,
+            "keys": _analysis_lookup_keys(document_for_keys, path) if document_for_keys else set(),
+            "name_tokens": tokens,
+            "fund_like": _doc_is_fund_like(document_for_keys) if document_for_keys else False,
+            "source_kind": source_kind,
+            "economic_key": economic_key,
+        }
+
+    def _ensure_index(self) -> dict[tuple[str, str], list[dict]]:
         if self._index is not None:
             return self._index
-        index: dict[tuple[str, str], Path] = {}
-        for path in self._files:
-            document = self._load(path)
-            if document is None:
-                continue
-            for key in _analysis_lookup_keys(document, path):
-                index.setdefault(key, path)
         with self._lock:
-            if self._index is None:
-                self._index = index
-        return self._index
+            if self._index is not None:
+                return self._index
+            entries = [self._entry_for_path(path) for path in self._files]
+            entries.sort(key=_entry_sort_key)
+            index: dict[tuple[str, str], list[dict]] = {}
+            for entry in entries:
+                # Keep the compatible, unwrapped document as the loadable analysis.
+                self._loaded[entry["path"]] = entry["document"] if entry["schema_status"] == "compatible" else None
+                for key in entry["keys"]:
+                    index.setdefault(key, []).append(entry)
+            self._entries = entries
+            self._index = index
+            return self._index
+
+    def diagnostics(self) -> dict:
+        """Index statistics for research planning (file counts only, no portfolio data)."""
+        self._ensure_index()
+        rejected: dict[str, int] = {}
+        compatible = 0
+        for entry in self._entries:
+            if entry["schema_status"] == "compatible":
+                compatible += 1
+            else:
+                rejected[entry["schema_status"]] = rejected.get(entry["schema_status"], 0) + 1
+        return {"files_indexed": len(self._entries), "compatible_files": compatible, "rejected_files": rejected}
+
+    # -- matching --------------------------------------------------------------
+    @staticmethod
+    def _candidate_summary(entry: dict, basis: str | None, fuzzy_score: float | None = None) -> dict:
+        return {
+            "path_label": entry["path"].name if entry["path"].name != "analysis.json" else f"{entry['path'].parent.name}/analysis.json",
+            "source_kind": entry["source_kind"],
+            "ticker": entry["ticker"] or None,
+            "cache_match_basis": basis,
+            "schema_status": entry["schema_status"],
+            "reason_code": entry["reason_code"],
+            "analysis_as_of": entry["as_of_text"],
+            "fuzzy_score": round(fuzzy_score, 4) if fuzzy_score is not None else None,
+        }
+
+    def _select(self, candidates: list[tuple[dict, str, float | None]], as_of_dt: datetime | None) -> tuple[dict | None, dict]:
+        """Pick the best compatible, point-in-time-valid candidate or explain the refusal."""
+        if not candidates:
+            return None, {"reason_code": "no_match", "detail": "no cached analysis matched this issuer"}
+        # Candidate order encodes match priority (verified keys before symbols/names,
+        # fuzzy rank), and entries within a key are already preference-sorted.
+        ordered = list(candidates)
+        compatible = [item for item in ordered if item[0]["schema_status"] == "compatible"]
+        if compatible:
+            if as_of_dt is not None:
+                current = [item for item in compatible if item[0]["as_of_dt"] is None or item[0]["as_of_dt"] <= as_of_dt]
+                if current:
+                    entry, basis, score = current[0]
+                    return entry, {"reason_code": None, "basis": basis, "fuzzy_score": score, "matched": True, "detail": ""}
+                entry, basis, score = compatible[0]
+                return None, {
+                    "reason_code": "point_in_time_refused",
+                    "basis": basis,
+                    "fuzzy_score": score,
+                    "matched": True,
+                    "detail": f"point_in_time_refused: cached analysis dated {entry['as_of_text']} is later than the requested as-of; point-in-time reuse refused.",
+                }
+            entry, basis, score = compatible[0]
+            return entry, {"reason_code": None, "basis": basis, "fuzzy_score": score, "matched": True, "detail": ""}
+        entry, basis, score = ordered[0]
+        return None, {"reason_code": entry["reason_code"] or entry["schema_status"], "basis": basis, "fuzzy_score": score, "matched": True, "detail": entry["reason"]}
+
+    def lookup(self, issuer: dict, as_of_dt: datetime | None = None) -> dict:
+        """Resolve an issuer to a cached analysis with full match/rejection diagnostics."""
+        index = self._ensure_index()
+        candidates: list[tuple[dict, str, float | None]] = []
+        seen_paths: set[Path] = set()
+        basis_by_kind = {"company_id": "company_id", "cik": "cik", "isin": "isin", "symbol": "ticker", "name": "exact_name"}
+        for key in _issuer_lookup_keys(issuer):
+            basis = basis_by_kind.get(key[0], key[0])
+            for entry in index.get(key, []):
+                if entry["path"] in seen_paths:
+                    continue
+                seen_paths.add(entry["path"])
+                candidates.append((entry, basis, None))
+        if candidates:
+            chosen, verdict = self._select(candidates, as_of_dt)
+            return self._result(issuer, chosen, verdict, candidates)
+        # Conservative fuzzy name match: strong, unique, never fund-like.
+        if _issuer_is_fund_like(issuer):
+            verdict_fund = {
+                "reason_code": "fund_like_no_company_research",
+                "basis": None,
+                "fuzzy_score": None,
+                "matched": False,
+                "detail": "fund/ETF-like issuer is never fuzzy-matched to a company analysis",
+            }
+            return self._result(issuer, None, verdict_fund, [])
+        verdict = self._fuzzy_candidates(issuer, as_of_dt)
+        if verdict is None:
+            return self._result(issuer, None, {"reason_code": "no_match", "basis": None, "fuzzy_score": None, "matched": False, "detail": "no cached analysis matched this issuer"}, [])
+        chosen, info, fuzzy_candidates = verdict
+        return self._result(issuer, chosen, info, fuzzy_candidates)
+
+    def _result(self, issuer: dict, chosen: dict | None, verdict: dict, candidates: list) -> dict:
+        if chosen is not None:
+            analysis = self._load(chosen["path"])
+            if analysis is None:
+                analysis = chosen["document"]
+            return {
+                "analysis": analysis,
+                "path": chosen["path"],
+                "source": str(chosen["path"]),
+                "source_kind": chosen["source_kind"],
+                "cache_match_basis": verdict.get("basis"),
+                "schema_status": chosen["schema_status"],
+                "reason_code": verdict.get("reason_code"),
+                "reason": verdict.get("detail") or None,
+                "analysis_as_of": chosen["as_of_text"],
+                "fuzzy_score": verdict.get("fuzzy_score"),
+                "matched": True,
+                "candidates": [self._candidate_summary(entry, basis, score) for entry, basis, score in candidates[:5]],
+            }
+        entry = candidates[0][0] if candidates else None
+        basis = verdict.get("basis") or (candidates[0][1] if candidates else None)
+        return {
+            "analysis": None,
+            "path": entry["path"] if entry else None,
+            "source": str(entry["path"]) if entry else None,
+            "source_kind": entry["source_kind"] if entry else None,
+            "cache_match_basis": basis,
+            "schema_status": entry["schema_status"] if entry else None,
+            "reason_code": verdict.get("reason_code"),
+            "reason": verdict.get("detail") or None,
+            "analysis_as_of": entry["as_of_text"] if entry else None,
+            "fuzzy_score": verdict.get("fuzzy_score"),
+            "matched": bool(verdict.get("matched")),
+            "candidates": [self._candidate_summary(e, b, s) for e, b, s in candidates[:5]],
+        }
+
+    def _fuzzy_candidates(self, issuer: dict, as_of_dt: datetime | None):
+        try:
+            from .issuer_resolution import _distinctive_tokens
+        except Exception:  # pragma: no cover
+            return None
+        issuer_tokens: set[str] = set()
+        for value in (issuer.get("name"), issuer.get("issuer_name"), issuer.get("company_name")):
+            issuer_tokens |= _distinctive_tokens(value)
+        if not issuer_tokens:
+            return None
+        # Best entry per economic issuer (compatible entries preferred inside a group).
+        groups: dict[str, tuple[dict, float, float]] = {}
+        for entry in self._entries:
+            if entry["fund_like"]:
+                continue
+            cand_tokens = entry["name_tokens"]
+            if not cand_tokens:
+                continue
+            shared = issuer_tokens & cand_tokens
+            if not shared:
+                continue
+            overlap_issuer = len(shared) / len(issuer_tokens)
+            overlap_cand = len(shared) / len(cand_tokens)
+            # Strong match: most of the queried name is covered, at least half of the
+            # candidate's distinctive tokens are shared, and a single shared token is
+            # only enough for an exact one-token brand.
+            if overlap_issuer < 0.8 or overlap_cand < 0.5:
+                continue
+            if len(shared) < 2 and overlap_issuer < 0.99:
+                continue
+            score = overlap_issuer
+            group_key = entry["economic_key"]
+            current = groups.get(group_key)
+            candidate_rank = (entry["schema_status"] == "compatible", score, overlap_cand)
+            if current is None or candidate_rank > (current[0]["schema_status"] == "compatible", current[1], current[2]):
+                groups[group_key] = (entry, score, overlap_cand)
+        if not groups:
+            return None
+        ranked = sorted(groups.values(), key=lambda item: (-item[1], -item[2], str(item[0]["path"])))
+        _top_entry, top_score, _top_cand = ranked[0]
+        if len(ranked) > 1 and ranked[1][1] >= top_score - 1e-9:
+            tied = [(entry, "fuzzy_name", score) for entry, score, _ in ranked if score >= top_score - 1e-9]
+            verdict_ambiguous = {
+                "reason_code": "ambiguous_name",
+                "basis": "fuzzy_name",
+                "fuzzy_score": top_score,
+                "matched": True,
+                "detail": "ambiguous_name: multiple cached issuers match this name equally strongly; fuzzy match refused",
+            }
+            return None, verdict_ambiguous, tied
+        candidates = [(entry, "fuzzy_name", score) for entry, score, _ in ranked[:5]]
+        chosen, verdict = self._select(candidates, as_of_dt)
+        verdict["basis"] = verdict.get("basis") or "fuzzy_name"
+        return chosen, verdict, candidates
+
+    def get(self, issuer: dict) -> tuple[dict | None, Path | None]:
+        """Back-compatible accessor returning the best compatible cached analysis."""
+        result = self.lookup(issuer)
+        return result["analysis"], result["path"] if result["analysis"] is not None else None
+
+    def _build_index(self) -> dict[tuple[str, str], list[dict]]:
+        return self._ensure_index()
 
 
 def _analysis_from_cache_root(cache_root: Path | None, ticker: str) -> tuple[dict | None, Path | None]:
     if cache_root is None or not ticker:
         return None, None
     root = Path(cache_root)
-    candidates = (root / ticker.casefold() / "analysis.json", root / f"{ticker.casefold()}_analysis.json")
+    # Direct ticker-directory candidates first (original behaviour, now wrapper-aware).
+    lookup_name = _text(ticker)
+    candidates = (root / lookup_name.casefold() / "analysis.json", root / f"{lookup_name.casefold()}_analysis.json")
     for path in candidates:
         if path.is_file():
             document = _load_analysis_file(path)
             if document is not None:
                 return document, path
+    # Index scan: matches by verified identity keys (ticker/symbols, CIK, exact and
+    # conservative fuzzy names) across every ``*/analysis.json`` under the cache root.
+    library = _AnalysisLibrary(None, cache_root=root)
+    issuer: dict = {"name": lookup_name} if not _looks_like_ticker(lookup_name) else {"ticker": lookup_name}
+    result = library.lookup(issuer)
+    if result["analysis"] is not None:
+        return result["analysis"], result["path"]
     return None, None
 
 
 def _analysis_is_current(analysis: dict, as_of_dt: datetime | None) -> bool:
     if as_of_dt is None:
         return True
-    analysis_as_of = _as_datetime(analysis.get("as_of") or analysis.get("point_in_time"))
+    analysis_as_of = _analysis_as_of_dt(analysis)
     if analysis_as_of is None:
         return True
     return analysis_as_of <= as_of_dt
@@ -609,27 +1132,58 @@ def _acquire_one(
     skip_governance: bool,
     resolve_ticker=None,
     issuer_resolver=None,
+    force_refresh: bool = False,
 ) -> dict:
-    analysis, source = library.get(issuer)
+    lookup = library.lookup(issuer, as_of_dt=as_of_dt) if hasattr(library, "lookup") else {}
+    analysis = lookup.get("analysis")
+    source = lookup.get("path")
+    cache_match_basis = lookup.get("cache_match_basis")
+    schema_status = lookup.get("schema_status")
+    analysis_as_of = lookup.get("analysis_as_of")
+    rejection_reason = lookup.get("reason_code")
+    limitation = None
+    if lookup.get("matched") and analysis is None and lookup.get("reason"):
+        limitation = lookup["reason"]
     ticker = _text(issuer.get("ticker") or issuer.get("issuer_id") or issuer.get("name"))
     if resolve_ticker is not None and ticker and not issuer.get("ticker"):
         resolved = resolve_ticker(ticker)
         if resolved:
             ticker = resolved
-    if analysis is None:
-        analysis, cached_path = _analysis_from_cache_root(cache_root, ticker)
-        if analysis is not None:
+    if analysis is None and not force_refresh:
+        fallback_analysis, cached_path = _analysis_from_cache_root(cache_root, ticker)
+        if fallback_analysis is not None:
+            # The indexed library already covers the cache root; this fallback only adds
+            # value for a ticker produced by resolve_ticker above.
+            analysis = fallback_analysis
             source = cached_path
-    limitation = None
+            if cache_match_basis is None or ticker != _text(issuer.get("ticker") or issuer.get("symbol")):
+                cache_match_basis = cache_match_basis or "ticker"
+            schema_status = schema_status or _analysis_schema_status(analysis)[0]
+            analysis_as_of = analysis_as_of or _analysis_as_of_text(analysis)
+            limitation = None
+            rejection_reason = None
+    cache_diagnostics = {
+        "cache_match_basis": cache_match_basis,
+        "schema_status": schema_status,
+        "analysis_as_of": analysis_as_of,
+        "rejection_reason": rejection_reason,
+        "cache_candidates": lookup.get("candidates") or [],
+    }
+    if force_refresh and (analysis is not None or lookup.get("matched")):
+        # Explicit refresh (WP4): never silently re-serve the cached document.
+        limitation = "force_refresh: cached analysis bypassed for the requested refresh."
+        analysis = None
+        cache_diagnostics["rejection_reason"] = "force_refresh"
     if analysis is not None and _analysis_is_current(analysis, as_of_dt):
         governance = _governance_block(issuer, analysis, cache_root, as_of_text, skip_governance, offline)
-        return {"analysis": analysis, "source": str(source) if source else None, "auto_analyzed": False, "governance": governance, "limitation": None}
+        return {"analysis": analysis, "source": str(source) if source else None, "auto_analyzed": False, "governance": governance, "limitation": None, **cache_diagnostics}
     if analysis is not None:
-        limitation = f"cached analysis dated {analysis.get('as_of')} is later than the requested as-of {as_of_text}; point-in-time reuse refused."
+        limitation = f"point_in_time_refused: cached analysis dated {analysis.get('as_of')} is later than the requested as-of {as_of_text}; point-in-time reuse refused."
         analysis = None
+        cache_diagnostics["rejection_reason"] = "point_in_time_refused"
     if offline:
         note = "offline mode: no current cached company analysis was available."
-        return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note}
+        return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note, **cache_diagnostics}
 
     primary_ticker = ticker if _looks_like_ticker(ticker) else None
     errors: list[str] = []
@@ -660,7 +1214,15 @@ def _acquire_one(
             )
             if acq.get("analysis"):
                 note = f"statements-only acquisition ({resolved.get('source')}); deterministic financial diagnostics; valuation/peers/governance not acquired."
-                return {"analysis": acq["analysis"], "source": acq.get("source"), "auto_analyzed": True, "governance": None, "ticker": acq_ticker, "limitation": _join_note(note, limitation)}
+                return {
+                    "analysis": acq["analysis"],
+                    "source": acq.get("source"),
+                    "auto_analyzed": True,
+                    "governance": None,
+                    "ticker": acq_ticker,
+                    "limitation": _join_note(note, limitation),
+                    **cache_diagnostics,
+                }
             errors.append(f"statements-only: {acq.get('error')}")
         else:
             errors.append("identifier not resolved to a verified SEC filer")
@@ -674,13 +1236,13 @@ def _acquire_one(
             target.mkdir(parents=True, exist_ok=True)
             analysis = analyze_ticker(primary_ticker.upper(), as_of=as_of_dt, cache_dir=target, ai_client=ai_client, budget_eur=float(budget_eur or 0.0))
             governance = _governance_block(issuer, analysis, cache_root, as_of_text, skip_governance, offline)
-            return {"analysis": analysis, "source": "live_analysis", "auto_analyzed": True, "governance": governance, "ticker": primary_ticker.upper(), "limitation": limitation}
+            return {"analysis": analysis, "source": "live_analysis", "auto_analyzed": True, "governance": governance, "ticker": primary_ticker.upper(), "limitation": limitation, **cache_diagnostics}
         except Exception as exc:  # pylint: disable=broad-except
             errors.append(f"{type(exc).__name__}: {exc}")
     else:
         errors.append(f"no SEC-usable ticker for '{issuer.get('issuer_id')}'")
     note = "automatic acquisition failed (" + "; ".join(errors) + "); issuer is unassessed, not healthy."
-    return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note}
+    return {"analysis": None, "source": None, "auto_analyzed": False, "governance": None, "limitation": f"{note} {limitation}" if limitation else note, **cache_diagnostics}
 
 
 def _acquire_analyses(
@@ -696,8 +1258,9 @@ def _acquire_analyses(
     max_workers: int,
     resolve_ticker=None,
     issuer_resolver=None,
+    force_refresh: bool = False,
 ) -> dict[str, dict]:
-    library = _AnalysisLibrary(analyses_dir)
+    library = _AnalysisLibrary(analyses_dir, cache_root=cache_root)
     as_of_dt = _as_datetime(as_of_text)
 
     def acquire(issuer: dict) -> dict:
@@ -713,11 +1276,29 @@ def _acquire_analyses(
             skip_governance=skip_governance,
             resolve_ticker=resolve_ticker,
             issuer_resolver=issuer_resolver,
+            force_refresh=force_refresh,
         )
+
+    def acquire_isolated(issuer: dict) -> dict:
+        try:
+            return acquire(issuer)
+        except Exception as exc:  # per-issuer isolation: one failure never discards others
+            return {
+                "analysis": None,
+                "source": None,
+                "auto_analyzed": False,
+                "governance": None,
+                "cache_match_basis": None,
+                "schema_status": None,
+                "analysis_as_of": None,
+                "rejection_reason": "acquisition_failed",
+                "cache_candidates": [],
+                "limitation": f"company analysis acquisition failed ({type(exc).__name__}: {exc}); issuer is unassessed, not healthy.",
+            }
 
     workers = max(1, int(max_workers or 1))
     if workers == 1 or len(issuers) <= 1:
-        return {issuer["issuer_id"]: acquire(issuer) for issuer in issuers}
+        return {issuer["issuer_id"]: acquire_isolated(issuer) for issuer in issuers}
     results: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=min(workers, len(issuers))) as pool:
         futures = [(issuer["issuer_id"], pool.submit(acquire, issuer)) for issuer in issuers]
@@ -1123,6 +1704,7 @@ def build_portfolio_report(
     offline: bool = False,
     max_workers: int = 1,
     resolve_ticker=None,
+    preacquired_outcomes: dict | None = None,
 ) -> dict:
     """Build the private portfolio red-flag report.
 
@@ -1149,19 +1731,26 @@ def build_portfolio_report(
     # document, larger. We keep the stated total and report any difference explicitly, preserving
     # unresolved exposure so it is never hidden.
     total_nav, nav_reconciliation = _reconcile_nav(stated_total, resolved_nav, portfolio)
-    outcomes = _acquire_analyses(
-        eligible,
-        analyses_dir=analyses_root,
-        cache_root=cache_root,
-        as_of_text=as_of_text,
-        offline=offline,
-        ai_client=ai_client,
-        budget_eur=budget_eur,
-        skip_governance=skip_governance,
-        max_workers=max_workers,
-        resolve_ticker=resolve_ticker,
-        issuer_resolver=_build_issuer_resolver(offline, resolve_ticker),
-    )
+    if preacquired_outcomes is not None:
+        # The unified research orchestrator already applied depth, budget and per-issuer
+        # isolation; reuse its outcomes rather than acquiring a second time.
+        outcomes = {
+            issuer["issuer_id"]: dict(preacquired_outcomes.get(issuer["issuer_id"]) or {"analysis": None, "limitation": "research plan returned no analysis for this issuer."}) for issuer in eligible
+        }
+    else:
+        outcomes = _acquire_analyses(
+            eligible,
+            analyses_dir=analyses_root,
+            cache_root=cache_root,
+            as_of_text=as_of_text,
+            offline=offline,
+            ai_client=ai_client,
+            budget_eur=budget_eur,
+            skip_governance=skip_governance,
+            max_workers=max_workers,
+            resolve_ticker=resolve_ticker,
+            issuer_resolver=_build_issuer_resolver(offline, resolve_ticker),
+        )
     per_issuer: dict[str, dict] = {}
     raw_findings: dict[str, list] = {}
     holdings = []

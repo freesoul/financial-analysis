@@ -46,7 +46,29 @@ handled explicitly; reinvestment assumptions are anchored to disclosed history a
 inconsistencies block authoritative point estimates; and execution success, mathematical
 computation, financial defensibility, publication and downstream portfolio eligibility are separate
 machine-readable states. See `docs/02_development_plan/milestone_7.3.6.1.md` and
-`docs/audit/m7_3_6_1_*.md`. Milestone 7.4 is not started.
+`docs/audit/m7_3_6_1_*.md`.
+
+## Milestone 7.4 status (integrated research-to-portfolio system)
+
+Branch `feat/portfolio-integration` merges the frozen 7.3.1 correctness line and integrates the
+complete research-to-portfolio workflow: automatic budgeted/progressive portfolio research
+orchestration with offline cache discovery; one identity/research contract (issuer vs
+instrument/listing, ADR, currency, trading venue) and schema-compatibility validation; a coverage
+funnel with separate denominators and NAV-weighted missing-coverage root causes; reconciled
+expected-return bases (price-only vs total return, distribution provenance, share-count audit,
+withheld incompatible/insufficient-research recommendations); annualized covariance wired into the
+optimizer with explicit stress-correlation semantics; integrated economic exposure and
+shared-factor stress; strategic soft/hard/user-target modes; constraint enforcement statuses; and
+a unified read-only `portfolio analyze` command rendering one canonical 22-section report to
+JSON/Markdown/Excel under the private gitignored `.cache/rebuild/portfolio/`.
+
+Offline acceptance on the real book (zero live spend/AI, no broker mutation): 153 test modules
+green; 69/69 independent reconstruction checks; 28 integrated scenarios with all executable
+invariants passing; company-specific expected return covers 6.91% of covered expected-return weight
+(8/55 issuers) so active recommendations are withheld as insufficient-research rather than claiming
+optimality. See `docs/audit/m7_4_acceptance.md`, `m7_4_analytical_contracts.md`,
+`m7_4_research_coverage.md`, `m7_4_expected_return_validation.md`, `m7_4_risk_reconciliation.md`,
+`m7_4_integration_review.md` and `m7_4_recommended_next_priorities.md`. Not merged into `main`.
 
 ## Requirements
 
@@ -210,6 +232,24 @@ python3 -m invest portfolio optimize --latest
 python3 -m invest portfolio rebalance --latest --what-if --jurisdiction LU
 python3 -m invest portfolio actions --latest --high-confidence-only
 python3 -m invest portfolio decision-report --latest --contributions-only --output-format markdown
+```
+
+Milestone 7.4 — unified read-only integrated analysis (private reports under `.cache/rebuild/portfolio/`):
+```bash
+python3 -m invest portfolio analyze --latest --offline --market-data .cache/reports/market_data.json \
+  --research-depth auto --budget 0 --format markdown
+python3 -m invest portfolio analyze --latest --offline --plan-only --format json --report /tmp/analyze.json
+python3 -m invest portfolio analyze --latest --offline --mode strategic_soft_preference \
+  --strategic-allocation strat.json --scenario equity_decline_20
+```
+
+Milestone 7.3.1 adds strategic-allocation modes and a cost/covariance override for experiments:
+```bash
+# Strategic allocation: implement a 7.2 equity target/band, or keep the current sleeve (default)
+python3 -m invest portfolio decision-report --latest --mode implement_strategic_allocation --strategic-allocation strat.json
+# Independent reconstruction + sanitized real-portfolio acceptance experiments
+python3 docs/audit/m7_3_1_reconstruction.py
+python3 docs/audit/m7_3_1_experiments.py
 ```
 
 Note: broker synchronization is done through `brokers sync` or `portfolio refresh`
