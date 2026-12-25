@@ -1402,6 +1402,8 @@ def stage_valuation_eligibility(document: dict) -> dict:
             "claim_bounds": revalidation["claims_bounds"].get("claim_bounds"),
             "asset_bounds": revalidation["claims_bounds"].get("asset_bounds"),
             "unbounded_items": revalidation["claims_bounds"].get("unbounded_items"),
+            "peer_estimates": revalidation["claims_bounds"].get("peer_estimates"),
+            "peer_estimate_sensitivity": revalidation["claims_bounds"].get("peer_estimate_sensitivity"),
             "total_claim_bound": revalidation["claims_bounds"].get("total_claim_bound"),
             "total_asset_bound": revalidation["claims_bounds"].get("total_asset_bound"),
             "base_equity_value": revalidation["claims_bounds"].get("base_equity_value"),

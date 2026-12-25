@@ -521,10 +521,33 @@ class ClaimBoundsAndReportingTests(unittest.TestCase):
         }
         valuation = {"base_equity_value": 10000.0, "base_value_per_share": 100.0}
         result = _compute_claim_bounds(profile, peers, {}, valuation)
-        self.assertFalse(result["point_estimate_refused"])
+        # Peer-derived percentiles are statistical estimates only: they never establish publishable bounds.
+        self.assertTrue(result["point_estimate_refused"])
+        self.assertEqual(result["total_claim_bound"], 0.0)
+        self.assertIn("unbounded_claim:preferred_stock", result["refusal_reasons"])
+        sensitivity = result["peer_estimate_sensitivity"]
+        self.assertFalse(sensitivity["publishable_bound"])
+        self.assertEqual(sensitivity["status"], "conditional_sensitivity_only")
         # preferred max 2% * 1000 * 1.25 = 25; leases max 3% * 1000 * 1.25 = 37.5
-        self.assertAlmostEqual(result["total_claim_bound"], 62.5, places=4)
-        self.assertAlmostEqual(result["low_value_per_share"], 99.375, places=3)
+        self.assertAlmostEqual(sensitivity["total_claim_estimate"], 62.5, places=4)
+        self.assertAlmostEqual(sensitivity["low_value_per_share"], 99.375, places=3)
+        # Independent issuer-specific corroboration can establish a bound.
+        corroborated = {
+            **profile,
+            "claims": {
+                **profile["claims"],
+                "claim_evidence": {
+                    "preferred_stock": {"status": "explicitly_zero", "basis": "issuer balance sheet discloses no preferred stock"},
+                    "lease_claim": {"evidence_class": "evidence_grounded_contractual_bound", "upper_bound_m": 12.0, "basis": "lease contract schedule"},
+                },
+            },
+        }
+        bounded = _compute_claim_bounds(corroborated, peers, {}, valuation)
+        self.assertFalse(bounded["point_estimate_refused"])
+        self.assertAlmostEqual(bounded["total_claim_bound"], 12.0, places=4)
+        methods = {row["item"]: row["method"] for row in bounded["claim_bounds"]}
+        self.assertEqual(methods["preferred_stock"], "issuer_explicit_zero_bound")
+        self.assertEqual(methods["lease_claim"], "issuer_contractual_bound")
         unbounded = _compute_claim_bounds(profile, {"peer_metrics": {}}, {}, valuation)
         self.assertTrue(unbounded["point_estimate_refused"])
         self.assertIn("unbounded_claim:preferred_stock", unbounded["refusal_reasons"])
@@ -803,15 +826,65 @@ class ClaimBoundsMissingNotZeroTests(unittest.TestCase):
         self.assertIsNone(unbounded["minority_interest"]["bound"])
         self.assertTrue(result["point_estimate_refused"])
 
-    def test_explicit_peer_zero_is_a_zero_bound(self):
+    def test_explicit_peer_zero_is_not_subject_zero_bound(self):
         from invest.analysis.reliability import _compute_claim_bounds
 
         profile = {"claims": {"unresolved_claims": ["minority_interest"]}, "actuals": {"revenue": 1000.0}, "reporting_to_valuation_rate": 1.0}
         peers = {"peer_metrics": {"P1": {"included": True, "revenue_m": 500.0, "minority_m": 0.0}, "P2": {"included": True, "revenue_m": 700.0, "minority_m": 0.0}}}
         result = _compute_claim_bounds(profile, peers, {}, {})
-        bounds = {row["item"]: row for row in result["claim_bounds"]}
-        self.assertEqual(bounds["minority_interest"]["bound"], 0.0)
-        self.assertEqual(bounds["minority_interest"]["method"], "peer_explicit_zero_bound")
+        # Peer explicit zeros do not establish a zero bound for the subject company.
+        self.assertTrue(result["point_estimate_refused"])
+        unbounded = {row["item"]: row for row in result["unbounded_items"]}
+        self.assertIsNone(unbounded["minority_interest"]["bound"])
+        estimate = result["peer_estimate_sensitivity"]["estimates"][0]
+        self.assertTrue(estimate["all_reporting_peers_explicit_zero"])
+        self.assertEqual(estimate["explicit_zero_peers"], ["P1", "P2"])
+        self.assertEqual(estimate["evidence_class"], "statistical_peer_estimate")
+        self.assertFalse(result["peer_estimate_sensitivity"]["publishable_bound"])
+        # Only issuer-specific corroboration can produce a zero bound.
+        corroborated = {
+            **profile,
+            "claims": {"unresolved_claims": ["minority_interest"], "claim_evidence": {"minority_interest": {"status": "explicitly_zero", "basis": "issuer statements: no non-controlling interests"}}},
+        }
+        bounded = _compute_claim_bounds(corroborated, peers, {}, {})
+        record = {row["item"]: row for row in bounded["claim_bounds"]}["minority_interest"]
+        self.assertEqual(record["bound"], 0.0)
+        self.assertEqual(record["method"], "issuer_explicit_zero_bound")
+        self.assertEqual(record["evidence_class"], "explicit_issuer_disclosed_zero")
+
+    def test_zero_p75_with_positive_peer_observation_is_not_all_zero(self):
+        from invest.analysis.reliability import _compute_claim_bounds
+
+        profile = {"claims": {"unresolved_claims": ["minority_interest"]}, "actuals": {"revenue": 1000.0}, "reporting_to_valuation_rate": 1.0}
+        peers = {
+            "peer_metrics": {
+                "P1": {"included": True, "revenue_m": 1000.0, "minority_m": 0.0},
+                "P2": {"included": True, "revenue_m": 1000.0, "minority_m": 0.0},
+                "P3": {"included": True, "revenue_m": 1000.0, "minority_m": 0.0},
+                "P4": {"included": True, "revenue_m": 1000.0, "minority_m": 0.0},
+                "P5": {"included": True, "revenue_m": 1000.0, "minority_m": 0.0},
+                "P6": {"included": True, "revenue_m": 1000.0, "minority_m": 80.0},
+            }
+        }
+        result = _compute_claim_bounds(profile, peers, {}, {})
+        estimate = result["peer_estimate_sensitivity"]["estimates"][0]
+        self.assertEqual(estimate["percentile_75_ratio"], 0.0)
+        self.assertFalse(estimate["all_reporting_peers_explicit_zero"])
+        self.assertEqual(estimate["nonzero_peers"], ["P6"])
+        self.assertIn("zero percentile does not establish", estimate["note"])
+        # Missing peer values remain distinct from explicit zeros.
+        peers_missing = {
+            "peer_metrics": {
+                "P1": {"included": True, "revenue_m": 1000.0, "minority_m": 0.0},
+                "P2": {"included": True, "revenue_m": 1000.0},
+            }
+        }
+        missing_result = _compute_claim_bounds(profile, peers_missing, {}, {})
+        missing_estimate = missing_result["peer_estimate_sensitivity"]["estimates"][0]
+        self.assertEqual(missing_estimate["peer_count"], 1)
+        self.assertEqual(missing_estimate["missing_peers"], ["P2"])
+        self.assertTrue(missing_estimate["all_reporting_peers_explicit_zero"])
+        self.assertIn("missing is not zero", missing_estimate["note"])
 
 
 class FinancialFreshnessTests(unittest.TestCase):

@@ -1,0 +1,199 @@
+{
+  "schema": "m7_5_3_peer_bound_correction_v1",
+  "execution_mode": "RECOMPUTE",
+  "baseline_report": ".cache/rebuild/portfolio/m7_5_2b_corrected_after/portfolio-analyze.json",
+  "research_eligible_issuers": 47,
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "defect_corrected": {
+    "peer_ratio_bounds_used_for_publishability": true,
+    "zero_percentile_all_zero_inference": true,
+    "missing_peer_values_distinct_from_explicit_zeros": true,
+    "correction": "Peer 75th-percentile ratios x conservatism are now recorded as statistical_peer_estimate under peer_estimates/peer_estimate_sensitivity (conditional sensitivity only, publishable_bound=false). They never populate claim_bounds/asset_bounds and never establish publishability without independent issuer-specific corroboration (explicit issuer zero, independently corroborated absence, deterministic issuer derivation or evidence-grounded contractual bound)."
+  },
+  "before": {
+    "publishable_valuations": 7,
+    "publishable_nav_pct": 30.43,
+    "publishable_tickers": [
+      "ADBE",
+      "AMZN",
+      "AVGO",
+      "GOOG",
+      "MU",
+      "NFLX",
+      "NVDA"
+    ],
+    "expected_return_available": 7,
+    "expected_return_nav_pct": 30.43,
+    "allocation_eligible": 0
+  },
+  "after": {
+    "publishable_valuations": 5,
+    "publishable_nav_pct": 23.1,
+    "publishable_tickers": [
+      "ADBE",
+      "GOOG",
+      "MU",
+      "NFLX",
+      "NVDA"
+    ],
+    "expected_return_available": 5,
+    "expected_return_nav_pct": 23.1,
+    "allocation_eligible": 0,
+    "valuations_withdrawn": [
+      "AMZN",
+      "AVGO"
+    ]
+  },
+  "affected_issuers": [
+    {
+      "ticker": "AMZN",
+      "issuer_id": "AMZ",
+      "previous_publishable": true,
+      "corrected_publishable": false,
+      "previous_expected_return_available": true,
+      "corrected_expected_return_available": false,
+      "previous_allocation_eligible": false,
+      "corrected_allocation_eligible": false,
+      "corrected_eligibility_flags": [
+        "point_estimate_refused_unbounded_claims",
+        "conditional_claim_bridge",
+        "claim_bounds_validation_incomplete",
+        "adversarial_high_challenges:3"
+      ],
+      "corrected_analytical_blockers": [
+        "unbounded_senior_claims_point_estimate_refused"
+      ],
+      "publication_blockers": [
+        "claim_bounds:applicable_bounds_incomplete",
+        "claim_bounds:missing_bounds:minority_interest",
+        "claim_bounds:unbounded_claims_present",
+        "unbounded_senior_claims_point_estimate_refused",
+        "valuation_not_financially_defensible"
+      ],
+      "previous_peer_derived_records": [
+        {
+          "item": "minority_interest",
+          "bucket": "claim_bounds",
+          "bound": 8774.60132039069,
+          "method": "peer_ratio_bound",
+          "basis": "peer 75th-percentile minority_interest ratio 0.88% of revenue x company revenue x 1.25 conservatism; peer count 6"
+        }
+      ],
+      "previous_eligibility": {
+        "point_estimate_publishable": null,
+        "conditional_valuation": true,
+        "bounded_claim_uncertainty": null,
+        "eligible_for_valuation_driven_allocation": false
+      },
+      "corrected_claims": [
+        {
+          "item": "minority_interest",
+          "bucket": "unbounded_items",
+          "bound": null,
+          "method": "unbounded",
+          "evidence_class": "unbounded_unresolved_claim",
+          "basis": "peer statistical estimate retained as conditional sensitivity only (statistical peer 75th-percentile minority_interest ratio 3.25% of revenue x company revenue x 1.25 conservatism (peer count 2, explicit-zero peers 0, missing peers 4); conditional sensitivity estimate only and not a defensible issuer-specific upper bound); no independent issuer-specific corroboration or justified issuer bound, therefore unresolved",
+          "peer_estimate": "conditional_sensitivity_only_not_publishable_bound"
+        }
+      ],
+      "claim_uncertainty": {
+        "unbounded_items": [
+          "minority_interest"
+        ],
+        "materiality_assessed": true,
+        "claim_bounds_material": false,
+        "peer_estimate_sensitivity": {
+          "status": "conditional_sensitivity_only",
+          "publishable_bound": false,
+          "total_claim_estimate": 32359.257038801043,
+          "total_asset_estimate": 0.0
+        }
+      },
+      "evidence_basis": [
+        "unbounded_claims_present",
+        "missing_bounds:minority_interest",
+        "applicable_bounds_incomplete"
+      ]
+    },
+    {
+      "ticker": "AVGO",
+      "issuer_id": "1YD",
+      "previous_publishable": true,
+      "corrected_publishable": false,
+      "previous_expected_return_available": true,
+      "corrected_expected_return_available": false,
+      "previous_allocation_eligible": false,
+      "corrected_allocation_eligible": false,
+      "corrected_eligibility_flags": [
+        "point_estimate_refused_unbounded_claims",
+        "conditional_claim_bridge",
+        "claim_bounds_validation_incomplete",
+        "adversarial_high_challenges:3",
+        "low_financial_data_quality"
+      ],
+      "corrected_analytical_blockers": [
+        "unbounded_senior_claims_point_estimate_refused"
+      ],
+      "publication_blockers": [
+        "claim_bounds:applicable_bounds_incomplete",
+        "claim_bounds:missing_bounds:minority_interest",
+        "claim_bounds:unbounded_claims_present",
+        "unbounded_senior_claims_point_estimate_refused",
+        "valuation_not_financially_defensible"
+      ],
+      "previous_peer_derived_records": [
+        {
+          "item": "minority_interest",
+          "bucket": "claim_bounds",
+          "bound": 0.0,
+          "method": "peer_ratio_bound",
+          "basis": "peer 75th-percentile minority_interest ratio 0.00% of revenue x company revenue x 1.25 conservatism; peer count 5"
+        },
+        {
+          "item": "short_term_investments",
+          "bucket": "asset_bounds",
+          "bound": 19271.62674297757,
+          "method": "peer_ratio_bound",
+          "basis": "peer 75th-percentile short_term_investments ratio 14.47% of revenue x company revenue x 1.25 conservatism; peer count 4"
+        }
+      ],
+      "previous_eligibility": {
+        "point_estimate_publishable": null,
+        "conditional_valuation": true,
+        "bounded_claim_uncertainty": null,
+        "eligible_for_valuation_driven_allocation": false
+      },
+      "corrected_claims": [
+        {
+          "item": "minority_interest",
+          "bucket": "unbounded_items",
+          "bound": null,
+          "method": "unbounded",
+          "evidence_class": "unbounded_unresolved_claim",
+          "basis": "peer statistical estimate retained as conditional sensitivity only (statistical peer 75th-percentile minority_interest ratio 4.10% of revenue x company revenue x 1.25 conservatism (peer count 1, explicit-zero peers 0, missing peers 4); conditional sensitivity estimate only and not a defensible issuer-specific upper bound); no independent issuer-specific corroboration or justified issuer bound, therefore unresolved",
+          "peer_estimate": "conditional_sensitivity_only_not_publishable_bound"
+        }
+      ],
+      "claim_uncertainty": {
+        "unbounded_items": [
+          "minority_interest"
+        ],
+        "materiality_assessed": true,
+        "claim_bounds_material": false,
+        "peer_estimate_sensitivity": {
+          "status": "conditional_sensitivity_only",
+          "publishable_bound": false,
+          "total_claim_estimate": 5456.874828267369,
+          "total_asset_estimate": 0.0
+        }
+      },
+      "evidence_basis": [
+        "unbounded_claims_present",
+        "missing_bounds:minority_interest",
+        "applicable_bounds_incomplete"
+      ]
+    }
+  ],
+  "notes": "Peer-derived ranges remain available for conditional sensitivity analysis but are not defensible upper bounds. AMZN and AVGO minority-interest claims were previously bounded solely by peer ratios (AVGO's zero percentile also incorrectly read as an all-zero peer disclosure); both are now unbounded unresolved claims, so publication and authoritative expected returns are honestly withheld. Allocation eligibility remains zero; no safeguard was weakened."
+}

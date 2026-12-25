@@ -10,9 +10,10 @@ import math
 
 def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valuation: dict) -> dict:
     claims = profile["claims"]
+    actuals = profile.get("actuals") or {}
     unresolved = list(claims.get("unresolved_claims", []))
-    peer_rows = [row for row in (peers.get("peer_metrics") or {}).values() if row.get("included") and row.get("revenue_m")]
-    revenue = float((profile.get("actuals") or {}).get("revenue") or 0.0)
+    peer_metrics = peers.get("peer_metrics") or {}
+    revenue = float(actuals.get("revenue") or 0.0)
     rate = float(profile.get("reporting_to_valuation_rate") or 1.0)
     stale_key_map = {
         "lease_claim": ("lease_liabilities", "operating_lease_liabilities", "finance_lease_liabilities"),
@@ -21,30 +22,172 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         "short_term_investments": ("short_term_investments",),
         "finance_lease_liabilities": ("finance_lease_liabilities",),
     }
-
-    # A missing peer field must NOT be read as a reported zero (that would fabricate a zero bound).
-    # Each lambda returns None unless the underlying value is explicitly present and numeric.
-    def _ratio(peer: dict, field: str):
-        value = peer.get(field)
-        if value is None or not peer.get("revenue_m"):
-            return None
-        try:
-            return float(value) / float(peer["revenue_m"])
-        except (TypeError, ValueError):
-            return None
-
-    peer_ratio_map = {
-        "lease_claim": lambda peer: _ratio(peer, "leases_m"),
-        "finance_lease_liabilities": lambda peer: _ratio(peer, "leases_m"),
-        "minority_interest": lambda peer: _ratio(peer, "minority_m"),
-        "preferred_stock": lambda peer: _ratio(peer, "preferred_m"),
-        "short_term_investments": lambda peer: _ratio(peer, "short_term_investments_m"),
+    peer_field_map = {
+        "lease_claim": "leases_m",
+        "finance_lease_liabilities": "leases_m",
+        "minority_interest": "minority_m",
+        "preferred_stock": "preferred_m",
+        "short_term_investments": "short_term_investments_m",
     }
+    # Evidence taxonomy for unresolved financial claims. Only issuer-specific evidence (or an
+    # issuer-derived/contractual bound) may establish an upper bound for publication. Peer ratios
+    # are statistical estimates retained for conditional sensitivity analysis only.
+    issuer_bound_classes = {
+        "direct_issuer_disclosed_observation",
+        "explicit_issuer_disclosed_zero",
+        "independently_corroborated_absence",
+        "deterministically_derived_issuer_bound",
+        "evidence_grounded_contractual_bound",
+    }
+    non_corroborating_markers = ("peer", "statistical", "analyst_assumption", "assumption")
+
+    def _issuer_corroboration(key: str):
+        """Return an issuer-specific bound, if the frozen evidence supplies one."""
+        mappings = []
+        for label, mapping in (
+            ("profile.claims.claim_evidence", claims.get("claim_evidence")),
+            ("profile.actuals.claim_evidence", actuals.get("claim_evidence")),
+            ("profile.claims.corroborated_bounds", claims.get("corroborated_bounds")),
+        ):
+            if isinstance(mapping, dict) and isinstance(mapping.get(key), dict):
+                mappings.append((label, mapping[key]))
+        for source_label, rec in mappings:
+            status = str(rec.get("status") or rec.get("evidence_status") or "").strip().lower()
+            declared_class = str(rec.get("evidence_class") or rec.get("evidence_type") or "").strip().lower()
+            basis = str(rec.get("basis") or rec.get("evidence_basis") or rec.get("source") or "").strip()
+            haystack = " ".join((status, declared_class, basis)).lower()
+            # Peer/aspect evidence can never corroborate an issuer-specific bound.
+            if (rec.get("peer_derived") is True or any(marker in haystack for marker in non_corroborating_markers)) and (declared_class != "independently_corroborated_absence" or "peer" in status):
+                continue
+            numeric_bound = None
+            for field in ("upper_bound_m", "bound_m", "upper_bound", "bound"):
+                if rec.get(field) is not None:
+                    try:
+                        numeric_bound = abs(float(rec[field])) / (rate if abs(rate) > 0 else 1.0)
+                    except (TypeError, ValueError):
+                        numeric_bound = None
+                    if numeric_bound is not None:
+                        break
+            if (status in {"explicitly_zero", "verified_zero", "explicit_issuer_disclosed_zero", "issuer_disclosed_zero"} or declared_class == "explicit_issuer_disclosed_zero") and not (
+                numeric_bound is not None and numeric_bound > 0
+            ):
+                return {
+                    "bound": 0.0,
+                    "evidence_class": "explicit_issuer_disclosed_zero",
+                    "method": "issuer_explicit_zero_bound",
+                    "basis": basis or "issuer explicitly disclosed a zero value for this claim",
+                    "source": source_label,
+                }
+            if status in {"independently_corroborated_absence", "corroborated_absence"} or declared_class == "independently_corroborated_absence":
+                return {
+                    "bound": 0.0,
+                    "evidence_class": "independently_corroborated_absence",
+                    "method": "issuer_corroborated_absence_bound",
+                    "basis": basis or "issuer-specific absence independently corroborated by complete statements/disclosure structure",
+                    "source": source_label,
+                }
+            if declared_class in {"evidence_grounded_contractual_bound", "deterministically_derived_issuer_bound"} and numeric_bound is not None:
+                return {
+                    "bound": numeric_bound,
+                    "evidence_class": declared_class,
+                    "method": "issuer_contractual_bound" if declared_class == "evidence_grounded_contractual_bound" else "issuer_derived_bound",
+                    "basis": basis or "issuer-specific deterministic bound from frozen evidence",
+                    "source": source_label,
+                }
+            if status in {"contractual_bound", "contractually_bounded"} and numeric_bound is not None:
+                return {
+                    "bound": numeric_bound,
+                    "evidence_class": "evidence_grounded_contractual_bound",
+                    "method": "issuer_contractual_bound",
+                    "basis": basis or "issuer-specific contractual bound from frozen evidence",
+                    "source": source_label,
+                }
+            if status in {"deterministically_derived", "derived_upper_bound", "independently_derived_bound"} and numeric_bound is not None:
+                return {
+                    "bound": numeric_bound,
+                    "evidence_class": "deterministically_derived_issuer_bound",
+                    "method": "issuer_derived_bound",
+                    "basis": basis or "issuer-specific deterministic bound from frozen evidence",
+                    "source": source_label,
+                }
+        return None
+
+    def _peer_estimate(key: str, field: str) -> dict | None:
+        observations = []
+        missing_peers = []
+        for ticker in sorted(peer_metrics):
+            peer = peer_metrics[ticker]
+            if not isinstance(peer, dict) or not peer.get("included") or not peer.get("revenue_m"):
+                continue
+            raw = peer.get(field)
+            if raw is None:
+                # Missing peer field is not an explicit zero.
+                missing_peers.append(ticker)
+                continue
+            try:
+                numeric = float(raw)
+                ratio = numeric / float(peer["revenue_m"])
+            except (TypeError, ValueError, ZeroDivisionError):
+                missing_peers.append(ticker)
+                continue
+            observations.append(
+                {
+                    "peer": ticker,
+                    "value": numeric,
+                    "ratio": ratio,
+                    "explicit_zero": numeric == 0.0,
+                }
+            )
+        if not observations:
+            return {
+                "item": key,
+                "evidence_class": "statistical_peer_estimate",
+                "status": "unavailable_no_peer_reports_field",
+                "peer_count": 0,
+                "missing_peers": missing_peers,
+                "peer_observations": [],
+                "note": "no comparable peer explicitly reports this field; missing peer values are not zeros",
+            }
+        ordered = sorted(row["ratio"] for row in observations)
+        p75 = ordered[min(len(ordered) - 1, int(0.75 * (len(ordered) - 1) + 0.5))]
+        explicit_zero_peers = [row["peer"] for row in observations if row["explicit_zero"]]
+        nonzero_peers = [row["peer"] for row in observations if row["ratio"] != 0.0]
+        all_explicit_zero = bool(observations) and len(explicit_zero_peers) == len(observations)
+        estimate = (p75 * revenue * 1.25) / rate if rate and rate > 0 else None
+        notes = []
+        if all_explicit_zero:
+            notes.append("all reporting peers explicitly disclosed zero; this does not establish that the subject company's obligation is zero")
+        elif p75 == 0.0 and nonzero_peers:
+            notes.append("p75 is zero while positive peer observations exist; a zero percentile does not establish that every reporting peer reported zero")
+        if missing_peers:
+            notes.append(f"{len(missing_peers)} comparable peer(s) did not report the field; missing is not zero")
+        return {
+            "item": key,
+            "evidence_class": "statistical_peer_estimate",
+            "status": "conditional_sensitivity_only_not_publishable_bound",
+            "estimate_bound": max(0.0, float(estimate)) if estimate is not None else None,
+            "percentile_75_ratio": p75,
+            "conservatism_factor": 1.25,
+            "peer_count": len(observations),
+            "peer_observations": observations,
+            "missing_peers": missing_peers,
+            "explicit_zero_peers": explicit_zero_peers,
+            "nonzero_peers": nonzero_peers,
+            "all_reporting_peers_explicit_zero": all_explicit_zero,
+            "basis": (
+                f"statistical peer 75th-percentile {key} ratio {p75:.2%} of revenue x company revenue x 1.25 conservatism "
+                f"(peer count {len(observations)}, explicit-zero peers {len(explicit_zero_peers)}, missing peers {len(missing_peers)}); "
+                "conditional sensitivity estimate only and not a defensible issuer-specific upper bound"
+            ),
+            "note": "; ".join(notes) if notes else None,
+        }
+
     valuation_currency = str(valuation.get("valuation_currency") or valuation.get("currency") or profile.get("valuation_currency") or "").strip() or None
     scale_unit = str(valuation.get("unit") or (f"{valuation_currency}_m" if valuation_currency else "")).strip() or None
     claim_bounds = []
     asset_bounds = []
     unbounded = []
+    peer_estimates = []
     for key in unresolved:
         if key == "operating_lease_liabilities":
             claim_bounds.append(
@@ -54,6 +197,7 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
                     "basis": "US GAAP operating lease remains operating expense; not an EV claim",
                     "status": "not_a_claim",
                     "method": "not_a_claim_bound",
+                    "evidence_class": "not_a_claim",
                     "role": "claim",
                     "currency": valuation_currency,
                     "unit": scale_unit,
@@ -68,60 +212,50 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
                 stale_value = float(stale_metrics[stale_key]["value_m"]) / rate
                 stale_source = f"stale_metric:{stale_key}:{stale_metrics[stale_key].get('period_end')}"
                 break
-        peer_values = []
-        if key in peer_ratio_map and peer_rows:
-            for peer in peer_rows:
-                ratio = peer_ratio_map[key](peer)
-                if ratio is not None:
-                    peer_values.append(float(ratio))
-        peer_values = []
-        peer_reports_field = 0
-        for peer in peer_rows:
-            ratio_fn = peer_ratio_map.get(key)
-            if ratio_fn is None:
-                continue
-            ratio = ratio_fn(peer)
-            if ratio is not None:
-                peer_reports_field += 1
-                peer_values.append(float(ratio))
-        if peer_values:
-            ordered_ratios = sorted(peer_values)
-            p75 = ordered_ratios[min(len(ordered_ratios) - 1, int(0.75 * (len(ordered_ratios) - 1) + 0.5))]
-            # Peer ratios are dimensionless and company revenue is in reporting currency; convert
-            # the bound into the valuation currency with the same reporting->valuation rate used
-            # for stale observations so bounds, base equity and per-share ranges share one scale.
-            bound = (p75 * revenue * 1.25) / rate if rate and rate > 0 else None
-            if bound > 0:
-                basis = f"peer 75th-percentile {key} ratio {p75:.2%} of revenue x company revenue x 1.25 conservatism; peer count {len(peer_values)}"
-                method = "peer_ratio_bound"
-            else:
-                basis = f"all {peer_reports_field} comparable peers that report {key} report an explicit zero; peer-evidence zero bound"
-                method = "peer_explicit_zero_bound"
+        field = peer_field_map.get(key)
+        peer_estimate = _peer_estimate(key, field) if field else None
+        if peer_estimate is not None:
+            peer_estimates.append(peer_estimate)
+        corroboration = _issuer_corroboration(key)
+        if corroboration is not None:
+            bound = max(0.0, float(corroboration["bound"]))
+            basis = f"issuer-specific evidence: {corroboration['basis']} (source {corroboration['source']})"
+            method = corroboration["method"]
+            evidence_class = corroboration["evidence_class"]
+            unbounded_with_peer = False
         else:
-            # A stale historical observation is not an upper bound without positive evidence that
-            # it still bounds the current claim; never label it a conservative bound. Missing stays
-            # unresolved rather than becoming a zero bound.
+            # Peer evidence alone cannot establish a material issuer-specific financial bound.
+            # It stays in peer_estimates for conditional sensitivity analysis only.
             bound = None
-            if stale_value is not None:
+            unbounded_with_peer = True
+            evidence_class = "unbounded_unresolved_claim"
+            method = "unbounded"
+            if peer_estimate is not None and peer_estimate.get("peer_count"):
+                basis = (
+                    f"peer statistical estimate retained as conditional sensitivity only ({peer_estimate['basis']}); "
+                    "no independent issuer-specific corroboration or justified issuer bound, therefore unresolved"
+                )
+            elif stale_value is not None:
                 basis = (
                     f"stale observation ({stale_source}) retained as historical evidence only; no positive evidence it bounds the "
                     f"current {key} claim and no peer observation available, therefore unresolved"
                 )
             else:
                 basis = "no stale observation and no peer explicitly reports this item; unresolved (missing != zero)"
-            method = "unbounded"
         record = {
             "item": key,
             "bound": bound,
             "basis": basis,
             "method": method,
+            "evidence_class": evidence_class,
             "role": "asset" if is_asset else "claim",
             "currency": valuation_currency,
             "unit": scale_unit,
             "stale_observation": {"source": stale_source, "value": stale_value} if stale_value is not None else None,
+            "peer_estimate": peer_estimate if peer_estimate is not None and peer_estimate.get("peer_count") else None,
             "direction_evidence": "not_used_stale_value_has_no_established_upper_bound_direction" if stale_value is not None and bound is None else None,
         }
-        if bound is None:
+        if bound is None and unbounded_with_peer:
             unbounded.append(record)
         elif is_asset:
             record["bound"] = max(0.0, float(bound))
@@ -152,12 +286,40 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         low_ps = None
         high_ps = None
         material_bound = True
+    # Conditional sensitivity range from statistical peer estimates. This is never a published
+    # bound and never satisfies bounded-claim eligibility.
+    peer_claim_total = 0.0
+    peer_asset_total = 0.0
+    for key in unresolved:
+        if key == "operating_lease_liabilities":
+            continue
+        estimate = next((row for row in peer_estimates if row["item"] == key), None)
+        if estimate is not None and estimate.get("estimate_bound") is not None:
+            if key in {"short_term_investments", "nonoperating_assets"}:
+                peer_asset_total += float(estimate["estimate_bound"])
+            else:
+                peer_claim_total += float(estimate["estimate_bound"])
+    peer_sensitivity = {
+        "evidence_class": "statistical_peer_estimate",
+        "publishable_bound": False,
+        "status": "conditional_sensitivity_only",
+        "estimates": peer_estimates,
+        "total_claim_estimate": peer_claim_total,
+        "total_asset_estimate": peer_asset_total,
+        "low_equity_value": (base_equity - peer_claim_total) if base_equity is not None else None,
+        "high_equity_value": (base_equity + peer_asset_total) if base_equity is not None else None,
+        "low_value_per_share": ((base_equity - peer_claim_total) / shares) if base_equity is not None and shares is not None else None,
+        "high_value_per_share": ((base_equity + peer_asset_total) / shares) if base_equity is not None and shares is not None else None,
+        "note": "Peer-derived percentile x conservatism estimates are statistical scenarios, not issuer-specific upper bounds; they do not establish publishability.",
+    }
     refusal = bool(unbounded)
     return {
         "unresolved_items": unresolved,
         "claim_bounds": claim_bounds,
         "asset_bounds": asset_bounds,
         "unbounded_items": unbounded,
+        "peer_estimates": peer_estimates,
+        "peer_estimate_sensitivity": peer_sensitivity,
         "total_claim_bound": total_claim_bound,
         "total_asset_bound": total_asset_bound,
         "base_equity_value": base_equity,
@@ -176,7 +338,8 @@ def _compute_claim_bounds(profile: dict, peers: dict, stale_metrics: dict, valua
         "claim_bounds_material": material_bound,
         "point_estimate_refused": refusal,
         "refusal_reasons": [f"unbounded_claim:{item['item']}" for item in unbounded] if refusal else [],
-        "method": "Unresolved optional/senior claims assumed zero in reported analytic point value; bounded range deducts peer-derived upper bounds or explicit zero bounds only (stale observations are never treated as conservative bounds) and adds bounded omitted investment assets; unbounded items trigger refusal.",
+        "evidence_taxonomy": sorted(issuer_bound_classes | {"statistical_peer_estimate", "analyst_assumption", "unbounded_unresolved_claim"}),
+        "method": "Unresolved optional/senior claims assumed zero in reported analytic point value; bounded range deducts only issuer-specific corroborated bounds (direct explicit issuer zero, independently corroborated absence, deterministic issuer derivation, or evidence-grounded contractual bound). Peer-derived percentiles are statistical estimates used only for conditional sensitivity analysis and never establish publishability; stale observations are historical evidence only; unbounded items trigger refusal.",
     }
 
 

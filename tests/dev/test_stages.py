@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
-from invest.dev.stages import run_stage
+from invest.dev.stages import run_stage, stage_expected_return
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHED_ASML = ROOT / ".cache" / "reports" / "research" / "asml.json"
@@ -86,27 +87,43 @@ class ComponentStageTests(unittest.TestCase):
         self._assert_contract(payload)
         output = payload["outputs"]
         self.assertTrue(output["financial_inputs_compatibility"]["compatible"])
-        self.assertTrue(output["claim_bounds_validation"]["valid"])
-        self.assertEqual(output["claim_bounds_validation"]["blockers"], [])
-        self.assertTrue(output["eligibility"]["point_estimate_publishable"])
+        # WP1 (7.5.3): ASML's frozen unresolved minority/preferred claims were bounded only by
+        # peer zero percentiles. Peer estimates are conditional sensitivity only and cannot make
+        # the document publishable without issuer-specific corroboration.
+        self.assertFalse(output["claim_bounds_validation"]["valid"])
+        self.assertTrue(any("unbounded_claims_present" == item for item in output["claim_bounds_validation"]["blockers"]))
+        self.assertFalse(output["eligibility"]["point_estimate_publishable"])
         self.assertFalse(output["eligibility"]["eligible_for_valuation_driven_allocation"])
         self.assertTrue(output["eligibility"]["manual_review_required"])
-        self.assertEqual(output["publication_decision"]["blockers"], [])
-        self.assertTrue(any("adversarial_high_challenges" in item for item in output["allocation_decision"]["blockers"]))
-        self.assertTrue(any(item == "manual_review_required" for item in output["allocation_decision"]["blockers"]))
+        self.assertTrue(any("unbounded_senior_claims_point_estimate_refused" in item for item in output["eligibility"]["analytical_blockers"]))
+        self.assertIn("claim_bounds_validation_incomplete", output["eligibility"]["flags"])
+        sensitivity = output["claims_bounds"]["peer_estimate_sensitivity"]
+        self.assertFalse(sensitivity["publishable_bound"])
+        self.assertEqual([row["item"] for row in output["claims_bounds"]["unbounded_items"]], ["minority_interest", "preferred_stock"])
         self.assertLess(payload["elapsed_seconds"], 5.0)
 
     def test_expected_return_derivation_authoritative_for_verified_ordinary_share(self):
         authoritative = run_stage("expected_return", ticker="ASML", evidence=CACHED_ASML, offline=True)
         self._assert_contract(authoritative)
-        self.assertTrue(authoritative["outputs"]["company_specific_return_calculable"])
-        self.assertTrue(authoritative["outputs"]["bounded_expected_return"]["available"])
-        self.assertEqual(authoritative["outputs"]["canonical_return_basis"], "price_only_return")
+        # ASML's authoritative return is withheld after peer-only claim bounds were corrected;
+        # diagnostic expected return remains available and clearly excluded from coverage.
+        self.assertFalse(authoritative["outputs"]["company_specific_return_calculable"])
+        self.assertFalse(authoritative["outputs"]["bounded_expected_return"]["available"])
+        self.assertTrue(authoritative["outputs"]["diagnostic_expected_return"]["diagnostic_only"])
+        self.assertEqual(authoritative["outputs"]["diagnostic_expected_return"]["status"], "available")
+        self.assertIn("valuation_withheld_not_publishable", authoritative["outputs"]["refusal_reason"])
 
         # WP2: NFLX is a domestic USD ordinary share. The previous low-confidence ADS fallback is
         # inapplicable and must no longer block publication or authoritative expected return.
-        nflx = run_stage("expected_return", ticker="NFLX", evidence=CACHED_NFLX, offline=True)
-        self._assert_contract(nflx)
+        # The cached production portfolio path first recovers issuer-specific claim evidence and
+        # applies resolved claims before eligibility revalidation.
+        from invest.redflags.portfolio_service import _revalidated_cached_analysis
+
+        raw = json.loads(CACHED_NFLX.read_text(encoding="utf-8"))
+        if isinstance(raw.get("results"), list) and raw["results"]:
+            raw = raw["results"][0]
+        recovered = _revalidated_cached_analysis(raw, cache_root=ROOT / ".cache" / "invest" / "analyze")
+        nflx = stage_expected_return(recovered)
         self.assertTrue(nflx["outputs"]["company_specific_return_calculable"])
         self.assertTrue(nflx["outputs"]["bounded_expected_return"]["available"])
         self.assertEqual(nflx["outputs"]["canonical_return_basis"], "price_only_return")
