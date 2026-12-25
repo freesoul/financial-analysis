@@ -15,7 +15,7 @@ Design rules:
 - missing values stay missing (never zero), and completeness is assessed separately.
 """
 
-# pylint: disable=too-many-locals,too-many-branches,too-many-statements,unused-argument
+# pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-boolean-expressions,unused-argument
 
 from __future__ import annotations
 
