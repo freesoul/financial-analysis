@@ -352,6 +352,71 @@ def cmd_acquire_financials(args) -> int:
     return 0 if result.get("status") not in {"unresolved_identity", "acquisition_failed", "offline_cache_miss"} else 1
 
 
+def cmd_acquire_guidance(args) -> int:
+    """Acquire lightweight point-in-time management guidance without full company research or AI."""
+    from invest.config import load_dotenv, sec_user_agent
+    from invest.dev.offline import offline_http
+    from invest.redflags.promise_ledger import acquire_guidance_evidence, acquire_guidance_url
+
+    ticker = str(args.ticker or "").lower()
+    cache_dir = Path(args.cache_dir or (ROOT / ".cache" / "invest" / "analyze" / ticker))
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if args.live:
+        load_dotenv()
+        from invest.data.http import CachedHttpClient
+
+        http = CachedHttpClient(cache_dir=cache_dir, user_agent=sec_user_agent(), min_interval_seconds=0.2)
+    else:
+        http = offline_http(cache_dir)
+    as_of = args.as_of or "2026-12-25"
+    disclosures = []
+    evidence = []
+    diagnostics = []
+    limitations = []
+    if args.url:
+        if not args.published:
+            raise SystemExit("--url acquisition requires --published YYYY-MM-DD for point-in-time safety")
+        for url in args.url:
+            result = acquire_guidance_url(url, http=http, published=args.published, as_of=as_of, company_id=ticker)
+            disclosures.extend(result.get("disclosures") or [])
+            evidence.extend(result.get("evidence") or [])
+            diagnostics.append(result.get("diagnostics") or {})
+            limitations.extend(result.get("limitations") or [])
+    else:
+        if not args.cik:
+            raise SystemExit("--cik is required for SEC guidance acquisition unless --url is supplied")
+        result = acquire_guidance_evidence(
+            args.cik,
+            http_client=http,
+            as_of=as_of,
+            max_releases=args.max_releases,
+            max_documents=args.max_documents,
+            company_id=ticker or args.cik,
+            metrics_series={},
+            currency=args.currency,
+        )
+        disclosures.extend(result.get("disclosures") or [])
+        evidence.extend(result.get("evidence") or [])
+        diagnostics.append(result.get("diagnostics") or {})
+        limitations.extend(result.get("limitations") or [])
+    summary = {
+        "ticker": ticker or None,
+        "mode": "ACQUIRE_LIVE" if args.live else "ACQUIRE_CACHE_ONLY",
+        "cache_dir": str(cache_dir.relative_to(ROOT)) if cache_dir.is_relative_to(ROOT) else str(cache_dir),
+        "as_of": as_of,
+        "disclosure_count": len(disclosures),
+        "evidence_count": len(evidence),
+        "diagnostics": diagnostics,
+        "limitations": limitations,
+        "disclosures": [{"published": d.get("published"), "source_url": d.get("source_url"), "evidence_id": d.get("evidence_id"), "chars": len(d.get("text") or "")} for d in disclosures[:20]],
+    }
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps({**summary, "disclosures_full": disclosures, "evidence": evidence}, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def cmd_run_stage(args) -> int:
     """Execute one production research component independently on frozen evidence (offline)."""
     from invest.dev.stages import run_stage
@@ -452,10 +517,30 @@ def main(argv=None) -> int:
     p_stage.add_argument("--ticker", default=None, help="Company ticker (required for company stages)")
     p_stage.add_argument("--evidence", default=None, help="Explicit frozen analysis document (default: resolve cached/regression artifact)")
     p_stage.add_argument("--report", default=None, help="Frozen integrated portfolio report for portfolio_coverage")
-    p_stage.add_argument("--mode", default="recompute", choices=("inspect", "validate", "recompute"), help="Execution mode: INSPECT frozen summary, VALIDATE checks, RECOMPUTE production calculation")
+    p_stage.add_argument(
+        "--mode",
+        default="recompute",
+        choices=("inspect", "validate", "recompute", "acquire"),
+        help="Execution mode: INSPECT frozen summary, VALIDATE checks, RECOMPUTE production calculation, ACQUIRE replay cached retrieval",
+    )
     p_stage.add_argument("--offline", action="store_true", help="Offline-only mode (default; external calls are refused)")
     p_stage.add_argument("--out", default=None, help="Write the full JSON result to this path")
     p_stage.set_defaults(func=cmd_run_stage)
+
+    p_guide = sub.add_parser("acquire-guidance", help="Acquire lightweight point-in-time management guidance documents without full research or AI.")
+    p_guide.add_argument("--ticker", required=True)
+    p_guide.add_argument("--cik", default=None)
+    p_guide.add_argument("--as-of", default=None)
+    p_guide.add_argument("--cache-dir", default=None)
+    p_guide.add_argument("--max-releases", type=int, default=20)
+    p_guide.add_argument("--max-documents", type=int, default=50)
+    p_guide.add_argument("--currency", default=None)
+    p_guide.add_argument("--url", action="append", default=None, help="Targeted public guidance document URL (repeatable); requires --published")
+    p_guide.add_argument("--published", default=None, help="Publication date YYYY-MM-DD for --url documents")
+    p_guide.add_argument("--offline", action="store_true", help="Cache-only replay (default)")
+    p_guide.add_argument("--live", action="store_true", help="Explicitly permit live public document acquisition into the permitted cache")
+    p_guide.add_argument("--out", default=None)
+    p_guide.set_defaults(func=cmd_acquire_guidance)
 
     p_acq = sub.add_parser("acquire-financials", help="Acquire issuer-level financial statements/documents without full company research.")
     p_acq.add_argument("--ticker", required=True, help="Ticker, broker symbol/name, CIK or verified issuer identifier")

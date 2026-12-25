@@ -1,0 +1,1197 @@
+{
+  "schema": "m7_5_3_management_execution_v1",
+  "execution_mode": "RECOMPUTE on cached evidence; ACQUIRE replays cached public filings; 0 AI",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "promise_ledgers": {
+    "NFLX": {
+      "business_model": "operating company",
+      "as_of": "2026-12-25",
+      "disclosures": 12,
+      "commitment_count": 53,
+      "evaluated": 8,
+      "latest_hits": 6,
+      "original_hits": 6,
+      "latest_hit_rate": 0.75,
+      "original_hit_rate": 0.75,
+      "credibility": 0.7,
+      "credibility_method": "Laplace-smoothed (hits+1)/(evaluated+2) with wide-range hits (>100% of midpoint) half-weighted; withheld below 3 evaluated comparable commitments.",
+      "directionally_correct": 8,
+      "directional_accuracy": 1.0,
+      "optimism_rate": 0.25,
+      "range_width": {
+        "mean_relative_width": 0.0134,
+        "median_relative_width": 0.0,
+        "wide_threshold": 1.0,
+        "wide_range_commitments": 0,
+        "wide_range_hits": 0,
+        "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+      },
+      "revision_summary": {
+        "revised_commitments": 15,
+        "mean_revision_count": 2.2667,
+        "mean_revision_magnitude": 449.842,
+        "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+      },
+      "limitations": [
+        "45 commitment(s) were not evaluated against a realised actual (pending period, missing like-for-like actual, or incompatible definition) and are excluded from the hit rate",
+        "1 non-GAAP/custom-accounting-basis commitment(s) are retained as observations but excluded from the hit rate, reported-basis anchors and model comparison",
+        "11 FX-neutral/constant-currency commitment(s) are retained as observations but excluded from the reconciled hit rate and reported-basis anchors"
+      ],
+      "evaluated_commitments": [
+        {
+          "metric": "operating_margin",
+          "period": "FY2022",
+          "status": "missed",
+          "latest_low": 0.13,
+          "latest_high": 0.13,
+          "original_low": 0.21,
+          "original_high": 0.21,
+          "actual": 0.17816647187855345,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": false,
+          "revision_count": 1,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.370511,
+          "range_width_relative": 0.0,
+          "source_excerpt": "\u25e6 Accelerated our growth, exiting the year with 12% revenue growth, up from 6% in 2022;. \u25e6 Grown our FY23 operating margin to 21% from 18% in 2022, ahead of our 20% target;."
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2024",
+          "status": "met",
+          "latest_low": 6000.0,
+          "latest_high": 6500.0,
+          "original_low": 6000.0,
+          "original_high": 6000.0,
+          "actual": 6921.825999999999,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 1,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.107492,
+          "range_width_relative": 0.08,
+          "source_excerpt": "For the full year 2024, assuming no material swings in F/X, we currently expect FCF of approximately $6B.."
+        },
+        {
+          "metric": "operating_margin",
+          "period": "FY2024",
+          "status": "missed",
+          "latest_low": 0.27,
+          "latest_high": 0.27,
+          "original_low": 0.22,
+          "original_high": 0.23,
+          "actual": 0.26711169154117875,
+          "benchmark_outcome": "below_range",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 4,
+          "revision_cue": "raise",
+          "midpoint_distance_relative": 0.010697,
+          "range_width_relative": 0.0,
+          "source_excerpt": "We are increasing our full year 2024 operating margin forecast from 22%-23% to 24% (based on F/X rates as of January 1, 2024).."
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2024",
+          "status": "missed",
+          "latest_low": 38900.0,
+          "latest_high": 38900.0,
+          "original_low": 43000.0,
+          "original_high": 44000.0,
+          "actual": 39000.966,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": false,
+          "revision_count": 1,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.002596,
+          "range_width_relative": 0.0,
+          "source_excerpt": "Our fourth quarter guidance implies that revenue will grow 15% year over year for the full year 2024, at the high end of our prior 14%-15% revenue growth expectation.. revenue of $43B-$44B, which would represent growth o"
+        },
+        {
+          "metric": "revenue_growth",
+          "period": "FY2024",
+          "status": "missed",
+          "latest_low": 0.11,
+          "latest_high": 0.13,
+          "original_low": 0.14,
+          "original_high": 0.15,
+          "actual": 0.15649919994477424,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 2,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.30416,
+          "range_width_relative": 0.166667,
+          "source_excerpt": "We now expect full year 2024 reported revenue growth of 14% to 15% (up from 13% to 15%) and an operating margin 1 of 26% (vs."
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2025",
+          "status": "met",
+          "latest_low": 9000.0,
+          "latest_high": 9000.0,
+          "original_low": 8000.0,
+          "original_high": 8000.0,
+          "actual": 9461.053,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 2,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.051228,
+          "range_width_relative": 0.0,
+          "source_excerpt": "For 2025, assuming no material swings in F/X, we expect to generate FCF of about $8B."
+        },
+        {
+          "metric": "operating_margin",
+          "period": "FY2025",
+          "status": "missed",
+          "latest_low": 0.3,
+          "latest_high": 0.3,
+          "original_low": 0.28,
+          "original_high": 0.28,
+          "actual": 0.2949470460550725,
+          "benchmark_outcome": "below_range",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 5,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.016843,
+          "range_width_relative": 0.0,
+          "source_excerpt": "We\u2019re targeting a 2025 operating margin of 28% (also based on F/X rates as of 9/30) vs. our forecast for 27% in 2024;"
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2025",
+          "status": "missed",
+          "latest_low": 45100.0,
+          "latest_high": 45100.0,
+          "original_low": 43500.0,
+          "original_high": 44500.0,
+          "actual": 45183.036,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 2,
+          "revision_cue": "reaffirm",
+          "midpoint_distance_relative": 0.001841,
+          "range_width_relative": 0.0,
+          "source_excerpt": "and sustaining healthy revenue and profit growth.. \u25e6 Our revenue and profit growth outlook remains solid, with no change to our 2025 guidance forecast for revenue of $43.5-$44.5B and operating margin of 29%.. \u25e6 Our reven"
+        }
+      ]
+    },
+    "ADBE": {
+      "business_model": "Subscription-led creative, document and digital experience software provider",
+      "as_of": "2026-12-25",
+      "disclosures": 13,
+      "commitment_count": 85,
+      "evaluated": 6,
+      "latest_hits": 5,
+      "original_hits": 4,
+      "latest_hit_rate": 0.8333333333333334,
+      "original_hit_rate": 0.6666666666666666,
+      "credibility": 0.5,
+      "credibility_method": "Laplace-smoothed (hits+1)/(evaluated+2) with wide-range hits (>100% of midpoint) half-weighted; withheld below 3 evaluated comparable commitments.",
+      "directionally_correct": 4,
+      "directional_accuracy": 1.0,
+      "optimism_rate": 0.25,
+      "range_width": {
+        "mean_relative_width": 0.0043,
+        "median_relative_width": 0.0021,
+        "wide_threshold": 1.0,
+        "wide_range_commitments": 0,
+        "wide_range_hits": 0,
+        "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+      },
+      "revision_summary": {
+        "revised_commitments": 22,
+        "mean_revision_count": 3.0909,
+        "mean_revision_magnitude": 4.7089,
+        "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+      },
+      "limitations": [
+        "79 commitment(s) were not evaluated against a realised actual (pending period, missing like-for-like actual, or incompatible definition) and are excluded from the hit rate",
+        "2 commitment(s) were superseded by compatible reported actuals and are excluded from forward guidance anchors",
+        "23 non-GAAP/custom-accounting-basis commitment(s) are retained as observations but excluded from the hit rate, reported-basis anchors and model comparison"
+      ],
+      "evaluated_commitments": [
+        {
+          "metric": "revenue",
+          "period": "FY2024",
+          "status": "missed",
+          "latest_low": 21510.0,
+          "latest_high": 21510.0,
+          "original_low": 5250.0,
+          "original_high": 5300.0,
+          "actual": 21505.0,
+          "benchmark_outcome": "below_range",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 4,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.000232,
+          "range_width_relative": 0.0,
+          "source_excerpt": "The following table summarizes Adobe\u2019s second quarter fiscal year 2024 targets: Total revenue $5.25 billion to $5.30 billion."
+        },
+        {
+          "metric": "diluted_share_count",
+          "period": "FY2025",
+          "status": "met",
+          "latest_low": 427.0,
+          "latest_high": 427.0,
+          "original_low": 433.0,
+          "original_high": 433.0,
+          "actual": 427.0,
+          "benchmark_outcome": "within_range",
+          "within_range": true,
+          "original_achieved": true,
+          "revision_count": 6,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.0,
+          "range_width_relative": 0.0,
+          "source_excerpt": "1 Targets assume non-GAAP operating margin of ~46 percent, non-GAAP tax rate of ~18.5 percent and diluted share count of ~433 million for fiscal year 2025.."
+        },
+        {
+          "metric": "operating_cash_flow",
+          "period": "FY2025",
+          "status": "missed",
+          "latest_low": 10000.0,
+          "latest_high": 10000.0,
+          "original_low": 10000.0,
+          "original_high": 10000.0,
+          "actual": 10031.0,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 0,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.0031,
+          "range_width_relative": 0.0,
+          "source_excerpt": "Delivers record operating cash flows of over $10 billion in FY2025."
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2025",
+          "status": "missed",
+          "latest_low": 23650.0,
+          "latest_high": 23700.0,
+          "original_low": 23300.0,
+          "original_high": 23550.0,
+          "actual": 23769.0,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 6,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.00397,
+          "range_width_relative": 0.002112,
+          "source_excerpt": "The following table summarizes Adobe\u2019s fiscal year 2025 targets 1 : Total revenue $23.30 billion to $23.55 billion."
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "status": "missed",
+          "latest_low": 26576.0,
+          "latest_high": 26626.0,
+          "original_low": 25900.0,
+          "original_high": 26100.0,
+          "actual": 26642.0,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": null,
+          "revision_count": 2,
+          "revision_cue": null,
+          "midpoint_distance_relative": null,
+          "range_width_relative": 0.00188,
+          "source_excerpt": "The following table summarizes Adobe\u2019s FY2026 targets 1 : Total revenue $25.90 billion to $26.10 billion."
+        },
+        {
+          "metric": "revenue",
+          "period": "Q42026",
+          "status": "missed",
+          "latest_low": 6800.0,
+          "latest_high": 6850.0,
+          "original_low": 6800.0,
+          "original_high": 6850.0,
+          "actual": 6866.0,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": null,
+          "revision_count": 0,
+          "revision_cue": null,
+          "midpoint_distance_relative": null,
+          "range_width_relative": 0.007326,
+          "source_excerpt": "The following table summarizes Adobe\u2019s fourth quarter FY2026 targets, which assumes current macroeconomic conditions: Total revenue $6.80 billion to $6.85 billion."
+        }
+      ]
+    },
+    "ASML": {
+      "business_model": "Semiconductor lithography and process-control equipment supplier",
+      "as_of": "2026-12-25",
+      "disclosures": 42,
+      "commitment_count": 77,
+      "evaluated": 5,
+      "latest_hits": 4,
+      "original_hits": 5,
+      "latest_hit_rate": 0.8,
+      "original_hit_rate": 1.0,
+      "credibility": 0.7143,
+      "credibility_method": "Laplace-smoothed (hits+1)/(evaluated+2) with wide-range hits (>100% of midpoint) half-weighted; withheld below 3 evaluated comparable commitments.",
+      "directionally_correct": 5,
+      "directional_accuracy": 1.0,
+      "optimism_rate": 0.2,
+      "range_width": {
+        "mean_relative_width": 0.0365,
+        "median_relative_width": 0.0,
+        "wide_threshold": 1.0,
+        "wide_range_commitments": 1,
+        "wide_range_hits": 0,
+        "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+      },
+      "revision_summary": {
+        "revised_commitments": 43,
+        "mean_revision_count": 1.907,
+        "mean_revision_magnitude": 123.1364,
+        "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+      },
+      "limitations": [
+        "72 commitment(s) were not evaluated against a realised actual (pending period, missing like-for-like actual, or incompatible definition) and are excluded from the hit rate"
+      ],
+      "evaluated_commitments": [
+        {
+          "metric": "operating_margin",
+          "period": "FY2023",
+          "status": "missed",
+          "latest_low": 0.32799999999999996,
+          "latest_high": 0.32799999999999996,
+          "original_low": 0.327,
+          "original_high": 0.327,
+          "actual": 0.3281129234174574,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 1,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.000344,
+          "range_width_relative": 0.0,
+          "source_excerpt": "Operating margin2 of 32.7%."
+        },
+        {
+          "metric": "revenue_growth",
+          "period": "FY2023",
+          "status": "missed",
+          "latest_low": 0.3,
+          "latest_high": 0.3,
+          "original_low": 0.25,
+          "original_high": 0.25,
+          "actual": 0.30156233765007023,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 1,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.005208,
+          "range_width_relative": 0.0,
+          "source_excerpt": "ASML expects R&D costs of around \u20ac990 million and SG&A costs of around \u20ac275 million For 2023, ASML expects continued strong growth with a net sales increase of over 25% and a slight improvement in gross margin, relative "
+        },
+        {
+          "metric": "operating_margin",
+          "period": "FY2024",
+          "status": "missed",
+          "latest_low": 0.327,
+          "latest_high": 0.327,
+          "original_low": 0.263,
+          "original_high": 0.263,
+          "actual": 0.31923829472559434,
+          "benchmark_outcome": "below_range",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 1,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.023736,
+          "range_width_relative": 0.0,
+          "source_excerpt": "Operating margin2 of 26.3%."
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2025",
+          "status": "met",
+          "latest_low": 30000.0,
+          "latest_high": 35000.0,
+          "original_low": 15500.0,
+          "original_high": 15500.0,
+          "actual": 32667.3,
+          "benchmark_outcome": "within_range",
+          "within_range": true,
+          "original_achieved": true,
+          "revision_count": 2,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.005148,
+          "range_width_relative": 0.153846,
+          "source_excerpt": "Key facts in 2023 \u20ac27.6bn 42,416 Total net sales Employees (FTE) \u20ac23.2bn Asia \u20ac3.2bn US \u20ac1.2bn EMEA 19,805 in Operations 15,604 in R&D 7,007 in Sales and Support Read more on page 42 > Read more on page 106 > \u20ac4.0bn 35.1"
+        },
+        {
+          "metric": "revenue_growth",
+          "period": "FY2025",
+          "status": "met",
+          "latest_low": 0.15,
+          "latest_high": 0.15,
+          "original_low": 0.15,
+          "original_high": 0.15,
+          "actual": 0.15583680372502462,
+          "benchmark_outcome": "favourable_beat",
+          "within_range": false,
+          "original_achieved": true,
+          "revision_count": 0,
+          "revision_cue": null,
+          "midpoint_distance_relative": 0.038912,
+          "range_width_relative": 0.0,
+          "source_excerpt": "Full-year 2025 expected total net sales growth of around 15% with gross margin around 52%."
+        }
+      ]
+    }
+  },
+  "promise_ledger_corrections": {
+    "revisions_applied": "latest revised target used in headline hit/forward guidance; original target retained and evaluated separately",
+    "favourable_beat": "strict containment remains in within_range; achieved/hit treats a favourable beat (revenue above range or cost below range) as met",
+    "scale_mismatch": "implausible magnitude mismatches (>5x for currency millions) are excluded from credibility instead of counted as beats",
+    "annotation_observations": "contribution/impact/FX annotations are not evaluated as standalone guidance targets",
+    "reasons": "Netflix FY2024 margin and FCF guidance were beats under strict containment; Adobe FY2024 revenue had a scale-mismatched original value; ASML quarterly values had been attached to annual periods. These were investigated and corrected rather than adjusted with score thresholds."
+  },
+  "governance_evidence": {
+    "NFLX": {
+      "source": "cached SEC EDGAR filings (DEF 14A/10-K/20-F/8-K)",
+      "evidence_records": 2,
+      "coverage_flags": {
+        "turnover_covered": true,
+        "insider_covered": false,
+        "pledging_covered": false,
+        "rpt_covered": true,
+        "litigation_covered": true,
+        "accounting_integrity_covered": true
+      },
+      "categories": {
+        "auditor": {
+          "name": "Ernst & Young LLP",
+          "changed_recently": false,
+          "change_reason": null
+        },
+        "executive_turnover": [],
+        "insider_transactions": [],
+        "related_party_transactions": [
+          {
+            "material": false,
+            "summary": "Principal Accountant Fees and Services During 2025 and 2024, fees for services provided by EY were as follows (in thousands): 2025 2024 Audit Fees $ 8,502 $ 8,094 Audit-Related Fees 395 325 Tax Fees 3,042 2,558 All Other Fees \u2014 \u2014 Total $ 11,939 $ 10,977 Audit Fees include amounts related to the audit of our annual f...",
+            "evidence": [
+              {
+                "evidence_id": "gov-related_party-0001193125-26-159286-2",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/1065280/000119312526159286/d20613ddef14a.htm",
+                "locator": "0001193125-26-159286 DEF 14A Related party transactions",
+                "quote": "Principal Accountant Fees and Services During 2025 and 2024, fees for services provided by EY were as follows (in thousands): 2025 2024 Audit Fees $ 8,502 $ 8,094 Audit-Related Fees 395 325 Tax Fees 3,042 2,558 All Other Fees \u2014 \u2014 Total $ 11,939 $ 10,977 Audit Fees include amounts related to the audit of our annual f...",
+                "kind": "related_party",
+                "published_at": "2026-04-16T21:06:21Z"
+              }
+            ]
+          }
+        ],
+        "litigation": [],
+        "independent_director_pct": null,
+        "compensation": {
+          "ceo_total_comp": 53905972.0,
+          "tsr_3y": 0.5,
+          "pay_vs_peer_median": null
+        },
+        "voting_structure": {
+          "dual_class": false,
+          "founder_control_pct": null
+        },
+        "restatements": [],
+        "internal_control_weaknesses": []
+      },
+      "limitations": [
+        "Older SEC submissions stored in auxiliary EDGAR files were not enumerated; coverage is limited to the recent submissions list.",
+        "Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.",
+        "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
+      ]
+    },
+    "ADBE": {
+      "source": "cached SEC EDGAR filings (DEF 14A/10-K/20-F/8-K)",
+      "evidence_records": 5,
+      "coverage_flags": {
+        "turnover_covered": false,
+        "insider_covered": false,
+        "pledging_covered": false,
+        "rpt_covered": true,
+        "litigation_covered": true,
+        "accounting_integrity_covered": false
+      },
+      "categories": {
+        "auditor": {
+          "name": null,
+          "changed_recently": null,
+          "change_reason": null
+        },
+        "executive_turnover": [
+          {
+            "role": "CEO",
+            "unexpected": false,
+            "date": "2026-09-02",
+            "counterevidence": [
+              "Appointment/succession rather than a departure"
+            ],
+            "evidence": [
+              {
+                "evidence_id": "gov-executive_change-0000796343-26-000144-2",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000144/adbe-20260902.htm",
+                "locator": "0000796343-26-000144 8-K Item 5.02",
+                "quote": "Directors; Appointment of Certain Officers; Compensatory Arrangements of Certain Officers. On September 2, 2026, the Board of Directors (the \u201cBoard\u201d) of Adobe Inc. (the \u201cCompany\u201d) appointed Anil Chakravarthy, the Company\u2019s current President, Customer Experience Orchestration Business, as the Company\u2019s President and...",
+                "kind": "executive_change",
+                "published_at": "2026-09-08T20:38:46Z"
+              }
+            ]
+          },
+          {
+            "role": "CFO",
+            "unexpected": false,
+            "date": "2026-06-08",
+            "counterevidence": [
+              "Appointment/succession rather than a departure"
+            ],
+            "evidence": [
+              {
+                "evidence_id": "gov-executive_change-0000796343-26-000109-3",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000109/adbe-20260608.htm",
+                "locator": "0000796343-26-000109 8-K Item 5.02",
+                "quote": "ify the use of non-GAAP financial information in a statement when non-GAAP information is presented. 3 Item 5.02 Departure of Directors or Certain Officers; Election of Directors; Appointment of Certain Officers; Compensatory Arrangements of Certain Officers. On June 8, 2026, Daniel Durn notified the Company of his...",
+                "kind": "executive_change",
+                "published_at": "2026-06-11T20:08:53Z"
+              }
+            ]
+          },
+          {
+            "role": "CFO",
+            "unexpected": true,
+            "date": "2026-06-08",
+            "counterevidence": [],
+            "evidence": [
+              {
+                "evidence_id": "gov-executive_change-0000796343-26-000109-4",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000109/adbe-20260608.htm",
+                "locator": "0000796343-26-000109 8-K Item 5.02",
+                "quote": "nd Operations, effective June 15, 2026. On June 11, 2026, Steven Day was appointed to serve as the Company\u2019s interim Chief Financial Officer, effective immediately upon Mr. Durn\u2019s departure. Mr. Day, age 58, joined the Company in 2006 and has served as the Company\u2019s SVP, Customer Experience Orchestration Business Un...",
+                "kind": "executive_change",
+                "published_at": "2026-06-11T20:08:53Z"
+              }
+            ]
+          },
+          {
+            "role": "CEO",
+            "unexpected": false,
+            "date": "2026-03-09",
+            "counterevidence": [
+              "Appointment/succession rather than a departure"
+            ],
+            "evidence": [
+              {
+                "evidence_id": "gov-executive_change-0000796343-26-000048-5",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/796343/000079634326000048/adbe-20260309.htm",
+                "locator": "0000796343-26-000048 8-K Item 5.02",
+                "quote": "ole as Adobe\u2019s Chief Executive Officer. Adobe is conducting a search for Mr. Narayen\u2019s successor. Mr. Narayen will remain as Adobe\u2019s Chief Executive Officer until his successor is appointed. Mr. Narayen will remain as Chair of Adobe\u2019s Board of Directors. Item 7.01 Regulation FD Disclosure. A copy of the press releas...",
+                "kind": "executive_change",
+                "published_at": "2026-03-12T20:09:23Z"
+              }
+            ]
+          }
+        ],
+        "insider_transactions": [],
+        "related_party_transactions": [],
+        "litigation": [],
+        "independent_director_pct": 0.9090909090909091,
+        "compensation": {
+          "ceo_total_comp": 51173935.0,
+          "tsr_3y": 1.0,
+          "pay_vs_peer_median": null
+        },
+        "voting_structure": {
+          "dual_class": false,
+          "founder_control_pct": null
+        },
+        "restatements": [],
+        "internal_control_weaknesses": []
+      },
+      "limitations": [
+        "Older SEC submissions stored in auxiliary EDGAR files were not enumerated; coverage is limited to the recent submissions list.",
+        "Only the 8 most recent 8-K/6-K filings were downloaded; event coverage is partial.",
+        "The auditor-change window is incomplete (unparsed or truncated 8-K filings); auditor-change coverage is unavailable.",
+        "Not all 8-K Item 5.02 filings in the window could be parsed; executive-turnover coverage is unavailable.",
+        "Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.",
+        "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
+      ]
+    },
+    "ASML": {
+      "source": "cached SEC EDGAR filings (DEF 14A/10-K/20-F/8-K)",
+      "evidence_records": 1,
+      "coverage_flags": {
+        "turnover_covered": false,
+        "insider_covered": false,
+        "pledging_covered": false,
+        "rpt_covered": true,
+        "litigation_covered": true,
+        "accounting_integrity_covered": false
+      },
+      "categories": {
+        "auditor": {
+          "name": null,
+          "changed_recently": null,
+          "change_reason": null
+        },
+        "executive_turnover": [],
+        "insider_transactions": [],
+        "related_party_transactions": [],
+        "litigation": [],
+        "independent_director_pct": null,
+        "compensation": {
+          "ceo_total_comp": 1331314.0,
+          "tsr_3y": 0.3,
+          "pay_vs_peer_median": null
+        },
+        "voting_structure": {
+          "dual_class": false,
+          "founder_control_pct": null
+        },
+        "restatements": [],
+        "internal_control_weaknesses": []
+      },
+      "limitations": [
+        "Foreign private issuer: governance evidence is limited to 20-F/6-K and annual-report disclosures; US proxy (DEF 14A), Form 4, 8-K Item 5.02 and ICFR certification coverage is not equivalent and is marked unavailable.",
+        "Only the 8 most recent 8-K/6-K filings were downloaded; event coverage is partial.",
+        "The auditor-change window is incomplete (unparsed or truncated 8-K filings); auditor-change coverage is unavailable.",
+        "Foreign private issuer: executive changes are not disclosed through a mandatory 8-K Item 5.02 equivalent; executive-turnover coverage is unavailable.",
+        "20-F does not require a US-style ICFR assessment; absence of a disclosed material weakness is not evidence of clean controls, so internal-control coverage is unavailable.",
+        "Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.",
+        "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
+      ]
+    },
+    "XOM": {
+      "source": "cached SEC EDGAR filings (DEF 14A/10-K/20-F/8-K)",
+      "evidence_records": 1,
+      "coverage_flags": {
+        "turnover_covered": false,
+        "insider_covered": false,
+        "pledging_covered": false,
+        "rpt_covered": true,
+        "litigation_covered": true,
+        "accounting_integrity_covered": false
+      },
+      "categories": {
+        "auditor": {
+          "name": null,
+          "changed_recently": null,
+          "change_reason": null
+        },
+        "executive_turnover": [],
+        "insider_transactions": [],
+        "related_party_transactions": [],
+        "litigation": [],
+        "independent_director_pct": 0.9230769230769231,
+        "compensation": {
+          "ceo_total_comp": 33059068.0,
+          "tsr_3y": null,
+          "pay_vs_peer_median": null
+        },
+        "voting_structure": {
+          "dual_class": false,
+          "founder_control_pct": null
+        },
+        "restatements": [],
+        "internal_control_weaknesses": []
+      },
+      "limitations": [
+        "Older SEC submissions stored in auxiliary EDGAR files were not enumerated; coverage is limited to the recent submissions list.",
+        "Only the 8 most recent 8-K/6-K filings were downloaded; event coverage is partial.",
+        "The auditor-change window is incomplete (unparsed or truncated 8-K filings); auditor-change coverage is unavailable.",
+        "Not all 8-K Item 5.02 filings in the window could be parsed; executive-turnover coverage is unavailable.",
+        "Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.",
+        "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
+      ]
+    },
+    "JPM": {
+      "source": "cached SEC EDGAR filings (DEF 14A/10-K/20-F/8-K)",
+      "evidence_records": 3,
+      "coverage_flags": {
+        "turnover_covered": true,
+        "insider_covered": false,
+        "pledging_covered": false,
+        "rpt_covered": true,
+        "litigation_covered": true,
+        "accounting_integrity_covered": true
+      },
+      "categories": {
+        "auditor": {
+          "name": "PricewaterhouseCoopers LLP",
+          "changed_recently": false,
+          "change_reason": null
+        },
+        "executive_turnover": [],
+        "insider_transactions": [],
+        "related_party_transactions": [
+          {
+            "material": false,
+            "summary": "Any outstanding loans to the foregoing persons and entities and any other transactions involving the Firm\u2019s financial products and services (such as banking, brokerage, investment, investment banking and financial advisory products and services) provided to such persons and entities: (i) were made in the ordinary co...",
+            "evidence": [
+              {
+                "evidence_id": "gov-related_party-0000019617-26-000096-2",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000001961726000096/jpm-20260402.htm",
+                "locator": "0000019617-26-000096 DEF 14A Related party transactions",
+                "quote": "Any outstanding loans to the foregoing persons and entities and any other transactions involving the Firm\u2019s financial products and services (such as banking, brokerage, investment, investment banking and financial advisory products and services) provided to such persons and entities: (i) were made in the ordinary co...",
+                "kind": "related_party",
+                "published_at": "2026-04-06T10:17:40Z"
+              }
+            ]
+          },
+          {
+            "material": false,
+            "summary": "Any outstanding loans to the directors serving on the CMDC and their immediate family members and affiliated entities, and any transactions involving other financial products and services provided by the Firm to such persons and entities, were made in accordance with the standards stated above for transactions with...",
+            "evidence": [
+              {
+                "evidence_id": "gov-related_party-0000019617-26-000096-3",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/19617/000001961726000096/jpm-20260402.htm",
+                "locator": "0000019617-26-000096 DEF 14A Related party transactions",
+                "quote": "Any outstanding loans to the directors serving on the CMDC and their immediate family members and affiliated entities, and any transactions involving other financial products and services provided by the Firm to such persons and entities, were made in accordance with the standards stated above for transactions with...",
+                "kind": "related_party",
+                "published_at": "2026-04-06T10:17:40Z"
+              }
+            ]
+          }
+        ],
+        "litigation": [],
+        "independent_director_pct": null,
+        "compensation": {
+          "ceo_total_comp": 260235000.0,
+          "tsr_3y": null,
+          "pay_vs_peer_median": null
+        },
+        "voting_structure": {
+          "dual_class": null,
+          "founder_control_pct": null
+        },
+        "restatements": [],
+        "internal_control_weaknesses": []
+      },
+      "limitations": [
+        "Older SEC submissions stored in auxiliary EDGAR files were not enumerated; coverage is limited to the recent submissions list.",
+        "Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.",
+        "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
+      ]
+    },
+    "O": {
+      "source": "cached SEC EDGAR filings (DEF 14A/10-K/20-F/8-K)",
+      "evidence_records": 1,
+      "coverage_flags": {
+        "turnover_covered": true,
+        "insider_covered": false,
+        "pledging_covered": false,
+        "rpt_covered": true,
+        "litigation_covered": true,
+        "accounting_integrity_covered": true
+      },
+      "categories": {
+        "auditor": {
+          "name": "KPMG LLP",
+          "changed_recently": false,
+          "change_reason": null
+        },
+        "executive_turnover": [],
+        "insider_transactions": [],
+        "related_party_transactions": [],
+        "litigation": [],
+        "independent_director_pct": null,
+        "compensation": {
+          "ceo_total_comp": 16251931.0,
+          "tsr_3y": 0.5,
+          "pay_vs_peer_median": 0.1
+        },
+        "voting_structure": {
+          "dual_class": null,
+          "founder_control_pct": null
+        },
+        "restatements": [],
+        "internal_control_weaknesses": []
+      },
+      "limitations": [
+        "Older SEC submissions stored in auxiliary EDGAR files were not enumerated; coverage is limited to the recent submissions list.",
+        "Form 4 insider filings are not enumerated by the SEC company-submissions endpoint; insider transactions are not covered by this acquisition.",
+        "SEC enforcement/litigation releases were not queried (no per-company EDGAR endpoint); enforcement_retrieved=False. Litigation was assessed from annual-report disclosures only."
+      ]
+    }
+  },
+  "capital_allocation": {
+    "NFLX": {
+      "available": true,
+      "period_count": 5,
+      "periods": [
+        "2021-12-31",
+        "2022-12-31",
+        "2023-12-31",
+        "2024-12-31",
+        "2025-12-31"
+      ],
+      "latest_metrics": {
+        "roic": 0.3835772006274962,
+        "incremental_roic_median": 1.0859793103953557,
+        "capital_intensity": 0.01523182284607878,
+        "buybacks_over_sbc": 11.248298050561566,
+        "shareholder_distributions": null
+      },
+      "totals": {
+        "capex": 2408.6240000000003,
+        "rd_expense": null,
+        "buybacks": 22036.282,
+        "dividends_paid": null,
+        "sbc": 1959.077,
+        "operating_cash_flow": 27203.805,
+        "free_cash_flow": 24795.181,
+        "buybacks_minus_sbc": 20077.204999999998
+      },
+      "share_evolution": {
+        "first_period": "2021-12-31",
+        "last_period": "2023-12-31",
+        "first_shares": 443.963107,
+        "last_shares": 432.759584,
+        "net_change_pct": -0.025235256766504177,
+        "net_reduction_pct": 0.025235256766504177,
+        "basis": "reported share count change over the available window (positive reduction = fewer shares)"
+      },
+      "observations": [
+        {
+          "statement": "Latest reported ROIC is 38.4% on average invested capital (total_debt+stockholders_equity-cash-short_term_investments).",
+          "kind": "value_creation",
+          "evidence_period": "2025-12-31",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Mean incremental ROIC on periods with positive invested-capital growth is 108.6%.",
+          "kind": "reinvestment_efficiency",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Reported share count reduced by 2.5% over 2021-12-31 to 2023-12-31 while cumulative buybacks were 22,036.",
+          "kind": "shareholder_distributions_or_dilution",
+          "confidence": "derived_from_reported_facts",
+          "caveat": "Gross shares repurchased and weighted-average repurchase prices are not available from standard statement history; net share change includes SBC issuance and other equity activity."
+        },
+        {
+          "statement": "Cumulative buybacks were 22,036 versus cumulative SBC of 1,959 (11.25x).",
+          "kind": "shareholder_alignment",
+          "confidence": "derived_from_reported_facts"
+        }
+      ],
+      "limitations": [
+        "dividends paid is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+        "research and development expense is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+        "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+      ],
+      "acquisition_analysis": null
+    },
+    "ADBE": {
+      "available": true,
+      "period_count": 6,
+      "periods": [
+        "2024-01-05",
+        "2024-11-29",
+        "2025-01-03",
+        "2025-11-28",
+        "2026-01-09",
+        "2026-11-27"
+      ],
+      "latest_metrics": {
+        "roic": 0.6324205555156857,
+        "incremental_roic_median": null,
+        "capital_intensity": null,
+        "buybacks_over_sbc": 5.504900662251655,
+        "shareholder_distributions": null
+      },
+      "totals": {
+        "capex": 362.0,
+        "rd_expense": 8238.0,
+        "buybacks": 20781.0,
+        "dividends_paid": null,
+        "sbc": 3775.0,
+        "operating_cash_flow": 18087.0,
+        "free_cash_flow": 17725.0,
+        "buybacks_minus_sbc": 17006.0,
+        "organic_reinvestment_capex_plus_rd": 8600.0
+      },
+      "share_evolution": {
+        "first_period": "2024-01-05",
+        "last_period": "2026-01-09",
+        "first_shares": 452.0,
+        "last_shares": 410.5,
+        "net_change_pct": -0.0918141592920354,
+        "net_reduction_pct": 0.0918141592920354,
+        "basis": "reported share count change over the available window (positive reduction = fewer shares)"
+      },
+      "observations": [
+        {
+          "statement": "Latest reported ROIC is 63.2% on average invested capital (total_debt+stockholders_equity-cash-short_term_investments).",
+          "kind": "value_creation",
+          "evidence_period": "2025-11-28",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Reported share count reduced by 9.2% over 2024-01-05 to 2026-01-09 while cumulative buybacks were 20,781.",
+          "kind": "shareholder_distributions_or_dilution",
+          "confidence": "derived_from_reported_facts",
+          "caveat": "Gross shares repurchased and weighted-average repurchase prices are not available from standard statement history; net share change includes SBC issuance and other equity activity."
+        },
+        {
+          "statement": "Cumulative buybacks were 20,781 versus cumulative SBC of 3,775 (5.50x).",
+          "kind": "shareholder_alignment",
+          "confidence": "derived_from_reported_facts"
+        }
+      ],
+      "limitations": [
+        "dividends paid is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+        "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+      ],
+      "acquisition_analysis": null
+    },
+    "ASML": {
+      "available": true,
+      "period_count": 5,
+      "periods": [
+        "2021-12-31",
+        "2022-12-31",
+        "2023-12-31",
+        "2024-12-31",
+        "2025-12-31"
+      ],
+      "latest_metrics": {
+        "roic": 1.0109093042288915,
+        "incremental_roic_median": 0.34105809362557554,
+        "capital_intensity": 0.04817049465367508,
+        "buybacks_over_sbc": 29.66527797730211,
+        "shareholder_distributions": null
+      },
+      "totals": {
+        "capex": 7978.9,
+        "rd_expense": 18783.6,
+        "buybacks": 20650.0,
+        "dividends_paid": null,
+        "sbc": 696.1,
+        "operating_cash_flow": 48600.7,
+        "free_cash_flow": 40621.799999999996,
+        "buybacks_minus_sbc": 19953.9,
+        "organic_reinvestment_capex_plus_rd": 26762.5
+      },
+      "share_evolution": {
+        "first_period": "2021-12-31",
+        "last_period": "2025-12-31",
+        "first_shares": 402.601613,
+        "last_shares": 385.417665,
+        "net_change_pct": -0.04268226317314827,
+        "net_reduction_pct": 0.04268226317314827,
+        "basis": "reported share count change over the available window (positive reduction = fewer shares)"
+      },
+      "observations": [
+        {
+          "statement": "Latest reported ROIC is 101.1% on average invested capital (total_debt+stockholders_equity-cash-short_term_investments).",
+          "kind": "value_creation",
+          "evidence_period": "2025-12-31",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Mean incremental ROIC on periods with positive invested-capital growth is 34.1%.",
+          "kind": "reinvestment_efficiency",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Reported share count reduced by 4.3% over 2021-12-31 to 2025-12-31 while cumulative buybacks were 20,650.",
+          "kind": "shareholder_distributions_or_dilution",
+          "confidence": "derived_from_reported_facts",
+          "caveat": "Gross shares repurchased and weighted-average repurchase prices are not available from standard statement history; net share change includes SBC issuance and other equity activity."
+        },
+        {
+          "statement": "Cumulative buybacks were 20,650 versus cumulative SBC of 696 (29.67x).",
+          "kind": "shareholder_alignment",
+          "confidence": "derived_from_reported_facts"
+        }
+      ],
+      "limitations": [
+        "dividends paid is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+        "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+      ],
+      "acquisition_analysis": null
+    },
+    "TSM": {
+      "available": true,
+      "period_count": 5,
+      "periods": [
+        "2021-12-31",
+        "2022-12-31",
+        "2023-12-31",
+        "2024-12-31",
+        "2025-12-31"
+      ],
+      "latest_metrics": {
+        "roic": 0.49929542140231226,
+        "incremental_roic_median": 0.5195631691254372,
+        "capital_intensity": null,
+        "buybacks_over_sbc": null,
+        "shareholder_distributions": null
+      },
+      "totals": {
+        "capex": 125658.90000000001,
+        "rd_expense": null,
+        "buybacks": null,
+        "dividends_paid": 39462.6,
+        "sbc": 63.8,
+        "operating_cash_flow": 188757.4,
+        "free_cash_flow": 63098.5
+      },
+      "share_evolution": {
+        "first_period": "2021-12-31",
+        "last_period": "2025-12-31",
+        "first_shares": 25930.380458,
+        "last_shares": 25932.524521,
+        "net_change_pct": 8.268536605049448e-05,
+        "net_reduction_pct": -8.268536605049448e-05,
+        "basis": "reported share count change over the available window (positive reduction = fewer shares)"
+      },
+      "observations": [
+        {
+          "statement": "Latest reported ROIC is 49.9% on average invested capital (total_debt+stockholders_equity-cash).",
+          "kind": "value_creation",
+          "evidence_period": "2024-12-31",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Mean incremental ROIC on periods with positive invested-capital growth is 52.0%.",
+          "kind": "reinvestment_efficiency",
+          "confidence": "derived_from_reported_facts"
+        },
+        {
+          "statement": "Reported share count increased by 0.0% over 2021-12-31 to 2025-12-31.",
+          "kind": "shareholder_distributions_or_dilution",
+          "confidence": "derived_from_reported_facts",
+          "caveat": "Gross shares repurchased and weighted-average repurchase prices are not available from standard statement history; net share change includes SBC issuance and other equity activity."
+        }
+      ],
+      "limitations": [
+        "gross share repurchase cash outflow is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+        "research and development expense is unavailable in the frozen financial history; that allocation bucket is not inferred as zero.",
+        "Acquisition consideration, goodwill and impairment history were not present as structured facts; acquisition outcomes are not assessed and must not be inferred from aggregate growth."
+      ],
+      "acquisition_analysis": null
+    }
+  },
+  "redflags_integration": {
+    "NFLX": {
+      "baseline_findings": 35,
+      "enhanced_findings": 35,
+      "baseline_by_status": {
+        "clear": 12,
+        "unknown": 22,
+        "informational": 1
+      },
+      "enhanced_by_status": {
+        "clear": 17,
+        "unknown": 16,
+        "informational": 2
+      },
+      "new_rule_ids": [],
+      "removed_rule_ids": [],
+      "governance_evidence_supplied": true,
+      "guidance_supplied": true,
+      "capital_allocation_supplied": true
+    },
+    "ADBE": {
+      "baseline_findings": 39,
+      "enhanced_findings": 39,
+      "baseline_by_status": {
+        "clear": 13,
+        "unknown": 25,
+        "informational": 1
+      },
+      "enhanced_by_status": {
+        "clear": 17,
+        "unknown": 19,
+        "informational": 2,
+        "warning": 1
+      },
+      "new_rule_ids": [],
+      "removed_rule_ids": [],
+      "governance_evidence_supplied": true,
+      "guidance_supplied": true,
+      "capital_allocation_supplied": true
+    },
+    "ASML": {
+      "baseline_findings": 38,
+      "enhanced_findings": 38,
+      "baseline_by_status": {
+        "clear": 15,
+        "unknown": 22,
+        "informational": 1
+      },
+      "enhanced_by_status": {
+        "clear": 18,
+        "unknown": 18,
+        "informational": 2
+      },
+      "new_rule_ids": [],
+      "removed_rule_ids": [],
+      "governance_evidence_supplied": true,
+      "guidance_supplied": true,
+      "capital_allocation_supplied": true
+    },
+    "XOM": {
+      "baseline_findings": 38,
+      "enhanced_findings": 38,
+      "baseline_by_status": {
+        "clear": 10,
+        "unknown": 26,
+        "informational": 1,
+        "warning": 1
+      },
+      "enhanced_by_status": {
+        "clear": 11,
+        "unknown": 22,
+        "informational": 2,
+        "warning": 3
+      },
+      "new_rule_ids": [],
+      "removed_rule_ids": [],
+      "governance_evidence_supplied": true,
+      "guidance_supplied": false,
+      "capital_allocation_supplied": true
+    },
+    "JPM": {
+      "baseline_findings": 35,
+      "enhanced_findings": 35,
+      "baseline_by_status": {
+        "clear": 7,
+        "unknown": 24,
+        "serious": 1,
+        "warning": 2,
+        "informational": 1
+      },
+      "enhanced_by_status": {
+        "clear": 10,
+        "serious": 1,
+        "unknown": 20,
+        "warning": 2,
+        "informational": 2
+      },
+      "new_rule_ids": [],
+      "removed_rule_ids": [],
+      "governance_evidence_supplied": true,
+      "guidance_supplied": false,
+      "capital_allocation_supplied": true
+    }
+  }
+}

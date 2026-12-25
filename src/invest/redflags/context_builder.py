@@ -1681,11 +1681,30 @@ def attach_redflags_to_analysis(analysis: dict) -> dict:
     """Build the payload and run the red-flag service; returns the result to embed.
 
     The orchestrator (not owned by this module) can attach it as
-    ``analysis["red_flags"] = attach_redflags_to_analysis(analysis)``.
+    ``analysis["red_flags"] = attach_redflags_to_analysis(analysis)``. Governance evidence and
+    capital-allocation intelligence already present on the analysis are passed through so the
+    existing governance/capital rules receive the recovered evidence instead of unknown blocks.
     """
     from .service import run_red_flags  # pylint: disable=import-outside-toplevel
 
-    return run_red_flags(build_payload_from_analysis(analysis))
+    governance_block = analysis.get("governance")
+    if isinstance(governance_block, dict) and isinstance(governance_block.get("governance"), dict):
+        governance_block = governance_block.get("governance")
+    guidance = analysis.get("guidance") or analysis.get("management_guidance")
+    payload = build_payload_from_analysis(
+        analysis,
+        governance=governance_block if isinstance(governance_block, dict) else None,
+        guidance=guidance if isinstance(guidance, dict) else None,
+    )
+    capital = analysis.get("capital_allocation")
+    if isinstance(capital, dict) and capital.get("available"):
+        try:
+            from invest.analysis.capital_allocation import capital_redflag_bridge  # pylint: disable=import-outside-toplevel
+
+            payload.setdefault("capital", {}).update(capital_redflag_bridge(capital))
+        except Exception:  # pylint: disable=broad-except
+            pass
+    return run_red_flags(payload)
 
 
 __all__ = [

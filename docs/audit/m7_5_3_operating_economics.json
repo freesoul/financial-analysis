@@ -1,0 +1,1144 @@
+{
+  "schema": "m7_5_3_operating_economics_v1",
+  "execution_mode": "RECOMPUTE",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "benchmark_scope": {
+    "issuers": [
+      "NFLX",
+      "ADBE",
+      "ASML",
+      "TSM",
+      "DE",
+      "NVDA",
+      "MSFT",
+      "AMZN",
+      "GOOG",
+      "XOM",
+      "DAL",
+      "JPM",
+      "SAP",
+      "O"
+    ],
+    "note": "Includes NFLX, ADBE, ASML, TSM, NVDA, MSFT, AMZN, GOOG, XOM, DAL, JPM, SAP and REIT Realty Income (O, statements-only document) plus DE. Levels are strictly cumulative and not interchangeable."
+  },
+  "summary": {
+    "issuers": 14,
+    "with_statements": 14,
+    "business_identified": 13,
+    "segments_identified": 3,
+    "operating_kpis_identified": 12,
+    "kpi_observations_acquired": 12,
+    "kpi_observations_total": 56,
+    "drivers_total": 35,
+    "drivers_improved_vs_stored": 5,
+    "guidance_available": 10,
+    "guidance_total_commitments": 265,
+    "forecast_transmission_available": 4,
+    "valuation_material_transmission": 4,
+    "level_distribution": {
+      "9": 4,
+      "6": 4,
+      "5": 5,
+      "1": 1
+    }
+  },
+  "levels_definition": {
+    "1": "financial statements acquired",
+    "2": "business identified (archetype classification)",
+    "3": "material products/segments identified",
+    "4": "operating KPIs identified",
+    "5": "historical operating KPI observations acquired",
+    "6": "operating economics understood (multiple drivers plus guidance/forecast/pairs)",
+    "7": "economic drivers linked to financial statements (reconciled identities/pairs)",
+    "8": "economic drivers incorporated into forecast assumptions (production path applied)",
+    "9": "economic drivers affecting intrinsic valuation (material attribution vs historical baseline)"
+  },
+  "issuers_detail": [
+    {
+      "ticker": "NFLX",
+      "source_document": "docs/audit/m7_2g1_nflx_deep.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "operating company",
+      "segment_count": 0,
+      "stored_driver_count": 8,
+      "recomputed_driver_count": 4,
+      "discovered_kinds": [
+        "capex",
+        "deferred_revenue",
+        "fx_neutral_growth",
+        "operating_margin",
+        "revenue",
+        "revenue_growth",
+        "streaming_revenue",
+        "weighted_average_lease_term"
+      ],
+      "validated_or_partial_observations": 9,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 124,
+      "cached_filing_documents_used": 4,
+      "stored_guidance_commitments": 4,
+      "recomputed_guidance_commitments": 53,
+      "guidance_metrics": [
+        "eps",
+        "fcf",
+        "net_income",
+        "operating_income_growth",
+        "operating_margin",
+        "revenue",
+        "revenue_growth"
+      ],
+      "guidance_historical_evaluated": 8,
+      "guidance_credibility": 0.7,
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": "structured_guidance",
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": "structured_guidance",
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 38.610308744253615,
+        "combined_value_per_share": 19.5266882717743,
+        "combined_change_pct": -0.4942623121427263,
+        "operating_driver_value_per_share": 38.610308744253615,
+        "guidance_value_per_share": 19.5266882717743
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": true,
+        "9_economic_drivers_affecting_intrinsic_valuation": true
+      },
+      "achieved_level": 9,
+      "highest_level_name": "9_economic_drivers_affecting_intrinsic_valuation",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "7_economic_drivers_linked_to_statements"
+      ]
+    },
+    {
+      "ticker": "ADBE",
+      "source_document": "docs/audit/m7_3_6_1_regression_ADBE.json",
+      "reporting_currency": "USD",
+      "history_rows": 6,
+      "financial_statements_acquired": true,
+      "classification_archetype": "Subscription-led creative, document and digital experience software provider",
+      "segment_count": 0,
+      "stored_driver_count": 7,
+      "recomputed_driver_count": 3,
+      "discovered_kinds": [
+        "arr",
+        "capex",
+        "price",
+        "revenue",
+        "rpo",
+        "subscription_revenue"
+      ],
+      "validated_or_partial_observations": 6,
+      "max_comparable_periods_per_definition": 0,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 3,
+      "stored_guidance_commitments": 45,
+      "recomputed_guidance_commitments": 85,
+      "guidance_metrics": [
+        "arr_growth",
+        "diluted_share_count",
+        "eps",
+        "operating_cash_flow",
+        "revenue",
+        "tax_rate"
+      ],
+      "guidance_historical_evaluated": 6,
+      "guidance_credibility": 0.5,
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 327.4199900973943,
+        "combined_value_per_share": 270.5665013682985,
+        "combined_change_pct": -0.1736408602058298,
+        "operating_driver_value_per_share": 327.4199900973943,
+        "guidance_value_per_share": 270.5665013682985
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": true,
+        "9_economic_drivers_affecting_intrinsic_valuation": true
+      },
+      "achieved_level": 9,
+      "highest_level_name": "9_economic_drivers_affecting_intrinsic_valuation",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "7_economic_drivers_linked_to_statements"
+      ]
+    },
+    {
+      "ticker": "ASML",
+      "source_document": "docs/audit/m7_3_6_1_regression_ASML.json",
+      "reporting_currency": "EUR",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "Semiconductor lithography and process-control equipment supplier",
+      "segment_count": 4,
+      "stored_driver_count": 4,
+      "recomputed_driver_count": 3,
+      "discovered_kinds": [
+        "capex",
+        "revenue",
+        "rpo",
+        "units"
+      ],
+      "validated_or_partial_observations": 4,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 1,
+      "stored_guidance_commitments": 1,
+      "recomputed_guidance_commitments": 58,
+      "guidance_metrics": [
+        "gross_margin",
+        "net_income",
+        "production_volume#EUV",
+        "revenue",
+        "share_repurchases",
+        "tax_rate"
+      ],
+      "guidance_historical_evaluated": 3,
+      "guidance_credibility": 0.6,
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 402.16865326744346,
+        "combined_value_per_share": 570.9504387815832,
+        "combined_change_pct": 0.4196791175614061,
+        "operating_driver_value_per_share": 402.16865326744346,
+        "guidance_value_per_share": 570.9504387815832
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": true,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": true,
+        "9_economic_drivers_affecting_intrinsic_valuation": true
+      },
+      "achieved_level": 9,
+      "highest_level_name": "9_economic_drivers_affecting_intrinsic_valuation",
+      "gaps": [
+        "7_economic_drivers_linked_to_statements"
+      ]
+    },
+    {
+      "ticker": "TSM",
+      "source_document": "docs/audit/m7_3_6_1_regression_TSM.json",
+      "reporting_currency": "TWD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "Semiconductor foundry",
+      "segment_count": 0,
+      "stored_driver_count": 1,
+      "recomputed_driver_count": 0,
+      "discovered_kinds": [
+        "customers",
+        "operating_margin",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 0,
+      "max_comparable_periods_per_definition": 0,
+      "cached_filing_evidence_records": 4,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 6,
+      "guidance_metrics": [
+        "gross_margin",
+        "operating_margin",
+        "revenue",
+        "revenue_growth"
+      ],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": true,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        },
+        "combined": {
+          "available": true,
+          "basis_kind": "structured_guidance",
+          "margin_basis_kind": null,
+          "applied": true
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [
+          "guidance",
+          "combined"
+        ],
+        "baseline_value_per_share": 117.58956963455861,
+        "combined_value_per_share": 136.9315958184337,
+        "combined_change_pct": 0.16448760076242852,
+        "operating_driver_value_per_share": 117.58956963455861,
+        "guidance_value_per_share": 136.9315958184337
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": false,
+        "5_historical_kpi_observations_acquired": false,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": true,
+        "9_economic_drivers_affecting_intrinsic_valuation": true
+      },
+      "achieved_level": 9,
+      "highest_level_name": "9_economic_drivers_affecting_intrinsic_valuation",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "4_operating_kpis_identified",
+        "5_historical_kpi_observations_acquired",
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements"
+      ]
+    },
+    {
+      "ticker": "DE",
+      "source_document": "docs/audit/m7_3_6_1_regression_DE.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "Cyclical equipment manufacturer with captive financial services",
+      "segment_count": 0,
+      "stored_driver_count": 6,
+      "recomputed_driver_count": 5,
+      "discovered_kinds": [
+        "capex",
+        "price",
+        "revenue",
+        "revenue_growth",
+        "rpo"
+      ],
+      "validated_or_partial_observations": 6,
+      "max_comparable_periods_per_definition": 0,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 1,
+      "recomputed_guidance_commitments": 3,
+      "guidance_metrics": [
+        "capex",
+        "net_income",
+        "production_volume"
+      ],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 178.04511687641929,
+        "combined_value_per_share": 178.04511687641929,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 178.04511687641929,
+        "guidance_value_per_share": 178.04511687641929
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 6,
+      "highest_level_name": "6_operating_economics_understood",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "NVDA",
+      "source_document": ".cache/reports/research/nvda.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "operating company",
+      "segment_count": 0,
+      "stored_driver_count": 0,
+      "recomputed_driver_count": 1,
+      "discovered_kinds": [
+        "capex",
+        "price",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 1,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 1,
+      "guidance_metrics": [
+        "dividends"
+      ],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 107.4855259237939,
+        "combined_value_per_share": 107.4855259237939,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 107.4855259237939,
+        "guidance_value_per_share": 107.4855259237939
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 5,
+      "highest_level_name": "5_historical_kpi_observations_acquired",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "source_document": ".cache/reports/research/msft.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "operating company",
+      "segment_count": 0,
+      "stored_driver_count": 0,
+      "recomputed_driver_count": 5,
+      "discovered_kinds": [
+        "capex",
+        "customers",
+        "gross_margin",
+        "price",
+        "revenue",
+        "revenue_growth"
+      ],
+      "validated_or_partial_observations": 7,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 2,
+      "guidance_metrics": [],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 373.39261478042357,
+        "combined_value_per_share": 373.39261478042357,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 373.39261478042357,
+        "guidance_value_per_share": 373.39261478042357
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 6,
+      "highest_level_name": "6_operating_economics_understood",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "AMZN",
+      "source_document": ".cache/reports/research/amzn.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "operating company",
+      "segment_count": 0,
+      "stored_driver_count": 0,
+      "recomputed_driver_count": 1,
+      "discovered_kinds": [
+        "capex",
+        "deposits",
+        "price",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 2,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 0,
+      "guidance_metrics": [],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 119.76912612506982,
+        "combined_value_per_share": 119.76912612506982,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 119.76912612506982,
+        "guidance_value_per_share": 119.76912612506982
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 5,
+      "highest_level_name": "5_historical_kpi_observations_acquired",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "GOOG",
+      "source_document": ".cache/reports/research/goog.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "operating company",
+      "segment_count": 0,
+      "stored_driver_count": 0,
+      "recomputed_driver_count": 1,
+      "discovered_kinds": [
+        "capex",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 3,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 155,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 0,
+      "guidance_metrics": [],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 187.7539601186242,
+        "combined_value_per_share": 187.7539601186242,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 187.7539601186242,
+        "guidance_value_per_share": 187.7539601186242
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 5,
+      "highest_level_name": "5_historical_kpi_observations_acquired",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "XOM",
+      "source_document": ".cache/invest/dev/m736_groupA/xom_quick.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "operating company",
+      "segment_count": 0,
+      "stored_driver_count": 2,
+      "recomputed_driver_count": 1,
+      "discovered_kinds": [
+        "capex",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 3,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 95,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 0,
+      "guidance_metrics": [],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 121.15942818301052,
+        "combined_value_per_share": 121.15942818301052,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 121.15942818301052,
+        "guidance_value_per_share": 121.15942818301052
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 5,
+      "highest_level_name": "5_historical_kpi_observations_acquired",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "DAL",
+      "source_document": ".cache/invest/dev/m736_groupA/dal_quick.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "Network airline with an integrated fuel refinery",
+      "segment_count": 7,
+      "stored_driver_count": 5,
+      "recomputed_driver_count": 3,
+      "discovered_kinds": [
+        "capex",
+        "customers",
+        "load_factor",
+        "price",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 5,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 118,
+      "cached_filing_documents_used": 2,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 28,
+      "guidance_metrics": [
+        "earnings_growth_amount_growth",
+        "eps",
+        "fcf",
+        "fuel_price",
+        "operating_margin",
+        "revenue_growth"
+      ],
+      "guidance_historical_evaluated": 1,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 60.81054428174883,
+        "combined_value_per_share": 60.81054428174883,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 60.81054428174883,
+        "guidance_value_per_share": 60.81054428174883
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": true,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 6,
+      "highest_level_name": "6_operating_economics_understood",
+      "gaps": [
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "JPM",
+      "source_document": ".cache/invest/dev/m736_groupA/jpm_quick.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "bank",
+      "segment_count": 7,
+      "stored_driver_count": 4,
+      "recomputed_driver_count": 6,
+      "discovered_kinds": [
+        "capex",
+        "deposit_growth",
+        "provision_credit_losses",
+        "revenue",
+        "revenue_growth",
+        "tangible_book_value_per_share"
+      ],
+      "validated_or_partial_observations": 7,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 1,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 0,
+      "guidance_metrics": [],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": false,
+        "error": "ValidationError",
+        "note": "valuation attribution not computed or refused"
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": true,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 5,
+      "highest_level_name": "5_historical_kpi_observations_acquired",
+      "gaps": [
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "SAP",
+      "source_document": ".cache/invest/dev/m736_groupA/sap_quick.json",
+      "reporting_currency": "EUR",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": "Application software company",
+      "segment_count": 0,
+      "stored_driver_count": 2,
+      "recomputed_driver_count": 2,
+      "discovered_kinds": [
+        "backlog",
+        "customers",
+        "fx_neutral_growth",
+        "revenue"
+      ],
+      "validated_or_partial_observations": 3,
+      "max_comparable_periods_per_definition": 1,
+      "cached_filing_evidence_records": 160,
+      "cached_filing_documents_used": 1,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 22,
+      "guidance_metrics": [
+        "capex",
+        "fcf",
+        "operating_expense_growth",
+        "operating_income"
+      ],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": {
+        "operating_driver": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "guidance": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        },
+        "combined": {
+          "available": false,
+          "basis_kind": null,
+          "margin_basis_kind": null,
+          "applied": false
+        }
+      },
+      "valuation_attribution": {
+        "available": true,
+        "material_attribution": [],
+        "baseline_value_per_share": 103.60349703180003,
+        "combined_value_per_share": 103.60349703180003,
+        "combined_change_pct": 0.0,
+        "operating_driver_value_per_share": 103.60349703180003,
+        "guidance_value_per_share": 103.60349703180003
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": true,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": true,
+        "5_historical_kpi_observations_acquired": true,
+        "6_operating_economics_understood": true,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 6,
+      "highest_level_name": "6_operating_economics_understood",
+      "gaps": [
+        "3_material_products_segments_identified",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    },
+    {
+      "ticker": "O",
+      "source_document": ".cache/invest/analyze/o/analysis.json",
+      "reporting_currency": "USD",
+      "history_rows": 5,
+      "financial_statements_acquired": true,
+      "classification_archetype": null,
+      "segment_count": 0,
+      "stored_driver_count": 0,
+      "recomputed_driver_count": 0,
+      "discovered_kinds": [],
+      "validated_or_partial_observations": 0,
+      "max_comparable_periods_per_definition": 0,
+      "cached_filing_evidence_records": 0,
+      "cached_filing_documents_used": 0,
+      "stored_guidance_commitments": 0,
+      "recomputed_guidance_commitments": 7,
+      "guidance_metrics": [
+        "affo_per_share",
+        "affo_per_share_growth",
+        "investment_volume"
+      ],
+      "guidance_historical_evaluated": 0,
+      "guidance_credibility": null,
+      "forecast_path_available": false,
+      "forecast_variant_basis": null,
+      "valuation_attribution": {
+        "available": false,
+        "note": "statements-only document: no forecast/valuation assumptions for attribution"
+      },
+      "levels": {
+        "1_financial_statements_acquired": true,
+        "2_business_identified": false,
+        "3_material_products_segments_identified": false,
+        "4_operating_kpis_identified": false,
+        "5_historical_kpi_observations_acquired": false,
+        "6_operating_economics_understood": false,
+        "7_economic_drivers_linked_to_statements": false,
+        "8_economic_drivers_incorporated_into_forecasts": false,
+        "9_economic_drivers_affecting_intrinsic_valuation": false
+      },
+      "achieved_level": 1,
+      "highest_level_name": "1_financial_statements_acquired",
+      "gaps": [
+        "2_business_identified",
+        "3_material_products_segments_identified",
+        "4_operating_kpis_identified",
+        "5_historical_kpi_observations_acquired",
+        "6_operating_economics_understood",
+        "7_economic_drivers_linked_to_statements",
+        "8_economic_drivers_incorporated_into_forecasts",
+        "9_economic_drivers_affecting_intrinsic_valuation"
+      ]
+    }
+  ]
+}

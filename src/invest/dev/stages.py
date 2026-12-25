@@ -17,6 +17,7 @@ import json
 import math
 import time
 from collections.abc import Callable
+from datetime import UTC
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -57,6 +58,9 @@ STAGE_ALIASES = {
     "guidance_extraction": "guidance",
     "guidance_reconciliation": "guidance_reconciliation",
     "guidance_reconcile": "guidance_reconciliation",
+    "management_evidence": "management_evidence",
+    "governance_evidence": "management_evidence",
+    "governance": "management_evidence",
     "management_redflags": "management_redflags",
     "management_and_red_flags": "management_redflags",
     "management_and_red_flag_evaluation": "management_redflags",
@@ -74,6 +78,19 @@ STAGE_ALIASES = {
     "eligibility": "valuation_eligibility",
     "expected_return": "expected_return",
     "expected_return_derivation": "expected_return",
+    "capital_allocation": "capital_allocation",
+    "capital-allocation": "capital_allocation",
+    "capital_allocation_intelligence": "capital_allocation",
+    "business_model": "business_model",
+    "business_model_classification": "business_model",
+    "guidance_acquisition": "guidance_document_acquisition",
+    "guidance_document_acquisition": "guidance_document_acquisition",
+    "operating_forecast": "operating_forecast",
+    "forecast_attribution": "valuation_attribution",
+    "valuation_attribution": "valuation_attribution",
+    "dependency_transmission": "dependency_transmission",
+    "dependencies_transmission": "dependency_transmission",
+    "management_credibility": "guidance",
     "portfolio_coverage": "portfolio_coverage",
     "coverage": "portfolio_coverage",
 }
@@ -91,7 +108,14 @@ STAGE_FUNCTIONS = {
     "operating_kpis": "analysis.operating_drivers.extract_operating_drivers",
     "guidance": "analysis.guidance.build_structured_guidance",
     "guidance_reconciliation": "analysis.guidance.build_structured_guidance + compare_guidance_to_forecast",
+    "management_evidence": "redflags.governance_fetch.acquire_governance on cached SEC filings",
+    "business_model": "analysis.classification.classify_business on frozen evidence",
+    "guidance_document_acquisition": "redflags.promise_ledger.acquire_guidance_evidence on cached SEC releases",
+    "operating_forecast": "analysis.operating_drivers.propose_driver_forecast + apply_driver_forecast on frozen evidence",
+    "valuation_attribution": "valuation.engine.value_company with historical/driver/guidance forecast variants",
+    "dependency_transmission": "invest.valuation.forecasting.build_fcff_forecast with/without dependency_schedule from existing recursive graph",
     "management_redflags": "analysis.orchestrator.attach_redflags_to_analysis",
+    "capital_allocation": "analysis.capital_allocation.analyze_capital_allocation on frozen financial package/history",
     "peers": "portfolio.security_assessment._peers_component + frozen peer basket metrics",
     "news": "analysis.news.assess_news_evidence",
     "forecast": "analysis.economic_validation.validate_economic_forecast",
@@ -840,16 +864,38 @@ def stage_segments(document: dict) -> dict:
 
 
 def stage_operating_kpis(document: dict) -> dict:
+    from invest.analysis.operating_acquisition import acquire_cached_operating_evidence
     from invest.analysis.operating_drivers import extract_operating_drivers
     from invest.analysis.orchestrator import _inline_segment_financials
 
     fp = document.get("financial_package") or {}
     segment_payload = _inline_segment_financials(fp) or (document.get("profile") or {}).get("segment_financials") or fp.get("segment_financials") or {}
     classification = {"archetype": (document.get("profile") or {}).get("archetype")}
+    base_evidence = document.get("evidence") or []
+    baseline = extract_operating_drivers(
+        classification=classification,
+        segment_financials=segment_payload,
+        evidence=base_evidence,
+        as_of=document.get("as_of"),
+        subject_id=_ticker_of(document),
+    )
+    ticker = str(_ticker_of(document) or "").lower()
+    cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
+    acquired = (
+        acquire_cached_operating_evidence(
+            document,
+            cache_dir=cache_dir,
+            as_of=str(document.get("as_of") or "2026-12-31")[:10],
+            ticker=ticker,
+        )
+        if ticker and cache_dir.exists()
+        else {"evidence": [], "diagnostics": {"cache_found": False, "records": 0, "documents_used": 0}, "limitations": []}
+    )
+    augmented_evidence = list(base_evidence) + list(acquired.get("evidence") or [])
     drivers = extract_operating_drivers(
         classification=classification,
         segment_financials=segment_payload,
-        evidence=document.get("evidence") or [],
+        evidence=augmented_evidence,
         as_of=document.get("as_of"),
         subject_id=_ticker_of(document),
     )
@@ -857,29 +903,62 @@ def stage_operating_kpis(document: dict) -> dict:
     outputs = {
         "available": drivers.get("available"),
         "driver_count": drivers.get("driver_count"),
+        "baseline_frozen_evidence": {
+            "driver_count": baseline.get("driver_count"),
+            "counts": baseline.get("counts"),
+            "discovered_kinds": baseline.get("discovered_kinds"),
+            "evidence_records": len(base_evidence),
+        },
+        "cached_filing_acquisition": {
+            "diagnostics": acquired.get("diagnostics"),
+            "limitations": acquired.get("limitations"),
+            "evidence_records": len(acquired.get("evidence") or []),
+            "sample_records": [
+                {
+                    "evidence_id": row.get("evidence_id"),
+                    "source_url": row.get("source_url"),
+                    "published_at": row.get("published_at"),
+                    "period_end": (row.get("metadata") or {}).get("period_end"),
+                    "form": (row.get("metadata") or {}).get("form"),
+                    "text_preview": (row.get("text") or "")[:180],
+                }
+                for row in (acquired.get("evidence") or [])[:4]
+            ],
+        },
         "counts": drivers.get("counts"),
         "discovered_kinds": drivers.get("discovered_kinds"),
         "coverage": drivers.get("coverage"),
         "refusal_count": len(drivers.get("refusals") or []),
         "refusals": (drivers.get("refusals") or [])[:10],
         "limitations": drivers.get("limitations") or [],
-        "drivers": (drivers.get("drivers") or [])[:12],
+        "drivers": (drivers.get("drivers") or [])[:16],
         "inline_kpi_observation_count": inline.get("kpi_observations"),
     }
     checks: list[dict] = []
     _check(checks, "operating_drivers_available", "pass" if drivers.get("available") else "warning", f"driver_count={drivers.get('driver_count')} kinds={drivers.get('discovered_kinds')}")
     if drivers.get("refusals"):
         _check(checks, "driver_refusals", "warning", f"{len(drivers.get('refusals') or [])} refused candidates (see outputs.refusals)")
+    if acquired.get("evidence"):
+        _check(checks, "cached_filing_operating_evidence_acquired", "pass", f"{len(acquired['evidence'])} filing windows from {acquired['diagnostics'].get('documents_used')} cached document(s)")
+    else:
+        _check(checks, "cached_filing_operating_evidence_acquired", "warning", "no additional cached primary-filing operating evidence was available")
+    source_refs = _source_references(
+        {**document, "evidence": augmented_evidence},
+        evidence_ids=[eid for driver in (drivers.get("drivers") or [])[:8] for eid in (driver.get("evidence_ids") or [])],
+        limit=8,
+    )
     return {
         "inputs": {
-            "evidence_records": len(document.get("evidence") or []),
+            "evidence_records": len(base_evidence),
+            "augmented_evidence_records": len(augmented_evidence),
             "segment_payload_keys": sorted(segment_payload) if isinstance(segment_payload, dict) else [],
             "as_of": document.get("as_of"),
             "reporting_currency": fp.get("reporting_currency"),
+            "cache_dir": str(cache_dir.relative_to(ROOT)) if cache_dir.exists() else None,
         },
         "outputs": outputs,
         "validation": _validation(checks),
-        "source_references": _source_references(document, evidence_ids=[eid for driver in (drivers.get("drivers") or [])[:8] for eid in (driver.get("evidence_ids") or [])], limit=8),
+        "source_references": source_refs,
     }
 
 
@@ -995,11 +1074,112 @@ def stage_guidance_reconciliation(document: dict) -> dict:
     }
 
 
+def _cached_governance_evidence(document: dict) -> dict | None:
+    """Acquire governance evidence offline from the ticker's existing HTTP cache (never network)."""
+    from datetime import datetime
+
+    from invest.dev.offline import offline_http
+    from invest.redflags.governance_fetch import acquire_governance
+
+    identity = document.get("identity") or {}
+    ticker = str(_ticker_of(document) or identity.get("ticker") or "").lower()
+    cik = identity.get("cik")
+    if not ticker or not cik:
+        return None
+    cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
+    if not cache_dir.exists():
+        return None
+    raw_as_of = str(document.get("as_of") or "2026-12-31")
+    try:
+        as_of = datetime.fromisoformat(raw_as_of)
+        if as_of.tzinfo is None:
+            as_of = as_of.replace(tzinfo=UTC)
+    except ValueError:
+        as_of = datetime(2026, 12, 31, tzinfo=UTC)
+    try:
+        result = acquire_governance(
+            {
+                "ticker": ticker.upper(),
+                "cik": str(cik),
+                "name": identity.get("name") or ticker.upper(),
+                "is_foreign": bool(identity.get("is_foreign")) or identity.get("region") == "foreign",
+            },
+            http=offline_http(cache_dir),
+            as_of=as_of,
+        )
+        return result if isinstance(result, dict) else None
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def stage_management_evidence(document: dict) -> dict:
+    acquisition = _cached_governance_evidence(document)
+    governance = (acquisition or {}).get("governance") or {}
+    limitations = (acquisition or {}).get("limitations") or []
+    evidence_refs = (acquisition or {}).get("evidence") or {}
+    covered = {key: bool(value) for key, value in governance.items() if key.endswith("_covered")}
+    outputs = {
+        "available": bool(acquisition),
+        "source": "SEC EDGAR cached filings" if acquisition else None,
+        "coverage_flags": covered,
+        "categories": {
+            "auditor": governance.get("auditor"),
+            "executive_turnover": governance.get("executive_turnover"),
+            "insider_transactions": governance.get("insider_transactions"),
+            "insider_pledged_pct": governance.get("insider_pledged_pct"),
+            "related_party_transactions": governance.get("related_party_transactions"),
+            "litigation": governance.get("litigation"),
+            "investigations": governance.get("investigations"),
+            "independent_director_pct": governance.get("independent_director_pct"),
+            "voting_structure": governance.get("voting_structure"),
+            "compensation": governance.get("compensation"),
+            "restatements": governance.get("restatements"),
+            "internal_control_weaknesses": governance.get("internal_control_weaknesses"),
+        },
+        "evidence_count": len(evidence_refs) if isinstance(evidence_refs, dict) else 0,
+        "limitations": limitations,
+        "point_in_time": document.get("as_of"),
+        "policy": "Unavailable evidence remains unknown, never clean; allegations/investigations are not converted into findings of wrongdoing.",
+    }
+    checks: list[dict] = []
+    _check(
+        checks,
+        "governance_evidence_acquired",
+        "pass" if acquisition else "warning",
+        "cached SEC governance evidence acquired" if acquisition else "no cached governance evidence available; unavailable is not clean",
+    )
+    if limitations:
+        _check(checks, "governance_limitations_disclosed", "warning", f"{len(limitations)} limitation(s)")
+    return {
+        "inputs": {"ticker": _ticker_of(document), "cik": (document.get("identity") or {}).get("cik"), "as_of": document.get("as_of")},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=4),
+    }
+
+
 def stage_management_redflags(document: dict) -> dict:
-    from invest.analysis.orchestrator import attach_redflags_to_analysis
+    from invest.analysis.capital_allocation import capital_redflag_bridge
+    from invest.redflags.context_builder import build_payload_from_analysis
+    from invest.redflags.service import run_red_flags
 
     research = document.get("research") or {}
     management = research.get("management_and_governance") or {}
+    governance_acq = _cached_governance_evidence(document)
+    governance_block = (governance_acq or {}).get("governance") if isinstance(governance_acq, dict) else None
+    guidance_block = _build_guidance(document) if document.get("evidence") else None
+    capital = document.get("capital_allocation")
+    if not isinstance(capital, dict):
+        from invest.analysis.capital_allocation import analyze_capital_allocation
+
+        capital = analyze_capital_allocation(document.get("financial_package") or {})
+    payload = build_payload_from_analysis(
+        copy.deepcopy(document),
+        governance=governance_block if isinstance(governance_block, dict) else None,
+        guidance=guidance_block if isinstance(guidance_block, dict) else None,
+    )
+    payload.setdefault("capital", {}).update(capital_redflag_bridge(capital))
+    redflags = run_red_flags(payload)
     management_summary = {
         "available": management.get("available"),
         "evidence_count": len(management.get("evidence") or management.get("claims") or []),
@@ -1007,8 +1187,10 @@ def stage_management_redflags(document: dict) -> dict:
         "historical_indicators": management.get("historical_indicators"),
         "limitation": management.get("limitation"),
         "keys": sorted(management),
+        "governance_evidence_available": bool(governance_block),
+        "governance_categories": sorted(key for key, value in (governance_block or {}).items() if key.endswith("_covered") and value),
+        "capital_allocation_available": bool(capital.get("available")),
     }
-    redflags = attach_redflags_to_analysis(copy.deepcopy(document))
     raw_findings = redflags.get("findings_dict") or redflags.get("findings") or []
     findings = [row.to_dict() if hasattr(row, "to_dict") else row for row in raw_findings]
     by_status: dict[str, int] = {}
@@ -1062,6 +1244,48 @@ def stage_management_redflags(document: dict) -> dict:
         "outputs": outputs,
         "validation": _validation(checks),
         "source_references": _source_references(document, evidence_ids=evidence_ids, limit=8),
+    }
+
+
+def stage_capital_allocation(document: dict) -> dict:
+    from invest.analysis.capital_allocation import analyze_capital_allocation
+
+    fp = document.get("financial_package") or {}
+    result = analyze_capital_allocation(fp)
+    outputs = {
+        "available": result.get("available"),
+        "schema": result.get("schema"),
+        "period_count": result.get("period_count"),
+        "periods": result.get("periods"),
+        "totals": result.get("totals"),
+        "share_evolution": result.get("share_evolution"),
+        "latest_metrics": result.get("latest_metrics"),
+        "acquisition_analysis": result.get("acquisition_analysis"),
+        "observations": result.get("observations"),
+        "limitations": result.get("limitations"),
+        "available_fields": result.get("available_fields"),
+        "table": result.get("table"),
+        "note": result.get("note"),
+    }
+    checks: list[dict] = []
+    _check(checks, "capital_allocation_history_available", "pass" if result.get("available") else "fail", f"{result.get('period_count')} periods")
+    _check(
+        checks,
+        "capital_allocation_buckets_disclosed",
+        "warning" if result.get("limitations") else "pass",
+        f"{len(result.get('limitations') or [])} limitation(s); missing allocation buckets are not inferred as zero",
+    )
+    if result.get("period_count", 0) < 3:
+        _check(checks, "capital_allocation_multi_year_depth", "warning", "fewer than three periods available")
+    return {
+        "inputs": {
+            "history_rows": len(((fp.get("company_inputs") or {}).get("history")) or []),
+            "reporting_currency": fp.get("reporting_currency"),
+            "as_of": document.get("as_of"),
+        },
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=4),
     }
 
 
@@ -1309,6 +1533,536 @@ def stage_reinvestment_validation(document: dict) -> dict:
         "outputs": outputs,
         "validation": _validation(checks),
         "source_references": _source_references(document, evidence_ids=evidence_ids, limit=8),
+    }
+
+
+def _acquire_cached_guidance(document: dict) -> dict | None:
+    from datetime import datetime
+
+    from invest.dev.offline import offline_http
+    from invest.redflags.promise_ledger import acquire_guidance_evidence
+
+    identity = document.get("identity") or {}
+    ticker = str(_ticker_of(document) or identity.get("ticker") or "").lower()
+    cik = identity.get("cik")
+    if not ticker or not cik:
+        return None
+    cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
+    if not cache_dir.exists():
+        return None
+    raw_as_of = str(document.get("as_of") or "2026-12-31")
+    try:
+        as_of = datetime.fromisoformat(raw_as_of)
+        if as_of.tzinfo is None:
+            as_of = as_of.replace(tzinfo=UTC)
+    except ValueError:
+        as_of = datetime(2026, 12, 31, tzinfo=UTC)
+    fp = document.get("financial_package") or {}
+    try:
+        return acquire_guidance_evidence(
+            str(cik),
+            http_client=offline_http(cache_dir),
+            as_of=as_of.date().isoformat(),
+            max_releases=20,
+            max_documents=50,
+            company_id=str((fp.get("company_inputs") or {}).get("company_id") or ticker),
+            metrics_series={},
+            currency=fp.get("reporting_currency"),
+        )
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def _guidance_with_cache(document: dict) -> tuple[dict, dict | None]:
+    from invest.analysis.guidance import build_structured_guidance
+
+    fp = document.get("financial_package") or {}
+    base_evidence = document.get("evidence") or []
+    base = build_structured_guidance(
+        {"evidence": base_evidence, "financial_package": fp},
+        as_of=document.get("as_of"),
+        currency=fp.get("reporting_currency") or (document.get("profile") or {}).get("valuation_currency"),
+        subject_id=_ticker_of(document),
+    )
+    acquired = _acquire_cached_guidance(document)
+    if not acquired or not acquired.get("evidence"):
+        return base, acquired
+    augmented = build_structured_guidance(
+        {"evidence": list(base_evidence) + list(acquired["evidence"]), "financial_package": fp},
+        as_of=document.get("as_of"),
+        currency=fp.get("reporting_currency") or (document.get("profile") or {}).get("valuation_currency"),
+        subject_id=_ticker_of(document),
+    )
+    return (augmented if len(augmented.get("commitments") or []) >= len(base.get("commitments") or []) else base), acquired
+
+
+def stage_guidance_document_acquisition(document: dict) -> dict:
+    acquired = _acquire_cached_guidance(document)
+    disclosures = (acquired or {}).get("disclosures") or []
+    diagnostics = (acquired or {}).get("diagnostics") or {}
+    limitations = (acquired or {}).get("limitations") or []
+    outputs = {
+        "available": bool(disclosures),
+        "source": "cached SEC EDGAR 8-K/6-K/earnings-release documents",
+        "acquisition_diagnostics": diagnostics,
+        "disclosure_count": len(disclosures),
+        "disclosures": [
+            {
+                "published": row.get("published"),
+                "source_url": row.get("source_url"),
+                "evidence_id": row.get("evidence_id"),
+                "text_chars": len(row.get("text") or ""),
+                "text_preview": (row.get("text") or "")[:240],
+            }
+            for row in disclosures[:12]
+        ],
+        "commitment_count": len((acquired or {}).get("commitments") or []),
+        "commitments": [
+            {
+                "metric": row.get("metric"),
+                "period": row.get("period"),
+                "original": row.get("original"),
+                "revision_cue": row.get("revision_cue"),
+            }
+            for row in ((acquired or {}).get("commitments") or [])[:20]
+        ],
+        "limitations": limitations,
+    }
+    checks: list[dict] = []
+    _check(checks, "guidance_documents_acquired", "pass" if disclosures else "warning", f"{len(disclosures)} guidance disclosure(s) from cached documents")
+    _check(checks, "guidance_only_independent", "pass", "guidance acquisition ran without company research, valuation or AI planner")
+    if limitations:
+        _check(checks, "guidance_acquisition_limitations", "warning", f"{len(limitations)} limitation(s) disclosed")
+    return {
+        "inputs": {"ticker": _ticker_of(document), "cik": (document.get("identity") or {}).get("cik"), "as_of": document.get("as_of")},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": [
+            {
+                "evidence_id": row.get("evidence_id"),
+                "kind": "guidance_release",
+                "publisher": "SEC EDGAR",
+                "source_url": row.get("source_url"),
+                "locator": None,
+                "available_at": row.get("published"),
+                "digest": None,
+            }
+            for row in disclosures[:8]
+        ],
+    }
+
+
+def stage_business_model(document: dict) -> dict:
+    from invest.analysis.classification import classify_business
+
+    profile = document.get("profile") or {}
+    classification = classify_business(
+        document.get("evidence") or [],
+        profile={"description": profile.get("description"), "industry": profile.get("industry") or (document.get("market") or {}).get("industry")},
+    )
+    if hasattr(classification, "as_dict"):
+        payload = classification.as_dict()
+    elif hasattr(classification, "to_dict"):
+        payload = classification.to_dict()
+    else:
+        payload = dict(classification)
+    outputs = {
+        "available": bool(payload.get("canonical_archetype") or payload.get("classification")),
+        "classification": payload,
+        "frozen_profile_archetype": profile.get("archetype"),
+        "frozen_profile_tags": profile.get("archetype_tags"),
+    }
+    checks: list[dict] = []
+    _check(checks, "business_model_classified", "pass" if outputs["available"] else "warning", f"archetype={payload.get('canonical_archetype') or payload.get('archetype')}")
+    return {
+        "inputs": {"evidence_records": len(document.get("evidence") or []), "ticker": _ticker_of(document)},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=payload.get("evidence_ids") or [], limit=6),
+    }
+
+
+def _pre_driver_baseline_assumptions(assumptions: list[dict]) -> list[dict]:
+    baseline = copy.deepcopy(list(assumptions or []))
+    for row in baseline:
+        if not isinstance(row, dict):
+            continue
+        block = row.get("driver_forecast")
+        if isinstance(block, dict):
+            if isinstance(block.get("prior_values"), list):
+                row["values"] = copy.deepcopy(block["prior_values"])
+            if "prior_provenance" in block:
+                row["provenance"] = block.get("prior_provenance")
+            if isinstance(block.get("prior_evidence_ids"), list):
+                row["evidence_ids"] = copy.deepcopy(block["prior_evidence_ids"])
+            row.pop("driver_forecast", None)
+    return baseline
+
+
+def _operating_forecast_ctx(document: dict) -> dict:
+    from invest.analysis.guidance import compare_guidance_to_forecast
+    from invest.analysis.operating_acquisition import acquire_cached_operating_evidence
+    from invest.analysis.operating_drivers import apply_driver_forecast, extract_operating_drivers, propose_driver_forecast
+    from invest.analysis.orchestrator import _inline_segment_financials
+
+    fp = document.get("financial_package") or {}
+    history = (fp.get("company_inputs") or {}).get("history") or []
+    segment_payload = _inline_segment_financials(fp) or (document.get("profile") or {}).get("segment_financials") or fp.get("segment_financials") or {}
+    ticker = str(_ticker_of(document) or "").lower()
+    cache_dir = ROOT / ".cache" / "invest" / "analyze" / ticker
+    acquired_operating = (
+        acquire_cached_operating_evidence(document, cache_dir=cache_dir, as_of=str(document.get("as_of") or "2026-12-31")[:10], ticker=ticker)
+        if ticker and cache_dir.exists()
+        else {"evidence": [], "diagnostics": {"records": 0, "documents_used": 0}, "limitations": []}
+    )
+    evidence = list(document.get("evidence") or []) + list(acquired_operating.get("evidence") or [])
+    drivers = extract_operating_drivers(
+        classification={"archetype": (document.get("profile") or {}).get("archetype")},
+        segment_financials=segment_payload,
+        evidence=evidence,
+        as_of=document.get("as_of"),
+        subject_id=_ticker_of(document),
+    )
+    guidance = _build_guidance(document)
+    guidance_acq = None
+    if not guidance.get("commitments"):
+        guidance, guidance_acq = _guidance_with_cache(document)
+    assumptions = (document.get("forecast") or {}).get("assumptions") or []
+    horizon = len((assumptions[0].get("values") if assumptions else []) or []) or document.get("horizon_years") or 5
+    base_revenue = (document.get("profile") or {}).get("actuals", {}).get("revenue")
+    annual_filing = (fp.get("company_inputs") or {}).get("annual_filing") or (fp.get("financial_data_quality") or {}).get("annual_filing") or {}
+    base_year = None
+    report_date = str(annual_filing.get("report_date") or "")[:4]
+    history_revenue_years = []
+    for row in history:
+        metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
+        if metrics.get("revenue") is not None:
+            year_text = str(row.get("period_end") or "")[:4]
+            if year_text.isdigit():
+                history_revenue_years.append(int(year_text))
+    latest_history_year = max(history_revenue_years) if history_revenue_years else None
+    if report_date.isdigit() and latest_history_year is not None and int(report_date) > latest_history_year:
+        base_year = int(report_date)
+    else:
+        base_revenue = None
+    guidance_arg = guidance if guidance.get("available") else None
+    variants = {}
+    for label, drv, guid in (
+        ("operating_driver", drivers, None),
+        ("guidance", {}, guidance_arg),
+        ("combined", drivers, guidance_arg),
+    ):
+        forecast = propose_driver_forecast(
+            drivers=drv,
+            history=history,
+            horizon=horizon,
+            structured_guidance=guid,
+            base_revenue_override=base_revenue,
+            base_year_override=base_year,
+        )
+        applied, meta = apply_driver_forecast(assumptions=_pre_driver_baseline_assumptions(assumptions), driver_forecast=forecast)
+        variants[label] = {
+            "driver_forecast": {
+                "available": forecast.get("available"),
+                "basis_kind": forecast.get("basis_kind"),
+                "margin_basis_kind": forecast.get("margin_basis_kind"),
+                "revenue_growth": forecast.get("revenue_growth"),
+                "operating_margin": forecast.get("operating_margin"),
+                "confidence": forecast.get("confidence"),
+                "refusals": forecast.get("refusals"),
+                "limitations": forecast.get("limitations"),
+            },
+            "application": meta,
+            "assumptions": applied,
+        }
+    baseline = _pre_driver_baseline_assumptions(assumptions)
+    reconciliation = compare_guidance_to_forecast(
+        guidance,
+        variants["combined"]["assumptions"],
+        horizon=horizon,
+        forecast_currency=fp.get("reporting_currency"),
+    )
+    evidence_by_id = {
+        str(row.get("evidence_id")): row
+        for row in (list(document.get("evidence") or []) + list((guidance_acq or {}).get("evidence") or []) + list(acquired_operating.get("evidence") or []))
+        if isinstance(row, dict) and row.get("evidence_id")
+    }
+    return {
+        "evidence_by_id": evidence_by_id,
+        "assumptions": assumptions,
+        "baseline": baseline,
+        "variants": variants,
+        "drivers": drivers,
+        "guidance": guidance,
+        "guidance_acquisition": guidance_acq,
+        "operating_acquisition": acquired_operating,
+        "reconciliation": reconciliation,
+        "history": history,
+        "horizon": horizon,
+        "base_year": base_year,
+    }
+
+
+def stage_operating_forecast(document: dict) -> dict:
+    ctx = _operating_forecast_ctx(document)
+    outputs = {
+        "horizon_years": ctx["horizon"],
+        "driver_forecast_available": any(v["driver_forecast"]["available"] for v in ctx["variants"].values()),
+        "variants": {
+            key: {
+                "available": value["driver_forecast"]["available"],
+                "basis_kind": value["driver_forecast"]["basis_kind"],
+                "margin_basis_kind": value["driver_forecast"]["margin_basis_kind"],
+                "revenue_growth": value["driver_forecast"]["revenue_growth"],
+                "operating_margin": value["driver_forecast"]["operating_margin"],
+                "confidence": value["driver_forecast"]["confidence"],
+                "applied": value["application"].get("applied"),
+                "margin_applied": value["application"].get("margin_applied"),
+                "reasons": value["application"].get("reasons"),
+                "refusals": (value["driver_forecast"].get("refusals") or [])[:6],
+            }
+            for key, value in ctx["variants"].items()
+        },
+        "operating_drivers": {
+            "driver_count": ctx["drivers"].get("driver_count"),
+            "discovered_kinds": ctx["drivers"].get("discovered_kinds"),
+            "counts": ctx["drivers"].get("counts"),
+            "cached_filing_acquisition": ctx["operating_acquisition"].get("diagnostics"),
+        },
+        "guidance": {
+            "commitment_count": len(ctx["guidance"].get("commitments") or []),
+            "by_metric_keys": sorted((ctx["guidance"].get("by_metric") or {}).keys()),
+            "cached_acquisition": (ctx["guidance_acquisition"] or {}).get("diagnostics"),
+        },
+        "guidance_forecast_comparison": ctx["reconciliation"],
+        "limitations": (list(ctx["drivers"].get("limitations") or [])[:8] + list((ctx["guidance_acquisition"] or {}).get("limitations") or [])[:4]),
+    }
+    checks: list[dict] = []
+    _check(
+        checks,
+        "operating_driver_forecast_available",
+        "pass" if outputs["driver_forecast_available"] else "warning",
+        f"available variants={[k for k, v in outputs['variants'].items() if v['available']]}",
+    )
+    _check(
+        checks,
+        "operating_drivers_extracted",
+        "pass" if ctx["drivers"].get("available") else "warning",
+        f"driver_count={ctx['drivers'].get('driver_count')} kinds={ctx['drivers'].get('discovered_kinds')}",
+    )
+    _check(
+        checks,
+        "forecast_assumptions_modified",
+        "pass" if any(v["application"].get("applied") for v in ctx["variants"].values()) else "warning",
+        "at least one production assumption path applied"
+        if any(v["application"].get("applied") for v in ctx["variants"].values())
+        else "no driver path was applicable; generic fallback unchanged and refused paths recorded",
+    )
+    return {
+        "inputs": {"assumptions": len(ctx["assumptions"]), "history_rows": len(ctx["history"]), "horizon": ctx["horizon"], "base_year": ctx["base_year"]},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=list(ctx["drivers"].get("evidence_ids") or [])[:8] if isinstance(ctx["drivers"].get("evidence_ids"), list) else [], limit=8),
+    }
+
+
+def stage_valuation_attribution(document: dict) -> dict:
+    from invest.cases.stock_valuation import GENERIC_SCENARIOS
+    from invest.valuation.engine import value_company
+
+    ctx = _operating_forecast_ctx(document)
+    profile = copy.deepcopy(document.get("profile") or {})
+    cost_cap = copy.deepcopy(document.get("cost_of_capital") or {})
+    forecast = document.get("forecast") or {}
+    ai_validation = forecast.get("ai_validation") or {}
+    evidence_by_id = dict(ctx.get("evidence_by_id") or {})
+    if not evidence_by_id:
+        evidence_by_id = {str(row.get("evidence_id")): row for row in (document.get("evidence") or []) if isinstance(row, dict) and row.get("evidence_id")}
+    peer_metrics = document.get("peer_metrics_for_engine") or (document.get("peers") or {}).get("peer_metrics") or {}
+    horizon = ctx["horizon"]
+
+    def evaluate(assumptions: list[dict]) -> dict:
+        result = value_company(
+            copy.deepcopy(profile),
+            copy.deepcopy(cost_cap),
+            base_assumptions=assumptions,
+            assumptions_fixture=forecast.get("assumptions_fixture") or {},
+            valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
+            evidence_by_id=evidence_by_id,
+            peer_metrics=peer_metrics,
+            ai_validation=ai_validation,
+            horizon=horizon,
+        )
+        return {
+            "base_equity_value": _num(result.get("base_equity_value")),
+            "base_value_per_share": _num(result.get("base_value_per_share")),
+            "valuation_currency": result.get("valuation_currency"),
+            "valuation_status": result.get("valuation_status"),
+            "refused": result.get("refused"),
+            "refusal_reason": result.get("refusal_reason"),
+            "valuation_reliability": result.get("valuation_reliability"),
+        }
+
+    def assumptions_summary(assumptions: list[dict]) -> dict:
+        out = {}
+        for row in assumptions:
+            if not isinstance(row, dict):
+                continue
+            metric = row.get("metric")
+            if metric in {"revenue_growth", "ebit_margin"} and isinstance(row.get("values"), list):
+                out[metric] = row.get("values")
+                out[f"{metric}_provenance"] = row.get("provenance")
+                out[f"{metric}_mechanism"] = row.get("mechanism")
+                out[f"{metric}_evidence_ids"] = row.get("evidence_ids")
+        return out
+
+    variants = {"historical_baseline": ctx["baseline"]}
+    for key, value in ctx["variants"].items():
+        variants[key] = value["assumptions"]
+    valuations = {key: evaluate(assumptions) for key, assumptions in variants.items()}
+    baseline_ps = valuations["historical_baseline"].get("base_value_per_share")
+    baseline_equity = valuations["historical_baseline"].get("base_equity_value")
+    attribution = {}
+    for key, val in valuations.items():
+        val_ps = val.get("base_value_per_share")
+        val_eq = val.get("base_equity_value")
+        attribution[key] = {
+            "valuation": val,
+            "assumptions": assumptions_summary(variants[key]),
+            "change_vs_baseline_value_per_share": (val_ps - baseline_ps) if val_ps is not None and baseline_ps is not None else None,
+            "change_vs_baseline_pct": ((val_ps / baseline_ps) - 1.0) if val_ps is not None and baseline_ps not in (None, 0) else None,
+            "change_vs_baseline_equity": (val_eq - baseline_equity) if val_eq is not None and baseline_equity is not None else None,
+        }
+    outputs = {
+        "horizon_years": horizon,
+        "historical_baseline": attribution["historical_baseline"],
+        "operating_driver": attribution.get("operating_driver"),
+        "guidance_informed": attribution.get("guidance"),
+        "combined": attribution.get("combined"),
+        "frozen_integrated_valuation": {
+            "base_value_per_share": _num((document.get("valuation") or {}).get("base_value_per_share")),
+            "base_equity_value": _num((document.get("valuation") or {}).get("base_equity_value")),
+            "valuation_status": (document.get("valuation") or {}).get("valuation_status"),
+        },
+        "material_attribution": [key for key, row in attribution.items() if key != "historical_baseline" and row["change_vs_baseline_pct"] is not None and abs(row["change_vs_baseline_pct"]) >= 0.01],
+        "driver_basis": {
+            key: {
+                "available": ctx["variants"][key]["driver_forecast"]["available"],
+                "basis_kind": ctx["variants"][key]["driver_forecast"]["basis_kind"],
+                "margin_basis_kind": ctx["variants"][key]["driver_forecast"]["margin_basis_kind"],
+                "applied_metrics": ctx["variants"][key]["application"].get("applied_metrics"),
+                "reasons": ctx["variants"][key]["application"].get("reasons"),
+            }
+            for key in ("operating_driver", "guidance", "combined")
+        },
+        "note": "Valuation attribution holds profile, cost of capital, horizon and scenario definitions fixed and changes only the production forecast assumptions through apply_driver_forecast. A zero change can be an appropriate result when evidence corroborates the existing assumption or a path is refused.",
+    }
+    checks: list[dict] = []
+    computed = [key for key, row in valuations.items() if row.get("base_value_per_share") is not None]
+    _check(checks, "valuation_variants_computed", "pass" if "historical_baseline" in computed else "fail", f"computed variants={computed}")
+    _check(checks, "operating_driver_transmission", "pass" if any(key in computed for key in ("operating_driver", "guidance", "combined")) else "warning", "driver/guidance variants computed")
+    changed = outputs["material_attribution"]
+    _check(
+        checks,
+        "valuation_change_attributed",
+        "pass" if changed else "warning",
+        f"material variants={changed}" if changed else "no variant changed intrinsic value by >=1%; evidence may corroborate existing assumptions or paths refused",
+    )
+    return {
+        "inputs": {"assumptions": len(ctx["assumptions"]), "history_rows": len(ctx["history"]), "horizon": horizon, "driver_count": ctx["drivers"].get("driver_count")},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=[], limit=4),
+    }
+
+
+def stage_dependency_transmission(document: dict) -> dict:
+    from invest.valuation.forecasting import build_fcff_forecast
+
+    deps = document.get("dependencies") or {}
+    assumptions = (document.get("forecast") or {}).get("assumptions") or []
+    profile = document.get("profile") or {}
+    actuals = profile.get("actuals") or {}
+    evidence_by_id = {str(row.get("evidence_id")): row for row in (document.get("evidence") or []) if isinstance(row, dict) and row.get("evidence_id")}
+    horizon = len((assumptions[0].get("values") if assumptions else []) or []) or document.get("horizon_years") or 5
+    schedules = deps.get("scenario_schedules_reporting_currency") or {}
+    edges = deps.get("edges") or deps.get("dependencies") or []
+    qualitative = deps.get("qualitative_dependencies") or []
+    base = None
+    try:
+        base = build_fcff_forecast(actuals, assumptions, horizon=horizon, scenario="base", evidence_by_id=evidence_by_id)
+    except Exception:  # pylint: disable=broad-except
+        base = None
+    scenario_rows = []
+    for scenario, schedule in list(schedules.items())[:8] if isinstance(schedules, dict) else []:
+        if not isinstance(schedule, dict):
+            continue
+        lines = schedule.get("lines") or {}
+        provided = [key for key, value in lines.items() if isinstance(value, dict) and any(abs(float(x or 0.0)) > 1e-9 for x in value.get("values") or [])]
+        scenario_rows.append(
+            {
+                "scenario": scenario,
+                "quantified_lines": sorted(lines),
+                "nonzero_line_keys": sorted(provided),
+                "line_year1_deltas": {key: (lines[key] or {}).get("year1_annual_delta") for key in sorted(lines)},
+                "line_values": {key: (lines[key] or {}).get("values") for key in sorted(lines)},
+            }
+        )
+    applied_comparison = []
+    for scenario, schedule in list(schedules.items())[:3] if isinstance(schedules, dict) else []:
+        if not isinstance(schedule, dict) or not (schedule.get("lines") or {}):
+            continue
+        try:
+            with_schedule = build_fcff_forecast(actuals, assumptions, horizon=horizon, scenario="base", evidence_by_id=evidence_by_id, dependency_schedule=schedule)
+        except Exception as exc:  # pylint: disable=broad-except
+            applied_comparison.append({"scenario": scenario, "error": type(exc).__name__})
+            continue
+        row = {"scenario": scenario, "dependency_adjustments": with_schedule.get("dependency_adjustments")}
+        base_rows = (base or {}).get("rows") or []
+        new_rows = with_schedule.get("rows") or []
+        for key in ("revenue", "ebit", "fcff"):
+            base_series = [r.get(key) for r in base_rows]
+            new_series = [r.get(key) for r in new_rows]
+            if base_series and new_series and any(abs((a or 0) - (b or 0)) > 1e-9 for a, b in zip(base_series, new_series, strict=False)):
+                row[f"{key}_baseline"] = base_series
+                row[f"{key}_with_schedule"] = new_series
+                row[f"{key}_year1_delta"] = (new_series[0] or 0) - (base_series[0] or 0)
+        applied_comparison.append(row)
+    outputs = {
+        "dependency_edge_count": len(edges),
+        "accepted_edges": sum(1 for e in edges if isinstance(e, dict) and e.get("accepted") is not False and e.get("direction_status") not in {"ambiguous", "unsupported"}),
+        "ambiguous_or_unsupported_edges": sum(1 for e in edges if isinstance(e, dict) and e.get("direction_status") in {"ambiguous", "unsupported"}),
+        "qualitative_dependency_count": len(qualitative),
+        "qualitative_dependencies_preserved": [
+            {
+                "cause": row.get("cause_label") or row.get("cause_id") if isinstance(row, dict) else None,
+                "effect": row.get("effect_label") or row.get("effect_id") if isinstance(row, dict) else None,
+                "mechanism": (row.get("mechanism") or "")[:240] if isinstance(row, dict) else None,
+            }
+            for row in qualitative[:8]
+        ],
+        "scenario_schedules": scenario_rows,
+        "forecast_transmission": applied_comparison,
+        "double_counting_guard": "Dependency schedules are applied once through the production build_fcff_forecast dependency_schedule hook; operating-driver forecasts and guidance paths remain separate variants for attribution.",
+    }
+    checks: list[dict] = []
+    _check(checks, "dependencies_present", "pass" if edges else "warning", f"{len(edges)} edge(s), {len(qualitative)} qualitative")
+    _check(
+        checks,
+        "quantified_schedule_present",
+        "pass" if any(r["zero"] if False else r["nonzero_line_keys"] for r in scenario_rows) else "warning",
+        f"{sum(len(r['nonzero_line_keys']) for r in scenario_rows)} nonzero schedule line(s)",
+    )
+    if applied_comparison and any(k.endswith("_with_schedule") for row in applied_comparison for k in row):
+        _check(checks, "schedule_numerically_transmitted", "pass", "forecast line values changed when dependency schedules were supplied")
+    else:
+        _check(checks, "schedule_numerically_transmitted", "warning", "no numeric forecast-line change surfaced from available schedules")
+    evidence_ids = [str(e.get("evidence_id")) for e in edges if isinstance(e, dict) and e.get("evidence_id")]
+    return {
+        "inputs": {"edges": len(edges), "qualitative": len(qualitative), "scenarios": len(schedules), "horizon": horizon},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": _source_references(document, evidence_ids=evidence_ids[:8], limit=8),
     }
 
 
@@ -1759,7 +2513,14 @@ STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "operating_kpis": stage_operating_kpis,
     "guidance": stage_guidance,
     "guidance_reconciliation": stage_guidance_reconciliation,
+    "management_evidence": stage_management_evidence,
+    "business_model": stage_business_model,
+    "guidance_document_acquisition": stage_guidance_document_acquisition,
+    "operating_forecast": stage_operating_forecast,
+    "valuation_attribution": stage_valuation_attribution,
+    "dependency_transmission": stage_dependency_transmission,
     "management_redflags": stage_management_redflags,
+    "capital_allocation": stage_capital_allocation,
     "peers": stage_peers,
     "news": stage_news,
     "forecast": stage_forecast,

@@ -240,10 +240,11 @@ class PublishableReconciliationTests(unittest.TestCase):
         self.assertEqual(rebuilt["integrated_publishable_issuers"], self.provenance["integrated_publishable_issuers"])
         self.assertEqual(rebuilt["unique_economic_issuers"], self.provenance["unique_economic_issuers"])
         self.assertEqual(rebuilt["additional_publishable_issuers"], self.provenance["additional_publishable_issuers"])
-        # Correctness pass: old report rows ASML/MSFT/META are no longer affirmatively publishable
-        # under current absence-evidence rules; the historical artifact remains preserved.
+        # Correctness passes: ASML/MSFT/META were withheld after absence-only preferred evidence was
+        # removed; WP1 (7.5.3) additionally withholds AMZN/AVGO because peer-derived claim bounds are
+        # statistical sensitivity only without issuer-specific corroboration. Historical artifacts stay preserved.
         withheld = {row["analysis_ticker"] for row in rebuilt["duplicate_or_non_affirmative_rows"]}
-        self.assertEqual(withheld, {"ASML", "MSFT", "META"})
+        self.assertEqual(withheld, {"AMZN", "ASML", "AVGO", "MSFT", "META"})
 
     def test_incompatible_legacy_document_is_rejected(self):
         from invest.redflags.portfolio_service import _load_analysis_file
