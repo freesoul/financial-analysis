@@ -2048,7 +2048,7 @@ def _handle_analyze(args) -> None:
         from .ai.cli import estimate_ticker
 
         for ticker in tickers:
-            estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()) / "ai")
+            estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()))
         return 0
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
     base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
@@ -2056,7 +2056,7 @@ def _handle_analyze(args) -> None:
     ai_cache = Path(tempfile.mkdtemp(prefix="invest_ai_nocache_")) if getattr(args, "no_ai_cache", False) else base_cache / "_ai_cache"
     ai_cache.mkdir(parents=True, exist_ok=True)
     ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
-    usage_root = Path(_default_cache_dir()) / "ai"
+    usage_root = Path(_default_cache_dir())
     ai_client = OpenAIClient(
         api_key=env("OPENAI_API_KEY"),
         budget_eur=args.budget_eur,

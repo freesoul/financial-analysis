@@ -24,8 +24,11 @@ _DEFAULT_DEPTH_PROFILE = {
 
 
 def default_usage_root() -> Path:
-    """Resolve the AI usage ledger root (env INVEST_AI_USAGE_ROOT or .cache/invest/ai)."""
-    return Path(env("INVEST_AI_USAGE_ROOT") or (Path(env("INVEST_CACHE_DIR") or ".cache/invest") / "ai"))
+    """Resolve the AI usage base root (env INVEST_AI_USAGE_ROOT or .cache/invest).
+
+    ``UsageLedger(root)`` appends ``ai/usage`` so ``root`` is the cache base, not ``.../ai``.
+    """
+    return Path(env("INVEST_AI_USAGE_ROOT") or env("INVEST_CACHE_DIR") or ".cache/invest")
 
 
 def _emit(payload, *, output: str | None, output_format: str) -> None:

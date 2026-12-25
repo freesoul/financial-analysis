@@ -1,0 +1,28 @@
+{
+  "scenario": "ADBE standard: cold vs identical repeat (fresh HTTP cache, same usage root)",
+  "as_of": "2026-12-20T00:00:00Z",
+  "cold_run": {
+    "calls": 14,
+    "calls_avoided_local_cache": 1,
+    "input_tokens": 54172,
+    "cached_input_tokens": 18401,
+    "output_tokens": 15909,
+    "reasoning_tokens": 5091,
+    "estimated_cost_eur": 0.108561,
+    "provider_prompt_cache_calls": 3,
+    "base_value_per_share": 312.67971058807416
+  },
+  "repeat_run": {
+    "calls": 14,
+    "calls_avoided_local_cache": 10,
+    "input_tokens": 12891,
+    "cached_input_tokens": 3329,
+    "output_tokens": 5220,
+    "reasoning_tokens": 2514,
+    "estimated_cost_eur": 0.033463,
+    "provider_prompt_cache_calls": 1,
+    "base_value_per_share": 308.9731252907453
+  },
+  "cost_reduction_pct": 69.2,
+  "note": "Cold run prompt-cache shaping yields ~34% cached input (vs 0.32% baseline). Repeat run reuses stable research via the result cache (7 role calls + planners = 0 tokens); forecast/adversarial re-run because market inputs changed (correct D3 behaviour). Base-value difference is live market data variance between runs, not a cache artifact."
+}

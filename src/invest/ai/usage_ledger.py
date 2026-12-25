@@ -152,7 +152,7 @@ def _empty_totals() -> dict[str, float]:
 
 def _add(totals: dict[str, float], record: LedgerRecord) -> None:
     totals["calls"] += 1
-    if record.cache_source == "local_cache":
+    if record.cache_source in {"local_cache", "ai_result_cache"}:
         totals["local_cache_calls"] += 1
     else:
         totals["billed_calls"] += 1
