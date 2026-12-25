@@ -69,6 +69,15 @@ def fake_result(**overrides) -> dict:
         "operating_drivers": {
             "available": True,
             "driver_count": 1,
+            "counts": {
+                "financial_observations": 2,
+                "operating_kpis": 1,
+                "drivers": 1,
+                "economic_drivers": 1,
+                "reconciled_identities": 1,
+                "quantified_dependencies": 0,
+                "drivers_affecting_forecasts": 0,
+            },
             "discovered_kinds": ["subscribers"],
             "pairs": [{"pair_id": "volume_x_price"}],
             "coverage": {"complete": True, "coverage_fraction": 0.95},
@@ -215,6 +224,10 @@ class ExtractRunRecordTests(unittest.TestCase):
         self.assertEqual(record["guidance"]["differ"], 1)
         self.assertEqual(record["guidance"]["management_quality"], "high")
         self.assertEqual(record["operating_drivers"]["driver_count"], 1)
+        self.assertEqual(record["operating_drivers"]["operating_kpis"], 1)
+        self.assertEqual(record["operating_drivers"]["financial_observations"], 2)
+        self.assertEqual(record["operating_drivers"]["counts"]["financial_observations"], 2)
+        self.assertEqual(record["operating_drivers"]["counts"]["reconciled_identities"], 1)
         self.assertEqual(record["operating_drivers"]["discovered_kinds"], ["subscribers"])
         self.assertEqual(record["operating_drivers"]["pair_count"], 1)
         self.assertTrue(record["operating_drivers"]["coverage_complete"])
@@ -257,9 +270,46 @@ class ExtractRunRecordTests(unittest.TestCase):
         }
         record = runner.extract_run_record(result, "FAKE", "standard")
         self.assertEqual(record["operating_drivers"]["driver_count"], 3)
+        self.assertEqual(record["operating_drivers"]["operating_kpis"], 3)
+        self.assertEqual(record["operating_drivers"]["financial_observations"], 0)
+        self.assertEqual(record["operating_drivers"]["counts"]["drivers"], 3)
         self.assertEqual(record["operating_drivers"]["discovered_kinds"], ["arr", "margin", "revenue_growth"])
         self.assertEqual(record["operating_drivers"]["pair_count"], 0)
         self.assertEqual(record["operating_drivers"]["refusal_count"], 1)
+
+    def test_financial_observations_alone_do_not_surface_as_operating_drivers(self):
+        result = fake_result()
+        result["operating_drivers"] = {
+            "available": False,
+            "driver_count": 0,
+            "counts": {
+                "financial_observations": 1,
+                "operating_kpis": 0,
+                "drivers": 0,
+                "economic_drivers": 0,
+                "reconciled_identities": 0,
+                "quantified_dependencies": 0,
+                "drivers_affecting_forecasts": 0,
+            },
+            "discovered_kinds": ["revenue"],
+            "pairs": [],
+            "coverage": {"complete": False},
+            "refusals": [{"stage": "extraction", "reason": "no_numeric_operating_driver", "detail": "no operating KPI"}],
+        }
+        record = runner.extract_run_record(result, "FAKE", "standard")
+        drivers = record["operating_drivers"]
+        self.assertEqual(drivers["driver_count"], 0)
+        self.assertEqual(drivers["operating_kpis"], 0)
+        self.assertEqual(drivers["financial_observations"], 1)
+        self.assertEqual(drivers["counts"]["financial_observations"], 1)
+        self.assertEqual(drivers["counts"]["operating_kpis"], 0)
+        self.assertFalse(drivers["available"])
+
+        checks = runner.acceptance_checks(record)
+        self.assertNotEqual(checks["generalization"], "pass")
+        verdict = runner.assess_generalization(record)
+        self.assertEqual(verdict["subchecks"]["operating_driver_discovery"]["status"], "refused")
+        self.assertIn("financial observation", verdict["subchecks"]["operating_driver_discovery"]["note"])
 
     def test_uses_conditional_value_when_published_missing(self):
         result = fake_result(base_value_per_share_published=None, base_value_per_share_conditional=99.5, point_estimate_justified=False)

@@ -1111,6 +1111,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "discovered_kinds": operating_drivers.get("discovered_kinds"),
         "drivers": operating_drivers.get("drivers"),
         "pairs": operating_drivers.get("pairs"),
+        "counts": operating_drivers.get("counts"),
         "coverage": operating_drivers.get("coverage"),
         "refusals": operating_drivers.get("refusals"),
         "limitations": operating_drivers.get("limitations"),

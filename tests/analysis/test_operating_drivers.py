@@ -690,11 +690,18 @@ class NonPairMetamorphicTests(unittest.TestCase):
         extracted_a = run("1.2 billion")
         extracted_b = run("1200 million")
 
-        self.assertEqual(extracted_a["drivers"], extracted_b["drivers"])
+        revenue_a = next(driver for driver in extracted_a["drivers"] if driver["kind"] == "revenue")
+        revenue_b = next(driver for driver in extracted_b["drivers"] if driver["kind"] == "revenue")
+        self.assertEqual(revenue_a["normalized_value"], revenue_b["normalized_value"])
+        self.assertEqual(revenue_a["normalized_value"], 1200.0)
+        self.assertEqual(revenue_a["normalized_unit"], "millions")
+        self.assertEqual(revenue_b["normalized_unit"], "millions")
+        self.assertEqual(revenue_a["category"], "financial_observation")
+        self.assertEqual(revenue_a["period_type"], revenue_b["period_type"])
         self.assertEqual(extracted_a["driver_count"], extracted_b["driver_count"])
+        self.assertEqual(extracted_a["counts"], extracted_b["counts"])
         self.assertEqual(extracted_a["discovered_kinds"], extracted_b["discovered_kinds"])
-        revenue = next(driver for driver in extracted_a["drivers"] if driver["kind"] == "revenue")
-        self.assertEqual(revenue["value"], 1.2e9)
+        self.assertEqual(revenue_a["value"], 1.2e9)
 
     def test_evidence_order_does_not_change_non_pair_extraction(self):
         evidence = [
@@ -812,6 +819,202 @@ class GrowthBasedForecastTests(unittest.TestCase):
         self.assertEqual(forecast["revenue_growth"], [round(1.10 * 1.01 - 1.0, 10), round(1.08 * 1.01 - 1.0, 10)])
         self.assertEqual(forecast["basis"][0]["growth_kind"], "fx_neutral_growth+fx")
         self.assertIn("FX plan", forecast["basis"][0]["source"])
+
+
+class MonetaryNormalizationTests(unittest.TestCase):
+    def test_revenue_scale_context_is_recorded_and_normalized_to_millions(self):
+        evidence = [
+            _ev(
+                "F1",
+                "NFLX revenue = 49,734.633 USD million (or million shares) from SEC companyfacts annual period 2025-12-31; basis reported/derived.",
+                kind="sec_company_fact",
+                metadata={"metric": "revenue", "period_end": "2025-12-31"},
+            ),
+            _ev("Q1", "In Q4 2026, we expect revenue of $13.4 billion, which represents year over year growth of 12%.", published="2026-10-20"),
+            _ev("Y1", "Our guidance for the full year 2026 expects revenue of $51.1B, or growth of 13%.", published="2026-10-20"),
+        ]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2027-03-31")
+        revenues = [driver for driver in extracted["drivers"] if driver["kind"] == "revenue" and driver["status"] != "refused"]
+        by_period = {(driver["period_end"], driver["period_type"]): driver for driver in revenues}
+
+        annual_2025 = by_period[("2025-12-31", "annual")]
+        self.assertEqual(annual_2025["category"], "financial_observation")
+        self.assertEqual(annual_2025["value_scale"], 1e6)
+        self.assertEqual(annual_2025["value_scale_source"], "explicit_word")
+        self.assertEqual(annual_2025["value_scale_text"], "million")
+        self.assertAlmostEqual(annual_2025["normalized_value"], 49734.633)
+        self.assertEqual(annual_2025["normalized_unit"], "millions")
+        self.assertEqual(annual_2025["currency"], "USD")
+        self.assertEqual(annual_2025["status"], "validated")
+
+        quarterly_2026 = by_period[("2026-12-31", "quarterly")]
+        self.assertEqual(quarterly_2026["value_scale"], 1e9)
+        self.assertEqual(quarterly_2026["value_scale_source"], "explicit_word")
+        self.assertEqual(quarterly_2026["value_scale_text"], "billion")
+        self.assertAlmostEqual(quarterly_2026["normalized_value"], 13400.0)
+
+        annual_2026 = by_period[("2026-12-31", "annual")]
+        self.assertEqual(annual_2026["value_scale"], 1e9)
+        self.assertEqual(annual_2026["value_scale_source"], "explicit_word")
+        self.assertEqual(annual_2026["value_scale_text"], "b")
+        self.assertAlmostEqual(annual_2026["normalized_value"], 51100.0)
+
+        self.assertEqual(extracted["counts"]["financial_observations"], 3)
+        self.assertEqual(extracted["driver_count"], extracted["counts"]["drivers"])
+        self.assertEqual(extracted["counts"]["operating_kpis"], extracted["counts"]["drivers"])
+
+    def test_revenue_without_scale_word_is_partial_and_never_validated_absolute(self):
+        evidence = [_ev("R1", "Revenue of $49,734.633 for the year ended December 31, 2025.")]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2026-12-31")
+        revenue = next(driver for driver in extracted["drivers"] if driver["kind"] == "revenue")
+
+        self.assertEqual(revenue["status"], "partial")
+        self.assertEqual(revenue["value"], 49734.633)
+        self.assertEqual(revenue["value_scale"], 1.0)
+        self.assertEqual(revenue["value_scale_source"], "assumed")
+        self.assertIsNone(revenue["value_scale_text"])
+        self.assertAlmostEqual(revenue["normalized_value"], 0.049734633)
+        self.assertEqual(revenue["normalized_unit"], "millions")
+        self.assertIn("scale not explicit; normalized to millions assuming unscaled input", revenue["limitations"])
+        self.assertEqual(extracted["counts"]["financial_observations"], 1)
+        self.assertEqual(extracted["counts"]["operating_kpis"], 0)
+        self.assertEqual(extracted["driver_count"], 0)
+        self.assertFalse(extracted["available"])
+
+    def test_lone_company_fact_revenue_is_a_financial_observation_not_a_driver(self):
+        evidence = [
+            _ev(
+                "F1",
+                "NFLX revenue = 49,734.633 USD million (or million shares) from SEC companyfacts annual period 2025-12-31; basis reported/derived.",
+                kind="sec_company_fact",
+                metadata={"metric": "revenue", "period_end": "2025-12-31"},
+            )
+        ]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2026-12-31")
+        revenue = next(driver for driver in extracted["drivers"] if driver["kind"] == "revenue")
+        counts = extracted["counts"]
+
+        self.assertEqual(revenue["category"], "financial_observation")
+        self.assertEqual(revenue["status"], "validated")
+        self.assertAlmostEqual(revenue["normalized_value"], 49734.633)
+        self.assertEqual(counts["financial_observations"], 1)
+        self.assertEqual(counts["operating_kpis"], 0)
+        self.assertEqual(counts["drivers"], 0)
+        self.assertEqual(counts["economic_drivers"], 0)
+        self.assertEqual(counts["reconciled_identities"], 0)
+        self.assertEqual(extracted["driver_count"], 0)
+        self.assertFalse(extracted["available"])
+        self.assertIn("no_numeric_operating_driver", [item["reason"] for item in extracted["refusals"]])
+
+    def test_subscriber_arpu_pair_and_growth_are_operating_kpis(self):
+        evidence = [
+            *_subscriber_evidence(),
+            _ev("G1", "Revenue grew 12% year over year for the year ended December 31, 2025 in the Streaming segment."),
+        ]
+        extracted = _subscriber_extract(evidence)
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+        counts = extracted["counts"]
+
+        for kind in ("subscribers", "arpu", "revenue_growth"):
+            self.assertEqual(by_kind[kind]["category"], "operating_kpi")
+        self.assertGreaterEqual(counts["operating_kpis"], 3)
+        self.assertGreaterEqual(counts["economic_drivers"], 3)
+        self.assertEqual(counts["financial_observations"], 0)
+        self.assertEqual(counts["drivers"], counts["operating_kpis"])
+        self.assertEqual(extracted["driver_count"], counts["drivers"])
+        self.assertEqual(counts["reconciled_identities"], 1)
+        self.assertTrue(extracted["available"])
+
+    def test_quarterly_and_annual_revenue_are_retained_distinctly(self):
+        evidence = [
+            _ev("Q1", "Q4 2026 revenue of $13.4 billion."),
+            _ev("Y1", "Full year 2026 revenue of $51.1 billion."),
+        ]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2027-03-31")
+        revenues = [driver for driver in extracted["drivers"] if driver["kind"] == "revenue" and driver["status"] != "refused"]
+
+        self.assertEqual(len(revenues), 2)
+        self.assertEqual({driver["period_type"] for driver in revenues}, {"annual", "quarterly"})
+        self.assertEqual({driver["normalized_value"] for driver in revenues}, {51100.0, 13400.0})
+        self.assertEqual(len({driver["driver_id"] for driver in revenues}), 2)
+        self.assertFalse(any(item["reason"] == "contradictory_values" for item in extracted["refusals"]))
+        self.assertEqual(extracted["counts"]["financial_observations"], 2)
+        self.assertEqual(extracted["counts"]["operating_kpis"], 0)
+
+    def test_reported_and_constant_currency_revenue_are_separated(self):
+        evidence = [
+            _ev("R1", "Q4 2026 revenue of $13.4 billion."),
+            _ev("C1", "Q4 2026 revenue of $13.5 billion on a constant-currency basis."),
+        ]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2027-03-31")
+        revenues = [driver for driver in extracted["drivers"] if driver["kind"] == "revenue" and driver["status"] != "refused"]
+
+        self.assertEqual(len(revenues), 2)
+        self.assertEqual({driver["currency_basis"] for driver in revenues}, {"reported", "constant_currency"})
+        self.assertEqual({driver["normalized_value"] for driver in revenues}, {13400.0, 13500.0})
+        self.assertEqual(len({driver["driver_id"] for driver in revenues}), 2)
+        self.assertFalse(any(item["reason"] == "contradictory_values" for item in extracted["refusals"]))
+
+    def test_thousands_and_millions_forms_normalize_to_the_same_driver(self):
+        evidence = [
+            _ev("A1", "Q4 2026 revenue of $13,400 million."),
+            _ev("A2", "Q4 2026 revenue of $13.4 billion."),
+        ]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2027-03-31")
+        revenues = [driver for driver in extracted["drivers"] if driver["kind"] == "revenue" and driver["status"] != "refused"]
+
+        self.assertEqual(len(revenues), 1)
+        self.assertEqual(revenues[0]["normalized_value"], 13400.0)
+        self.assertEqual(revenues[0]["normalized_unit"], "millions")
+        self.assertEqual(revenues[0]["value_scale"], 1e6)
+        self.assertEqual(sorted(revenues[0]["evidence_ids"]), ["A1", "A2"])
+
+    def test_rates_keep_fraction_normalization(self):
+        evidence = [_ev("O1", "Occupancy was 85% for the year ended December 31, 2025.")]
+        extracted = extract_operating_drivers(classification={}, segment_financials={}, evidence=evidence, as_of="2026-12-31")
+        occupancy = next(driver for driver in extracted["drivers"] if driver["kind"] == "occupancy")
+
+        self.assertAlmostEqual(occupancy["normalized_value"], 0.85)
+        self.assertEqual(occupancy["normalized_unit"], "fraction")
+        self.assertIsNone(occupancy["value_scale"])
+        self.assertIsNone(occupancy["value_scale_source"])
+
+    def test_per_unit_monetary_rates_record_scale_and_keep_the_pair_validated(self):
+        extracted = _subscriber_extract()
+        arpu = next(driver for driver in extracted["drivers"] if driver["kind"] == "arpu")
+
+        self.assertEqual(arpu["status"], "validated")
+        self.assertEqual(arpu["unit"], "currency/subscriber")
+        self.assertEqual(arpu["value_scale"], 1.0)
+        self.assertEqual(arpu["value_scale_source"], "assumed")
+        self.assertEqual(arpu["normalized_unit"], "millions")
+        self.assertAlmostEqual(arpu["normalized_value"], 12.5 / 1_000_000.0)
+        self.assertTrue(extracted["pairs"][0]["reconciled"])
+
+    def test_billion_million_and_explicit_scale_forms_are_metamorphically_equal(self):
+        texts = {
+            "R1": "$1.234 billion",
+            "R2": "$1,234 million",
+            "R3": "USD 1234 million",
+        }
+
+        def build(order: list[str]) -> dict:
+            return _non_pair_extract([_ev(evidence_id, f"Q4 2026 revenue of {texts[evidence_id]}.") for evidence_id in order])
+
+        forward = build(["R1", "R2", "R3"])
+        reverse = build(["R3", "R2", "R1"])
+
+        for extracted in (forward, reverse):
+            revenues = [driver for driver in extracted["drivers"] if driver["kind"] == "revenue" and driver["status"] != "refused"]
+            self.assertEqual(len(revenues), 1)
+            self.assertAlmostEqual(revenues[0]["normalized_value"], 1234.0)
+            self.assertEqual(revenues[0]["normalized_unit"], "millions")
+            self.assertEqual(revenues[0]["category"], "financial_observation")
+            self.assertEqual(revenues[0]["status"], "validated")
+            self.assertEqual(sorted(revenues[0]["evidence_ids"]), ["R1", "R2", "R3"])
+        self.assertEqual(forward["drivers"], reverse["drivers"])
+        self.assertEqual(forward["counts"], reverse["counts"])
+        self.assertEqual(forward["refusals"], reverse["refusals"])
 
 
 if __name__ == "__main__":

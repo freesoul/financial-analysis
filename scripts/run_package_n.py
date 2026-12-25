@@ -133,7 +133,9 @@ GENERALIZATION_SUBCHECK_RULES = {
         "pass: general archetype or coherent applies/verification state; "
         "partial: canonical mismatch or a non-coherent applies/verification state; refused: no bridge assessment or verification_failed."
     ),
-    "operating_driver_discovery": "pass: driver_count > 0; partial: drivers available but driver_count == 0; refused: no drivers extracted.",
+    "operating_driver_discovery": (
+        "pass: operating-KPI driver_count > 0 (financial observations alone do not count); partial: drivers reported available but driver_count == 0; refused: no operating drivers extracted."
+    ),
     "research_completeness": (
         "pass: some gaps resolved and resolved/(resolved+remaining) >= 0.5 (or nothing remains); "
         "partial: some resolved below 0.5, or only no_route remain; "
@@ -305,6 +307,9 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
     comparison = _dict(guidance.get("comparison_summary"))
     drivers = _dict(result.get("operating_drivers"))
     driver_coverage = _dict(drivers.get("coverage"))
+    driver_counts = _dict(drivers.get("counts"))
+    operating_kpis = _int(driver_counts.get("operating_kpis", drivers.get("driver_count")))
+    financial_observations = _int(driver_counts.get("financial_observations", drivers.get("financial_observations")))
     geopolitical = _dict(result.get("geopolitical_exposure"))
     geo_coverage = _dict(geopolitical.get("coverage"))
     news = _dict(result.get("news_evidence_assessment"))
@@ -422,7 +427,18 @@ def extract_run_record(result, ticker: str, depth: str, *, cost_eur: float = 0.0
         },
         "operating_drivers": {
             "available": bool(drivers.get("available")),
-            "driver_count": _int(drivers.get("driver_count")),
+            "driver_count": operating_kpis,
+            "operating_kpis": operating_kpis,
+            "financial_observations": financial_observations,
+            "counts": {
+                "financial_observations": financial_observations,
+                "operating_kpis": operating_kpis,
+                "drivers": operating_kpis,
+                "economic_drivers": _int(driver_counts.get("economic_drivers")),
+                "reconciled_identities": _int(driver_counts.get("reconciled_identities")),
+                "quantified_dependencies": _int(driver_counts.get("quantified_dependencies")),
+                "drivers_affecting_forecasts": _int(driver_counts.get("drivers_affecting_forecasts")),
+            },
             "discovered_kinds": [str(kind) for kind in _list(drivers.get("discovered_kinds"))],
             "pair_count": len(_list(drivers.get("pairs"))),
             "coverage_complete": bool(driver_coverage.get("complete")),
@@ -702,10 +718,13 @@ def _operating_driver_subcheck(record: dict) -> dict:
     drivers = _dict(record.get("operating_drivers"))
     driver_count = _int(drivers.get("driver_count"))
     kinds = ", ".join(str(kind) for kind in _list(drivers.get("discovered_kinds")))
+    financial_observations = _int(drivers.get("financial_observations"))
     if driver_count > 0:
-        return _subcheck("pass", f"{driver_count} driver(s){': ' + kinds if kinds else ''}")
+        return _subcheck("pass", f"{driver_count} operating KPI driver(s){': ' + kinds if kinds else ''}")
     if drivers.get("available"):
         return _subcheck("partial", "drivers reported available but driver_count == 0")
+    if financial_observations:
+        return _subcheck("refused", f"no operating drivers extracted; {financial_observations} financial observation(s) are statement line items, not operating KPIs")
     return _subcheck("refused", "no operating drivers extracted")
 
 

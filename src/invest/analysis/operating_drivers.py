@@ -31,6 +31,18 @@ Design rules
   ``fx`` effect); forward volume/price values are never fabricated.
 * Multi-segment forecasts require complete, non-overlapping segment revenue coverage;
   partial coverage refuses the company-level quantitative path.
+* Monetary values are normalised to a single canonical unit (millions) via
+  ``normalized_value``/``normalized_unit``; the original ``value``/``unit`` and the
+  ``value_scale``/``value_scale_source`` used are retained. A scale is only treated as
+  explicit when a scale word is present next to the value or in its unit/column context;
+  an absolute monetary level with no such context is ``assumed`` unscaled, downgraded to
+  ``partial`` and carries the limitation "scale not explicit; normalized to millions
+  assuming unscaled input". Per-unit monetary rates (ARPU/ARM/price) are dimensioned in
+  currency per unit and are not scale-ambiguous for cross-record aggregation.
+* Absolute monetary levels (plain revenue/income line items) are ``financial_observation``
+  records, not operating KPIs. Only operating KPIs (subscribers, ARPU, units, volume,
+  price, occupancy, ARR, RPO, NIM, growth rates, margins, ...) count towards
+  ``driver_count``; the ``counts`` block reports both categories explicitly.
 * Output ordering and ids are deterministic and independent of evidence order. Issuer
   identity is never used as an economic input.
 
@@ -63,8 +75,10 @@ _SCALE_FACTORS = {
     "k": 1e3,
     "million": 1e6,
     "mn": 1e6,
+    "m": 1e6,
     "billion": 1e9,
     "bn": 1e9,
+    "b": 1e9,
     "trillion": 1e12,
 }
 _CURRENCY_SYMBOLS = {"$": "USD", "US$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
@@ -119,6 +133,12 @@ _DRIVER_UNITS = {
 }
 _STOCK_COUNT_KINDS = frozenset({"subscribers", "members", "stores", "restaurants"})
 _MONETARY_KINDS = frozenset({"arpu", "arm", "price", "backlog", "revenue", "arr", "rpo"})
+# Absolute monetary levels are subject to table scale conventions (thousands/millions);
+# per-unit monetary rates are already dimensioned in currency per subscriber/unit/barrel.
+_LEVEL_MONETARY_KINDS = frozenset({"revenue", "backlog", "arr", "rpo"})
+_FINANCIAL_OBSERVATION_KINDS = frozenset({"revenue"})
+_NORMALIZATION_SCALE_UNIT = "millions"
+_NORMALIZATION_LIMITATION = "scale not explicit; normalized to millions assuming unscaled input"
 _RATE_KINDS = frozenset(
     {
         "occupancy",
@@ -145,8 +165,15 @@ _SEGMENT_META_KEYS = frozenset({"consolidated_revenue", "total_revenue", "curren
 
 _I = re.IGNORECASE
 _NUMBER = r"(?P<value>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-_SCALE = r"(?:\s*(?P<scale>trillion|billion|million|thousand|bn|mn|k)\b)?"
+_SCALE = r"(?:\s*(?P<scale>trillion|billion|million|thousand|bn|mn|k|b|m)\b)?"
 _CURRENCY = r"(?P<currency>US\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)"
+_CURRENCY_TOKEN = r"(?:US\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF|INR|KRW|BRL|SEK|NOK|DKK|HKD|SGD)"
+_SCALE_TOKEN = r"(?P<context_scale>trillions?|billions?|millions?|thousands?|bn|mn)"
+_SCALE_CONTEXT_PATTERNS = (
+    re.compile(rf"{_CURRENCY_TOKEN}\s*{_SCALE_TOKEN}\b", _I),
+    re.compile(rf"\b(?:in|stated\s+in|expressed\s+in|amounts\s+in|of)\s+(?:{_CURRENCY_TOKEN}\s*)?{_SCALE_TOKEN}\b", _I),
+)
+_RECORD_SCALE_TOKEN = re.compile(r"\b(trillions?|billions?|millions?|thousands?|bn|mn)\b", _I)
 _MONTH_DATE = (
     r"(?:January|February|March|April|May|June|July|August|September|October|November|December|"
     r"Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2},?\s+\d{4}"
@@ -355,6 +382,14 @@ class OperatingDriver:
     low: float | None = None
     high: float | None = None
     bound: str | None = None
+    category: str = "operating_kpi"
+    value_scale: float | None = None
+    value_scale_source: str | None = None
+    value_scale_text: str | None = None
+    normalized_value: float | None = None
+    normalized_unit: str | None = None
+    period_type: str | None = None
+    currency_basis: str | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -370,6 +405,14 @@ class OperatingDriver:
             "unit": self.unit,
             "currency": self.currency,
             "basis": self.basis,
+            "category": self.category,
+            "value_scale": self.value_scale,
+            "value_scale_source": self.value_scale_source,
+            "value_scale_text": self.value_scale_text,
+            "normalized_value": self.normalized_value,
+            "normalized_unit": self.normalized_unit,
+            "period_type": self.period_type,
+            "currency_basis": self.currency_basis,
             "evidence_ids": list(self.evidence_ids),
             "status": self.status,
             "limitations": list(self.limitations),
@@ -393,6 +436,14 @@ class _Candidate:
     low: float | None = None
     high: float | None = None
     bound: str | None = None
+    category: str = "operating_kpi"
+    value_scale: float | None = None
+    value_scale_source: str | None = None
+    value_scale_text: str | None = None
+    normalized_value: float | None = None
+    normalized_unit: str | None = None
+    period_type: str | None = None
+    currency_basis: str | None = None
 
 
 @dataclass(frozen=True)
@@ -403,6 +454,9 @@ class _RawFact:
     start: int
     end: int
     unit: str | None = None
+    scale: float | None = None
+    scale_source: str | None = None
+    scale_text: str | None = None
 
 
 # --- public extraction --------------------------------------------------------------------
@@ -421,12 +475,14 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     Returns::
 
         {
-          "available": bool,            # any validated OR partial driver
-          "driver_count": int,          # validated + partial driver records
+          "available": bool,            # any validated OR partial operating KPI driver
+          "driver_count": int,          # validated + partial operating KPI records (excludes financial observations)
+          "counts": {financial_observations, operating_kpis, drivers, economic_drivers,
+                     reconciled_identities, quantified_dependencies, drivers_affecting_forecasts},
           "discovered_kinds": [str],    # sorted non-refused driver kinds
           "drivers": [OperatingDriver.as_dict()],
           "pairs": [{pair_id, volume, price, volume_kind, price_kind, segment, period_end,
-                     computed_revenue, reported_revenue, reported_revenue_absolute,
+                     period_type, computed_revenue, reported_revenue, reported_revenue_absolute,
                      revenue_scale, reported_revenue_unit, difference_pct, tolerance,
                      reconciled, status, reason, currency, evidence_ids, basis, limitations}],
           "coverage": {multi_segment, scope, segments, total_revenue, covered_revenue,
@@ -439,8 +495,18 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     A driver record carries ``kind``, ``value`` (``None`` when refused), ``low``/``high``/``bound``
     for one-sided figures, ``unit``, ``currency``, ``period_start``/``period_end``, ``basis``,
     ``evidence_ids`` and a ``status`` of ``validated`` (numeric value with explicit period and
-    unit), ``partial`` (numeric value with an incomplete period/basis or a one-sided bound),
-    ``qualitative`` (recognised signal without a usable numeric value) or ``refused``.
+    unit), ``partial`` (numeric value with an incomplete period/basis, an assumed monetary scale
+    or a one-sided bound), ``qualitative`` (recognised signal without a usable numeric value) or
+    ``refused``.
+
+    Monetary records additionally carry ``category`` (``operating_kpi`` or
+    ``financial_observation``), ``value_scale`` (the factor applied to the parsed number),
+    ``value_scale_source`` (``explicit_word`` when a scale word/unit column states it, otherwise
+    ``assumed``), ``value_scale_text`` (the scale token), ``normalized_value``/``normalized_unit``
+    (canonical millions for monetary kinds, the driver's own unit otherwise), ``period_type``
+    (annual/quarterly/year_to_date/monthly when derivable) and ``currency_basis``
+    (``reported``/``constant_currency``). Consumers must use ``normalized_value`` when combining
+    monetary drivers from different records.
 
     A pair is quantitative (``status="validated"``, ``reconciled=True``) only when the
     product of both factors matches reported segment revenue within
@@ -463,7 +529,8 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     coverage = _coverage(segment_rows, pairs, consolidated_revenue)
 
     validated_or_partial = [driver for driver in drivers if driver["status"] in {"validated", "partial"}]
-    driver_count = len(validated_or_partial)
+    counts = _extraction_counts(drivers, pairs)
+    driver_count = counts["drivers"]
     discovered_kinds = sorted({driver["kind"] for driver in drivers if driver["status"] != "refused"})
 
     limitations: list[str] = []
@@ -478,7 +545,9 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     if any(driver["status"] == "qualitative" for driver in drivers):
         limitations.append("some parsed drivers are qualitative (period/basis/scope not explicit) and are excluded from quantitative reconciliation")
     if any(driver["status"] == "partial" for driver in drivers):
-        limitations.append("some parsed drivers are partial (period/basis not explicit or one-sided); they are captured as operating signals but excluded from two-factor reconciliation")
+        limitations.append("some parsed drivers are partial (period/basis/scale not explicit or one-sided); they are captured as operating signals but excluded from two-factor reconciliation")
+    if validated_or_partial and not driver_count:
+        limitations.append(f"{counts['financial_observations']} financial observation(s) were captured but they are statement line items, not operating-model discoveries; driver_count excludes them")
     for pair in pairs:
         limitations.extend(pair["limitations"])
 
@@ -488,9 +557,10 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
             f"{excluded_by_owner} non-subject evidence record(s) (peer/macro/benchmark/external) were excluded from operating-metric extraction; only subject-owned observations may become company metrics"
         )
     if driver_count == 0:
+        observation_note = f"; {counts['financial_observations']} financial observation(s) were classified separately" if counts["financial_observations"] else ""
         detail = (
-            f"no numeric operating-driver value with a parseable period and unit reached validated/partial status across "
-            f"{len(usable_evidence)} usable evidence record(s); searched {_SEARCHED_VOCABULARY}"
+            f"no numeric operating KPI with a parseable period and unit reached validated/partial status across "
+            f"{len(usable_evidence)} usable evidence record(s){observation_note}; searched {_SEARCHED_VOCABULARY}"
         )
         refusals.append(_refusal("no_numeric_operating_driver", detail, stage="extraction"))
         limitations.append(detail)
@@ -498,6 +568,7 @@ def extract_operating_drivers(*, classification: dict, segment_financials: dict,
     return {
         "available": driver_count > 0,
         "driver_count": driver_count,
+        "counts": counts,
         "discovered_kinds": discovered_kinds,
         "drivers": drivers,
         "pairs": pairs,
@@ -940,11 +1011,12 @@ def _candidates_from_record(evidence_id: str, record: dict, cutoff: date, segmen
         return []
     metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
     record_currency = _normalise_currency(record.get("currency") or metadata.get("currency"))
+    record_scale = _scale_from_record(record, metadata)
     record_period, record_period_start = _record_period(record, metadata)
     segment = _segment_for_record(text, record, metadata, segment_names)
     candidates: list[_Candidate] = []
     for kind, patterns, context_terms in _PATTERN_GROUPS:
-        for fact in _collect_facts(text, patterns, kind):
+        for fact in _collect_facts(text, patterns, kind, record_scale):
             if context_terms is not None and not _has_context(text, fact.start, fact.end, context_terms):
                 continue
             candidates.append(
@@ -968,13 +1040,16 @@ def _has_context(text: str, start: int, end: int, terms: tuple[str, ...]) -> boo
     return any(term in window for term in terms)
 
 
-def _collect_facts(text: str, patterns: tuple[re.Pattern, ...], kind: str) -> list[_RawFact]:
+def _collect_facts(text: str, patterns: tuple[re.Pattern, ...], kind: str, record_scale: tuple[float, str | None] | None = None) -> list[_RawFact]:
     facts: list[_RawFact] = []
     for pattern in patterns:
         for match in pattern.finditer(text):
             groups = match.groupdict()
             raw_value = match.group("value").replace(",", "")
             parsed = float(raw_value)
+            scale: float | None = None
+            scale_source: str | None = None
+            scale_text: str | None = None
             if kind in _BPS_KINDS:
                 value = parsed / 10000.0
                 currency = None
@@ -982,8 +1057,20 @@ def _collect_facts(text: str, patterns: tuple[re.Pattern, ...], kind: str) -> li
                 value = parsed / 100.0
                 currency = None
             else:
-                scale = _SCALE_FACTORS.get(str(groups.get("scale") or "").lower(), 1.0)
-                value = parsed * scale
+                scale_word = str(groups.get("scale") or "").strip().lower()
+                if scale_word:
+                    scale = _SCALE_FACTORS[scale_word]
+                    scale_source = "explicit_word"
+                    scale_text = scale_word
+                else:
+                    context = _scale_from_context(text, match.start(), match.end()) or record_scale
+                    if context is not None:
+                        scale, scale_text = context
+                        scale_source = "explicit_word"
+                    elif kind in _MONETARY_KINDS:
+                        scale = 1.0
+                        scale_source = "assumed"
+                value = parsed * scale if scale is not None else parsed
                 currency = _normalise_currency(groups.get("currency"))
             if str(groups.get("direction") or "").strip().lower() in _NEGATIVE_DIRECTIONS:
                 value = -abs(value)
@@ -994,9 +1081,93 @@ def _collect_facts(text: str, patterns: tuple[re.Pattern, ...], kind: str) -> li
                 start=match.start(),
                 end=match.end(),
                 unit=_unit_for_fact(kind, text, match.start(), match.end()),
+                scale=scale,
+                scale_source=scale_source,
+                scale_text=scale_text,
             )
             _merge_fact(facts, fact)
     return facts
+
+
+def _scale_from_context(text: str, start: int, end: int) -> tuple[float, str] | None:
+    """Return an explicit scale stated in the value's unit/column context."""
+    window = text[max(0, start - 48) : min(len(text), end + 64)]
+    for pattern in _SCALE_CONTEXT_PATTERNS:
+        match = pattern.search(window)
+        if match is None:
+            continue
+        token = match.group("context_scale").lower().rstrip("s")
+        factor = _SCALE_FACTORS.get(token)
+        if factor is not None:
+            return factor, token
+    return None
+
+
+def _scale_from_record(record: dict, metadata: dict) -> tuple[float, str | None] | None:
+    """Return a scale declared by the evidence record's unit/column metadata."""
+    for key in ("value_scale", "scale", "value_unit", "revenue_unit", "currency_unit", "unit"):
+        raw = record.get(key) if record.get(key) is not None else metadata.get(key)
+        if raw is None:
+            continue
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            if float(raw) in _MONETARY_SCALES:
+                return float(raw), None
+            continue
+        match = _RECORD_SCALE_TOKEN.search(str(raw))
+        if match is None:
+            continue
+        token = match.group(1).lower().rstrip("s")
+        factor = _SCALE_FACTORS.get(token)
+        if factor is not None:
+            return factor, token
+    return None
+
+
+def _category_for_kind(kind: str) -> str:
+    return "financial_observation" if kind in _FINANCIAL_OBSERVATION_KINDS else "operating_kpi"
+
+
+def _normalize_value(kind: str, value: float | None, unit: str) -> tuple[float | None, str | None]:
+    if value is None:
+        return None, None
+    if kind in _MONETARY_KINDS:
+        return round(float(value) / 1_000_000.0, 9), _NORMALIZATION_SCALE_UNIT
+    return float(value), unit
+
+
+def _detect_period_type(text: str, start: int, end: int, kind: str) -> str | None:
+    if kind in _STOCK_COUNT_KINDS:
+        return None
+    window_start = max(0, start - 110)
+    window = text[window_start : min(len(text), end + 110)].lower()
+    window = re.sub(r"year[-\s]over[-\s]year|yoy|versus\s+(?:last|prior)\s+year", " ", window)
+    anchor = start - window_start
+
+    def nearest(pattern: str) -> int | None:
+        best: int | None = None
+        for match in re.finditer(pattern, window):
+            distance = abs((match.start() + match.end()) // 2 - anchor)
+            if best is None or distance < best:
+                best = distance
+        return best
+
+    quarter = nearest(r"\bq[1-4]\b|\bquarter|\bthree\s+months\b|\b3\s+months\b")
+    annual = nearest(r"\b(?:full[-\s]?year|fiscal\s+year|calendar\s+year|annual|year\s+ended|year|fy\s?\d{4})\b|\btwelve\s+months\b|\b12\s+months\b")
+    year_to_date = nearest(r"\b(?:six|nine)\s+months\b|\bytd\b")
+    monthly = nearest(r"\bmonth\b|\bone\s+month\b|\bmonthly\b")
+    candidates = [(distance, label) for distance, label in ((quarter, "quarterly"), (annual, "annual"), (year_to_date, "year_to_date"), (monthly, "monthly")) if distance is not None]
+    if not candidates:
+        return None
+    return min(candidates)[1]
+
+
+def _detect_currency_basis(text: str, start: int, end: int, kind: str) -> str | None:
+    if kind not in _MONETARY_KINDS:
+        return None
+    window = text[max(0, start - 80) : min(len(text), end + 80)].lower()
+    if re.search(r"constant[-\s]?currency|fx[-\s]?neutral|f/x[-\s]?neutral|foreign[-\s]?exchange[-\s]?neutral", window):
+        return "constant_currency"
+    return "reported"
 
 
 def _unit_for_fact(kind: str, text: str, start: int, end: int) -> str | None:
@@ -1047,6 +1218,8 @@ def _validate_fact(  # pylint: disable=too-many-arguments
     basis = _detect_basis(text, fact.start, fact.end, fact.kind)
     currency = _normalise_currency(fact.currency or record_currency) if fact.kind in _MONETARY_KINDS else None
     unit = fact.unit or _DRIVER_UNITS[fact.kind]
+    period_type = _detect_period_type(text, fact.start, fact.end, fact.kind)
+    currency_basis = _detect_currency_basis(text, fact.start, fact.end, fact.kind)
     limitations: list[str] = []
     status = "validated"
     reason: str | None = None
@@ -1067,6 +1240,10 @@ def _validate_fact(  # pylint: disable=too-many-arguments
     bound, low, high = _detect_bound(text, fact.start, fact.end, fact.value)
     if bound is not None:
         limitations.append(f"{fact.kind} is reported as a one-sided bound ({bound}); the exact value is unknown and the bound cannot be reconciled quantitatively")
+        status = _downgrade(status, "partial")
+
+    if fact.kind in _LEVEL_MONETARY_KINDS and fact.scale_source == "assumed":
+        limitations.append(_NORMALIZATION_LIMITATION)
         status = _downgrade(status, "partial")
 
     if fact.kind in _MONETARY_KINDS and currency is None:
@@ -1090,9 +1267,11 @@ def _validate_fact(  # pylint: disable=too-many-arguments
         reason = "nonnegative_value_required"
         limitations.append(f"{fact.kind} must be finite and nonnegative")
 
+    stored_value = None if status == "refused" else fact.value
+    normalized_value, normalized_unit = _normalize_value(fact.kind, stored_value, unit)
     return _Candidate(
         kind=fact.kind,
-        value=None if status == "refused" else fact.value,
+        value=stored_value,
         currency=currency,
         segment=segment,
         period_start=record_period_start,
@@ -1106,6 +1285,14 @@ def _validate_fact(  # pylint: disable=too-many-arguments
         low=None if status == "refused" else low,
         high=None if status == "refused" else high,
         bound=bound,
+        category=_category_for_kind(fact.kind),
+        value_scale=fact.scale if fact.kind in _MONETARY_KINDS else None,
+        value_scale_source=fact.scale_source if fact.kind in _MONETARY_KINDS else None,
+        value_scale_text=fact.scale_text if fact.kind in _MONETARY_KINDS else None,
+        normalized_value=normalized_value,
+        normalized_unit=normalized_unit,
+        period_type=period_type,
+        currency_basis=currency_basis,
     )
 
 
@@ -1173,6 +1360,8 @@ def _derive_fx_candidates(candidates: list[_Candidate]) -> list[_Candidate]:
                         f"the {'tailwind' if fx_value >= 0 else 'headwind'} contribution is {abs(fx_value):.2%}"
                     )
                 ],
+                category=_category_for_kind("fx"),
+                period_type=reported_candidate.period_type or neutral_candidate.period_type,
             )
         )
     return derived
@@ -1327,12 +1516,20 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
     refused = [candidate for candidate in candidates if candidate.value is None]
     grouped: dict[tuple, list[_Candidate]] = {}
     for candidate in driving:
-        key = (candidate.kind, candidate.segment, candidate.period_end, candidate.basis, candidate.unit or _DRIVER_UNITS[candidate.kind])
+        key = (
+            candidate.kind,
+            candidate.segment,
+            candidate.period_end,
+            candidate.basis,
+            candidate.unit or _DRIVER_UNITS[candidate.kind],
+            candidate.period_type or "",
+            candidate.currency_basis or "",
+        )
         grouped.setdefault(key, []).append(candidate)
 
     drivers: list[dict] = []
     refusals: list[dict] = []
-    for key in sorted(grouped, key=lambda item: (item[0], item[1] or "", item[2], item[3], item[4])):
+    for key in sorted(grouped, key=lambda item: (item[0], item[1] or "", item[2], item[3], item[4], item[5], item[6])):
         group = grouped[key]
         numeric_values = [float(candidate.value) for candidate in group if candidate.value is not None]
         distinct_values = {(round(candidate.value, 10) if candidate.value is not None else None, candidate.currency) for candidate in group}
@@ -1362,6 +1559,9 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
                     evidence_ids=tuple(evidence_ids),
                     status="refused",
                     limitations=(limitation,),
+                    category=_category_for_kind(key[0]),
+                    period_type=key[5] or None,
+                    currency_basis=key[6] or None,
                 ).as_dict()
             )
             refusals.append(
@@ -1389,6 +1589,9 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
                 candidate.segment,
                 candidate.period_end,
                 candidate.basis,
+                candidate.unit or _DRIVER_UNITS[candidate.kind],
+                candidate.period_type or "",
+                candidate.currency_basis or "",
             ),
             f"invalid_{_slug(candidate.reason or 'refused')}",
         )
@@ -1406,6 +1609,14 @@ def _finalise_candidates(candidates: list[_Candidate]) -> tuple[list[dict], list
                 evidence_ids=tuple(sorted(candidate.evidence_ids)),
                 status="refused",
                 limitations=tuple(candidate.limitations),
+                category=candidate.category,
+                value_scale=candidate.value_scale,
+                value_scale_source=candidate.value_scale_source,
+                value_scale_text=candidate.value_scale_text,
+                normalized_value=None,
+                normalized_unit=candidate.normalized_unit,
+                period_type=candidate.period_type,
+                currency_basis=candidate.currency_basis,
             ).as_dict()
         )
         refusals.append(
@@ -1441,18 +1652,42 @@ def _merge_group(group: list[_Candidate]) -> _Candidate:
         low=ordered[0].low,
         high=ordered[0].high,
         bound=ordered[0].bound,
+        category=ordered[0].category,
+        value_scale=ordered[0].value_scale,
+        value_scale_source=ordered[0].value_scale_source,
+        value_scale_text=ordered[0].value_scale_text,
+        normalized_value=ordered[0].normalized_value,
+        normalized_unit=ordered[0].normalized_unit,
+        period_type=ordered[0].period_type,
+        currency_basis=ordered[0].currency_basis,
     )
     for candidate in ordered:
         merged.evidence_ids.update(candidate.evidence_ids)
         merged.limitations.extend(candidate.limitations)
         merged.status = _downgrade(merged.status, candidate.status)
+        if merged.value_scale_source == "assumed" and candidate.value_scale_source == "explicit_word":
+            merged.value_scale = candidate.value_scale
+            merged.value_scale_source = candidate.value_scale_source
+            merged.value_scale_text = candidate.value_scale_text
+            merged.normalized_value = candidate.normalized_value
     merged.limitations = _dedupe(merged.limitations)
     return merged
 
 
 def _candidate_to_driver(candidate: _Candidate) -> OperatingDriver:
     return OperatingDriver(
-        driver_id=_driver_id((candidate.kind, candidate.segment, candidate.period_end, candidate.basis), candidate.status),
+        driver_id=_driver_id(
+            (
+                candidate.kind,
+                candidate.segment,
+                candidate.period_end,
+                candidate.basis,
+                candidate.unit or _DRIVER_UNITS[candidate.kind],
+                candidate.period_type or "",
+                candidate.currency_basis or "",
+            ),
+            candidate.status,
+        ),
         kind=candidate.kind,
         segment=candidate.segment,
         period_start=candidate.period_start,
@@ -1467,6 +1702,14 @@ def _candidate_to_driver(candidate: _Candidate) -> OperatingDriver:
         low=candidate.low,
         high=candidate.high,
         bound=candidate.bound,
+        category=candidate.category,
+        value_scale=candidate.value_scale,
+        value_scale_source=candidate.value_scale_source,
+        value_scale_text=candidate.value_scale_text,
+        normalized_value=candidate.normalized_value,
+        normalized_unit=candidate.normalized_unit,
+        period_type=candidate.period_type,
+        currency_basis=candidate.currency_basis,
     )
 
 
@@ -1476,18 +1719,50 @@ def _driver_sort_key(driver: dict) -> tuple:
         driver["segment"] or "",
         driver["period_end"],
         driver["basis"],
+        driver.get("period_type") or "",
+        driver.get("currency_basis") or "",
         driver["status"],
         driver["driver_id"],
     )
 
 
+def _driver_qualifier(period_type: str | None, currency_basis: str | None) -> str:
+    parts: list[str] = []
+    if period_type and period_type != "annual":
+        parts.append(period_type)
+    if currency_basis == "constant_currency":
+        parts.append(currency_basis)
+    return "_".join(parts)
+
+
 def _driver_id(key: tuple, suffix: str) -> str:
     kind, segment, period_end, basis = key[:4]
-    return f"{kind}:{_slug(segment or 'consolidated')}:{period_end}:{_slug(basis)}:{_slug(suffix)}"
+    period_type = key[5] if len(key) > 5 else None
+    currency_basis = key[6] if len(key) > 6 else None
+    parts = [kind, _slug(segment or "consolidated"), period_end, _slug(basis)]
+    qualifier = _driver_qualifier(period_type, currency_basis)
+    if qualifier:
+        parts.append(_slug(qualifier))
+    parts.append(_slug(suffix))
+    return ":".join(parts)
 
 
 def _slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(value).lower()).strip("_") or "na"
+
+
+def _extraction_counts(drivers: list[dict], pairs: list[dict]) -> dict:
+    usable = [driver for driver in drivers if driver["status"] in {"validated", "partial"}]
+    operating_drivers = [driver for driver in usable if driver["category"] == "operating_kpi"]
+    return {
+        "financial_observations": sum(1 for driver in usable if driver["category"] == "financial_observation"),
+        "operating_kpis": len(operating_drivers),
+        "drivers": len(operating_drivers),
+        "economic_drivers": len({driver["kind"] for driver in operating_drivers}),
+        "reconciled_identities": sum(1 for pair in pairs if pair.get("reconciled")),
+        "quantified_dependencies": 0,
+        "drivers_affecting_forecasts": 0,
+    }
 
 
 def _build_pairs(drivers: list[dict], segment_rows: list[dict], consolidated_revenue: float | None) -> tuple[list[dict], list[dict]]:
@@ -1545,12 +1820,34 @@ def _build_pairs(drivers: list[dict], segment_rows: list[dict], consolidated_rev
     for segment, period_end in sorted(grouped, key=lambda item: (item[0] or "", item[1])):
         group = grouped[(segment, period_end)]
         for volume_kind, price_kind in _PAIR_DEFINITIONS:
-            volumes = sorted((driver for driver in group if driver["kind"] == volume_kind), key=_driver_preference)
-            prices = sorted((driver for driver in group if driver["kind"] == price_kind), key=_driver_preference)
-            if not volumes or not prices:
+            volume_candidates = sorted((driver for driver in group if driver["kind"] == volume_kind), key=_driver_preference)
+            price_candidates = sorted((driver for driver in group if driver["kind"] == price_kind), key=_driver_preference)
+            if not volume_candidates or not price_candidates:
                 continue
-            volume = volumes[0]
-            price = prices[0]
+            best: tuple[tuple, dict, dict] | None = None
+            for volume in volume_candidates:
+                for price in price_candidates:
+                    if not _period_types_compatible(volume.get("period_type"), price.get("period_type")):
+                        continue
+                    exact = bool(volume.get("period_type")) and volume.get("period_type") == price.get("period_type")
+                    key = (0 if exact else 1, _driver_preference(volume), _driver_preference(price))
+                    if best is None or key < best[0]:
+                        best = (key, volume, price)
+            if best is None:
+                evidence_ids = sorted({eid for driver in [*volume_candidates, *price_candidates] for eid in driver["evidence_ids"]})
+                refusals.append(
+                    _refusal(
+                        "factor_period_type_mismatch",
+                        f"{volume_kind} ({sorted({driver.get('period_type') for driver in volume_candidates})}) and {price_kind} ({sorted({driver.get('period_type') for driver in price_candidates})}) report different annual/quarterly period types for {segment or 'consolidated'} at {period_end}",
+                        stage="reconciliation",
+                        segment=segment,
+                        kind=volume_kind,
+                        evidence_ids=evidence_ids,
+                    )
+                )
+                continue
+            volume = best[1]
+            price = best[2]
             pair, refusal = _reconcile_pair(volume, price, segment_rows, consolidated_revenue)
             pairs.append(pair)
             if refusal is not None:
@@ -1559,12 +1856,18 @@ def _build_pairs(drivers: list[dict], segment_rows: list[dict], consolidated_rev
     return pairs, refusals
 
 
+def _period_types_compatible(left: str | None, right: str | None) -> bool:
+    return left is None or right is None or str(left).lower() == str(right).lower()
+
+
 def _driver_preference(driver: dict) -> tuple:
     return (_BASIS_RANK.get(driver["basis"], 9), driver["driver_id"])
 
 
 def _reconcile_pair(volume: dict, price: dict, segment_rows: list[dict], consolidated_revenue: float | None) -> tuple[dict, dict | None]:
-    pair_id = f"pair:{volume['kind']}_x_{price['kind']}:{_slug(volume['segment'] or 'consolidated')}:{volume['period_end']}"
+    period_type = volume.get("period_type") if volume.get("period_type") == price.get("period_type") else (volume.get("period_type") or price.get("period_type"))
+    period_qualifier = f":{_slug(period_type)}" if period_type and period_type != "annual" else ""
+    pair_id = f"pair:{volume['kind']}_x_{price['kind']}:{_slug(volume['segment'] or 'consolidated')}:{volume['period_end']}{period_qualifier}"
     computed = float(volume["value"]) * float(price["value"])
     segment = volume["segment"]
     row = next((row for row in segment_rows if _same_segment(row["name"], segment)), None) if segment is not None else None
@@ -1578,6 +1881,7 @@ def _reconcile_pair(volume: dict, price: dict, segment_rows: list[dict], consoli
         "price_kind": price["kind"],
         "segment": segment,
         "period_end": volume["period_end"],
+        "period_type": period_type,
         "computed_revenue": round(computed, 6),
         "reported_revenue": reported,
         "reported_revenue_absolute": None,
@@ -1978,17 +2282,30 @@ def _growth_base(drivers: dict, history: list[dict]) -> tuple[float, int, str | 
     latest = _latest_history_revenue(history)
     if latest is not None and latest[1] > 0:
         return latest[1], latest[0].year, None
+    candidates: list[tuple[date, float, str | None, bool]] = []
     for driver in drivers.get("drivers") or []:
         if not isinstance(driver, dict) or driver.get("kind") != "revenue" or driver.get("status") != "validated" or driver.get("value") is None:
             continue
         period_end = str(driver.get("period_end") or "")
         if not period_end[:4].isdigit():
             continue
-        value = float(driver["value"])
-        if value <= 0:
+        value = _normalized_absolute(driver)
+        if value is None or value <= 0:
             continue
-        return value, int(period_end[:4]), driver.get("currency")
-    return None
+        period = date.fromisoformat(period_end[:10]) if len(period_end) >= 10 else date(int(period_end[:4]), 12, 31)
+        candidates.append((period, value, driver.get("currency"), driver.get("period_type") == "annual"))
+    if not candidates:
+        return None
+    annual = [row for row in candidates if row[3]]
+    selected = max(annual or candidates, key=lambda row: row[0])
+    return selected[1], selected[0].year, selected[2]
+
+
+def _normalized_absolute(driver: dict) -> float | None:
+    normalized = _num(driver.get("normalized_value"))
+    if normalized is not None and driver.get("normalized_unit") == _NORMALIZATION_SCALE_UNIT:
+        return normalized * 1_000_000.0
+    return _num(driver.get("value"))
 
 
 def _resolve_growth_component(forward_guidance, kind: str, horizon: int, start_year: int) -> tuple[dict | None, dict | None]:
