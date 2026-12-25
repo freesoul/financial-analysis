@@ -539,5 +539,5 @@
     "unseen_before_run": true,
     "no_per_company_tuning": true
   },
-  "evaluation_notes": "Blind holdout executed once against the frozen commit. Failures are recorded verbatim and were not repaired after the holdout began, per the frozen rule. Runtime is approximated from process launch to output; costs are provider-estimated from result metadata/usage ledger."
+  "evaluation_notes": "Blind holdout executed once against the frozen commit. Failures are recorded verbatim and were not repaired after the holdout began, per the frozen rule. Runtime is approximated from process launch to output; costs are provider-estimated from result metadata/usage ledger. Independent financial review added: VICI failed pre-report; TSM valuation reinvestment assumptions are flagged but undermine standalone valuation trustworthiness; post-cutoff quote retrieval is disclosed but not cutoff-verified."
 }

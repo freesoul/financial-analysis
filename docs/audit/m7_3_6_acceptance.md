@@ -9,7 +9,7 @@
 
 The milestone's production implementation is in place across the vertical slice: sourced inline-XBRL evidence, accounting determinations, broader operating KPIs and guidance-anchored driver forecasts, dependency transmission with lifecycle reasons and isolated sensitivities, SEC guidance acquisition and bounded research adapters, economic peer/news/geopolitical research, classification guards and the expanded fundamental report. Full automated validation is green (141 modules) and offline replay reproduces live results identically at sub-4-second runtime.
 
-**Acceptance is qualified/partial, not unqualified:** the blind holdout and independent benchmark evaluation exposed material breadth/consistency failures that are recorded below and were intentionally not patched after the frozen holdout began. The implementation is trustworthy within its explicit refusals and sourced evidence paths, but it does not yet deliver uniform analytical quality across archetypes, foreign private issuers, deeper research histories or REIT valuation.
+**Acceptance is qualified/partial, not unqualified:** the blind holdout and independent benchmark evaluation exposed material breadth/consistency failures that are recorded below and were intentionally not patched after the frozen holdout began. The implementation is trustworthy within its explicit refusals and sourced evidence paths, but it is suitable for research triage only, not standalone valuation or point-in-time benchmarking. It does not yet deliver uniform analytical quality across archetypes, foreign private issuers, deeper research histories or REIT valuation.
 
 ## Deliverables
 
@@ -25,6 +25,7 @@ The milestone's production implementation is in place across the vertical slice:
 | Rendered holdout reports | `docs/audit/m7_3_6_holdout_unh.md`, `_de.md`, `_tsm.md` (VICI failed pre-report) |
 | Cost/runtime/cache audit | `docs/audit/m7_3_6_cost_runtime_cache_audit.json` / `.md` |
 | Independent code review + resolution log | `docs/audit/m7_3_6_code_review_resolution.md` |
+| Independent financial review of outputs | `docs/audit/m7_3_6_independent_review.md` |
 | Implementation commits | 8 coherent work-package commits on branch ending at freeze commit |
 
 ## Implemented work packages
@@ -65,6 +66,12 @@ Measured production highlights (same cutoff):
 - **O** failed with the same `KeyError: 'affo_multiple'` (second independent confirmation of REIT valuation defect).
 - **XOM / DAL / ASML / JPM / SAP**: complete/partial reports with matrix above; key failures include XOM `industrial_equipment` rather than commodity producer and no business segments/geography/guidance; DAL canonical `commodity_producer` rather than airline and no ASM/RPM/yield/fuel/guidance KPIs; ASML only 12.5% geography coverage (ISO codes not canonicalized), no business segments, single guidance point broadcast as 34.7% growth for all 7 years; JPM canonical `other` with no bank metrics/segments/geography; SAP recognised software but no segments/geography/guidance/cloud backlog metrics from 20-F/6-K.
 - **NFLX / ADBE** gaps: NFLX content FCFF bridge refused (no independent cash-paid tag; D&A overlap unproven), noisy non-target guidance commitments (e.g. −1.2% margin, 12.9B FX-neutral); ADBE depth regression (standard/deep guidance 1 commitment vs quick 44 and news verified 0 vs 3), SOTP only at deep.
+
+### Independent financial review findings (frozen outputs)
+- **TSM standalone valuation is not trustworthy as published:** base value assumes capex and D&A of 5% of revenue for six years versus reported historical anchors of 45.9% / 23.4% while revenue grows 15.5% annually; assumptions are flagged `kept_but_flagged_unsubstantiated`, but DCF warnings are none and the range does not establish that the risk is captured. TSM also reports FCF/net income 0.02 despite displayed n/a OCF/capex, and single_business consolidation despite missing segment financials.
+- **Market comparison uses post-cutoff / unverified-cutoff-quote context:** TSM and UNH display quotes retrieved 2026-12-25 against the 2026-12-20 cutoff; retrieval date is disclosed but availability at the cutoff is not established.
+- **UNH classification contradiction** (`bank` despite health-insurance description) drives valuation refusal; **ASML** single guidance point broadcast remains an unsupported extrapolation.
+- No fabrication was established; missing/unknown items are generally refused honestly. Summary wording errors in the holdout artifact (DE dependency transmission count; "every company" claim) were corrected after the independent review.
 
 ### Depth evaluation anomalies
 - ADBE standard/deep are non-monotonic versus quick because an upfront 8-K exhibit marked guidance "available" before broader history acquisition and its evidence kind was not treated as accessible news primary. ASML single-point guidance broadcast scenario documented.

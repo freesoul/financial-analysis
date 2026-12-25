@@ -41,8 +41,8 @@
 ## What succeeded under blind conditions
 - UNH, DE and TSM produced complete 25-section reports without crashes and with explicit refusals/limitations for absent data.
 - Inline-XBRL sourced business-segment revenue for UNH and DE, including correct amounts (e.g. UNH UnitedHealthcare 342,730m; DE Production & Precision Agriculture 16,101m) even though SOTP naming reconciliation failed.
-- TSM (foreign private issuer) produced a bounded USD valuation with verified ADS ratio 5.0 and honest missing-data treatment; DE/TSM transmitted at least one quantitative dependency to valuation (TSM 1, DE 0).
-- Every company reported explicit research-loop remaining questions/stopping reasons and never fabricated missing guidance/memberships/news.
+- TSM (foreign private issuer) produced a bounded USD valuation with verified ADS ratio 5.0 and honest missing-data treatment; TSM transmitted one quantitative dependency to valuation; DE transmitted zero.
+- UNH, DE and TSM reported explicit research-loop remaining questions/stopping reasons without fabricating missing guidance/memberships/news; VICI produced no report.
 
 ## Failure themes for future work (not applied during this frozen evaluation)
 1. Segment/consolidation name normalization must ignore spacing, ampersands, and "Segment" suffixes and use compact alphanumeric keys; SOTP failed on UNH/DE solely because of this.
