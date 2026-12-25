@@ -18,7 +18,7 @@ from __future__ import annotations
 import copy
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..company.ai import CitationError, validate_citations
 from ..company.analysis import _classify_business_model, _tag_text
@@ -1701,6 +1701,53 @@ def _evidence_context(evidence: list[dict], limit: int = 12000) -> str:
     return json.dumps({"evidence": rows}, ensure_ascii=False)
 
 
+def build_classification_messages(
+    market: dict,
+    evidence: list[dict],
+    available_templates: list[str] | None = None,
+) -> tuple[str, str]:
+    """Assemble the (system, user) classification prompt for one company from its evidence.
+
+    Reused by ``classify_company`` and by the developer role-evaluation utility so a prompt change can be
+    inspected/estimated/evaluated for this single role without running a full analysis.
+    """
+    templates = available_templates or list(KNOWN_ARCHETYPES)
+    schema = {
+        "archetype": "one of the archetype vocabulary or a new free-text archetype",
+        "archetype_evidence_ids": ["ID backing the archetype choice (required when archetype differs from baseline)"],
+        "sector": "free text",
+        "industry": "free text",
+        "descriptive": {
+            "business_model": "free text",
+            "revenue_mechanism": "free text",
+            "cost_structure": "free text",
+            "cyclicality": "free text",
+            "capital_intensity": "free text",
+            "regulatory_environment": "free text",
+            "operational_metrics": ["free text"],
+        },
+        "canonical_concepts": ["subset of controlled concepts, only if genuine equivalent"],
+        "template_candidates": [{"template_id": "from available_templates", "rationale": "free text", "evidence_ids": ["ID"]}],
+        "segments": [{"name": "free text", "business_model": "free text", "evidence_ids": ["ID"]}],
+        "claims": [{"statement": "text", "evidence_ids": ["ID"], "category": "fact|hypothesis|unknown"}],
+    }
+    user = (
+        f"Company market metadata: {json.dumps({k: market.get(k) for k in ('name', 'sector', 'industry', 'country')})}.\n"
+        f"Controlled concepts: {list(CANONICAL_CONCEPTS)}.\nAvailable valuation templates: {templates}.\n"
+        f"Return a JSON object resembling {json.dumps(schema)}.\n"
+        f"Cite evidence_ids for every controlled identifier. Evidence:\n{_evidence_context(evidence)}"
+    )
+    return SYSTEM_PROMPT, user
+
+
+# Calibration for the straightforward open-vocabulary classification task: at the old 1400-token cap the
+# model spent the entire completion budget on reasoning tokens and returned an empty message (billed, then
+# fell back to the deterministic baseline). A lower reasoning effort plus enough headroom for the JSON answer
+# fixes that without changing the prompt or the validation. Verified by the targeted role evaluation.
+CLASSIFICATION_MAX_OUTPUT_TOKENS = 2600
+CLASSIFICATION_REASONING_EFFORT = "low"
+
+
 def classify_company(
     ai_client,
     evidence: list[dict],
@@ -1724,36 +1771,19 @@ def classify_company(
         return baseline
     else:
         allowed = {str(item.get("evidence_id")) for item in evidence if item.get("evidence_id")}
-        templates = available_templates or list(KNOWN_ARCHETYPES)
-        schema = {
-            "archetype": "one of the archetype vocabulary or a new free-text archetype",
-            "archetype_evidence_ids": ["ID backing the archetype choice (required when archetype differs from baseline)"],
-            "sector": "free text",
-            "industry": "free text",
-            "descriptive": {
-                "business_model": "free text",
-                "revenue_mechanism": "free text",
-                "cost_structure": "free text",
-                "cyclicality": "free text",
-                "capital_intensity": "free text",
-                "regulatory_environment": "free text",
-                "operational_metrics": ["free text"],
-            },
-            "canonical_concepts": ["subset of controlled concepts, only if genuine equivalent"],
-            "template_candidates": [{"template_id": "from available_templates", "rationale": "free text", "evidence_ids": ["ID"]}],
-            "segments": [{"name": "free text", "business_model": "free text", "evidence_ids": ["ID"]}],
-            "claims": [{"statement": "text", "evidence_ids": ["ID"], "category": "fact|hypothesis|unknown"}],
-        }
-        user = (
-            f"Company market metadata: {json.dumps({k: market.get(k) for k in ('name', 'sector', 'industry', 'country')})}.\n"
-            f"Controlled concepts: {list(CANONICAL_CONCEPTS)}.\nAvailable valuation templates: {templates}.\n"
-            f"Return a JSON object resembling {json.dumps(schema)}.\n"
-            f"Cite evidence_ids for every controlled identifier. Evidence:\n{_evidence_context(evidence)}"
-        )
+        system_prompt, user = build_classification_messages(market, evidence, available_templates)
         try:
-            payload = ai_client.chat_json("classification_analyst", SYSTEM_PROMPT, user, max_output_tokens=1400)
-        except (AuthenticationError, ProviderError, ValueError, KeyError):
-            return baseline
+            payload = ai_client.chat_json(
+                "classification_analyst",
+                system_prompt,
+                user,
+                max_output_tokens=CLASSIFICATION_MAX_OUTPUT_TOKENS,
+                reasoning_effort=CLASSIFICATION_REASONING_EFFORT,
+            )
+        except (AuthenticationError, ProviderError, ValueError, KeyError) as exc:
+            # Honest fallback: keep the deterministic baseline and record why the AI classification was unusable
+            # (never silently conceal a degraded classification path).
+            return replace(baseline, warnings=[*baseline.warnings, f"ai_classification_unavailable:{type(exc).__name__}"])
         source = "ai"
         try:
             validate_citations(payload, allowed)

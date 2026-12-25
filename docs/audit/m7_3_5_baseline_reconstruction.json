@@ -1,0 +1,17 @@
+{
+  "mode": "reconstruct",
+  "cache_root": "/home/freesoul/projects/financial-analysis/.cache/invest/analyze/_ai_cache",
+  "model": "gpt-6.1-terra",
+  "calls": 694,
+  "input_tokens": 3402210,
+  "output_tokens": 902547,
+  "cached_input_tokens": 10980,
+  "cache_write_tokens": 3389148,
+  "reasoning_tokens": 264618,
+  "cached_input_share": 0.0032,
+  "cost_standard_usd": 7.914945,
+  "cost_cached_aware_usd": 7.904514,
+  "cost_standard_eur": 7.392309,
+  "cost_cached_aware_eur": 7.382567,
+  "note": "Reconstruction from stored provider usage; provider prompt-cache reads are near zero, showing the input-token cache opportunity."
+}

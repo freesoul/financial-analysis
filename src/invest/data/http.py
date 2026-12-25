@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import http.client
 import json
+import os
 import random
 import threading
 import time
@@ -135,6 +136,27 @@ class Transport(Protocol):
     ) -> tuple[int, str, bytes] | tuple[int, str, bytes, dict[str, str]]:
         """Execute an HTTP request through the transport."""
         ...
+
+
+class OfflineViolation(RuntimeError):
+    """Raised when an offline run attempts an external network request.
+
+    Offline mode replays only recorded caches; any request that would leave the machine fails explicitly
+    rather than silently going live.
+    """
+
+
+class OfflineTransport:
+    """Transport that forbids all external network requests (offline / hermetic development)."""
+
+    def request(self, method: str, url: str, headers: dict[str, str], body: bytes | None, timeout) -> tuple[int, str, bytes]:
+        """Fail explicitly: offline mode must never contact an external provider."""
+        raise OfflineViolation(f"offline: external request blocked: {method} {url}")
+
+
+def offline_mode_requested() -> bool:
+    """Return True when the INVEST_OFFLINE env flag is set (offline/hermetic development)."""
+    return str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
 
 
 class UrllibTransport:
@@ -295,7 +317,7 @@ class CachedHttpClient:
         random_source: random.Random | None = None,
     ) -> None:
         """Initialize the client with optional cache and policy overrides."""
-        self.transport = transport or UrllibTransport()
+        self.transport = transport or (OfflineTransport() if offline_mode_requested() else UrllibTransport())
         self.store = ResponseStore(cache_dir) if cache_dir is not None else None
         self.user_agent = user_agent
         self.min_interval_seconds = min_interval_seconds
@@ -304,12 +326,15 @@ class CachedHttpClient:
         self.sleep = sleep
         self._monotonic = monotonic
         self.policies = policies or {}
-        self.quota_path = quota_path or (cache_dir / "quotas.json" if cache_dir is not None else None)
+        # Hermetic offline replay is read-only for cache metadata: metrics stay in-memory and quota counters
+        # are not persisted/consumed (no external call is possible).
+        offline_replay = isinstance(self.transport, OfflineTransport)
+        self.quota_path = None if offline_replay else (quota_path or (cache_dir / "quotas.json" if cache_dir is not None else None))
         self.quotas = QuotaStore(self.quota_path)
-        if metrics_path is None and cache_dir is not None:
+        if metrics_path is None and cache_dir is not None and not offline_replay:
             metrics_path = cache_dir / "metrics.json"
-        self.metrics_path = metrics_path
-        self.metrics_collector = HttpMetrics(metrics_path, clock)
+        self.metrics_path = None if offline_replay else metrics_path
+        self.metrics_collector = HttpMetrics(self.metrics_path, clock)
         self.random = random_source or random.Random()
         self._rate_limiter = RateLimiter()
         self._breakers: dict[str, CircuitBreaker] = {}
@@ -421,6 +446,19 @@ class CachedHttpClient:
         if now <= fresh_until:
             cached = replace(cached, from_cache=True, fresh_until=fresh_until, stale_until=stale_until)
             return cached, None
+        if isinstance(self.transport, OfflineTransport):
+            # Hermetic replay: offline never re-queries a provider, so serve the recorded response even if
+            # its freshness window has passed (and even a recorded negative response), reproducing the
+            # recorded run deterministically regardless of wall-clock.
+            offline_cached = replace(
+                cached,
+                from_cache=True,
+                stale=True,
+                stale_reason="offline_replay",
+                fresh_until=fresh_until,
+                stale_until=stale_until,
+            )
+            return offline_cached, None
         if not cached.negative_cache and now <= stale_until:
             return None, replace(
                 cached,
@@ -685,7 +723,10 @@ class CachedHttpClient:
         cached, stale_candidate = self._check_cache(key, provider, policy, now)
         if cached is not None:
             self.metrics_collector.increment(provider, "cache_hits")
-            if cached.negative_cache:
+            if getattr(cached, "stale", False):
+                self.metrics_collector.increment(provider, "stale_served")
+                self.metrics_collector.increment(provider, "stale_cache_hits")
+            elif cached.negative_cache:
                 self.metrics_collector.increment(provider, "negative_cache_hits")
             else:
                 self.metrics_collector.increment(provider, "fresh_cache_hits")

@@ -2,16 +2,20 @@
 """Command-line entry points for offline cases, coverage, identity and replay."""
 
 import argparse
+import contextlib
 import copy
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from .ai.cli import add_ai_parser, handle_ai
 from .analysis.orchestrator import analyze_ticker
 from .analysis.reporting import render_analysis_markdown, render_comparison_table, shared_factor_reuse_summary
 from .artifacts import iso_utc
@@ -94,6 +98,16 @@ from .reporting.render import (
 )
 from .valuation.library import build_template_registry
 from .valuation.workbook import export_valuation_workbook
+
+
+def _top_stages(call_records: list) -> list:
+    """Aggregate AI call cost by stage (or role) for the most expensive stages."""
+    totals: dict[str, float] = {}
+    for record in call_records:
+        key = record.get("stage") or record.get("role") or "(unknown)"
+        totals[key] = totals.get(key, 0.0) + float(record.get("cost_eur", 0.0) or 0.0)
+    ranked = sorted(totals.items(), key=lambda item: item[1], reverse=True)
+    return [{"stage": key, "cost_eur": round(cost, 6)} for key, cost in ranked[:5]]
 
 
 def _default_cache_dir() -> str:
@@ -540,6 +554,10 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     analyze.add_argument("--stability-runs", type=int, default=0, help="Repeated independent AI forecast runs per selected stability ticker")
     analyze.add_argument("--stability-tickers", default=None, help="Comma-separated tickers for AI stability testing (default first 3)")
     analyze.add_argument("--stability-budget", type=float, default=0.75, help="Live AI budget per stability ticker in EUR")
+    analyze.add_argument("--estimate-only", action="store_true", help="Print a dry-run AI cost estimate and exit (no billable inference)")
+    analyze.add_argument("--no-ai-cache", action="store_true", help="Do not reuse the local AI response cache (fresh provider calls; billable)")
+    analyze.add_argument("--max-ai-calls", type=int, default=None, help="Hard cap on AI calls for this run (deterministic refusal beyond it)")
+    analyze.add_argument("--offline", action="store_true", help="Use only recorded local caches; any external provider/AI request fails explicitly (never silently live)")
     valuation_stock = subparsers.add_parser(
         "valuation-stock",
         help="Generic cold-cache stock valuation for arbitrary SEC-supported tickers using the production engine",
@@ -574,6 +592,8 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         default=_default_cache_dir(),
         help="Cache directory containing http/metrics.json and http/quotas.json",
     )
+
+    add_ai_parser(subparsers)
 
     add_brokers_parser(subparsers)
 
@@ -2019,20 +2039,79 @@ def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-ma
     print(text)
 
 
+def _resolve_analyze_cache_dirs(args) -> tuple[Path, Path]:
+    """Resolve the (evidence, AI) cache directories for `invest analyze`.
+
+    Persistent, freshness-aware caching is the default for reusable research/provider data:
+    - explicit ``--cache-dir DIR``: use that dir (isolated experiments / shared dev cache);
+    - ``--refresh``: fresh temporary dir (cold experiment; never mutates the persistent cache);
+    - otherwise: ``<cache>/analyze`` (reused across runs; freshness per provider decides what is refetched,
+      so a price refresh does not invalidate stable filings/research cached under other request keys).
+    ``--no-ai-cache`` uses a temporary AI-response cache (fresh provider calls) while keeping evidence reuse.
+    """
+    if args.refresh:
+        base = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_"))
+    elif args.cache_dir:
+        base = Path(args.cache_dir)
+    else:
+        base = Path(_default_cache_dir()) / "analyze"
+    base.mkdir(parents=True, exist_ok=True)
+    ai_cache = Path(tempfile.mkdtemp(prefix="invest_ai_nocache_")) if getattr(args, "no_ai_cache", False) else base / "_ai_cache"
+    ai_cache.mkdir(parents=True, exist_ok=True)
+    return base, ai_cache
+
+
+def _analyze_result_cache_root(args, base_cache: Path, usage_root: Path) -> Path | None:
+    """Resolve the AI result-cache root for `invest analyze` (isolated from the persistent cache on demand).
+
+    - ``--refresh``: ``None`` (cold AI experiment; no result-cache reuse and nothing persisted);
+    - explicit ``--cache-dir``: ``base_cache`` (the experiment's own result cache);
+    - default persistent cache: ``usage_root`` (shared with the persistent usage ledger).
+    """
+    if getattr(args, "refresh", False):
+        return None
+    if getattr(args, "cache_dir", None):
+        return base_cache
+    return usage_root
+
+
 def _handle_analyze(args) -> None:
     """Run unified generic research and valuation for one or more arbitrary tickers."""
+    run_started = time.monotonic()
     tickers = []
     for raw in args.ticker:
         tickers.extend([item.strip().upper() for item in raw.split(",") if item.strip()])
     if not tickers:
         raise ValueError("at least one ticker is required")
+    offline_requested = bool(getattr(args, "offline", False)) or str(os.environ.get("INVEST_OFFLINE", "")).strip().lower() in {"1", "true", "yes", "on"}
+    if offline_requested:
+        os.environ["INVEST_OFFLINE"] = "1"
+    if getattr(args, "estimate_only", False):
+        from .ai.cli import _render_estimate, estimate_ticker
+
+        for ticker in tickers:
+            print(_render_estimate(estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()))))
+        return 0
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
-    base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
-    base_cache.mkdir(parents=True, exist_ok=True)
-    ai_cache = base_cache / "_ai_cache"
-    ai_cache.mkdir(parents=True, exist_ok=True)
+    base_cache, ai_cache = _resolve_analyze_cache_dirs(args)
     ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
-    ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=args.budget_eur, http=ai_http, cache_dir=ai_cache)
+    usage_root = Path(_default_cache_dir())
+    # Result-cache isolation: --refresh is a cold AI experiment (no reuse, nothing persisted); an explicit
+    # --cache-dir keeps its AI result cache inside that experiment dir; the default persistent cache shares
+    # the global result cache with the usage ledger.
+    result_cache_root = _analyze_result_cache_root(args, base_cache, usage_root)
+    ai_client = OpenAIClient(
+        api_key=env("OPENAI_API_KEY"),
+        budget_eur=args.budget_eur,
+        http=ai_http,
+        cache_dir=ai_cache,
+        usage_root=usage_root,
+        result_cache_root=result_cache_root,
+        max_calls=getattr(args, "max_ai_calls", None),
+    )
+    ai_client.as_of_cutoff = as_of.isoformat() if as_of is not None else None
+    if getattr(args, "no_ai_cache", False) or args.refresh:
+        ai_client.use_result_cache = False
     stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
     refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
     if args.stability_runs > 1 and not stability_tickers:
@@ -2040,6 +2119,10 @@ def _handle_analyze(args) -> None:
     results = []
     errors = []
     for ticker in tickers:
+        # Selective refresh: acquire the ticker into a fresh scope (outside the persistent cache), then merge
+        # the refreshed responses into the canonical ticker dir on success; other tickers' caches untouched.
+        selective_refresh = ticker in refresh_tickers and not args.refresh
+        ticker_cache = Path(tempfile.mkdtemp(prefix=f"invest_refresh_{ticker.lower()}_")) if selective_refresh else base_cache / ticker.lower()
         try:
             result = analyze_ticker(
                 ticker,
@@ -2049,16 +2132,20 @@ def _handle_analyze(args) -> None:
                 research_depth=args.research_depth,
                 budget_eur=args.budget_eur,
                 refresh=False,
-                cache_dir=(
-                    Path(tempfile.mkdtemp(prefix=f"invest_refresh_{ticker.lower()}_", dir=str(base_cache))) if (ticker in refresh_tickers and not args.refresh) else base_cache / ticker.lower()
-                ),
+                cache_dir=ticker_cache,
                 ai_client=ai_client,
                 stability_runs=args.stability_runs if ticker in stability_tickers else 0,
                 stability_budget_eur=args.stability_budget,
             )
             results.append(result)
+            if selective_refresh:
+                with contextlib.suppress(OSError):
+                    shutil.copytree(ticker_cache, base_cache / ticker.lower(), dirs_exist_ok=True)
         except (ValidationError, ProviderError, EvidenceError, ValueError, KeyError, OSError) as exc:
             errors.append({"ticker": ticker, "error": f"{type(exc).__name__}: {exc}"})
+        finally:
+            if selective_refresh:
+                shutil.rmtree(ticker_cache, ignore_errors=True)
     usage = ai_client.usage_summary()
     stability_calls = 0
     stability_cost_eur = 0.0
@@ -2089,6 +2176,22 @@ def _handle_analyze(args) -> None:
         "ai_usage_main": usage,
         "ai_usage_stability": {"calls": stability_calls, "estimated_cost_eur": round(stability_cost_eur, 6)},
         "ai_usage_total": {"calls": int(usage.get("calls", 0)) + stability_calls, "estimated_cost_eur": round(float(usage.get("estimated_cost_eur", 0.0)) + stability_cost_eur, 6)},
+        "ai_efficiency": {
+            "calls": int(usage.get("calls", 0)),
+            "calls_avoided_local_cache": int(usage.get("local_cache_calls", 0)),
+            "input_tokens": int(usage.get("input_tokens", 0)),
+            "cached_input_tokens": int(usage.get("cached_input_tokens", 0)),
+            "cached_input_share": usage.get("cached_input_share", 0.0),
+            "output_tokens": int(usage.get("output_tokens", 0)),
+            "reasoning_tokens": int(usage.get("reasoning_tokens", 0)),
+            "estimated_cost_eur": usage.get("estimated_cost_eur", 0.0),
+            "local_cache_savings_eur": usage.get("local_cache_savings_eur", 0.0),
+            "provider_prompt_cache_calls": int(usage.get("provider_prompt_cache_calls", 0)),
+            "budget_eur": args.budget_eur,
+            "budget_remaining_eur": round(float(args.budget_eur) - float(usage.get("estimated_cost_eur", 0.0)), 6),
+            "expensive_stages": _top_stages(usage.get("call_records") or []),
+            "duration_seconds": round(time.monotonic() - run_started, 3),
+        },
         "budget_eur": args.budget_eur,
         "cache_root": str(base_cache),
         "refresh": bool(args.refresh),
@@ -2290,6 +2393,7 @@ def main(argv: list[str] | None = None) -> int:
         "valuation-stock": lambda: _handle_valuation_stock(args),
         "valuation-templates": lambda: _handle_valuation_templates(args),
         "providers": lambda: _handle_providers(args),
+        "ai": lambda: handle_ai(args),
         "brokers": lambda: _handle_brokers(args),
         "replay": lambda: _handle_replay(args),
         "red-flags": lambda: _handle_redflags(args),

@@ -77,7 +77,7 @@ class AIClassificationTests(unittest.TestCase):
             self.spent_eur = spent
             self.calls = 0
 
-        def chat_json(self, role, system, user, *, max_output_tokens=200):
+        def chat_json(self, role, system, user, *, max_output_tokens=200, **kwargs):
             self.calls += 1
             if self.spent_eur >= self.budget_eur:
                 from invest.errors import ValidationError
@@ -106,7 +106,7 @@ class AIClassificationTests(unittest.TestCase):
         from invest.portfolio.classification import ai_classify
 
         class _BudgetAI(self._FakeAI):
-            def chat_json(self, role, system, user, *, max_output_tokens=200):
+            def chat_json(self, role, system, user, *, max_output_tokens=200, **kwargs):
                 from invest.company.ai import BudgetExceededError
 
                 raise BudgetExceededError("cap")
@@ -122,7 +122,7 @@ class ClassifyPortfolioAITests(unittest.TestCase):
             self.budget_eur = 3.0
             self.calls = 0
 
-        def chat_json(self, role, system, user, *, max_output_tokens=200):
+        def chat_json(self, role, system, user, *, max_output_tokens=200, **kwargs):
             self.calls += 1
             return {"sector": "Industrials", "industry": "Aerospace", "country": "France", "asset_class": "equity", "confidence": "high"}
 

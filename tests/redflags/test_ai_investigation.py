@@ -21,7 +21,7 @@ class _FakeClient:
         self.payload = payload
         self.calls = 0
 
-    def chat_json(self, role, system, user, *, max_output_tokens=700):
+    def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
         self.calls += 1
         return self.payload
 

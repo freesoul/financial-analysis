@@ -421,7 +421,7 @@ class FakeDependencyAI:
             "call_records": [{"role": call, "status": "ok"} for call in self.calls],
         }
 
-    def chat_json(self, role, system, user, *, max_output_tokens=700):
+    def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
         """Return a fake dependency response keyed by the role's node id."""
         del system, user, max_output_tokens
         node_id = role.split(":", 1)[1] if ":" in role else role

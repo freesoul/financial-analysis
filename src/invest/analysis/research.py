@@ -226,7 +226,7 @@ def _select_role_evidence(evidence: list[dict]) -> list[dict]:
     return selected + material[:6]
 
 
-def build_company_research(
+def company_role_inputs(
     *,
     profile: dict,
     company_inputs: dict,
@@ -236,9 +236,12 @@ def build_company_research(
     market: dict,
     peers: dict,
     financial_data_quality: dict,
-    ai_client=None,
-) -> dict:
-    """Build business, management, guidance, red-flag, news, geopolitical and sector/cycle analysis."""
+) -> tuple[dict, list[dict], dict, dict, dict]:
+    """Assemble the company-research role inputs (company, role evidence, facts, metrics, conditions).
+
+    Shared by the production research path and the offline role-evaluation/measurement utilities so a prompt
+    change can be evaluated for one role against frozen report data without re-running the pipeline.
+    """
     facts = _facts_for_m4(profile, history, company_inputs)
     facts["_metric_periods"] = (financial_data_quality or {}).get("metric_periods") or {}
     metrics = _financial_metrics(facts)
@@ -265,6 +268,32 @@ def build_company_research(
             if row.get("included")
         ],
     }
+    return company, role_evidence, facts, metrics, conditions_ctx
+
+
+def build_company_research(
+    *,
+    profile: dict,
+    company_inputs: dict,
+    history: list[dict],
+    evidence: list[dict],
+    conditions_report: dict,
+    market: dict,
+    peers: dict,
+    financial_data_quality: dict,
+    ai_client=None,
+) -> dict:
+    """Build business, management, guidance, red-flag, news, geopolitical and sector/cycle analysis."""
+    company, role_evidence, facts, metrics, conditions_ctx = company_role_inputs(
+        profile=profile,
+        company_inputs=company_inputs,
+        history=history,
+        evidence=evidence,
+        conditions_report=conditions_report,
+        market=market,
+        peers=peers,
+        financial_data_quality=financial_data_quality,
+    )
     ai_outputs, ai_status = _run_ai_roles(ai_client, company, role_evidence, facts, metrics, conditions_ctx, {})
     classification = classify_business(role_evidence, profile=profile, ai_business_payload=ai_outputs.get("business_model"))
     business_model = classification.classification

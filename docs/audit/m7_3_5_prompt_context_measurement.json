@@ -1,0 +1,574 @@
+{
+  "cases": [
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "old": {
+        "serialized_chars": 14000,
+        "full_context_chars": 66173,
+        "evidence_items_in_prompt": 8,
+        "evidence_items_total": 32,
+        "contains_facts": false,
+        "contains_metrics": false,
+        "contains_conditions": false,
+        "contains_guidance": false
+      },
+      "decomposition": {
+        "evidence_items_compared": 12,
+        "verbose_equivalent_chars": 36549,
+        "compact_shared_chars": 21907,
+        "savings_pct": 40.1,
+        "facts_verbose_chars": 14676,
+        "facts_compact_chars": 2655,
+        "conditions_verbose_chars": 2359,
+        "conditions_compact_chars": 2195,
+        "evidence_meta_verbose_chars": 4243,
+        "evidence_meta_compact_chars": 879
+      },
+      "compact": {
+        "shared_chars": 21907,
+        "shared_evidence_items": 12,
+        "max_role_tail_items": 3,
+        "evidence_covered": 15,
+        "evidence_items_total": 30,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": true,
+        "contains_guidance": true,
+        "roles": {
+          "business_model": {
+            "user_chars": 24334,
+            "shared_chars": 21907,
+            "tail_chars": 2175,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6085,
+            "conservative_tokens": 8177
+          },
+          "segments_and_moat": {
+            "user_chars": 24704,
+            "shared_chars": 21907,
+            "tail_chars": 2539,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6177,
+            "conservative_tokens": 8300
+          },
+          "financials_management_guidance": {
+            "user_chars": 24874,
+            "shared_chars": 21907,
+            "tail_chars": 2683,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6220,
+            "conservative_tokens": 8357
+          },
+          "red_flags": {
+            "user_chars": 24432,
+            "shared_chars": 21907,
+            "tail_chars": 2283,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6109,
+            "conservative_tokens": 8210
+          },
+          "peer_discovery": {
+            "user_chars": 24749,
+            "shared_chars": 21907,
+            "tail_chars": 2590,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6188,
+            "conservative_tokens": 8315
+          },
+          "news_and_conditions": {
+            "user_chars": 24530,
+            "shared_chars": 21907,
+            "tail_chars": 2361,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6134,
+            "conservative_tokens": 8242
+          },
+          "synthesis": {
+            "user_chars": 24867,
+            "shared_chars": 21907,
+            "tail_chars": 2718,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6218,
+            "conservative_tokens": 8355
+          }
+        }
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "standard",
+      "old": {
+        "serialized_chars": 14000,
+        "full_context_chars": 43476,
+        "evidence_items_in_prompt": 9,
+        "evidence_items_total": 26,
+        "contains_facts": false,
+        "contains_metrics": false,
+        "contains_conditions": false,
+        "contains_guidance": false
+      },
+      "decomposition": {
+        "evidence_items_compared": 13,
+        "verbose_equivalent_chars": 29445,
+        "compact_shared_chars": 21665,
+        "savings_pct": 26.4,
+        "facts_verbose_chars": 7528,
+        "facts_compact_chars": 2357,
+        "conditions_verbose_chars": 2347,
+        "conditions_compact_chars": 2183,
+        "evidence_meta_verbose_chars": 4468,
+        "evidence_meta_compact_chars": 950
+      },
+      "compact": {
+        "shared_chars": 21665,
+        "shared_evidence_items": 13,
+        "max_role_tail_items": 3,
+        "evidence_covered": 16,
+        "evidence_items_total": 26,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": true,
+        "contains_guidance": true,
+        "roles": {
+          "business_model": {
+            "user_chars": 24662,
+            "shared_chars": 21665,
+            "tail_chars": 2746,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6167,
+            "conservative_tokens": 8286
+          },
+          "segments_and_moat": {
+            "user_chars": 24668,
+            "shared_chars": 21665,
+            "tail_chars": 2746,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6168,
+            "conservative_tokens": 8288
+          },
+          "financials_management_guidance": {
+            "user_chars": 23218,
+            "shared_chars": 21665,
+            "tail_chars": 1270,
+            "tail_evidence_items": 1,
+            "typical_tokens": 5806,
+            "conservative_tokens": 7805
+          },
+          "red_flags": {
+            "user_chars": 24486,
+            "shared_chars": 21665,
+            "tail_chars": 2580,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6123,
+            "conservative_tokens": 8228
+          },
+          "peer_discovery": {
+            "user_chars": 23186,
+            "shared_chars": 21665,
+            "tail_chars": 1270,
+            "tail_evidence_items": 1,
+            "typical_tokens": 5798,
+            "conservative_tokens": 7794
+          },
+          "news_and_conditions": {
+            "user_chars": 23196,
+            "shared_chars": 21665,
+            "tail_chars": 1270,
+            "tail_evidence_items": 1,
+            "typical_tokens": 5800,
+            "conservative_tokens": 7798
+          },
+          "synthesis": {
+            "user_chars": 24099,
+            "shared_chars": 21665,
+            "tail_chars": 2193,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6026,
+            "conservative_tokens": 8099
+          }
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "depth": "standard",
+      "old": {
+        "serialized_chars": 14000,
+        "full_context_chars": 74893,
+        "evidence_items_in_prompt": 10,
+        "evidence_items_total": 30,
+        "contains_facts": false,
+        "contains_metrics": false,
+        "contains_conditions": false,
+        "contains_guidance": false
+      },
+      "decomposition": {
+        "evidence_items_compared": 5,
+        "verbose_equivalent_chars": 41498,
+        "compact_shared_chars": 21985,
+        "savings_pct": 47.0,
+        "facts_verbose_chars": 7343,
+        "facts_compact_chars": 1779,
+        "conditions_verbose_chars": 26643,
+        "conditions_compact_chars": 12673,
+        "evidence_meta_verbose_chars": 1680,
+        "evidence_meta_compact_chars": 371
+      },
+      "compact": {
+        "shared_chars": 21985,
+        "shared_evidence_items": 5,
+        "max_role_tail_items": 3,
+        "evidence_covered": 8,
+        "evidence_items_total": 30,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": true,
+        "contains_guidance": true,
+        "roles": {
+          "business_model": {
+            "user_chars": 24668,
+            "shared_chars": 21985,
+            "tail_chars": 2431,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6168,
+            "conservative_tokens": 8288
+          },
+          "segments_and_moat": {
+            "user_chars": 24910,
+            "shared_chars": 21985,
+            "tail_chars": 2667,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6229,
+            "conservative_tokens": 8369
+          },
+          "financials_management_guidance": {
+            "user_chars": 24674,
+            "shared_chars": 21985,
+            "tail_chars": 2405,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6170,
+            "conservative_tokens": 8290
+          },
+          "red_flags": {
+            "user_chars": 24668,
+            "shared_chars": 21985,
+            "tail_chars": 2441,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6168,
+            "conservative_tokens": 8288
+          },
+          "peer_discovery": {
+            "user_chars": 24422,
+            "shared_chars": 21985,
+            "tail_chars": 2185,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6107,
+            "conservative_tokens": 8206
+          },
+          "news_and_conditions": {
+            "user_chars": 24570,
+            "shared_chars": 21985,
+            "tail_chars": 2323,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6144,
+            "conservative_tokens": 8256
+          },
+          "synthesis": {
+            "user_chars": 24491,
+            "shared_chars": 21985,
+            "tail_chars": 2264,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6124,
+            "conservative_tokens": 8229
+          }
+        }
+      }
+    },
+    {
+      "ticker": "V",
+      "depth": "standard",
+      "old": {
+        "serialized_chars": 14000,
+        "full_context_chars": 82483,
+        "evidence_items_in_prompt": 10,
+        "evidence_items_total": 32,
+        "contains_facts": false,
+        "contains_metrics": false,
+        "contains_conditions": false,
+        "contains_guidance": false
+      },
+      "decomposition": {
+        "evidence_items_compared": 5,
+        "verbose_equivalent_chars": 47861,
+        "compact_shared_chars": 21889,
+        "savings_pct": 54.3,
+        "facts_verbose_chars": 13762,
+        "facts_compact_chars": 1605,
+        "conditions_verbose_chars": 26643,
+        "conditions_compact_chars": 12673,
+        "evidence_meta_verbose_chars": 1521,
+        "evidence_meta_compact_chars": 353
+      },
+      "compact": {
+        "shared_chars": 21889,
+        "shared_evidence_items": 5,
+        "max_role_tail_items": 3,
+        "evidence_covered": 8,
+        "evidence_items_total": 32,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": true,
+        "contains_guidance": true,
+        "roles": {
+          "business_model": {
+            "user_chars": 24934,
+            "shared_chars": 21889,
+            "tail_chars": 2795,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6235,
+            "conservative_tokens": 8377
+          },
+          "segments_and_moat": {
+            "user_chars": 24852,
+            "shared_chars": 21889,
+            "tail_chars": 2707,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6214,
+            "conservative_tokens": 8350
+          },
+          "financials_management_guidance": {
+            "user_chars": 24924,
+            "shared_chars": 21889,
+            "tail_chars": 2753,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6232,
+            "conservative_tokens": 8374
+          },
+          "red_flags": {
+            "user_chars": 24881,
+            "shared_chars": 21889,
+            "tail_chars": 2752,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6221,
+            "conservative_tokens": 8359
+          },
+          "peer_discovery": {
+            "user_chars": 24181,
+            "shared_chars": 21889,
+            "tail_chars": 2042,
+            "tail_evidence_items": 2,
+            "typical_tokens": 6046,
+            "conservative_tokens": 8126
+          },
+          "news_and_conditions": {
+            "user_chars": 24791,
+            "shared_chars": 21889,
+            "tail_chars": 2642,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6199,
+            "conservative_tokens": 8329
+          },
+          "synthesis": {
+            "user_chars": 24756,
+            "shared_chars": 21889,
+            "tail_chars": 2627,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6190,
+            "conservative_tokens": 8318
+          }
+        }
+      }
+    },
+    {
+      "ticker": "ASML",
+      "depth": "standard",
+      "old": {
+        "serialized_chars": 14000,
+        "full_context_chars": 48189,
+        "evidence_items_in_prompt": 26,
+        "evidence_items_total": 26,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": false,
+        "contains_guidance": false
+      },
+      "decomposition": {
+        "evidence_items_compared": 18,
+        "verbose_equivalent_chars": 42054,
+        "compact_shared_chars": 21998,
+        "savings_pct": 47.7,
+        "facts_verbose_chars": 16516,
+        "facts_compact_chars": 1957,
+        "conditions_verbose_chars": 16340,
+        "conditions_compact_chars": 10448,
+        "evidence_meta_verbose_chars": 3467,
+        "evidence_meta_compact_chars": 1008
+      },
+      "compact": {
+        "shared_chars": 21998,
+        "shared_evidence_items": 18,
+        "max_role_tail_items": 3,
+        "evidence_covered": 21,
+        "evidence_items_total": 24,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": true,
+        "contains_guidance": true,
+        "roles": {
+          "business_model": {
+            "user_chars": 22210,
+            "shared_chars": 21998,
+            "tail_chars": 0,
+            "tail_evidence_items": 0,
+            "typical_tokens": 5554,
+            "conservative_tokens": 7469
+          },
+          "segments_and_moat": {
+            "user_chars": 22216,
+            "shared_chars": 21998,
+            "tail_chars": 0,
+            "tail_evidence_items": 0,
+            "typical_tokens": 5555,
+            "conservative_tokens": 7471
+          },
+          "financials_management_guidance": {
+            "user_chars": 22625,
+            "shared_chars": 21998,
+            "tail_chars": 339,
+            "tail_evidence_items": 1,
+            "typical_tokens": 5657,
+            "conservative_tokens": 7607
+          },
+          "red_flags": {
+            "user_chars": 22200,
+            "shared_chars": 21998,
+            "tail_chars": 0,
+            "tail_evidence_items": 0,
+            "typical_tokens": 5551,
+            "conservative_tokens": 7466
+          },
+          "peer_discovery": {
+            "user_chars": 22210,
+            "shared_chars": 21998,
+            "tail_chars": 0,
+            "tail_evidence_items": 0,
+            "typical_tokens": 5554,
+            "conservative_tokens": 7469
+          },
+          "news_and_conditions": {
+            "user_chars": 22863,
+            "shared_chars": 21998,
+            "tail_chars": 599,
+            "tail_evidence_items": 3,
+            "typical_tokens": 5717,
+            "conservative_tokens": 7687
+          },
+          "synthesis": {
+            "user_chars": 22583,
+            "shared_chars": 21998,
+            "tail_chars": 339,
+            "tail_evidence_items": 1,
+            "typical_tokens": 5647,
+            "conservative_tokens": 7593
+          }
+        }
+      }
+    },
+    {
+      "ticker": "NVO",
+      "depth": "standard",
+      "old": {
+        "serialized_chars": 14000,
+        "full_context_chars": 55433,
+        "evidence_items_in_prompt": 11,
+        "evidence_items_total": 27,
+        "contains_facts": false,
+        "contains_metrics": false,
+        "contains_conditions": false,
+        "contains_guidance": false
+      },
+      "decomposition": {
+        "evidence_items_compared": 11,
+        "verbose_equivalent_chars": 36583,
+        "compact_shared_chars": 21836,
+        "savings_pct": 40.3,
+        "facts_verbose_chars": 14576,
+        "facts_compact_chars": 1900,
+        "conditions_verbose_chars": 7118,
+        "conditions_compact_chars": 6766,
+        "evidence_meta_verbose_chars": 3522,
+        "evidence_meta_compact_chars": 779
+      },
+      "compact": {
+        "shared_chars": 21836,
+        "shared_evidence_items": 11,
+        "max_role_tail_items": 3,
+        "evidence_covered": 14,
+        "evidence_items_total": 27,
+        "contains_facts": true,
+        "contains_metrics": true,
+        "contains_conditions": true,
+        "contains_guidance": true,
+        "roles": {
+          "business_model": {
+            "user_chars": 24408,
+            "shared_chars": 21836,
+            "tail_chars": 2315,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6103,
+            "conservative_tokens": 8202
+          },
+          "segments_and_moat": {
+            "user_chars": 23561,
+            "shared_chars": 21836,
+            "tail_chars": 1462,
+            "tail_evidence_items": 2,
+            "typical_tokens": 5891,
+            "conservative_tokens": 7919
+          },
+          "financials_management_guidance": {
+            "user_chars": 24492,
+            "shared_chars": 21836,
+            "tail_chars": 2367,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6124,
+            "conservative_tokens": 8230
+          },
+          "red_flags": {
+            "user_chars": 24789,
+            "shared_chars": 21836,
+            "tail_chars": 2706,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6198,
+            "conservative_tokens": 8329
+          },
+          "peer_discovery": {
+            "user_chars": 24461,
+            "shared_chars": 21836,
+            "tail_chars": 2368,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6116,
+            "conservative_tokens": 8219
+          },
+          "news_and_conditions": {
+            "user_chars": 24556,
+            "shared_chars": 21836,
+            "tail_chars": 2453,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6140,
+            "conservative_tokens": 8251
+          },
+          "synthesis": {
+            "user_chars": 24726,
+            "shared_chars": 21836,
+            "tail_chars": 2643,
+            "tail_evidence_items": 3,
+            "typical_tokens": 6183,
+            "conservative_tokens": 8308
+          }
+        }
+      }
+    }
+  ]
+}

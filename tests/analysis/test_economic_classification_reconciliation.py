@@ -349,7 +349,7 @@ class AIAdjudicationTests(unittest.TestCase):
         def __init__(self, payload):
             self.payload = payload
 
-        def chat_json(self, role, system, user, *, max_output_tokens=700):
+        def chat_json(self, role, system, user, *, max_output_tokens=700, **kwargs):
             return self.payload
 
     def _market(self):
@@ -443,7 +443,7 @@ class CanonicalArchetypeConsistencyTests(unittest.TestCase):
     def test_ai_cannot_assign_specialized_archetype_without_activity(self):
         class _Client:
             @staticmethod
-            def chat_json(role, system, user, *, max_output_tokens=700):
+            def chat_json(role, system, user, *, max_output_tokens=700, **kwargs):
                 return {
                     "archetype": "bank",
                     "archetype_evidence_ids": ["E1"],

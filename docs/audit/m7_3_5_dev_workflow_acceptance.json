@@ -1,0 +1,75 @@
+{
+  "milestone": "7.3.5 development-workflow acceptance",
+  "as_of": "2026-12-20T00:00:00Z",
+  "companies": {
+    "ADBE": {
+      "record_live": {
+        "ai_calls": 14,
+        "calls_avoided_local_cache": 1,
+        "input_tokens": 58276,
+        "cached_input_tokens": 22978,
+        "output_tokens": 16891,
+        "estimated_cost_eur": 0.104138,
+        "duration_seconds": 240.396,
+        "base_value_per_share": 318.852919772817,
+        "status": "complete"
+      },
+      "offline_replay": {
+        "ai_calls": 14,
+        "calls_avoided_local_cache": 13,
+        "input_tokens": 32088,
+        "cached_input_tokens": 22978,
+        "output_tokens": 10904,
+        "estimated_cost_eur": 0.0,
+        "duration_seconds": 1.78,
+        "base_value_per_share": 318.852919772817,
+        "status": "complete"
+      }
+    },
+    "NFLX": {
+      "record_live": {
+        "ai_calls": 16,
+        "calls_avoided_local_cache": 2,
+        "input_tokens": 72472,
+        "cached_input_tokens": 0,
+        "output_tokens": 23452,
+        "estimated_cost_eur": 0.135854,
+        "duration_seconds": 243.842,
+        "base_value_per_share": 35.119888890551074,
+        "status": "complete"
+      },
+      "offline_replay": {
+        "ai_calls": 16,
+        "calls_avoided_local_cache": 15,
+        "input_tokens": 47789,
+        "cached_input_tokens": 0,
+        "output_tokens": 18108,
+        "estimated_cost_eur": 0.0,
+        "duration_seconds": 1.727,
+        "base_value_per_share": 35.119888890551074,
+        "status": "complete"
+      }
+    }
+  },
+  "offline_external_calls_delta": 0,
+  "tiers_seconds": {
+    "L1_targeted_module": 0.224,
+    "L2_report_regen": 0.001,
+    "L2_isolation_valuation": 0.116,
+    "L2_redflags": 0.032,
+    "L3_offline_pipeline_ADBE": 1.78,
+    "L3_offline_pipeline_NFLX": 1.727,
+    "L4_full_suite_132_modules_parallel": 7.83
+  },
+  "changed_assumption": {
+    "base_report": "m7_2g1_nflx_deep.json",
+    "before": 38.61,
+    "revenue_growth_0.04_after": 32.31,
+    "ebit_margin_0.26_after": 35.24
+  },
+  "ai_cache_check": {
+    "identical_request_hit": true,
+    "changed_prompt_miss": true,
+    "key_covers_output_limit": true
+  }
+}
