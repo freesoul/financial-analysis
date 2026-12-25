@@ -195,9 +195,16 @@ def build_structured_guidance(
     ledger_rows = {row.get("commitment_id"): row for row in ledger.get("commitments") or []}
     flattened = [_flatten_commitment(commitment, ledger_rows.get(commitment.get("commitment_id"))) for commitment in raw]
 
+    fiscal_year_end_month = _fiscal_year_end_month_from_analysis(analysis)
+    cutoff = _iso_date(as_of)
+    _supersede_expired_with_actuals(
+        flattened,
+        analysis,
+        fiscal_year_end_month=fiscal_year_end_month,
+        cutoff=cutoff,
+    )
     accuracy = _historical_accuracy(ledger, flattened)
     credibility = _credibility(accuracy)
-    fiscal_year_end_month = _fiscal_year_end_month_from_analysis(analysis)
     forward = _nearest_forward_by_metric(flattened, as_of=as_of, fiscal_year_end_month=fiscal_year_end_month)
     history_latest = _history_latest_period_end(analysis)
     effective_currency = _effective_currency(analysis, currency, raw)
@@ -215,6 +222,11 @@ def build_structured_guidance(
     if unevaluated > 0:
         limitations.append(
             f"{unevaluated} commitment(s) were not evaluated against a realised actual (pending period, missing like-for-like actual, or incompatible definition) and are excluded from the hit rate"
+        )
+    superseded = sum(1 for item in flattened if item.get("superseded_by_actual"))
+    if superseded:
+        limitations.append(
+            f"{superseded} commitment(s) were superseded by compatible reported actuals and are excluded from forward guidance anchors"
         )
     abandoned = sum(1 for item in flattened if item["abandoned"])
     if abandoned:
@@ -295,6 +307,9 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "external_shock": bool(commitment.get("external_shock")),
         "definition_changed": bool(commitment.get("definition_changed")),
         "abandoned": bool(commitment.get("abandoned")),
+        "superseded_by_actual": bool(commitment.get("superseded_by_actual") or (ledger_row or {}).get("superseded_by_actual")),
+        "superseded_reason": commitment.get("superseded_reason") or (ledger_row or {}).get("superseded_reason"),
+        "period_ended": bool(commitment.get("period_ended")),
         "source_evidence_ids": source_ids,
     }
 
@@ -309,16 +324,16 @@ def _commitment_status(commitment: dict, ledger_row: dict | None) -> str:
 
 def _historical_accuracy(ledger: dict, flattened: list[dict]) -> dict:
     counts = ledger.get("counts") or {}
-    evaluated = int(counts.get("evaluated") or 0)
-    hits = int(counts.get("hits") or 0)
     evaluated_ids = [item["commitment_id"] for item in flattened if item["status"] in {"met", "missed"}]
+    evaluated = len(evaluated_ids)
+    hits = sum(1 for item in flattened if item["status"] == "met")
     return {
         "eligible": int(counts.get("total") or 0),
         "minimum_evaluated_for_credibility": MIN_EVALUATED_FOR_CREDIBILITY,
         "evaluated": evaluated,
         "hits": hits,
         "misses": max(0, evaluated - hits),
-        "hit_rate": ledger.get("hit_rate"),
+        "hit_rate": (hits / evaluated) if evaluated else None,
         "directionally_correct": int(counts.get("directional_hits") or 0),
         "directional_accuracy": ledger.get("directional_accuracy"),
         "optimism_rate": ledger.get("optimism_rate"),
@@ -355,6 +370,123 @@ def _fiscal_year_end_month_from_analysis(analysis: dict | None) -> int | None:
             if 1 <= month <= 12:
                 return month
     return None
+
+
+
+
+def _fiscal_period_end(year: int, kind: str, quarter: int, fiscal_year_end_month: int | None) -> date:
+    """Return an approximate fiscal period end date respecting the issuer's fiscal calendar."""
+    fye_month = fiscal_year_end_month or 12
+    fy_end_year = year + (1 if fye_month <= 2 else 0)
+    months = fy_end_year * 12 + (fye_month - 1)
+    if kind == "Q":
+        months -= (4 - quarter) * 3
+    end_year, end_month_index = divmod(months, 12)
+    end_month = end_month_index + 1
+    return date(end_year, end_month, monthrange(end_year, end_month)[1])
+
+
+def _quarter_label_for_date(value, *, fiscal_year_end_month: int | None) -> str | None:
+    parsed = _iso_date(value)
+    if parsed is None:
+        return None
+    fye_month = fiscal_year_end_month or 12
+    fiscal_year = parsed.year if parsed.month <= fye_month else parsed.year + 1
+    for quarter in (4, 3, 2, 1):
+        end = _fiscal_period_end(fiscal_year, "Q", quarter, fiscal_year_end_month)
+        if abs((parsed - end).days) <= 20:
+            return f"Q{quarter}{fiscal_year}"
+    return None
+
+
+def _fiscal_year_label_for_date(value, *, fiscal_year_end_month: int | None) -> str | None:
+    parsed = _iso_date(value)
+    if parsed is None:
+        return None
+    fye_month = fiscal_year_end_month or 12
+    fiscal_year = parsed.year if parsed.month <= fye_month else parsed.year + 1
+    end = _fiscal_period_end(fiscal_year, "FY", 4, fiscal_year_end_month)
+    if abs((parsed - end).days) <= 20:
+        return f"FY{fiscal_year}"
+    return None
+
+
+def _supersede_expired_with_actuals(
+    flattened: list[dict],
+    analysis: dict | None,
+    *,
+    fiscal_year_end_month: int | None,
+    cutoff: date | None,
+) -> None:
+    """Mark ended guidance superseded when compatible actuals are available.
+
+    Uses parsed earnings-release preliminary quarter/full-year actuals (revenue, operating income,
+    net income and diluted share count). Only matching metric/period/basis/unit observations are
+    compared; otherwise the commitment remains pending and expiry is recorded explicitly.
+    """
+    financial_package = (analysis or {}).get("financial_package") if isinstance(analysis, dict) else None
+    if not isinstance(financial_package, dict):
+        return
+    quality = financial_package.get("financial_data_quality") or {}
+    prelim = quality.get("earnings_release_preliminary") or {}
+    latest_quarter = prelim.get("latest_quarter") or {}
+    ttm = prelim.get("ttm") or {}
+    quarter_label = _quarter_label_for_date(latest_quarter.get("date"), fiscal_year_end_month=fiscal_year_end_month)
+    annual_label = _fiscal_year_label_for_date(ttm.get("period_end"), fiscal_year_end_month=fiscal_year_end_month)
+    metric_map = {
+        "revenue": "revenue_m",
+        "operating_income": "operating_income_m",
+        "net_income": "net_income_m",
+        "diluted_share_count": "diluted_shares_m",
+    }
+    actuals_by_period: dict[str, dict[str, tuple[float, str]]] = {}
+    for period, source, source_name in (
+        (quarter_label, latest_quarter, "latest_earnings_release_quarter"),
+        (annual_label, ttm, "latest_earnings_release_full_year"),
+    ):
+        if not period:
+            continue
+        values: dict[str, tuple[float, str]] = {}
+        for metric, field in metric_map.items():
+            raw = source.get(field)
+            if isinstance(raw, (int, float)):
+                values[metric] = (float(raw), source_name)
+        if values:
+            actuals_by_period[period] = values
+
+    for item in flattened:
+        period = item.get("period")
+        parsed_period = _parse_period(period)
+        if parsed_period is not None and cutoff is not None:
+            kind, year, quarter = parsed_period
+            item["period_ended"] = _fiscal_period_end(year, kind, quarter, fiscal_year_end_month) <= cutoff
+        actual_row = actuals_by_period.get(period, {})
+        metric = item.get("metric")
+        if metric not in actual_row:
+            if item.get("period_ended") and item.get("status") == "pending":
+                item["superseded_reason"] = item.get("superseded_reason") or "period_ended_no_compatible_actual"
+            continue
+        actual_value, source = actual_row[metric]
+        low, high = item.get("low"), item.get("high")
+        basis_ok = normalise_accounting_basis(item.get("accounting_basis")) in {None, "reported"}
+        unit_ok = str(item.get("unit") or "").lower() in {"m", "million", "millions", "usd_m", ""} or metric == "diluted_share_count"
+        if not (basis_ok and unit_ok):
+            item["superseded_reason"] = "period_ended_actual_incompatible_basis_or_unit"
+            continue
+        if low is not None and high is not None:
+            hit = float(low) - 1e-6 <= actual_value <= float(high) + 1e-6
+        elif item.get("midpoint") is not None:
+            mid = float(item["midpoint"])
+            hit = abs(actual_value - mid) <= max(abs(mid) * 0.01, 1e-6)
+        else:
+            hit = None
+        if hit is not None and item.get("status") not in {"met", "missed"}:
+            item["status"] = "met" if hit else "missed"
+        item["actual"] = actual_value
+        item["actual_period"] = period
+        item["actual_source"] = source
+        item["superseded_by_actual"] = True
+        item["superseded_reason"] = "period_ended_and_compatible_actual_available"
 
 
 def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str, fiscal_year_end_month: int | None = None) -> dict:
@@ -997,9 +1129,9 @@ def _period_is_forward(period, *, cutoff: date | None, fiscal_year_end_month: in
     if parsed is None or cutoff is None:
         return True
     kind, year, quarter = parsed
+    if fiscal_year_end_month is not None:
+        return _fiscal_period_end(year, kind, quarter if kind == "Q" else 4, fiscal_year_end_month) > cutoff
     if kind == "FY":
-        if fiscal_year_end_month is not None:
-            return _month_end(year, fiscal_year_end_month) > cutoff
         return year >= cutoff.year
     return _month_end(year, quarter * 3) > cutoff
 

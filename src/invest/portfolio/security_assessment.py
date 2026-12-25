@@ -251,6 +251,11 @@ def build_security_assessment(
     # ``eligibility`` is authoritative for the current analysis; fall back to the valuation block
     # itself for statements-only or conditional records that omit an eligibility section.
     valuation_available = bool(eligibility.get("valuation_available")) or valuation.get("base_value_per_share") is not None
+    valuation_withheld = bool(
+        (analysis.get("publication") or {}).get("authoritative_valuation_fields_withheld")
+        or eligibility.get("point_estimate_publishable") is False
+    )
+    diagnostic_base = (analysis.get("diagnostic_valuation") or {}).get("base_value_per_share")
     components = {
         "listing_price": _component(
             AVAILABLE if market.get("price") is not None else UNAVAILABLE,
@@ -259,13 +264,25 @@ def build_security_assessment(
             as_of=analysis.get("as_of"),
             source="company_research_market_price" if market.get("price") is not None else None,
         ),
-        "intrinsic_valuation": _component(
-            AVAILABLE if valuation_available and valuation.get("base_value_per_share") is not None else UNAVAILABLE,
-            base_value_per_share=valuation.get("base_value_per_share"),
-            conditional=bool(eligibility.get("conditional_valuation")),
-            valuation_status=valuation.get("valuation_status"),
-            unresolved_claims=valuation.get("unresolved_claims"),
-            missing_information=(analysis.get("valuation", {}) or {}).get("missing_information"),
+        "intrinsic_valuation": (
+            _component(
+                UNAVAILABLE,
+                reason="diagnostic_valuation_only_not_publishable",
+                diagnostic_value_per_share=diagnostic_base,
+                publication_status="withheld_authoritative_point_estimate",
+                conditional=bool(eligibility.get("conditional_valuation")),
+                unresolved_claims=valuation.get("unresolved_claims"),
+                missing_information=(analysis.get("valuation", {}) or {}).get("missing_information"),
+            )
+            if valuation_withheld
+            else _component(
+                AVAILABLE if valuation_available and valuation.get("base_value_per_share") is not None else UNAVAILABLE,
+                base_value_per_share=valuation.get("base_value_per_share"),
+                conditional=bool(eligibility.get("conditional_valuation")),
+                valuation_status=valuation.get("valuation_status"),
+                unresolved_claims=valuation.get("unresolved_claims"),
+                missing_information=(analysis.get("valuation", {}) or {}).get("missing_information"),
+            )
         ),
         "valuation_uncertainty": _component(
             AVAILABLE if valuation else UNAVAILABLE,
@@ -319,7 +336,7 @@ def build_security_assessment(
     listings = []
     for position in listing_positions:
         price = _num(position.get("market_price"))
-        base_value = _num(valuation.get("base_value_per_share"))
+        base_value = None if valuation_withheld else _num(valuation.get("base_value_per_share"))
         listings.append(
             {
                 "lot_id": position.get("lot_id"),
@@ -336,7 +353,12 @@ def build_security_assessment(
                 "adr_ratio": position.get("adr_ratio"),
                 "valuation_currency": valuation.get("valuation_currency"),
                 "price_vs_intrinsic_pct": ((base_value / price - 1.0) if base_value and price else None),
-                "note": "Listing-specific price/currency/adr ratio preserved; issuer research reused.",
+                "valuation_comparison_withheld": valuation_withheld,
+                "note": (
+                    "Intrinsic valuation comparison withheld: diagnostic valuation is not publishable."
+                    if valuation_withheld
+                    else "Listing-specific price/currency/adr ratio preserved; issuer research reused."
+                ),
             }
         )
     return {

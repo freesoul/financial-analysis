@@ -288,6 +288,37 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
     if raw_shares is None:
         raise ValidationError(f"verified share count missing for {cid}")
     shares = _finite(raw_shares, "shares") / share_ratio
+    shares_outstanding = actuals.get("shares_outstanding")
+    share_basis = str(actuals.get("share_basis") or ("diluted_weighted_average" if actuals.get("diluted_shares") is not None else "shares_outstanding"))
+    bridge_input = dict(actuals.get("share_count_bridge") or {})
+    share_count_bridge = {
+        **bridge_input,
+        "valuation_denominator_shares": shares,
+        "denominator_basis": share_basis,
+        "shares_outstanding_period_end": shares_outstanding,
+        "period_alignment": (
+            "latest reported diluted weighted-average share count is used for the current valuation denominator; "
+            "a stale prior-year weighted average is not substituted for it"
+            if "diluted" in share_basis
+            else "shares outstanding used as current denomination basis"
+        ),
+        "subsequent_evidence_backed_targets": list(bridge_input.get("subsequent_evidence_backed_targets") or []),
+        "buyback_double_count_policy": (
+            "Negative net share-count changes from buybacks are not applied to the valuation denominator unless buyback cash outflow "
+            "is explicitly modeled/deducted; positive dilution is applied only when SBC is added back to FCFF."
+        ),
+    }
+    current_diluted = actuals.get("diluted_shares")
+    if (
+        shares_outstanding is not None
+        and current_diluted is not None
+        and abs(float(shares_outstanding) - float(current_diluted)) / max(float(current_diluted), 1e-9) > 0.02
+    ):
+        notes.append(
+            f"Share-count basis: valuation uses {shares:.3f}m current diluted weighted-average shares; period-end shares outstanding are "
+            f"{float(shares_outstanding):.3f}m. Weighted-average diluted and period-end basic counts are not interchangeable; current count is used "
+            "and future buyback targets are not applied without modeled buyback cash outflow."
+        )
     if share_ratio != 1.0:
         notes.append(f"{int(share_ratio) if share_ratio.is_integer() else share_ratio} ordinary shares per listed security/ADR; share count converted to {shares:.3f}m.")
     market_cap = price * shares
@@ -304,6 +335,7 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
         "price": price,
         "price_currency": price_currency,
         "shares": shares,
+        "share_count_bridge": share_count_bridge,
         "market_cap": market_cap,
         "market_cap_provider": market.get("market_cap"),
         "market_source": market,

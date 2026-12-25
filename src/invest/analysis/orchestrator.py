@@ -467,36 +467,138 @@ def _is_specialized_archetype(archetype: str) -> bool:
 
 
 def _apply_publication_gate(result: dict) -> dict:
-    """Withhold authoritative point-estimate publication when eligibility is not publishable.
+    """Withhold authoritative headline valuation fields when the point estimate is not publishable.
 
-    Eligibility computes the full state model late in the pipeline; this gate ensures the
-    published field and analysis status cannot contradict ``point_estimate_publishable``.
-    Diagnostic values remain visible via ``base_value_per_share_conditional``.
+    The full calculation remains available under ``diagnostic_valuation`` with explicit reasons and
+    limitations. Headline fields (base value, upside/downside, investment attractiveness, valuation
+    ranges/scenarios and internal-vs-external comparison) are masked consistently for JSON, Markdown
+    and downstream consumers when ``eligibility.point_estimate_publishable`` is false.
     """
     eligibility = result.get("eligibility") or {}
+    valuation = result.get("valuation") if isinstance(result.get("valuation"), dict) else {}
+    model = result.get("valuation_model") if isinstance(result.get("valuation_model"), dict) else {}
+    publishable = eligibility.get("point_estimate_publishable")
     published = result.get("base_value_per_share_published")
-    if eligibility.get("point_estimate_publishable") is False and published is not None:
+    has_diagnostic_calc = (
+        valuation.get("base_value_per_share") is not None
+        or result.get("base_value_per_share_conditional") is not None
+        or bool(result.get("diagnostic_valuation"))
+    )
+    withheld = publishable is False
+    if publishable is None:
+        # Fixtures/tests without the full eligibility state: respect the legacy publication flag.
+        withheld = (not result.get("point_estimate_justified", True)) and (published is None) and has_diagnostic_calc
+    result["publication"] = {
+        "point_estimate_publishable": bool(publishable) if publishable is not None else not withheld,
+        "authoritative_valuation_fields_withheld": bool(withheld),
+        "diagnostic_valuation_available": bool(withheld and has_diagnostic_calc),
+        "basis": "eligibility.point_estimate_publishable and analysis_status publication gate",
+    }
+    if not withheld:
+        result["publication"]["reason"] = None
+        return result
+    if not has_diagnostic_calc:
+        # No computed value exists (e.g. explicit refusal): preserve refusal semantics and clear
+        # any residual headline fields.
         result["base_value_per_share_published"] = None
         result["point_estimate_justified"] = False
-        reasons = list(result.get("point_estimate_refusal_reasons") or [])
-        for blocker in eligibility.get("analytical_blockers") or []:
-            if blocker not in reasons:
-                reasons.append(blocker)
-        if eligibility.get("conditional_valuation") and "conditional_valuation_not_publishable_as_point_estimate" not in reasons:
-            reasons.append("conditional_valuation_not_publishable_as_point_estimate")
-        if not eligibility.get("valuation_financially_defensible") and "valuation_not_financially_defensible" not in reasons:
-            reasons.append("valuation_not_financially_defensible")
-        result["point_estimate_refusal_reasons"] = reasons
-        status = dict(result.get("analysis_status") or {})
-        status["status"] = "conditional_valuation"
-        status["label"] = "Conditional / diagnostic valuation"
-        status["reason"] = (
-            "valuation was mathematically computed but is not publishable as an authoritative point estimate: "
-            + "; ".join(reasons[:5])
-        )
-        result["analysis_status"] = status
-    return result
+        result["publication"]["reason"] = "valuation_refused_or_unavailable"
+        return result
 
+    reasons = list(result.get("point_estimate_refusal_reasons") or [])
+    for blocker in eligibility.get("analytical_blockers") or []:
+        if blocker not in reasons:
+            reasons.append(blocker)
+    if eligibility.get("conditional_valuation") and "conditional_valuation_not_publishable_as_point_estimate" not in reasons:
+        reasons.append("conditional_valuation_not_publishable_as_point_estimate")
+    if eligibility.get("valuation_financially_defensible") is False and "valuation_not_financially_defensible" not in reasons:
+        reasons.append("valuation_not_financially_defensible")
+    if eligibility.get("forecast_economically_supported") is False and "forecast_not_economically_supported" not in reasons:
+        reasons.append("forecast_not_economically_supported")
+    if not reasons:
+        reasons.append("point_estimate_not_publishable_by_eligibility")
+    result["point_estimate_refusal_reasons"] = reasons
+    limitations = [str(item) for item in (eligibility.get("analytical_blockers") or [])]
+    if eligibility.get("conditional_valuation"):
+        limitations.append("conditional_valuation")
+    if eligibility.get("manual_review_required"):
+        limitations.append("manual_review_required")
+
+    if not isinstance(result.get("diagnostic_valuation"), dict):
+        result["diagnostic_valuation"] = {
+            "label": "Diagnostic valuation only — not publishable as an authoritative point estimate",
+            "base_value_per_share": valuation.get("base_value_per_share"),
+            "base_value_per_share_conditional": result.get("base_value_per_share_conditional"),
+            "base_upside_downside_pct": valuation.get("base_upside_downside_pct"),
+            "valuation_range": copy.deepcopy(model.get("valuation_range")),
+            "scenarios": copy.deepcopy(model.get("scenarios")),
+            "methods": copy.deepcopy(valuation.get("methods")),
+            "investment_attractiveness": copy.deepcopy(model.get("investment_attractiveness")),
+            "external_comparison": copy.deepcopy((result.get("external_analyst_comparison") or {}).get("comparison")),
+        }
+    diagnostic = result["diagnostic_valuation"]
+    diagnostic.update(
+        {
+            "available": True,
+            "currency": valuation.get("valuation_currency") or (result.get("profile") or {}).get("valuation_currency"),
+            "reasons": reasons,
+            "limitations": limitations,
+            "authoritative_publication": False,
+            "note": (
+                "These are diagnostic calculations only. They are not an authoritative point estimate, "
+                "are not eligible for valuation-driven allocation, and must not be presented as published "
+                "intrinsic value or investment attractiveness."
+            ),
+        }
+    )
+
+    result["base_value_per_share_published"] = None
+    result["point_estimate_justified"] = False
+    result["base_value_per_share_conditional"] = result.get("base_value_per_share_conditional", valuation.get("base_value_per_share"))
+    valuation["base_value_per_share"] = None
+    valuation["base_upside_downside_pct"] = None
+    valuation["publication_status"] = "diagnostic_only_not_publishable"
+    valuation["diagnostic_only"] = True
+    valuation["diagnostic_reference"] = "diagnostic_valuation"
+    model["valuation_range"] = None
+    attractiveness = dict(model.get("investment_attractiveness") or {})
+    if attractiveness:
+        for key in ("base_upside_downside_pct", "bear_upside_downside_pct", "bull_upside_downside_pct", "internal_vs_external_pct"):
+            attractiveness[key] = None
+        attractiveness["withheld"] = True
+        attractiveness["diagnostic_reference"] = "diagnostic_valuation.investment_attractiveness"
+        attractiveness["note"] = (
+            "Investment attractiveness and upside/downside are withheld because the point estimate is not publishable; "
+            "diagnostic calculations remain under diagnostic_valuation."
+        )
+        model["investment_attractiveness"] = attractiveness
+    scenarios = model.get("scenarios")
+    if isinstance(scenarios, dict):
+        for sid, row in scenarios.items():
+            if not isinstance(row, dict):
+                continue
+            row["diagnostic_only"] = True
+            row["diagnostic_reference"] = f"diagnostic_valuation.scenarios.{sid}"
+            for key in ("value_per_share", "upside_downside_pct", "value_change_vs_base_per_share"):
+                row[key] = None
+    comparison = (result.get("external_analyst_comparison") or {}).get("comparison")
+    if isinstance(comparison, dict) and isinstance(comparison.get("difference"), dict):
+        diff = comparison["difference"]
+        for key in ("internal_value_per_share", "internal_vs_external_pct", "difference_per_share", "direction"):
+            diff[key] = None
+        diff["internal_comparison_withheld"] = True
+        diff["withheld_reason"] = "internal valuation is diagnostic only and not publishable"
+    status = dict(result.get("analysis_status") or {})
+    status["status"] = "conditional_valuation"
+    status["label"] = "Conditional / diagnostic valuation"
+    status["reason"] = (
+        "valuation was mathematically computed but is not publishable as an authoritative point estimate: "
+        + "; ".join(reasons[:5])
+    )
+    result["analysis_status"] = status
+    result["publication"]["reason"] = "; ".join(reasons[:5])
+    result["publication"]["diagnostic_reference"] = "diagnostic_valuation"
+    return result
 
 def _issuer_domicile_from_evidence(evidence: list[dict]) -> dict | None:
     """Extract issuer domicile from primary filing text, not the listing venue.
@@ -1936,6 +2038,38 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         currency=profile.get("reporting_currency"),
         subject_id=company_id,
     )
+    share_targets = []
+    for commitment in structured_guidance.get("commitments") or []:
+        if commitment.get("metric") not in {"diluted_share_count", "shares_outstanding"}:
+            continue
+        if commitment.get("superseded_by_actual"):
+            continue
+        share_targets.append(
+            {
+                "period": commitment.get("period"),
+                "low": commitment.get("low"),
+                "high": commitment.get("high"),
+                "midpoint": commitment.get("midpoint"),
+                "unit": commitment.get("unit"),
+                "published": commitment.get("published"),
+                "evidence_ids": commitment.get("source_evidence_ids") or [],
+                "status": commitment.get("status"),
+                "applied_to_valuation_denominator": False,
+                "reason": (
+                    "evidence-backed forward share-count target recorded but not applied to the current per-share denominator: "
+                    "future reductions require buyback cash outflow; applying them without deducting that outflow would double-count "
+                    "the buyback benefit, and applying a current point-in-time count inconsistently with weighted-average periods is forbidden"
+                ),
+            }
+        )
+    share_bridge = dict(profile.get("share_count_bridge") or {})
+    share_bridge["subsequent_evidence_backed_targets"] = share_targets
+    share_bridge["subsequent_targets_applied_to_valuation"] = False
+    share_bridge["buyback_double_count_policy"] = (
+        "Negative net share changes (buybacks) are not applied to the valuation denominator unless buyback cash outflow is explicitly "
+        "modeled/deducted; positive dilution is applied only when SBC is added back to FCFF."
+    )
+    profile["share_count_bridge"] = share_bridge
     guidance_hints = guidance_assumption_hints(structured_guidance)
     structured_guidance["hint_block"] = {
         "available": guidance_hints.get("available"),
@@ -2402,6 +2536,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "fx_translation": financial_package["fx_translation"],
         "ads_ratio_estimate": ads,
         "profile": profile,
+        "share_count_bridge": profile.get("share_count_bridge"),
         "claims": profile["claims"],
         "claim_bounds": claims_bounds,
         "point_estimate_justified": point_estimate_justified,

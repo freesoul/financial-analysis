@@ -1609,6 +1609,28 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             result["units_assumed_millions"] = statement_local
             rejection_reason = rejection_reason or ("unit_ambiguous" if statement_local else "unit_not_statement_local")
             continue
+        share_patterns = [
+            r"Shares used to compute diluted net income per share",
+            r"Diluted weighted[- ]average shares(?: outstanding)?",
+        ]
+        share_row = _extract_6k_row(text, share_patterns, annual_end=annual_end, filing_date=filing_date)
+        if share_row is not None and (share_row.get("duration") != revenue.get("duration") or share_row.get("period_end") != period_end):
+            share_row = None
+        latest_quarter_shares = (
+            float(share_row["current_q"]) * scale
+            if share_row is not None and share_row.get("current_q") is not None and share_row.get("has_ytd") == expected_has_ytd
+            else None
+        )
+        annual_diluted_shares = (
+            float(share_row["current_ytd"]) * scale
+            if share_row is not None and use_annual and share_row.get("current_ytd") is not None
+            else None
+        )
+        prior_year_diluted_shares = (
+            float(share_row["prior_ytd"]) * scale
+            if share_row is not None and use_annual and share_row.get("prior_ytd") is not None
+            else None
+        )
         if use_annual:
             ttm_revenue = float(revenue["current_ytd"]) * scale
             ttm_operating = float(operating["current_ytd"]) * scale
@@ -1688,6 +1710,7 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "prior_year_net_income_m": float(net_income["prior_q"]) * scale if net_income is not None else None,
             "revenue_yoy": _ratio(float(revenue["current_q"]) - float(revenue["prior_q"]), float(revenue["prior_q"])),
             "operating_income_yoy": _ratio(float(operating["current_q"]) - float(operating["prior_q"]), float(operating["prior_q"])),
+            "diluted_shares_m": latest_quarter_shares,
         }
         reconciliation = []
         material_metrics = []
@@ -1725,7 +1748,16 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "ytd_prior": ytd_prior,
             "quarter_current": quarter_current,
             "quarter_prior": quarter_prior,
+            "diluted_shares_m": annual_diluted_shares,
         }
+        share_count_bridge = {
+            "latest_quarter_diluted_shares_m": latest_quarter_shares,
+            "annual_diluted_shares_m": annual_diluted_shares,
+            "prior_year_diluted_shares_m": prior_year_diluted_shares,
+            "period_end": period_end.isoformat(),
+            "basis": "diluted_weighted_average",
+            "source": "earnings_release_diluted_share_row",
+        } if (latest_quarter_shares is not None or annual_diluted_shares is not None) else None
         cash_flow = rows.get("operating_cash_flow")
         if cash_flow is not None and (cash_flow.get("duration") != revenue["duration"] or cash_flow.get("period_end") != period_end):
             # A cash-flow row from a different statement period cannot be bridged with this income statement.
@@ -1746,6 +1778,7 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "available": True,
             "latest_quarter": latest_quarter,
             "ttm": ttm,
+            "share_count_bridge": share_count_bridge,
             "reconciliation": reconciliation,
             "material_discrepancy": bool(material_metrics),
             "material_metrics": material_metrics,
@@ -2242,6 +2275,23 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                 actuals["operating_cash_flow"] = preliminary_ttm["operating_cash_flow_m"]
                 metric_periods["operating_cash_flow"] = "annual_preliminary" if preliminary_is_annual else "ttm_preliminary"
                 bridged_metrics.append("operating_cash_flow")
+            share_bridge = earnings_release_preliminary.get("share_count_bridge") or {}
+            if share_bridge.get("annual_diluted_shares_m") is not None:
+                prior_share_count = actuals.get("diluted_shares")
+                actuals["diluted_shares"] = share_bridge["annual_diluted_shares_m"]
+                actuals["share_basis"] = "diluted_weighted_average_from_earnings_release"
+                actuals["share_count_bridge"] = {
+                    **share_bridge,
+                    "prior_diluted_shares": prior_share_count,
+                    "shares_outstanding": actuals.get("shares_outstanding"),
+                    "valuation_denominator_policy": (
+                        "Current latest-period diluted weighted-average shares replace a stale prior-year weighted average. "
+                        "Future share-count guidance is not applied to the denominator because buyback cash outflow is not "
+                        "subtracted from FCFF; this avoids double-counting buyback benefits."
+                    ),
+                }
+                metric_periods["diluted_shares"] = "annual_preliminary"
+                bridged_metrics.append("diluted_shares")
             if preliminary_is_annual:
                 # A fourth-quarter release reporting the completed fiscal year becomes the latest
                 # annual history row so forecast base-period alignment and historical ratios use
@@ -2254,6 +2304,8 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
                     new_metrics["net_income"] = preliminary_ttm["net_income_m"]
                 if preliminary_ttm.get("operating_cash_flow_m") is not None:
                     new_metrics["operating_cash_flow"] = preliminary_ttm["operating_cash_flow_m"]
+                if share_bridge.get("annual_diluted_shares_m") is not None:
+                    new_metrics["diluted_shares"] = share_bridge["annual_diluted_shares_m"]
                 history = [row for row in history if str(row.get("period_end") or "")[:10] != preliminary_period_end]
                 history.append(
                     {

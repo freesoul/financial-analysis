@@ -272,6 +272,27 @@ def _path_text(values, rate=False, limit=7) -> str:
     return ", ".join(rendered) + suffix
 
 
+def _publication_withheld(result: dict) -> bool:
+    """Whether authoritative headline valuation fields are withheld as diagnostic-only."""
+    publication = result.get("publication") or {}
+    if publication.get("authoritative_valuation_fields_withheld"):
+        return True
+    eligibility = result.get("eligibility") or {}
+    if eligibility.get("point_estimate_publishable") is False:
+        return True
+    return bool(result.get("diagnostic_valuation")) and result.get("base_value_per_share_published") is None
+
+
+def _diagnostic_value(result: dict, *path):
+    """Return a diagnostic-only field from diagnostic_valuation (never authoritative)."""
+    current = result.get("diagnostic_valuation") or {}
+    for key in path:
+        if not isinstance(current, dict):
+            return None
+        current = current.get(key)
+    return current
+
+
 def render_company_report(result: dict) -> str:  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     """Render one company's complete investment research report as Markdown text."""
     ticker = result.get("ticker")
@@ -292,10 +313,13 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     frozen = result.get("frozen_valuation") or {}
     horizon = int(result.get("horizon_years") or 5)
     lines = [f"# Investment Research Report — {identity.get('name') or ticker} ({ticker})", ""]
+    valuation_withheld = _publication_withheld(result)
+    base_headline = "withheld (diagnostic only)" if valuation_withheld else _fmt(result.get("base_value_per_share_published"), 2)
+    upside_headline = "withheld (diagnostic only)" if valuation_withheld else _pct(valuation.get("base_upside_downside_pct"))
     lines.append(
         f"**As of:** {result.get('as_of')} | **Price:** {_fmt(market.get('price'), 2)} {market.get('price_currency')} | "
         f"**Valuation currency:** {result.get('profile', {}).get('valuation_currency')} | **Base intrinsic value:** "
-        f"{_fmt(result.get('base_value_per_share_published'), 2)} | **Upside/(downside):** {_pct(valuation.get('base_upside_downside_pct'))} | "
+        f"{base_headline} | **Upside/(downside):** {upside_headline} | "
         f"**Confidence:** {confidence.get('confidence_label')}"
     )
     lines.append(
@@ -331,8 +355,13 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             f"Plausible value range: {_range_text}."
         )
     else:
+        diagnostic_base = _num_or_none(_diagnostic_value(result, "base_value_per_share"))
+        if diagnostic_base is None:
+            diagnostic_base = _num_or_none(result.get("base_value_per_share_conditional"))
         lines.append(
-            f"**Point estimate refused:** {_readable_list(result.get('point_estimate_refusal_reasons'), limit=5)}; conditional analytic value {_fmt(_num_or_none(result.get('base_value_per_share_conditional')), 2)} is withheld from publication pending bounded data."
+            f"**Authoritative point estimate withheld:** {_readable_list(result.get('point_estimate_refusal_reasons'), limit=5)}; "
+            f"diagnostic-only calculation {_fmt(diagnostic_base, 2)} is not published as intrinsic value, upside/downside or investment attractiveness "
+            "and is not eligible for valuation-driven allocation."
         )
     if synthesis:
         lines.extend(synthesis)
@@ -1306,7 +1335,13 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
 
     # Scenarios and sensitivity (dependency/overlay reconciliation in the audit lines)
     lines.append("## Scenario and sensitivity analysis")
-    scenario_rows = _d(model.get("scenarios") or _d(valuation).get("scenarios"))
+    if valuation_withheld:
+        lines.append("- Diagnostic-only scenario values: authoritative scenario valuation comparisons are withheld; values below are not publishable.")
+    scenario_rows = _d(
+        model.get("scenarios")
+        or _d(valuation).get("scenarios")
+        or (_diagnostic_value(result, "scenarios") if valuation_withheld else None)
+    )
     scenario_audit = _d(valuation.get("scenario_audit") or _d(model.get("scenario_audit")))
     if scenario_rows:
         for sid, row in scenario_rows.items():
@@ -1353,8 +1388,22 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     lines.append("")
 
     # Independent valuation
-    lines.append("## Independent valuation ranges and methods")
-    vr = _d(model.get("valuation_range") or _d(valuation).get("valuation_range"))
+    valuation_withheld = _publication_withheld(result)
+    if valuation_withheld:
+        lines.append("## Diagnostic valuation calculations — not publishable as authoritative")
+        lines.append(
+            f"- Authoritative point estimate withheld: {_readable_list(result.get('point_estimate_refusal_reasons'), limit=5)}. "
+            "The calculations, ranges and scenarios below are diagnostic only; they must not be presented as authoritative intrinsic value, upside/downside or investment attractiveness."
+        )
+    else:
+        lines.append("## Independent valuation ranges and methods")
+    vr = _d(
+        model.get("valuation_range")
+        or _d(valuation).get("valuation_range")
+        or (_diagnostic_value(result, "valuation_range") if valuation_withheld else None)
+    )
+    if valuation_withheld:
+        lines.append("- Diagnostic scenario/method range (not publishable as authoritative):")
     lines.append(f"- Scenario/method range: low {_fmt(_num_or_none(vr.get('low')), 2)}, base {_fmt(_num_or_none(vr.get('base')), 2)}, high {_fmt(_num_or_none(vr.get('high')), 2)}; basis: {_truncate(_readable_item(vr.get('basis')), 220)}.")
     sens = _d(vr.get("sensitivity_range"))
     if sens.get("low") is not None:
@@ -1460,9 +1509,16 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
     availability = _first_present([external, _d(external.get("comparison"))], "availability", "status", "available")
     if availability is not None:
         lines.append(f"- External-data availability: {_truncate(_readable_item(availability), 200)}.")
-    lines.append(
-        f"- External target consensus {_fmt(_num_or_none(external_diff.get('external_target_consensus')), 2)}; internal vs external {_pct(external_diff.get('internal_vs_external_pct'))}; external grades consensus {_readable_item(external_diff.get('external_grades_consensus'))}."
-    )
+    if valuation_withheld:
+        lines.append(
+            f"- External target consensus {_fmt(_num_or_none(external_diff.get('external_target_consensus')), 2)}; "
+            "internal-vs-external valuation comparison withheld because the internal point estimate is diagnostic only; "
+            f"external grades consensus {_readable_item(external_diff.get('external_grades_consensus'))}."
+        )
+    else:
+        lines.append(
+            f"- External target consensus {_fmt(_num_or_none(external_diff.get('external_target_consensus')), 2)}; internal vs external {_pct(external_diff.get('internal_vs_external_pct'))}; external grades consensus {_readable_item(external_diff.get('external_grades_consensus'))}."
+        )
     raw_external = _d(external.get("raw"))
     if raw_external.get("warnings"):
         lines.append(f"- External-data warnings: {_readable_list(raw_external.get('warnings'), limit=5)}.")
@@ -1539,7 +1595,10 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
         row_payload = _d(row)
         lines.append(f"- {category}: {row_payload.get('label')} ({row_payload.get('score')}/100) — {_readable_list(row_payload.get('issues'), limit=4)}")
     lines.append(f"- Dominant uncertainty inputs: {_readable_list(confidence_payload.get('dominant_uncertainty_inputs'), limit=6)}")
-    lines.append(f"- Attractiveness note: {_readable_item(confidence_payload.get('investment_attractiveness_note'))}")
+    if valuation_withheld:
+        lines.append("- Attractiveness note: withheld — valuation-derived investment attractiveness is not publishable because the point estimate is diagnostic only.")
+    else:
+        lines.append(f"- Attractiveness note: {_readable_item(confidence_payload.get('investment_attractiveness_note'))}")
     lines.append(f"- Uncertainty interval note: {_readable_item(confidence_payload.get('uncertainty_interval_note'))}")
     ev_summary_early = _d(result.get("evidence_summary"))
     if ev_summary_early:
@@ -1705,28 +1764,38 @@ def render_comparison_table(results: list[dict]) -> str:
         valuation = r.get("valuation") or {}
         model = r.get("valuation_model") or {}
         cc = r.get("cost_of_capital") or {}
-        scenarios = model.get("scenarios") or {}
-        bear = (scenarios.get("bear") or {}).get("value_per_share")
-        bull = (scenarios.get("bull") or {}).get("value_per_share")
+        withheld = _publication_withheld(r)
+        scenarios = {} if withheld else (model.get("scenarios") or {})
+        bear = None if withheld else (scenarios.get("bear") or {}).get("value_per_share")
+        bull = None if withheld else (scenarios.get("bull") or {}).get("value_per_share")
         ext = ((r.get("external_analyst_comparison") or {}).get("comparison") or {}).get("difference") or {}
         ext_target = ext.get("external_target_consensus")
-        ext_pct = ext.get("internal_vs_external_pct")
+        ext_pct = None if withheld else ext.get("internal_vs_external_pct")
         peers = r.get("peers") or {}
         adequate = [name for name, basket in (peers.get("baskets") or {}).items() if basket.get("adequate")]
         conf = r.get("confidence") or {}
         cats = conf.get("category_assessment") or {}
         claims = r.get("claims") or {}
-        claim_status = "refused" if r.get("point_estimate_justified") is False else ("conditional" if claims.get("bridge_conditional") else "observed")
+        claim_status = (
+            "diagnostic_only_not_publishable"
+            if withheld
+            else ("refused" if r.get("point_estimate_justified") is False else ("conditional" if claims.get("bridge_conditional") else "observed"))
+        )
         eligibility = r.get("eligibility") or {}
+        base_published = r.get("base_value_per_share_published")
+        scenario_text = (
+            "withheld (diagnostic)" if withheld else f"{_fmt(bear, 2)} / {_fmt(base_published, 2)} / {_fmt(bull, 2)}"
+        )
         lines.append(
             f"| {ticker} | {r.get('identity', {}).get('name')} | {_fmt(market.get('price'), 2)} {market.get('price_currency')} | "
-            f"{_fmt(r.get('base_value_per_share_published'), 2)} | {_pct(valuation.get('base_upside_downside_pct'))} | "
-            f"{_fmt(bear, 2)} / {_fmt(r.get('base_value_per_share_published'), 2)} / {_fmt(bull, 2)} | "
+            f"{'withheld (diagnostic)' if withheld else _fmt(base_published, 2)} | "
+            f"{'withheld (diagnostic)' if withheld else _pct(valuation.get('base_upside_downside_pct'))} | "
+            f"{scenario_text} | "
             f"{_pct((cc.get('wacc') or 0) * 100 if cc.get('wacc') is not None else None)} / {_pct((cc.get('cost_of_equity') or 0) * 100 if cc.get('cost_of_equity') is not None else None)} (β {_fmt(cc.get('selected_beta'), 2)}) | "
             f"{_pct(((model.get('terminal_value_dependence') or {}).get('terminal_value_share') or 0) * 100)} | "
             f"{', '.join(f'{name}:{peers.get(chr(98) + chr(97) + chr(115) + chr(107) + chr(101) + chr(116) + chr(115)).get(name, {}).get(chr(99) + chr(111) + chr(117) + chr(110) + chr(116))}' for name in adequate) or 'inadequate'} | "
             f"{(r.get('dependencies', {}).get('coverage') or {}).get('quantitative_edges', 0)} | "
-            f"{_fmt(ext_target, 2) if ext_target is not None else 'n/a'} ({_pct(ext_pct) if ext_pct is not None else 'n/a'}) | {claim_status} | {conf.get('confidence_label')} | "
+            f"{_fmt(ext_target, 2) if ext_target is not None else 'n/a'} ({'withheld' if withheld else (_pct(ext_pct) if ext_pct is not None else 'n/a')}) | {claim_status} | {conf.get('confidence_label')} | "
             f"{(cats.get('financial_data_quality') or {}).get('label')} / {(cats.get('model_uncertainty') or {}).get('label')} / {(cats.get('company_business_risk') or {}).get('label')} | "
             f"{eligibility.get('eligible_for_portfolio_risk_analysis')} | {eligibility.get('eligible_for_valuation_driven_allocation')} | {eligibility.get('manual_review_required')} |"
         )

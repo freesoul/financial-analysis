@@ -137,6 +137,10 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     # External analyst consensus is intentionally NOT required here.
     eligible_allocation = bool(
         eligible_risk
+        and point_estimate_publishable
+        and not valuation.get("refused")
+        and not economic_failures
+        and not forecast_material_failure
         and not conditional_valuation
         and not material_claim
         and not point_refused
@@ -185,7 +189,15 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         "eligible": bool(eligible_risk and not restrictions and not conditions and not manual_review),
         "restrictions": restrictions,
         "conditions": conditions,
-        "eligible_for_valuation_driven_allocation": eligible_allocation and not manual_review,
+        "eligible_for_valuation_driven_allocation": bool(
+            eligible_allocation and point_estimate_publishable and not manual_review and not valuation.get("refused")
+        ),
+        "eligibility_invariants": {
+            "allocation_implies_point_estimate_publishable": True,
+            "refused_valuation_implies_not_publishable": True,
+            "material_economic_failure_implies_not_publishable": True,
+            "risk_analysis_independent_of_publication": True,
+        },
         "manual_review_required": bool(manual_review),
         "flags": flags_for_review,
         "basis": {
