@@ -72,6 +72,33 @@ _ACCOUNTING_ROWS = (
     ("software_amortization", r"amortization of (?:capitalized software|software|intangibles|intangible assets)"),
 )
 
+# Mirrors invest.analysis.accounting.CONTENT_*_FLAG; kept local so the extraction layer does not
+# depend on the bridge module.
+_CONTENT_OVERLAP_DA_FLAG = "content_amortization_included_in_da"
+_CONTENT_OVERLAP_CAPEX_FLAG = "content_cash_investment_excluded_from_capex"
+_DA_TOTAL_LABEL = re.compile(r"depreciation.*\b(?:and|&)\b.*amortization", re.IGNORECASE)
+_DA_COMPONENT_QUALIFIER = re.compile(r"\b(?:property|equipment|content|intangible|right-of-use|right of use)\b", re.IGNORECASE)
+_INCLUDES_CONTENT = re.compile(r"includ(?:ing|es|ed)\s+content|content\s+included", re.IGNORECASE)
+_EXCLUDES_CONTENT = re.compile(r"exclud(?:ing|es|ed)\s+content|content\s+excluded", re.IGNORECASE)
+_CAPEX_LABEL = re.compile(r"\b(?:capital expenditures?|purchases? of property|payments? for property|acquisition of property|additions to property)", re.IGNORECASE)
+
+
+def _is_da_total_label(label: str) -> bool:
+    """True only for a total D&A line, not a property/equipment/content-specific component."""
+    text = label.strip()
+    if not _DA_TOTAL_LABEL.search(text):
+        return False
+    if _INCLUDES_CONTENT.search(text):
+        return True
+    return not _DA_COMPONENT_QUALIFIER.search(text)
+
+
+def _is_capex_label(label: str) -> bool:
+    text = label.strip()
+    if _INCLUDES_CONTENT.search(text):
+        return False
+    return bool(_CAPEX_LABEL.search(text))
+
 
 class _AccountingTables(HTMLParser):
     """Keep table boundaries and cells; flattened filing text loses column associations."""
@@ -124,6 +151,9 @@ def _extract_accounting_tables(raw, annual_end: str, currency: str, locator: str
     observations = []
     for table_index, table in enumerate(parser.tables, 1):
         rows = table["rows"]
+        table_labels = [row[0].strip() for row in rows if row and row[0].strip()]
+        table_reports_da_total = any(_is_da_total_label(label) for label in table_labels)
+        table_reports_capex = any(_is_capex_label(label) for label in table_labels)
         for row_index, row in enumerate(rows):
             if len(row) < 2:
                 continue
@@ -171,6 +201,21 @@ def _extract_accounting_tables(raw, annual_end: str, currency: str, locator: str
             unit = next(iter(units)) if len(units) == 1 else None
             scale = {"thousand": 0.001, "million": 1.0, "billion": 1000.0}.get(unit)
             columns = [{"year": year, "value": value, "value_m": value * scale if scale else None} for year, value in zip(years, parsed, strict=False)]
+            explicit_bases = {}
+            if not reason and annual_end[:4] in years:
+                index = years.index(annual_end[:4])
+                for base_row in rows:
+                    if not base_row:
+                        continue
+                    base_label = base_row[0].strip()
+                    base_metric = None
+                    if _is_da_total_label(base_label) and _INCLUDES_CONTENT.search(base_label):
+                        base_metric = "depreciation_amortization"
+                    elif _CAPEX_LABEL.search(base_label) and _EXCLUDES_CONTENT.search(base_label):
+                        base_metric = "capex"
+                    cells = [cell.replace("$", "").strip() for cell in base_row[1:] if cell.strip() not in {"", "$"}]
+                    if base_metric and len(cells) == len(years) and re.fullmatch(r"[\d,]+(?:\.\d+)?", cells[index]):
+                        explicit_bases.setdefault(base_metric, []).append(float(cells[index].replace(",", "")) * scale)
             observations.append(
                 {
                     "metric": metric,
@@ -184,15 +229,24 @@ def _extract_accounting_tables(raw, annual_end: str, currency: str, locator: str
                     "period_end": annual_end if annual_end[:4] in years and not reason else None,
                     "locator": f"{locator} table {table_index} row {row_index + 1}",
                     "ambiguities": reason,
+                    "cash_flow_statement": bool(re.search(r"cash flows?", heading, re.IGNORECASE)),
+                    "table_reports_da_total": table_reports_da_total,
+                    "table_reports_capex": table_reports_capex,
+                    "explicit_overlap_bases": explicit_bases,
                 }
             )
     return {"observations": observations}
 
 
 def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str) -> None:
-    """Assign only unambiguous, nonconflicting observations for the annual anchor."""
+    """Assign only unambiguous, nonconflicting observations for the annual anchor.
+
+    Explicit inclusion/exclusion labels must match the actual forecast bases; mere
+    co-occurrence of separate lines is not evidence of overlap.
+    """
     issues = []
     grouped = {}
+    assigned_observations = {}
     for obs in result["observations"]:
         if obs["ambiguities"]:
             issues.extend(f"{obs['metric']}: {reason}" for reason in obs["ambiguities"])
@@ -201,11 +255,26 @@ def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str)
         else:
             value = next(column["value_m"] for column in obs["columns"] if column["year"] == annual_end[:4])
             grouped.setdefault(obs["metric"], []).append(value)
+            assigned_observations.setdefault(obs["metric"], []).append(obs)
+    assigned = set()
     for metric, values in grouped.items():
         if max(values) - min(values) > max(0.001, max(abs(v) for v in values) * 0.001):
             issues.append(f"{metric}: conflicting table observations")
         else:
             actuals[metric] = values[0]
+            assigned.add(metric)
+    content_amortization_observations = assigned_observations.get("content_amortization", []) if "content_amortization" in assigned else []
+
+    def matches_base(obs, key):
+        values = obs["explicit_overlap_bases"].get(key, [])
+        base = actuals.get(key)
+        return base is not None and values and all(abs(value - base) <= max(0.001, abs(base) * 0.001) for value in values)
+
+    if content_amortization_observations and all(obs["cash_flow_statement"] and matches_base(obs, "depreciation_amortization") for obs in content_amortization_observations):
+        actuals.setdefault(_CONTENT_OVERLAP_DA_FLAG, True)
+    content_cash_observations = [obs for metric in ("content_cash_payments", "content_cash_additions") if metric in assigned for obs in assigned_observations.get(metric, [])]
+    if content_cash_observations and all(obs["cash_flow_statement"] and matches_base(obs, "capex") for obs in content_cash_observations):
+        actuals.setdefault(_CONTENT_OVERLAP_CAPEX_FLAG, True)
     if actuals.get("content_liabilities") is None and actuals.get("content_liabilities_current") is not None and actuals.get("content_liabilities_noncurrent") is not None:
         actuals["content_liabilities"] = actuals["content_liabilities_current"] + actuals["content_liabilities_noncurrent"]
     actuals["_accounting_observation_issues"] = list(dict.fromkeys(issues))

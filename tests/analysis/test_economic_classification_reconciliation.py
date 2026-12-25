@@ -144,18 +144,18 @@ class GenuineSpecializedIssuerTests(unittest.TestCase):
         self.assertEqual(result["archetype"], "commodity producer")
         self.assertEqual(result["supporting_evidence"]["primary_activity"]["archetype"], "commodity producer")
 
-    def test_provider_only_specialized_archetypes_are_recognised_with_low_confidence(self):
-        for industry, expected in (
-            ("Oil & Gas Integrated", "commodity producer"),
-            ("Mining", "commodity producer"),
-            ("Banks - Diversified", "bank"),
-            ("Insurance - Diversified", "insurer"),
-            ("REIT - Specialty", "equity REIT"),
-            ("Utilities - Regulated Electric", "regulated utility"),
+    def test_provider_only_specialized_archetypes_remain_unresolved(self):
+        for industry in (
+            "Oil & Gas Integrated",
+            "Mining",
+            "Banks - Diversified",
+            "Insurance - Diversified",
+            "REIT - Specialty",
+            "Utilities - Regulated Electric",
         ):
             with self.subTest(industry=industry):
                 result = _reconcile({"industry": industry, "sector": ""})
-                self.assertEqual(result["archetype"], expected)
+                self.assertEqual(result["archetype"], "operating company")
                 self.assertEqual(result["ambiguity"]["status"], "insufficient_evidence")
                 self.assertLessEqual(result["confidence"], 0.4)
 
@@ -431,8 +431,8 @@ class CanonicalArchetypeConsistencyTests(unittest.TestCase):
 
     def test_baseline_exposes_the_canonical_archetype(self):
         bank = baseline_classification({"industry": "Banks - Diversified", "sector": "Financial Services"})
-        self.assertEqual(bank.canonical_archetype, "bank")
-        self.assertEqual(bank.to_dict()["canonical_archetype"], "bank")
+        self.assertEqual(bank.canonical_archetype, "other")
+        self.assertEqual(bank.to_dict()["canonical_archetype"], "other")
         media = baseline_classification(
             {"industry": "Entertainment", "sector": "Communication Services"},
             evidence=[_ev("Our revenues are primarily derived from monthly membership fees for streaming content.")],
@@ -440,7 +440,7 @@ class CanonicalArchetypeConsistencyTests(unittest.TestCase):
         self.assertEqual(media.canonical_archetype, "media_streaming")
         self.assertFalse(any("archetype_consistency" in warning for warning in media.warnings))
 
-    def test_ai_open_vocabulary_archetype_cannot_hide_canonical_inconsistency(self):
+    def test_ai_cannot_assign_specialized_archetype_without_activity(self):
         class _Client:
             @staticmethod
             def chat_json(role, system, user, *, max_output_tokens=700):
@@ -457,8 +457,8 @@ class CanonicalArchetypeConsistencyTests(unittest.TestCase):
             {"industry": "Entertainment", "sector": "Communication Services"},
         )
         self.assertEqual(result.canonical_archetype, "media_streaming")
-        self.assertEqual(result.archetype, "bank")
-        self.assertTrue(any("archetype_consistency" in warning for warning in result.warnings))
+        self.assertEqual(result.archetype, "operating company")
+        self.assertTrue(any("archetype_unsupported_reverted" in warning for warning in result.warnings))
 
 
 class SerializationTests(unittest.TestCase):
@@ -483,8 +483,8 @@ class SerializationTests(unittest.TestCase):
             "canonical_evidence",
         ):
             self.assertIn(key, payload)
-        self.assertEqual(payload["archetype"], "bank")
-        self.assertEqual(payload["canonical_archetype"], "bank")
+        self.assertEqual(payload["archetype"], "operating company")
+        self.assertEqual(payload["canonical_archetype"], "other")
         self.assertEqual(payload["ambiguity"]["status"], "insufficient_evidence")
 
 

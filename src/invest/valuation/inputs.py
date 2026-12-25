@@ -22,6 +22,15 @@ MONETARY_KEYS = {
     "capex",
     "capex_tangible",
     "capex_intangible",
+    "content_production",
+    "content_amortization",
+    "content_cash_additions",
+    "content_cash_payments",
+    "content_liability_change",
+    "content_liabilities",
+    "content_liabilities_current",
+    "content_liabilities_noncurrent",
+    "content_other_cash_adjustments",
     "operating_cash_flow",
     "cash_and_equivalents",
     "cash_and_investments",
@@ -221,7 +230,7 @@ def build_profile(company: dict, assumptions: dict, cap_data: dict, *, company_i
                     rate = 1.0 / val_per_reporting
                 else:
                     raise ValidationError(f"no FX translation available from {currency} to {valuation_currency} for {cid}")
-        rate = float(rate)
+        rate = _finite(rate, "FX translation rate")
         if rate <= 0:
             raise ValidationError("FX translation rate must be positive")
         reporting_to_valuation_rate = rate

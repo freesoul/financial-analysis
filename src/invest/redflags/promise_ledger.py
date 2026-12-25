@@ -31,6 +31,9 @@ from __future__ import annotations
 
 import re
 
+from ..analysis.evidence_scope import SUBJECT, classify_evidence_scope, subject_evidence
+from .ledger import accounting_basis_compatible, normalise_accounting_basis
+
 # Guidance phrases -> (metric key, period kind). Metric keys are the canonical context keys
 # used by the presentation layer; ledger metrics are named per the ledger contract
 # (revenue_growth, operating_income_growth, operating_margin, capex, revenue, eps, fcf,
@@ -338,32 +341,102 @@ _METRIC_LABELS = (
     "capital expenditures|capex|operating income|operating profit"
 )
 _METRIC_LABEL_RE = re.compile(rf"(?=\b(?:{_METRIC_LABELS})\b(?:\s+between|\s+of|\s+growth|\s*$|\s+in))", re.IGNORECASE)
+_METRIC_WORD_RE = re.compile(rf"\b(?:{_METRIC_LABELS})\b", re.IGNORECASE)
+# A basis qualifier may trail the figure after a comma; accept only bare qualifier clauses so a
+# qualifier that introduces the next metric ("... revenue of $10bn, while revenue growth of 8% is on
+# a constant-currency basis") is left to that metric's own figure.
+_QUALIFIER_CONNECTORS = frozenset({"on", "in", "at", "excluding", "before", "after", "reported"})
 
 
 def _split_guidance_blocks(chunks: list[str]) -> list[str]:
     """Split a one-line guidance block ('... quarter: revenue between X and Y gross margin between A and B ...')
-    into per-figure fragments so each figure is parsed with the correct metric and period."""
+    into per-figure fragments so each figure is parsed with the correct metric and period.
+
+    The leading guidance opener is carried into every fragment: dropping it would also drop the
+    forecasting/period cue ('Our FY2026 guidance: revenue ... and operating margin ...') and make
+    the split figures unparseable.
+    """
     out = []
     for chunk in chunks:
         if len(chunk) < 60 or (" between " not in chunk.lower() and ":" not in chunk):
             out.append(chunk)
             continue
-        # Drop a leading 'guidance/outlook for ... quarter:' opener so the first figure parses cleanly.
-        block = re.sub(r"^.*?(guidance|outlook)[^:]{0,120}:\s*", "", chunk, count=1, flags=re.IGNORECASE)
+        opener_match = re.match(r"^(.*?(?:guidance|outlook)[^:]{0,120}:)\s*", chunk, flags=re.IGNORECASE)
+        opener = opener_match.group(1).strip() if opener_match else None
+        block = chunk[opener_match.end() :] if opener_match else chunk
         parts = [p.strip() for p in _METRIC_LABEL_RE.split(block) if p.strip()]
         # Only split when it is genuinely a multi-figure block (>=2 distinct figure starts),
         # never a normal sentence that merely mentions a metric mid-way.
         # Keep only fragments that begin with a figure label; trailing narrative is dropped.
         figure_parts = [part for part in parts if _normalise_metric(part)]
         if len(figure_parts) >= 2:
-            out.extend(figure_parts)
+            out.extend(f"{opener} {part}" if opener else part for part in figure_parts)
         else:
             out.append(chunk)
     return out
 
 
-_FX_RE = re.compile(r"(?:f\s*/?\s*x|foreign\s+exchange|constant[- ]currency|currency)[ -]*(?:neutral|basis)|constant[- ]currency", re.IGNORECASE)
+_FX_RE = re.compile(
+    r"(?:f\s*/?\s*x|foreign\s+exchange|constant[- ]currency|constant[- ]dollar|currency)[ -]*(?:neutral|basis)"
+    r"|constant[- ]currency|constant[- ]dollar"
+    r"|excluding\s+(?:the\s+)?(?:(?:effects?|impact)\s+)?(?:of\s+)?(?:foreign\s+exchange|currency|f\s*/?\s*x)",
+    re.IGNORECASE,
+)
+# Growth measured on a basis other than reported currency (organic/comparable/pro-forma/adjusted)
+# cannot be safely reconciled against reported actuals; it is retained as a typed observation only.
+_AMBIGUOUS_BASIS_RE = re.compile(r"\b(?:organic|underlying|pro[- ]forma|like[- ]for[- ]like|comparable|adjusted)\b", re.IGNORECASE)
+_NON_GAAP_RE = re.compile(r"\bnon[- ]gaap\b", re.IGNORECASE)
+_GAAP_RE = re.compile(r"\bgaap\b", re.IGNORECASE)
+_BASIS_WORD_RE = re.compile(r"\bbasis\b", re.IGNORECASE)
 _CHANGE_COMPARISON_RE = re.compile(r"\b(below|above|versus|vs\.?|compared\s+(?:with|to))\b", re.IGNORECASE)
+
+
+def _qualifier_window(after: str) -> str:
+    """Return the text after a figure that may carry this figure's own basis qualifier.
+
+    A basis qualifier can follow the figure directly ("growth of 10% on a constant-currency basis")
+    or trail it after a comma ("growth of 10%, on a constant-currency basis"). The comma case must
+    not reach into a following metric's clause ("revenue of $10bn, while revenue growth of 8% is on
+    a constant-currency basis"), so only a bare qualifier clause — introduced by a connector such as
+    "on"/"in" and containing no metric label — is accepted past the first comma.
+    """
+    direct = re.split(r"[,;)]", after)[0]
+    segments = re.split(r"[,;)]", after)
+    if len(segments) < 2:
+        return direct
+    lead = re.match(r"\s*([A-Za-z]+)", segments[1])
+    if not lead or lead.group(1).lower() not in _QUALIFIER_CONNECTORS:
+        return direct
+    metric = _METRIC_WORD_RE.search(segments[1])
+    window = segments[1][: metric.start()] if metric else segments[1]
+    return f"{direct} {window}"
+
+
+def _accounting_basis(segment_before: str, after: str) -> str | None:
+    """Accounting basis of THIS figure, not of the next figure in the same sentence.
+
+    A prefix marker belongs to the figure ("GAAP operating margin of 20%"). The text after the
+    figure can introduce the *next* figure's marker ("... and non-GAAP operating margin of 28%"),
+    so a trailing marker only counts when it is an explicit basis qualifier attached to this
+    figure ("on a non-GAAP basis", "(non-GAAP)").
+    """
+    if _NON_GAAP_RE.search(segment_before):
+        return "non_gaap"
+    if _GAAP_RE.search(segment_before):
+        return "gaap"
+    window = _qualifier_window(after)
+    if _BASIS_WORD_RE.search(window):
+        if _NON_GAAP_RE.search(window):
+            return "non_gaap"
+        if _GAAP_RE.search(window):
+            return "gaap"
+    direct = re.split(r"[,;)]", after)[0].lstrip()
+    if direct.startswith("("):
+        if _NON_GAAP_RE.search(direct):
+            return "non_gaap"
+        if _GAAP_RE.search(direct):
+            return "gaap"
+    return None
 
 
 def _observations(sentence: str, metric_context: str | None, period: str, currency: str | None) -> list[dict]:
@@ -402,7 +475,11 @@ def _observations(sentence: str, metric_context: str | None, period: str, curren
         percent = match.re in (_PCT_RE, _RANGE_RE, _PP_RE)
         comparison = _CHANGE_COMPARISON_RE.search(segment_after)
         prior = bool(comparison and re.search(r"\bprior\b.*(?:guidance|forecast|range|outlook)", segment_after, re.IGNORECASE))
-        fx = bool(_FX_RE.search(segment_after))
+        # An FX-basis qualifier may precede the figure ("constant currency revenue growth of 10%")
+        # or trail it after a comma ("revenue growth of 10%, on a constant-currency basis").
+        basis_text = segment_before + " " + _qualifier_window(after)
+        fx = bool(_FX_RE.search(basis_text))
+        ambiguous_basis = bool(_AMBIGUOUS_BASIS_RE.search(basis_text))
         growth = bool(re.search(r"\bgrowth\b", segment_before, re.IGNORECASE))
         reference = None
         if bps:
@@ -425,6 +502,10 @@ def _observations(sentence: str, metric_context: str | None, period: str, curren
             change_type = "growth_contribution"
         elif percent and fx and (growth or re.search(r"\bgrowth\b", sentence, re.IGNORECASE)):
             change_type = "growth_fx_neutral"
+        elif percent and ambiguous_basis and (growth or re.search(r"\bgrowth\b", sentence, re.IGNORECASE)):
+            # Organic/comparable/pro-forma growth is not reported-currency growth: keep it but do
+            # not pretend it can be reconciled with a GAAP actual.
+            change_type = "growth_basis_unstated"
         elif percent and growth:
             change_type = "growth_reported"
         elif not percent or (metric in {"operating_margin", "gross_margin"} and re.search(r"\bmargin\b\s*(?:guidance\s*)?(?:of|between|:|is|at)\b", segment_before, re.IGNORECASE)):
@@ -435,7 +516,7 @@ def _observations(sentence: str, metric_context: str | None, period: str, curren
             metric = metric if metric.endswith("_growth") else metric + "_growth"
             if metric not in {"revenue_growth", "operating_income_growth"}:
                 continue
-        elif metric.endswith("_growth") and change_type not in {"growth_reported", "growth_fx_neutral", "growth_contribution"}:
+        elif metric.endswith("_growth") and change_type not in {"growth_reported", "growth_fx_neutral", "growth_basis_unstated", "growth_contribution"}:
             metric = metric.removesuffix("_growth")
         if bps or match.re is _PP_RE:
             number = float(match.group(1)) * (0.0001 if bps else 0.01)
@@ -448,7 +529,16 @@ def _observations(sentence: str, metric_context: str | None, period: str, curren
         else:
             parsed = _parse_guidance_value(sentence[max(left, match.start() - 35) : match.end() + 20] if percent else local, "operating_margin" if percent else metric)
             if change_type in {"prior_guidance_revision", "relative_change", "consensus_comparison", "prior_period_comparison"} and comparison and comparison.group(1).lower() == "below":
-                parsed["low"], parsed["high"] = -abs(parsed["high"]), -abs(parsed["low"])
+                # "2% below the prior range" is a signed change of -2%. Either endpoint may be
+                # absent for a one-sided phrase ("at least 2% below"), so negate each side
+                # independently and flip the bound direction with the sign.
+                negated_low = -abs(parsed["high"]) if parsed["high"] is not None else None
+                negated_high = -abs(parsed["low"]) if parsed["low"] is not None else None
+                parsed["low"], parsed["high"] = negated_low, negated_high
+                if parsed["bound"] == "min":
+                    parsed["bound"] = "max"
+                elif parsed["bound"] == "max":
+                    parsed["bound"] = "min"
         low, high, unit = parsed["low"], parsed["high"], parsed["unit"]
         if low is None and high is None:
             continue
@@ -460,6 +550,14 @@ def _observations(sentence: str, metric_context: str | None, period: str, curren
         role = "one_sided_bound" if parsed["bound"] else "range" if low != high else "management_target" if re.search(r"\btarget", sentence, re.IGNORECASE) else "management_expectation"
         if re.search(r"\b(?:scenario|assuming|assume|hypothetical)\b", local, re.IGNORECASE):
             role = "scenario_assumption"
+        if change_type == "growth_fx_neutral" or (change_type == "level" and fx):
+            basis_value = "fx_neutral"
+        elif change_type == "growth_basis_unstated":
+            basis_value = "unstated"
+        elif change_type == "growth_reported":
+            basis_value = "yoy"
+        else:
+            basis_value = "reported"
         result.append(
             {
                 **parsed,
@@ -474,8 +572,8 @@ def _observations(sentence: str, metric_context: str | None, period: str, curren
                 "comparison_reference": reference,
                 "reference_metric": metric.removesuffix("_growth"),
                 "role": role,
-                "basis": "fx_neutral" if change_type == "growth_fx_neutral" else "yoy" if change_type == "growth_reported" else "reported",
-                "accounting_basis": "non_gaap" if re.search(r"\bnon[- ]gaap\b", local, re.IGNORECASE) else "gaap" if re.search(r"\bgaap\b", local, re.IGNORECASE) else None,
+                "basis": basis_value,
+                "accounting_basis": _accounting_basis(segment_before, after),
                 "source_excerpt": sentence.strip(),
             }
         )
@@ -490,7 +588,7 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
     strictly <= ``as_of`` and reconciled ``actual`` from ``metrics_series`` where comparable.
     """
     metrics_series = metrics_series or {}
-    commitments: dict[tuple[str, str, str], dict] = {}
+    commitments: dict[tuple[str, str, str, str, str], dict] = {}
     for record in disclosures or []:
         published = str(record.get("published") or "")[:10]
         if not published or published > as_of:
@@ -526,7 +624,12 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
             context_metric, context_period, context_guidance = metric, period, True
             observations = _observations(sentence, metric, period, currency)
             if not observations:
-                _apply_qualitative_update(commitments.get((metric, period, "growth_reported" if metric.endswith("_growth") else "level")), sentence, published)
+                # A qualitative abandonment/shock has no figure and usually no stated basis, so it
+                # applies to every commitment of this metric/period/change type regardless of basis.
+                target_type = "growth_reported" if metric.endswith("_growth") else "level"
+                for key, existing in commitments.items():
+                    if key[:3] == (metric, period, target_type):
+                        _apply_qualitative_update(existing, sentence, published)
                 continue
             for parsed in observations:
                 _record_observation(commitments, parsed, sentence, record, published)
@@ -538,18 +641,49 @@ def extract_commitments(disclosures: list[dict], *, metrics_series: dict | None 
         if commitment["change_type"] in {"level", "growth_reported"}:
             _reconcile_actual(commitment, metrics_series, cutoff=cutoff)
         result.append(commitment)
-    result.sort(key=lambda c: (c["period"], c["metric"], c["change_type"]))
+    result.sort(key=lambda c: (c["period"], c["metric"], c["change_type"], str(c.get("accounting_basis") or ""), str(c.get("basis") or "")))
     return result
+
+
+def _commitment_key(parsed: dict) -> tuple[str, str, str, str, str]:
+    """Identity of a commitment: metric/period/change type plus the normalised bases.
+
+    The accounting basis and the FX basis are part of the identity, so GAAP and non-GAAP guidance
+    (or reported-currency and constant-currency targets) for the same metric/period coexist as
+    separate commitments instead of one absorbing the other as a "revision". An unstated
+    accounting basis is grouped with reported, matching :func:`ledger.accounting_basis_compatible`
+    (which reconciles unstated guidance against reported actuals), so an explicit GAAP restatement
+    still merges into the original commitment.
+    """
+    return (
+        parsed["metric"],
+        parsed["period"],
+        parsed["change_type"],
+        normalise_accounting_basis(parsed["accounting_basis"]) or "reported",
+        "fx_neutral" if parsed["basis"] == "fx_neutral" else "reported",
+    )
+
+
+def _commitment_id(parsed: dict) -> str:
+    parts = [parsed["metric"], parsed["period"]]
+    if parsed["change_type"] not in {"level", "growth_reported"}:
+        parts.append(parsed["change_type"])
+    accounting_basis = normalise_accounting_basis(parsed["accounting_basis"])
+    if accounting_basis is not None:
+        parts.append(accounting_basis)
+    if parsed["basis"] == "fx_neutral" and parsed["change_type"] == "level":
+        parts.append("fx_neutral")
+    return ":".join(parts)
 
 
 def _record_observation(commitments: dict, parsed: dict, sentence: str, record: dict, published: str) -> None:
     metric, period = parsed["metric"], parsed["period"]
     change_type = parsed["change_type"]
-    key = (metric, period, change_type)
+    key = _commitment_key(parsed)
     low, high, unit = parsed["low"], parsed["high"], parsed["unit"]
     if key not in commitments:
         commitments[key] = {
-            "commitment_id": f"{metric}:{period}" if change_type in {"level", "growth_reported"} else f"{metric}:{period}:{change_type}",
+            "commitment_id": _commitment_id(parsed),
             "metric": metric,
             "period": period,
             "basis": parsed["basis"],
@@ -587,7 +721,15 @@ def _record_observation(commitments: dict, parsed: dict, sentence: str, record: 
             "explanation": None,
             "abandoned": False,
             "deadline_met": None,
-            "evidence": [{"evidence_id": record.get("evidence_id"), "source_url": record.get("source_url"), "quote": sentence.strip()[:280], "published_at": published}],
+            "evidence": [
+                {
+                    "evidence_id": record.get("evidence_id"),
+                    "source_url": record.get("source_url"),
+                    "company_id": record.get("company_id"),
+                    "quote": sentence.strip()[:280],
+                    "published_at": published,
+                }
+            ],
             "_source_published": published,
         }
     else:
@@ -625,7 +767,19 @@ def _reconcile_actual(commitment: dict, metrics_series: dict, *, cutoff: str) ->
     Hindsight control: an actual is only used when the metric feed was observable by ``cutoff``.
     The annual history rows carry only ``metrics`` (no filing date), so the period-end date is
     used as the observable date; if it is after the cutoff the actual is unknown at that point.
+
+    Basis control: reported actuals are GAAP/consolidated facts, so non-GAAP guidance and
+    FX-neutral guidance are never reconciled against them; the commitment is retained and
+    marked incomparable instead.
     """
+    if commitment.get("basis") == "fx_neutral":
+        commitment["incomparable_reason"] = "fx_basis_mismatch: FX-neutral guidance is not reconciled to reported actuals"
+        return
+    basis_ok, basis_reason = accounting_basis_compatible(commitment.get("accounting_basis"), "reported")
+    if not basis_ok:
+        commitment["actual_accounting_basis"] = "reported"
+        commitment["incomparable_reason"] = basis_reason
+        return
     period = commitment["period"]
     metric = commitment["metric"]
     if _period_after_cutoff(period, cutoff):
@@ -640,6 +794,7 @@ def _reconcile_actual(commitment: dict, metrics_series: dict, *, cutoff: str) ->
     commitment["actual"] = actual
     commitment["actual_period"] = period
     commitment["actual_definition"] = metric
+    commitment["actual_accounting_basis"] = "reported"
     if commitment.get("original", {}).get("unit") == "pct":
         # guidance recorded as fraction; keep consistent.
         commitment["actual"] = float(actual)
@@ -826,27 +981,76 @@ def disclosures_from_records(records: list[dict]) -> list[dict]:
                 "evidence_id": record.get("evidence_id"),
                 "locator": record.get("locator"),
                 "kind": record.get("kind"),
+                # Ownership metadata is preserved so the ledger boundary and downstream consumers
+                # can prove the disclosure is subject-owned.
+                "company_id": record.get("company_id") or metadata.get("company_id"),
             }
         )
     return out
 
 
-def build_ledger_inputs(analysis: dict, *, as_of: str, disclosures: list[dict] | None = None) -> dict:
+def _resolve_subject_id(analysis: dict, explicit: str | None) -> str | None:
+    """Resolve the analyzed issuer's subject id from an explicit override or the analysis identity."""
+    if explicit:
+        value = str(explicit).strip().lower()
+        return value or None
+    package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else {}
+    inputs = package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {}
+    identity = analysis.get("identity") if isinstance(analysis.get("identity"), dict) else {}
+    for candidate in (inputs.get("company_id"), identity.get("company_id"), identity.get("ticker"), analysis.get("ticker")):
+        value = str(candidate).strip().lower() if candidate else ""
+        if value and value != "unknown":
+            return value
+    return None
+
+
+def build_ledger_inputs(analysis: dict, *, as_of: str, disclosures: list[dict] | None = None, subject_id: str | None = None) -> dict:
     """Build ``{"commitments", "sources", "limitations"}`` for a payload's ``guidance`` block.
 
     ``analysis`` is a unified ``analyze_ticker`` result (or the normalized payload). Disclosures
     default to filing/press excerpts found in ``analysis["evidence"]``; a caller may pass extra
     ``disclosures``. Point-in-time: only records published on/before ``as_of`` are used.
+
+    Ownership is enforced at this shared boundary: only subject-owned records may produce
+    subject commitments. Evidence is filtered through
+    :func:`invest.analysis.evidence_scope.subject_evidence`, and explicit disclosures are
+    classified and dropped when they are not attributable to the subject. When the subject
+    identity cannot be established the ledger is refused (with a limitation) rather than
+    silently accepting every record.
     """
     evidence = analysis.get("evidence") or []
-    records = disclosures_from_records(evidence) if disclosures is None else disclosures
+    subject = _resolve_subject_id(analysis, subject_id)
+    cutoff = str(as_of)
+    if subject is None:
+        return {
+            "commitments": [],
+            "sources": [],
+            "limitations": ["guidance ledger not built: the subject issuer identity could not be established, so no disclosure can be attributed to the subject"],
+            "as_of": cutoff,
+            "subject_id": None,
+        }
+    limitations = []
+    if disclosures is None:
+        evidence_records = [record for record in evidence if isinstance(record, dict)]
+        owned = subject_evidence(evidence_records, subject_id=subject)
+        dropped = len(evidence_records) - len(owned)
+        records = disclosures_from_records(owned)
+    else:
+        records = []
+        dropped = 0
+        for record in disclosures or []:
+            if isinstance(record, dict) and classify_evidence_scope(record, subject_id=subject).ownership == SUBJECT:
+                records.append(record)
+            else:
+                dropped += 1
+    if dropped:
+        limitations.append(f"{dropped} evidence/disclosure record(s) excluded because ownership is not attributable to subject {subject}")
     metrics_series, currency = _metrics_series_from_analysis(analysis)
     commitments = extract_commitments(records, metrics_series=metrics_series, as_of=str(as_of)[:10], currency=currency)
     sources = sorted({(c.get("evidence") or [{}])[0].get("source_url") for c in commitments if (c.get("evidence") or [{}])[0].get("source_url")})
-    limitations = []
     if not commitments:
         limitations.append("no explicit quantitative guidance parsed from available disclosures")
-    return {"commitments": commitments, "sources": sources, "limitations": limitations, "as_of": str(as_of)}
+    return {"commitments": commitments, "sources": sources, "limitations": limitations, "as_of": str(as_of), "subject_id": subject}
 
 
 def _metrics_series_from_analysis(analysis: dict) -> tuple[dict, str | None]:

@@ -6,12 +6,16 @@ cannot be reconstructed the resulting valuation reliability must be explicitly l
 
 Two mandatory cases are handled generically (no ticker-specific branches):
 
-* Streaming / content businesses: content is expensed as amortization (inside operating income -> D&A
-  addback) while the *cash* investment appears as additions to content assets / content payments. In a
-  steady state these roughly offset, but growth-phase content investment exceeding amortization is real
-  incremental cash investment that must reduce FCFF. The bridge computes the incremental content cash
-  investment (`content_production - content_amortization`, floored at zero) and adds it to the FCFF capex
-  base; amortization is already captured in D&A so it is never double-counted.
+* Streaming / content businesses: content additions are accrued, while cash paid for content reconciles
+  to additions less the increase in content liabilities. Reported D&A normally includes content
+  amortization, and reported capex normally excludes content spend. The bridge adds the reconciled
+  cash-basis content investment to the FCFF capex base only when both bases are established. Overlap
+  must be established affirmatively (``content_amortization_included_in_da`` and
+  ``content_cash_investment_excluded_from_capex`` on the actuals); magnitude alone is never treated as
+  proof. Numeric magnitude checks remain additional sanity guards. If content amortization is not
+  inside reported D&A, or if the content investment may already sit in the capex or working-capital
+  base, the bridge refuses rather than double count. Amortization is never part of the
+  additions-to-cash identity and is never re-added.
 
 * Software / intangible-heavy businesses: capitalized software and acquired intangibles are already in
   `capex_intangible`; the bridge reports capitalized-intangible intensity and the reinvestment gap so the
@@ -22,6 +26,8 @@ reliability cap that the caller must apply to valuation confidence — it never 
 """
 
 from __future__ import annotations
+
+import math
 
 from .classification import CANONICAL_BUSINESS_ARCHETYPES, canonical_business_archetype
 
@@ -66,6 +72,78 @@ def _bridge_canonical_archetype(profile: dict, classification: dict, canonical_a
     return derived["archetype"], derived
 
 
+# Explicit affirmative overlap inputs required before the content bridge may adjust capex. They are
+# set by the actuals/extraction adapter only when the filing structure supports them; absent or
+# false values refuse the bridge rather than inferring overlap from relative magnitudes.
+CONTENT_AMORTIZATION_IN_DA_FLAG = "content_amortization_included_in_da"
+CONTENT_CASH_EXCLUDED_FROM_CAPEX_FLAG = "content_cash_investment_excluded_from_capex"
+
+
+def _content_overlap_evidence(actuals: dict) -> tuple[dict, list[str]]:
+    """Return the declared overlap evidence and the precise reasons it is not affirmative.
+
+    The bridge adds content cash investment to capex, so it must know that content amortization is
+    already in the D&A base and that content cash is not already in the capex base. Both facts require
+    explicit affirmative evidence; a larger D&A or smaller capex number is not proof.
+    """
+    evidence = {
+        CONTENT_AMORTIZATION_IN_DA_FLAG: actuals.get(CONTENT_AMORTIZATION_IN_DA_FLAG),
+        CONTENT_CASH_EXCLUDED_FROM_CAPEX_FLAG: actuals.get(CONTENT_CASH_EXCLUDED_FROM_CAPEX_FLAG),
+    }
+    missing = []
+    amortization_in_da = evidence[CONTENT_AMORTIZATION_IN_DA_FLAG]
+    if amortization_in_da is not True:
+        if amortization_in_da is False:
+            missing.append("content amortization is declared not to be included in the reported D&A base; adding content cash investment to capex would double count")
+        else:
+            missing.append(f"affirmative overlap evidence missing: content amortization is not declared to be included in the reported D&A base ({CONTENT_AMORTIZATION_IN_DA_FLAG} is not true)")
+    cash_excluded = evidence[CONTENT_CASH_EXCLUDED_FROM_CAPEX_FLAG]
+    if cash_excluded is not True:
+        if cash_excluded is False:
+            missing.append("content cash investment is declared to be included in the reported capex base; adding it again would double count")
+        else:
+            missing.append(
+                f"affirmative overlap evidence missing: content cash investment is not declared to be excluded from the reported capex base ({CONTENT_CASH_EXCLUDED_FROM_CAPEX_FLAG} is not true)"
+            )
+    return evidence, missing
+
+
+def _reconcile_content_cash(
+    *,
+    additions: float,
+    liability_change: float,
+    cash_payments: float | None,
+    cash_additions: float | None,
+    other_adjustments: float,
+) -> dict:
+    """Reconcile accrued content additions to cash paid via liability movement, never amortization.
+
+    The cash identity is ``additions - increase in content liabilities + identified adjustments``.
+    Content amortization is an expense-recognition flow and has no place in an additions-to-cash bridge.
+    When both cash observations are present they must agree; missing observations are the caller's
+    responsibility (this helper is only called once they exist).
+    """
+    expected = additions - liability_change + other_adjustments
+    observed = cash_payments if cash_payments is not None else cash_additions
+    tolerance = max(0.001, 0.05 * max(abs(expected), abs(observed)))
+    reasons = []
+    if cash_payments is not None and cash_additions is not None:
+        cash_tolerance = max(0.001, 0.05 * max(abs(cash_payments), abs(cash_additions)))
+        if abs(cash_payments - cash_additions) > cash_tolerance:
+            reasons.append(f"content cash observations disagree: cash payments = {cash_payments:.3f}m, cash additions = {cash_additions:.3f}m")
+    discrepancy = expected - observed
+    if abs(discrepancy) > tolerance:
+        reasons.append(f"content reconciliation discrepancy: additions less liability movement = {expected:.3f}m, cash paid = {observed:.3f}m (tolerance {tolerance:.3f}m)")
+    return {
+        "expected_cash_paid_m": expected,
+        "observed_cash_paid_m": observed,
+        "reconciliation_discrepancy_m": discrepancy,
+        "tolerance_m": tolerance,
+        "reconciled": not reasons,
+        "reasons": reasons,
+    }
+
+
 def assess_accounting_bridge(profile: dict, classification: dict | None = None, canonical_archetype: str | None = None) -> dict:
     """Return the industry accounting bridge and its forecast propagation / limitation.
 
@@ -74,9 +152,10 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
     from a raw free-text label. Result keys:
       - ``archetype``: ``streaming`` | ``software`` | ``general``
       - ``canonical_archetype``: the canonical taxonomy entry that produced the bridge
-      - ``content_investment_m``: incremental content cash investment added to the FCFF capex base (or None)
+      - ``content_investment_m``: reconciled cash-basis content investment added to the FCFF capex base (or None)
       - ``applies_to_forecast``: whether a numeric adjustment is applied
-      - ``limitation``: human-readable limitation when the adjustment could not be reconstructed
+      - ``reconciled``: whether accrued additions reconcile to cash paid via liability movement
+      - ``limitation``: human-readable limitation when the adjustment could not be reconstructed safely
       - ``reliability_cap``: confidence cap to apply when data are missing for a capital-light archetype
       - ``detail``: supporting values for disclosure
     """
@@ -86,7 +165,7 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
     bridge_archetype = CANONICAL_ARCHETYPE_BRIDGE.get(canonical, "general")
 
     revenue = _num(actuals.get("revenue"))
-    da = _num(actuals.get("depreciation_amortization")) or 0.0
+    da = _num(actuals.get("depreciation_amortization"))
     content_prod = _num(actuals.get("content_production"))
     content_amort = _num(actuals.get("content_amortization"))
     capex_tangible = _num(actuals.get("capex_tangible")) if actuals.get("capex_tangible") is not None else _num(actuals.get("capex"))
@@ -96,14 +175,10 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
         cash_additions = _num(actuals.get("content_cash_additions"))
         cash_payments = _num(actuals.get("content_cash_payments"))
         liability_change = _num(actuals.get("content_liability_change"))
-        # These filing-specific fields are not among build_profile's translated monetary keys.
+        # A profile with differing currencies must have been translated by build_profile.
         if profile.get("reporting_currency") and profile.get("valuation_currency") and profile["reporting_currency"] != profile["valuation_currency"]:
             rate = _num(profile.get("reporting_to_valuation_rate"))
-            if rate and rate > 0:
-                content_prod, content_amort, cash_additions, cash_payments, liability_change = (
-                    value / rate if value is not None else None for value in (content_prod, content_amort, cash_additions, cash_payments, liability_change)
-                )
-            else:
+            if not rate or rate <= 0 or profile.get("derived_currency") != profile["valuation_currency"]:
                 return {
                     "archetype": "streaming",
                     "canonical_archetype": canonical,
@@ -116,56 +191,153 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
                     "detail": {"canonical_evidence": canonical_evidence},
                 }
         issues = [issue for issue in actuals.get("_accounting_observation_issues") or [] if issue.startswith("content_")]
-        missing = []
+        missing = list(issues)
         if actuals.get("_accounting_da_period", "annual") != "annual":
             missing.append("period mismatch between annual content amortization and forecast D&A")
         if content_prod is None and cash_additions is None:
             missing.append("content additions table not found")
         if content_amort is None:
             missing.append("content amortization table not found")
+
+        other_adjustments = 0.0
+        other_adjustments_invalid = False
+        if "content_other_cash_adjustments" in actuals:
+            parsed_adjustments = _num(actuals.get("content_other_cash_adjustments"))
+            if parsed_adjustments is None:
+                other_adjustments_invalid = True
+            else:
+                other_adjustments = parsed_adjustments
+
+        # Additions-to-cash identity: accrued additions less the increase in content liabilities
+        # (+ any explicitly identified adjustments) must equal cash paid for content.
+        identity_missing = []
+        if content_prod is None:
+            identity_missing.append("total content additions required for reconciliation")
+        if liability_change is None:
+            identity_missing.append("change in content liabilities not found")
+        if cash_payments is None and cash_additions is None:
+            identity_missing.append("cash payments for content not found")
+        if other_adjustments_invalid:
+            identity_missing.append("other identified content cash adjustments are not numeric")
         reconciled = False
         discrepancy = None
-        if cash_payments is not None or liability_change is not None:
-            if content_prod is None:
-                missing.append("total content additions required for reconciliation")
-            if cash_payments is None:
-                missing.append("cash payments for content not found")
-            if liability_change is None:
-                missing.append("change in content liabilities not found")
-            if not missing:
-                expected = content_prod - content_amort - liability_change
-                discrepancy = expected - cash_payments
-                tolerance = max(0.001, 0.05 * max(abs(expected), abs(cash_payments)))
-                reconciled = abs(discrepancy) <= tolerance
-                if not reconciled:
-                    missing.append(
-                        f"content reconciliation discrepancy: additions - amortization - liability change = {expected:.3f}m, cash payments = {cash_payments:.3f}m (tolerance {tolerance:.3f}m)"
-                    )
-        if not missing:
-            incremental = max(0.0, cash_additions if cash_additions is not None else content_prod - content_amort)
+        identity = None
+        if identity_missing:
+            missing.extend(identity_missing)
+        else:
+            identity = _reconcile_content_cash(
+                additions=content_prod,
+                liability_change=liability_change,
+                cash_payments=cash_payments,
+                cash_additions=cash_additions,
+                other_adjustments=other_adjustments,
+            )
+            reconciled = bool(identity["reconciled"])
+            discrepancy = identity["reconciliation_discrepancy_m"]
+            missing.extend(identity["reasons"])
+
+        # The capex adjustment is only safe if content amortization is already inside the D&A base
+        # used by the forecast. If reported D&A is smaller than content amortization (or missing),
+        # deducting content cash investment again would double count the content cost.
+        if content_amort is not None and da is not None:
+            if content_amort > da + max(0.001, 0.01 * max(abs(da), abs(content_amort))):
+                missing.append(
+                    f"content amortization ({content_amort:.3f}m) exceeds reported depreciation & amortization ({da:.3f}m); "
+                    "content amortization is not inside the forecast D&A base, so adding content cash investment to capex would double count"
+                )
+        elif content_amort is not None:
+            missing.append("reported depreciation & amortization required to establish that content amortization is inside the forecast D&A base")
+
+        # The content cash investment must not already be inside the capex base. Reported capex that
+        # is at least as large as the content cash investment could contain it; that is ambiguous and
+        # must refuse rather than risk double counting. Capex smaller than the content spend cannot
+        # fully contain it.
+        capex_base = _num(actuals.get("capex"))
+        observed_cash = identity["observed_cash_paid_m"] if identity is not None else (cash_payments if cash_payments is not None else cash_additions)
+        if reconciled:
+            if capex_base is None:
+                missing.append("reported capex base required to establish that content cash investment is not already in forecast capex")
+            elif observed_cash > 0 and capex_base >= observed_cash - max(0.001, 0.01 * abs(observed_cash)):
+                missing.append(f"reported capex base ({capex_base:.3f}m) may already include content cash investment ({observed_cash:.3f}m); cannot establish that adding it to capex is incremental")
+
+        # The cash basis is net of content liabilities. The FCFF forecast models NWC as a percentage
+        # of incremental revenue and never reads content liabilities, so this bridge is the only place
+        # the liability movement enters. An explicit declaration of overlap is still refused because
+        # it would count the same movement twice.
+        if actuals.get("forecast_nwc_includes_content_liabilities") is True:
+            missing.append("change in content liabilities is already included in forecast working capital; adding net content cash investment to capex would double count the liability movement")
+
+        # Overlap must be established affirmatively by the caller/adapter; magnitude checks above are
+        # additional sanity guards, never a substitute for proven inclusion/exclusion.
+        overlap_evidence, overlap_missing = _content_overlap_evidence(actuals)
+        missing.extend(overlap_missing)
+
+        detail = {
+            "content_production_m": content_prod,
+            "content_amortization_m": content_amort,
+            "tangible_capex_m": capex_tangible,
+            "capex_base_m": capex_base,
+            "depreciation_amortization_m": da,
+            "canonical_evidence": canonical_evidence,
+            "content_cash_additions_m": cash_additions,
+            "content_cash_payments_m": cash_payments,
+            "content_liability_change_m": liability_change,
+            "content_other_cash_adjustments_m": other_adjustments if "content_other_cash_adjustments" in actuals else None,
+            "overlap_evidence": overlap_evidence,
+            "reconciliation_identity": "content additions - increase in content liabilities + identified adjustments = cash paid for content",
+        }
+        if identity is not None:
+            detail.update(
+                {
+                    "expected_cash_paid_m": identity["expected_cash_paid_m"],
+                    "reconciliation_discrepancy_m": discrepancy,
+                    "reconciliation_tolerance_m": identity["tolerance_m"],
+                }
+            )
+        if not missing and observed_cash <= 0:
+            detail["content_cash_investment_m"] = 0.0
             return {
                 "archetype": "streaming",
                 "canonical_archetype": canonical,
-                "content_investment_m": incremental,
-                "applies_to_forecast": incremental > 0,
+                "content_investment_m": 0.0,
+                "applies_to_forecast": False,
+                "limitation": "Content cash investment is not positive; no incremental FCFF capex adjustment is required",
+                "reliability_cap": None,
+                "reconciled": True,
+                "overlap_evidence": overlap_evidence,
+                "detail": detail,
+            }
+        if not missing:
+            detail.update(
+                {
+                    "content_cash_investment_m": observed_cash,
+                    "content_amortization_in_forecast_da": True,
+                    "content_cash_investment_in_forecast_capex": False,
+                    "content_liability_change_in_forecast_nwc": False,
+                    "definition": (
+                        "cash paid for content additions reconciled to reported cash payments"
+                        if cash_payments is not None
+                        else "cash additions to content assets reconciled to accrued additions less liability movement"
+                    ),
+                    "note": (
+                        "Content amortization remains in D&A and is not re-added; only the reconciled cash-basis content investment is added to the FCFF capex base. "
+                        "The bridge applies only with affirmative overlap evidence; reported D&A remains a mandatory sanity anchor and "
+                        "verify_accounting_bridge_effect re-checks it against the forecast D&A assumptions."
+                    ),
+                }
+            )
+            return {
+                "archetype": "streaming",
+                "canonical_archetype": canonical,
+                "content_investment_m": observed_cash,
+                "applies_to_forecast": True,
                 "limitation": None,
                 "reliability_cap": None,
-                "reconciled": reconciled,
-                "detail": {
-                    "content_production_m": content_prod,
-                    "content_amortization_m": content_amort,
-                    "tangible_capex_m": capex_tangible,
-                    "depreciation_amortization_m": da,
-                    "canonical_evidence": canonical_evidence,
-                    "definition": "cash additions" if cash_additions is not None else "unreconciled proxy: total additions less amortization",
-                    "content_cash_additions_m": cash_additions,
-                    "content_cash_payments_m": cash_payments,
-                    "content_liability_change_m": liability_change,
-                    "reconciliation_discrepancy_m": discrepancy,
-                    "note": "Content amortization remains in D&A; only the incremental investment is added to the FCFF capex base.",
-                },
+                "reconciled": True,
+                "overlap_evidence": overlap_evidence,
+                "detail": detail,
             }
-        missing = list(dict.fromkeys(missing + issues))
+        missing = list(dict.fromkeys(missing))
         return {
             "archetype": "streaming",
             "canonical_archetype": canonical,
@@ -173,16 +345,17 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
             "applies_to_forecast": False,
             "limitation": "Content investment unavailable: " + "; ".join(missing),
             "reliability_cap": "partial",
-            "reconciled": False,
+            "reconciled": reconciled,
+            "overlap_evidence": overlap_evidence,
             "missing_observations": missing,
-            "detail": {"content_production_m": content_prod, "content_amortization_m": content_amort, "canonical_evidence": canonical_evidence},
+            "detail": detail,
         }
 
     if bridge_archetype == "software":
         intangible_intensity = (capex_intangible / revenue) if (revenue and capex_intangible) else None
         # Negative-reinvestment plausibility: tangible+intangible capex vs D&A.
         total_invest = (capex_tangible or 0.0) + capex_intangible
-        reinvest_gap = total_invest - da
+        reinvest_gap = total_invest - (da or 0.0)
         limitation = None
         cap = None
         if capex_intangible is None or (capex_intangible == 0 and revenue and revenue > 0):
@@ -219,26 +392,35 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
 
 
 def apply_accounting_bridge_to_actuals(actuals: dict, bridge: dict) -> dict:
-    """Return actuals with content cash investment added to the FCFF capex base (no double count).
+    """Return actuals with the reconciled cash-basis content investment added to the FCFF capex base.
 
-    ``capex`` in the forecast is the cash investment base; incremental content investment is added there.
-    Content amortization is already inside ``depreciation_amortization`` and is NOT added again.
+    ``capex`` in the forecast is the cash investment base; the bridge's ``content_investment_m`` is the
+    cash paid for content additions (additions less liability movement), not additions less amortization.
+    The bridge only applies after establishing that content amortization is already inside forecast D&A
+    and that the content cash investment is not already in capex or working capital, so no amount is
+    counted twice.
     """
     if not bridge.get("applies_to_forecast") or bridge.get("content_investment_m") is None:
         return actuals
+    capex = _num(actuals.get("capex"))
+    if capex is None:
+        # A missing capex base is not zero; refuse to fabricate an augmented base.
+        return actuals
     augmented = dict(actuals)
-    augmented["capex"] = float(augmented.get("capex") or 0.0) + float(bridge["content_investment_m"])
+    augmented["capex"] = capex + float(bridge["content_investment_m"])
     augmented["content_investment_in_capex"] = float(bridge["content_investment_m"])
     return augmented
 
 
-def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actuals: dict, bridge: dict, assumptions: list[dict], horizon: int) -> dict:
+def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actuals: dict, bridge: dict, assumptions: list[dict], horizon: int, evidence_by_id: dict | None = None) -> dict:
     """Deterministically verify the bridge actually changes forecast FCFF (counterfactual).
 
     Rebuilds the FCFF forecast twice with identical assumptions/horizon — once on the un-bridged actuals
     and once on the bridged actuals — and reports the per-year FCFF delta. A bridge that applies to the
-    forecast MUST change FCFF above numerical tolerance; a zero delta is reported as ``verification_failed``
-    rather than silently accepted. Never fabricates a delta when a forecast cannot be built.
+    forecast MUST change FCFF above numerical tolerance, and when content amortization is observed the
+    forecast D&A must still cover it (otherwise the capex adjustment double counts); either failure is
+    reported as ``verification_failed`` rather than silently accepted. Never fabricates a delta when a
+    forecast cannot be built.
     """
     from ..valuation.forecasting import build_fcff_forecast  # local import avoids a valuation<->analysis cycle
 
@@ -255,8 +437,8 @@ def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actual
         result["note"] = bridge.get("limitation") or "bridge does not adjust forecast cash flows"
         return result
     try:
-        base_fc = build_fcff_forecast(dict(unadjusted_actuals), assumptions, horizon=horizon)
-        adj_fc = build_fcff_forecast(dict(adjusted_actuals), assumptions, horizon=horizon)
+        base_fc = build_fcff_forecast(dict(unadjusted_actuals), assumptions, horizon=horizon, evidence_by_id=evidence_by_id)
+        adj_fc = build_fcff_forecast(dict(adjusted_actuals), assumptions, horizon=horizon, evidence_by_id=evidence_by_id)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         result["status"] = "not_comparable"
         result["note"] = f"could not rebuild FCFF for the counterfactual: {type(exc).__name__}: {exc}"
@@ -276,12 +458,33 @@ def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actual
     result["fcff_delta_year1"] = deltas[0]
     result["fcff_delta_total"] = sum(deltas)
     result["fcff_deltas_by_year"] = deltas
-    if abs(result["fcff_delta_total"]) > 1e-9:
+    content_amort = _num(unadjusted_actuals.get("content_amortization"))
+    if content_amort is not None and content_amort > 0:
+        try:
+            forecast_da = float(base_rows[0].get("depreciation_amortization") or 0.0)
+        except (TypeError, ValueError):  # pragma: no cover - defensive
+            forecast_da = None
+        if forecast_da is not None:
+            result["forecast_da_year1"] = forecast_da
+            result["content_amortization_m"] = content_amort
+            if forecast_da < content_amort - max(0.001, 0.01 * content_amort):
+                result["d_and_a_overlap_established"] = False
+                result["status"] = "verification_failed"
+                result["note"] = (
+                    f"forecast D&A ({forecast_da:.3f}m) is below content amortization ({content_amort:.3f}m); "
+                    "the forecast D&A basis excludes content amortization, so the content cash investment adjustment would double count"
+                )
+                return result
+            result["d_and_a_overlap_established"] = True
+    investment = _num(bridge.get("content_investment_m"))
+    revenue = _num(unadjusted_actuals.get("revenue"))
+    expected = [-investment * float(row["adjusted_revenue"]) / revenue for row in base_rows] if investment is not None and revenue and revenue > 0 else []
+    if len(deltas) == horizon and len(expected) == horizon and all(delta < -1e-9 and math.isclose(delta, target, rel_tol=1e-9, abs_tol=1e-7) for delta, target in zip(deltas, expected, strict=True)):
         result["status"] = "verified"
         result["note"] = "incremental cash investment reduces forecast FCFF as expected"
     else:
         result["status"] = "verification_failed"
-        result["note"] = "bridge applies to the forecast but produced no FCFF change; propagation is unverified"
+        result["note"] = "bridge FCFF delta does not match the incremental cash investment scaled by forecast revenue"
     return result
 
 
@@ -294,4 +497,11 @@ def _num(value):
         return None
 
 
-__all__ = ["CANONICAL_ARCHETYPE_BRIDGE", "apply_accounting_bridge_to_actuals", "assess_accounting_bridge", "verify_accounting_bridge_effect"]
+__all__ = [
+    "CANONICAL_ARCHETYPE_BRIDGE",
+    "CONTENT_AMORTIZATION_IN_DA_FLAG",
+    "CONTENT_CASH_EXCLUDED_FROM_CAPEX_FLAG",
+    "apply_accounting_bridge_to_actuals",
+    "assess_accounting_bridge",
+    "verify_accounting_bridge_effect",
+]

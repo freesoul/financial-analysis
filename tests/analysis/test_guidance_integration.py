@@ -19,6 +19,7 @@ def _evidence(evidence_id: str, text: str, published: str = "2027-01-15") -> dic
     return {
         "evidence_id": evidence_id,
         "kind": "earnings_release_excerpt",
+        "company_id": "test_co",
         "text": text,
         "published_at": published,
         "source_url": f"https://sec.gov/{evidence_id}",
@@ -30,6 +31,7 @@ def _release_evidence(evidence_id: str, text: str, available_at: str = "2026-10-
     return {
         "evidence_id": evidence_id,
         "kind": "earnings_release_excerpt",
+        "company_id": "test_co",
         "text": text,
         "available_at": available_at,
         "source_url": f"https://sec.gov/{evidence_id}",
@@ -40,9 +42,12 @@ def _release_evidence(evidence_id: str, text: str, available_at: str = "2026-10-
 
 def _analysis(evidence: list[dict], *, latest_period_end: str = "2026-12-31", revenue: float = 10000.0) -> dict:
     return {
+        "ticker": "TEST",
+        "identity": {"company_id": "test_co", "ticker": "TEST"},
         "evidence": evidence,
         "financial_package": {
             "company_inputs": {
+                "company_id": "test_co",
                 "reporting_currency": "USD",
                 "history": [{"period_end": latest_period_end, "metrics": {"revenue": revenue}}],
             }
@@ -388,6 +393,34 @@ class ForecastComparisonTests(unittest.TestCase):
         self.assertEqual(guidance["comparability"]["differ"], [])
 
 
+class AccountingBasisGuidanceTests(unittest.TestCase):
+    """7.2G.2 review #5: non-GAAP guidance is kept but never reconciled/compared as reported."""
+
+    def test_non_gaap_commitment_is_excluded_from_hit_rate_and_anchors(self):
+        commitment = _ledger_commitment("operating_margin", "FY2022", 0.28, 0.30, 0.29)
+        commitment["accounting_basis"] = "non_gaap"
+        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=[commitment])
+
+        self.assertEqual(guidance["historical_accuracy"]["evaluated"], 0)
+        self.assertEqual(guidance["commitments"][0]["status"], "pending")
+        self.assertFalse(guidance["commitments"][0]["accounting_basis_compatible"])
+        self.assertTrue(any("non-GAAP" in item for item in guidance["limitations"]))
+
+    def test_non_gaap_forward_guidance_is_incomparable_to_the_reported_model(self):
+        commitment = _ledger_commitment("operating_margin", "FY2027", 0.28, 0.30, None)
+        commitment["accounting_basis"] = "non_gaap"
+        guidance = build_structured_guidance({}, as_of="2026-12-01", commitments=[commitment])
+
+        # A non-GAAP target is not a reported-basis anchor.
+        self.assertNotIn("operating_margin", guidance["by_metric"])
+        comparison = compare_guidance_to_forecast(guidance, {"ebit_margin": [0.29]}, horizon=1, start_year=2027)
+        self.assertEqual(len(comparison["rows"]), 1)
+        row = comparison["rows"][0]
+        self.assertEqual(row["status"], "incomparable")
+        self.assertIn("accounting_basis_mismatch", row["reason"])
+        self.assertEqual(comparison["summary"]["incomparable"], 1)
+
+
 class ResearchSummaryTests(unittest.TestCase):
     def test_structured_summary_includes_comparison_counts(self):
         analysis = _analysis(
@@ -436,6 +469,8 @@ class GuidanceAcquisitionEndToEndTests(unittest.TestCase):
 
     def _analysis(self) -> dict:
         return {
+            "ticker": "TEST",
+            "identity": {"company_id": "test_co", "ticker": "TEST"},
             "evidence": [
                 _release_evidence("E-GROWTH", "Our forecast implies annual operating income growth of 20%+ for 2026."),
                 _release_evidence("E-OCF", "We expect operating cash flow of ~$11 billion for fiscal 2027."),
@@ -446,6 +481,7 @@ class GuidanceAcquisitionEndToEndTests(unittest.TestCase):
             ],
             "financial_package": {
                 "company_inputs": {
+                    "company_id": "test_co",
                     "reporting_currency": "USD",
                     "history": [{"period_end": "2026-12-31", "metrics": {"revenue": 10000.0, "operating_income": 2500.0}}],
                 }
@@ -531,6 +567,94 @@ class ManagementQualityEvidenceTests(unittest.TestCase):
         observed = management_quality_from_ledger(build_structured_guidance({}, as_of="2026-12-01", commitments=_track_record(True, True, True, True, False)))
         self.assertEqual(observed["management_quality"], "high")
         self.assertIn("ledger hit rate", observed["basis"])
+
+
+class MixedAccountingBasisTests(unittest.TestCase):
+    """7.2G.2 second review A1: same metric/period on different bases stays independent."""
+
+    def test_gaap_and_non_gaap_margin_are_evaluated_independently(self):
+        analysis = {
+            "ticker": "TEST",
+            "identity": {"company_id": "test_co", "ticker": "TEST"},
+            "evidence": [
+                _evidence("E-GAAP", "We expect full-year FY2023 GAAP operating margin of 20% to 22%.", published="2023-02-01"),
+                _evidence("E-NG", "We expect full-year FY2023 non-GAAP operating margin of 28% to 30%.", published="2023-02-01"),
+            ],
+            "financial_package": {
+                "company_inputs": {
+                    "company_id": "test_co",
+                    "reporting_currency": "USD",
+                    "history": [
+                        {"period_end": "2022-12-31", "metrics": {"revenue": 1000.0, "operating_income": 200.0}},
+                        {"period_end": "2023-12-31", "metrics": {"revenue": 1400.0, "operating_income": 300.0}},
+                    ],
+                }
+            },
+        }
+        guidance = build_structured_guidance(analysis, as_of="2025-06-01")
+        by_basis = {item["accounting_basis"]: item for item in guidance["commitments"]}
+        self.assertEqual(set(by_basis), {"gaap", "non_gaap"})
+        self.assertAlmostEqual(by_basis["gaap"]["actual"], 300.0 / 1400.0, places=4)
+        self.assertEqual(by_basis["gaap"]["status"], "met")
+        # The non-GAAP row is neither reconciled nor given the GAAP row's status.
+        self.assertIsNone(by_basis["non_gaap"]["actual"])
+        self.assertEqual(by_basis["non_gaap"]["status"], "pending")
+        self.assertNotEqual(by_basis["gaap"]["commitment_id"], by_basis["non_gaap"]["commitment_id"])
+        self.assertEqual(guidance["historical_accuracy"]["evaluated"], 1)
+
+    def test_gaap_and_non_gaap_forward_guidance_compares_independently(self):
+        analysis = _analysis(
+            [
+                _evidence("E-GAAP", "We expect full-year FY2027 GAAP operating margin of 20% to 22%."),
+                _evidence("E-NG", "We expect full-year FY2027 non-GAAP operating margin of 28% to 30%."),
+            ]
+        )
+        guidance = build_structured_guidance(analysis, as_of="2027-03-01")
+        self.assertEqual(len(guidance["commitments"]), 2)
+        # Only the reported-basis row is an anchor for the reported model.
+        self.assertEqual(guidance["by_metric"]["operating_margin"]["commitment_id"], next(item["commitment_id"] for item in guidance["commitments"] if item["accounting_basis"] == "gaap"))
+
+        comparison = compare_guidance_to_forecast(guidance, {"ebit_margin": [0.30]}, horizon=1, start_year=2027, forecast_currency="USD")
+        rows = [row for row in comparison["rows"] if row["metric"] == "operating_margin"]
+        self.assertEqual(len(rows), 2)
+        by_status = {row["status"]: row for row in rows}
+        self.assertEqual(by_status["differ"]["accounting_basis"], "gaap")
+        self.assertEqual(by_status["differ"]["forecast_year"], 1)
+        self.assertEqual(by_status["incomparable"]["accounting_basis"], "non_gaap")
+        self.assertIn("accounting_basis_mismatch", by_status["incomparable"]["reason"])
+        self.assertEqual(comparison["summary"]["differ"], 1)
+        self.assertEqual(comparison["summary"]["incomparable"], 1)
+
+
+class FxNeutralForecastComparisonTests(unittest.TestCase):
+    """7.2G.2 second review A2: FX-neutral LEVEL guidance never compares to reported forecasts."""
+
+    def test_fx_neutral_revenue_level_is_incomparable_to_a_reported_forecast(self):
+        analysis = _analysis([_evidence("E-FX-REV", "We expect full-year FY2027 revenue of $10.0 billion to $10.5 billion on a constant-currency basis.")])
+        guidance = build_structured_guidance(analysis, as_of="2027-03-01")
+        commitment = guidance["commitments"][0]
+        self.assertEqual(commitment["change_type"], "level")
+        self.assertEqual(commitment["basis"], "fx_neutral")
+        self.assertNotIn("revenue", guidance["by_metric"])
+
+        comparison = compare_guidance_to_forecast(guidance, {"revenue_level": [10200.0]}, horizon=1, start_year=2027, forecast_currency="USD")
+        # The row stays visible as incomparable instead of being silently dropped.
+        self.assertEqual(len(comparison["rows"]), 1)
+        row = comparison["rows"][0]
+        self.assertEqual(row["status"], "incomparable")
+        self.assertEqual(row["basis"], "fx_neutral")
+        self.assertIn("fx_basis_mismatch", row["reason"])
+        self.assertEqual(comparison["summary"]["incomparable"], 1)
+
+    def test_reported_basis_revenue_level_still_compares_normally(self):
+        analysis = _analysis([_evidence("E-REV-LVL", "We expect full-year FY2027 revenue of $10.0 billion to $10.5 billion.")])
+        guidance = build_structured_guidance(analysis, as_of="2027-03-01")
+        self.assertEqual(guidance["commitments"][0]["basis"], "reported")
+        self.assertIn("revenue", guidance["by_metric"])
+
+        comparison = compare_guidance_to_forecast(guidance, {"revenue_level": [10200.0]}, horizon=1, start_year=2027, forecast_currency="USD")
+        self.assertEqual(comparison["rows"][0]["status"], "agree")
+        self.assertEqual(comparison["summary"]["agree"], 1)
 
 
 if __name__ == "__main__":

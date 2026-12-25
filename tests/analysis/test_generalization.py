@@ -22,7 +22,7 @@ import re
 import unittest
 from pathlib import Path
 
-from invest.analysis.classification import baseline_classification, classify_company
+from invest.analysis.classification import baseline_classification, canonical_business_archetype, classify_company
 from invest.valuation.engine import _run_specialized_if_applicable
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "invest"
@@ -65,8 +65,53 @@ class ClassificationMetamorphicTests(unittest.TestCase):
         software = baseline_classification({"industry": "Software", "sector": "Technology"})
         reit = baseline_classification({"industry": "REIT - Specialty", "sector": "Real Estate"})
         self.assertEqual(software.archetype, "operating company")
-        self.assertEqual(reit.archetype, "equity REIT")
-        self.assertNotEqual(software.archetype, reit.archetype)
+        self.assertEqual(reit.archetype, "operating company")
+        self.assertEqual(reit.ambiguity["status"], "insufficient_evidence")
+
+    def test_physical_products_and_software_revenue(self):
+        cases = (
+            ("We manufacture and sell jet engines and equipment. We also provide digital software for engine maintenance.", "Aerospace", "industrial_equipment"),
+            ("We sell software subscriptions and licenses for creative applications.", "Software - Application", "software_saas"),
+        )
+        for text, industry, expected in cases:
+            with self.subTest(industry=industry):
+                result = canonical_business_archetype(tags=set(), revenue_model_text=text, industry=industry)
+                self.assertEqual(result["archetype"], expected)
+
+    def test_consumer_apparel_equipment_and_digital_are_not_industrial_or_software(self):
+        text = "We design and sell branded athletic footwear, apparel and equipment. Our digital software supports customers."
+        result = canonical_business_archetype(tags=set(), revenue_model_text=text, industry="Footwear and apparel")
+        self.assertNotIn(result["archetype"], {"industrial_equipment", "software_saas"})
+
+    def test_metadata_only_utility_tractor_is_unresolved(self):
+        result = baseline_classification({"industry": "Utility tractors and machinery", "sic": "4911"})
+        self.assertEqual(result.archetype, "operating company")
+        self.assertNotEqual(result.canonical_archetype, "utility")
+        self.assertEqual(result.ambiguity["status"], "insufficient_evidence")
+
+    def test_commodity_revenue_stable_with_incidental_equipment_and_segment_order(self):
+        segments = [{"name": "Copper mining", "revenue": 75}, {"name": "Gold mining", "revenue": 15}, {"name": "Equipment", "revenue": 10, "description": "manufactures equipment"}]
+        base = "We produce and sell copper and gold from our mines."
+        values = set()
+        for rows in (segments, list(reversed(segments))):
+            for text in (base, base + " We manufacture equipment used in mining operations."):
+                result = canonical_business_archetype(tags=set(), revenue_model_text=text, segments=rows)
+                values.add(result["archetype"])
+                self.assertFalse(any(conflict["source"] == "manufacturing_commodity_exposure" for conflict in result["conflicts"]))
+        self.assertEqual(values, {"commodity_producer"})
+
+    def test_structured_classification_labels_are_clean_strings(self):
+        payload = {
+            "archetype": {"name": "operating company"},
+            "sector": {"name": "Consumer cyclical", "evidence_ids": ["E1"]},
+            "industry": {"primary": "Apparel"},
+            "descriptive": {"business_model": {"name": "Branded products"}},
+        }
+        result = classify_company(None, [], {"sector": "Consumer"}, snapshot=payload).to_dict()
+        self.assertEqual(result["sector"], "Consumer cyclical")
+        self.assertEqual(result["industry"], "Apparel")
+        self.assertEqual(result["archetype"], "operating company")
+        self.assertEqual(result["descriptive"]["business_model"], "Branded products")
 
     def test_missing_evidence_never_improves_confidence(self):
         # With evidence and a valid AI classification, the source is "ai"; with no

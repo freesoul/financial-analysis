@@ -42,7 +42,7 @@ import re
 from calendar import monthrange
 from datetime import date
 
-from ..redflags.ledger import evaluate_commitments
+from ..redflags.ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
 from ..redflags.promise_ledger import build_ledger_inputs
 from .evidence_scope import subject_evidence
 
@@ -76,7 +76,13 @@ _GUIDANCE_TO_MODEL_METRIC = {
 _DIRECT_ANCHOR_METRICS = frozenset({"revenue_growth", "operating_margin", "gross_margin"})
 
 
-def _is_comparable_target(item: dict) -> bool:
+def _is_observation(item: dict) -> bool:
+    """Whether a commitment is a reported level/growth observation worth surfacing.
+
+    Annotation change types (prior-range revisions, bps impacts, FX-neutral growth, ...) remain
+    raw observations but never become comparison rows or anchors. FX-neutral level targets are
+    observations too, so comparison can surface them as incomparable instead of dropping them.
+    """
     if item.get("role") in {"scenario_assumption", "historical_actual"}:
         return False
     change_type = item.get("change_type") or (item.get("original") or {}).get("change_type")
@@ -84,6 +90,19 @@ def _is_comparable_target(item: dict) -> bool:
         return True
     metric = str(item.get("metric") or "")
     return change_type == ("growth_reported" if metric.endswith("_growth") else "level")
+
+
+def _is_comparable_target(item: dict) -> bool:
+    """Whether a commitment is a like-for-like target for a reported-basis model/actual.
+
+    Non-GAAP/custom accounting bases and FX-neutral/constant-currency targets are retained as
+    observations but excluded from the hit rate, reported-basis anchors and assumption hints.
+    """
+    if not _is_observation(item):
+        return False
+    if str(item.get("basis") or "").strip().lower() in {"fx_neutral", "constant_currency"}:
+        return False
+    return normalise_accounting_basis(item.get("accounting_basis")) in {None, "reported"}
 
 
 # --- structured extraction -----------------------------------------------------------------
@@ -161,6 +180,14 @@ def build_structured_guidance(
     abandoned = sum(1 for item in flattened if item["abandoned"])
     if abandoned:
         limitations.append(f"{abandoned} commitment(s) were withdrawn/abandoned and are excluded from forward anchors")
+    non_reported = [item for item in flattened if normalise_accounting_basis(item.get("accounting_basis")) not in {None, "reported"}]
+    if non_reported:
+        limitations.append(
+            f"{len(non_reported)} non-GAAP/custom-accounting-basis commitment(s) are retained as observations but excluded from the hit rate, reported-basis anchors and model comparison"
+        )
+    fx_neutral = [item for item in flattened if str(item.get("basis") or "").strip().lower() in {"fx_neutral", "constant_currency"}]
+    if fx_neutral:
+        limitations.append(f"{len(fx_neutral)} FX-neutral/constant-currency commitment(s) are retained as observations but excluded from the reconciled hit rate and reported-basis anchors")
     if flattened and not effective_currency:
         limitations.append("guidance currency is unknown; currency-sensitive comparisons are withheld")
 
@@ -197,6 +224,7 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
     evidence = commitment.get("evidence") or []
     source_ids = sorted({item.get("evidence_id") for item in evidence if item.get("evidence_id")})
     bound = original.get("bound") or commitment.get("bound")
+    accounting_basis_ok = normalise_accounting_basis(commitment.get("accounting_basis")) in {None, "reported"}
     return {
         "commitment_id": commitment.get("commitment_id") or f"{metric}:{period}",
         "metric": metric,
@@ -208,6 +236,7 @@ def _flatten_commitment(commitment: dict, ledger_row: dict | None) -> dict:
         "currency": commitment.get("currency"),
         "basis": commitment.get("basis"),
         "accounting_basis": commitment.get("accounting_basis"),
+        "accounting_basis_compatible": accounting_basis_ok,
         "change_type": commitment.get("change_type") or original.get("change_type"),
         "sign": commitment.get("sign") or original.get("sign"),
         "comparison_reference": commitment.get("comparison_reference") or original.get("comparison_reference"),
@@ -335,10 +364,11 @@ def compare_guidance_to_forecast(
       either the model's own ``mechanism`` (``resolution="model_justification_recorded"``) or
       ``requires_adversarial_review=True``. Guidance is surfaced, never silently accepted.
     * ``incomparable`` — unknown currency for absolute-currency guidance (``currency_unknown``),
-      currency mismatch, quarterly guidance vs annual model assumptions, period outside the modeled
-      horizon, abandoned guidance, or no comparable model value. Rate metrics (growth, margin, tax
-      rate) are currency-agnostic; absolute-currency metrics (revenue, FCF, EPS, capex) require both
-      currencies known and equal.
+      currency mismatch, accounting-basis mismatch (non-GAAP guidance vs the reported model),
+      FX-neutral/constant-currency guidance vs a reported-currency forecast, quarterly guidance vs
+      annual model assumptions, period outside the modeled horizon, abandoned guidance, or no
+      comparable model value. Rate metrics (growth, margin, tax rate) are currency-agnostic;
+      absolute-currency metrics (revenue, FCF, EPS, capex) require both currencies known and equal.
 
     Returns ``{"rows", "summary", "comparability", "limitations", "basis"}``; the
     ``comparability`` grouping has the same ``agree``/``differ``/``incomparable`` shape as the
@@ -382,8 +412,11 @@ def compare_guidance_to_forecast(
         limitations.append("no structured guidance commitments are available; there is nothing to compare with the forecast")
     elif not forward:
         limitations.append("no forward-period guidance remains after the as-of cutoff; historical guidance is excluded from model comparison")
-    if summary["incomparable"]:
-        limitations.append(f"{summary['incomparable']} guidance commitment(s) could not be compared (period, currency, unsupported metric or missing model value)")
+    basis_mismatches = sum(1 for row in rows if str(row.get("reason") or "").startswith(("accounting_basis_mismatch", "fx_basis_mismatch")))
+    if basis_mismatches:
+        limitations.append(f"{basis_mismatches} guidance commitment(s) use a non-reported accounting or FX basis and were surfaced as incomparable rather than compared with the reported model")
+    if summary["incomparable"] - basis_mismatches:
+        limitations.append(f"{summary['incomparable'] - basis_mismatches} guidance commitment(s) could not be compared (period, currency, unsupported metric or missing model value)")
     if summary["differ"]:
         limitations.append(f"{summary['differ']} material guidance-vs-model difference(s) surfaced; each requires an explicit departure mechanism or adversarial review")
     return {
@@ -420,9 +453,7 @@ def _split_forecast_inputs(forecast_assumptions: dict | list) -> tuple[list[dict
 
 
 def _forward_commitments(commitments: list[dict], *, cutoff: date | None, fiscal_year_end_month: int | None = None) -> list[dict]:
-    forward = [
-        commitment for commitment in commitments if _is_comparable_target(commitment) and _period_is_forward(commitment.get("period"), cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)
-    ]
+    forward = [commitment for commitment in commitments if _is_observation(commitment) and _period_is_forward(commitment.get("period"), cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)]
     forward.sort(key=lambda item: (_period_ordinal(item.get("period")) or (9999, 9), str(item.get("metric") or "")))
     return forward
 
@@ -449,6 +480,8 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
     row = _comparison_row(commitment)
     if commitment.get("abandoned"):
         return _incomparable(row, "guidance was withdrawn/abandoned and cannot be compared with the forecast")
+    if str(commitment.get("basis") or "").strip().lower() in {"fx_neutral", "constant_currency"}:
+        return _incomparable(row, "fx_basis_mismatch: FX-neutral/constant-currency guidance cannot be compared with a reported-currency forecast")
     currency = commitment.get("currency") or guidance_currency
     if metric not in _RATE_METRICS:
         if not currency or not forecast_currency:
@@ -473,6 +506,10 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
 
     model_metric = _GUIDANCE_TO_MODEL_METRIC.get(metric)
     model_value, model_row = _model_value(metric, year_index - 1, assumptions_by_metric, forecast_rows)
+    model_basis = (model_row or {}).get("accounting_basis") or "reported"
+    basis_ok, basis_reason = accounting_basis_compatible(commitment.get("accounting_basis"), model_basis)
+    if not basis_ok:
+        return _incomparable(row, basis_reason or "accounting_basis_mismatch", model_metric=model_metric, year_index=year_index)
     if model_metric is None or model_value is None:
         target = model_metric or metric
         return _incomparable(row, f"the forecast provides no comparable {target} value for model year {year_index}", model_metric=model_metric, year_index=year_index)
@@ -523,6 +560,8 @@ def _comparison_row(commitment: dict) -> dict:
         "guidance_midpoint": commitment.get("midpoint"),
         "unit": commitment.get("unit"),
         "currency": commitment.get("currency"),
+        "basis": commitment.get("basis"),
+        "accounting_basis": commitment.get("accounting_basis"),
         "bound": commitment.get("bound"),
         "status": "incomparable",
         "material": False,

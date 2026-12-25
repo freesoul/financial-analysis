@@ -920,6 +920,9 @@ def build_payload_from_analysis(
     annual = inputs.get("annual_filing") or quality.get("annual_filing") or {}
 
     ticker = str(analysis.get("ticker") or inputs.get("ticker") or identity.get("ticker") or inputs.get("company_id") or "UNKNOWN").upper()
+    # Subject identity used to attribute guidance evidence. The canonical financial-package id is
+    # the ticker slug that evidence records carry; identity/company_id are fallbacks.
+    subject_id = str(inputs.get("company_id") or identity.get("company_id") or (ticker.lower() if ticker != "UNKNOWN" else "")).strip().lower() or None
     reporting_currency = str(package.get("reporting_currency") or inputs.get("reporting_currency") or quality.get("reporting_currency") or market.get("currency") or "USD").upper()
     unit = str(inputs.get("unit") or f"{reporting_currency}_m")
     as_of_value = _iso(as_of) if as_of is not None else _iso(analysis.get("as_of"))
@@ -975,7 +978,7 @@ def build_payload_from_analysis(
     segments = _segments_from_research(research)
     _merge_segment_evidence(all_evidence, segments, analysis_evidence)
     if guidance is None:
-        guidance_block, guidance_limitations = _default_guidance(analysis, as_of_value)
+        guidance_block, guidance_limitations = _default_guidance(analysis, as_of_value, subject_id)
     else:
         guidance_block, guidance_limitations = guidance, []
     block = guidance_block or {}
@@ -1317,13 +1320,13 @@ def _build_limitations(
     return _dedupe(limitations)
 
 
-def _default_guidance(analysis: dict, as_of_value: str | None) -> tuple[dict, list]:
+def _default_guidance(analysis: dict, as_of_value: str | None, subject_id: str | None) -> tuple[dict, list]:
     try:
         from .promise_ledger import build_ledger_inputs  # pylint: disable=import-outside-toplevel
     except Exception:
         return {"commitments": [], "sources": []}, []
     try:
-        built = build_ledger_inputs(analysis, as_of=as_of_value or "")
+        built = build_ledger_inputs(analysis, as_of=as_of_value or "", subject_id=subject_id)
     except Exception:
         return {"commitments": [], "sources": []}, []
     return {

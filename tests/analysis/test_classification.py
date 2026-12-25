@@ -205,9 +205,10 @@ EVIDENCE = [
 
 
 class ClassificationTests(unittest.TestCase):
-    def test_offline_baseline_is_labelled_and_reproduces_keyword_archetype(self):
+    def test_offline_baseline_is_labelled_and_metadata_only_is_unresolved(self):
         result = classify_company(None, [], {"industry": "Oil & Gas Integrated", "sector": "Energy"})
-        self.assertEqual(result.archetype, "commodity producer")
+        self.assertEqual(result.archetype, "operating company")
+        self.assertEqual(result.ambiguity["status"], "insufficient_evidence")
         self.assertEqual(result.source, "offline_heuristic")
 
     def test_offline_provider_metadata_cannot_override_primary_activity(self):
@@ -217,7 +218,8 @@ class ClassificationTests(unittest.TestCase):
 
     def test_offline_baseline_without_evidence(self):
         result = classify_company(object(), [], {"industry": "Banks - Diversified", "sector": "Financial Services"})
-        self.assertEqual(result.archetype, "bank")
+        self.assertEqual(result.archetype, "operating company")
+        self.assertEqual(result.ambiguity["status"], "insufficient_evidence")
         self.assertEqual(result.source, "offline_heuristic")
 
     def test_open_vocabulary_unfamiliar_business_is_not_forced(self):
@@ -341,7 +343,7 @@ class CanonicalArchetypeTests(unittest.TestCase):
         self.assertIn("commodity_producer", result["secondary_archetypes"])
         self.assertTrue(any(c["source"] == "manufacturing_commodity_exposure" for c in result["conflicts"]))
 
-    def test_strong_manufacturing_overrides_dominant_commodity_segment(self):
+    def test_dominant_commodity_segment_overrides_manufacturing(self):
         result = canonical_business_archetype(
             tags=set(),
             revenue_model_text="We manufacture industrial equipment and software.",
@@ -350,8 +352,7 @@ class CanonicalArchetypeTests(unittest.TestCase):
                 {"name": "Equipment", "revenue": 20, "description": "manufactures industrial equipment"},
             ],
         )
-        self.assertEqual(result["archetype"], "industrial_equipment")
-        self.assertIn("commodity_producer", result["secondary_archetypes"])
+        self.assertEqual(result["archetype"], "commodity_producer")
         self.assertNotIn("industrial_equipment", result["secondary_archetypes"])
 
     def test_pure_producers_and_pure_equipment_manufacturer(self):

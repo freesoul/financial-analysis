@@ -57,6 +57,7 @@ from .research_loop import collect_research_gaps, research_policy_for_depth, run
 from .stability import _metrics_from_run, run_forecast_stability
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
+REQUIRED_CLAIM_KEYS = ("cash_and_equivalents", "total_debt")
 
 
 def redflags_integration_summary(analysis: dict) -> dict:
@@ -138,6 +139,50 @@ def _measured_horizon(history_cagr, actuals: dict) -> int:
     return 5
 
 
+def _verify_or_revert_accounting_bridge(
+    profile: dict,
+    bridge: dict,
+    *,
+    unadjusted_actuals: dict,
+    assumptions: list[dict],
+    horizon: int,
+    interventions: list[str],
+    evidence_by_id: dict | None = None,
+) -> tuple[dict, dict]:
+    """Verify the applied accounting bridge and revert it unless the FCFF counterfactual passes.
+
+    Only an applied-and-verified bridge may affect the forecast, reinvestment, cash flows and intrinsic
+    value. When verification fails or cannot be computed, the pre-bridge actuals are restored and the
+    bridge is marked not applied, so a mis-verified adjustment cannot reach valuation.
+    """
+    verification = verify_accounting_bridge_effect(
+        unadjusted_actuals=unadjusted_actuals,
+        adjusted_actuals=profile["actuals"],
+        bridge=bridge,
+        assumptions=assumptions,
+        horizon=horizon,
+        evidence_by_id=evidence_by_id,
+    )
+    if not bridge.get("applies_to_forecast") or verification.get("status") == "verified":
+        return bridge, verification
+    status = str(verification.get("status") or "unverified")
+    profile["actuals"] = unadjusted_actuals
+    verification["reverted"] = True
+    verification["effective_applies_to_forecast"] = False
+    effective = dict(bridge)
+    effective["applies_to_forecast"] = False
+    effective["reverted"] = True
+    effective["revert_reason"] = status
+    effective["verification_status"] = status
+    effective["limitation"] = f"Accounting bridge reverted because verification did not pass ({status}): {verification.get('note') or 'no verified FCFF effect'}"
+    if effective.get("reliability_cap") is None:
+        effective["reliability_cap"] = "partial"
+    intervention = f"accounting_bridge_reverted_{status}"
+    if intervention not in interventions:
+        interventions.append(intervention)
+    return effective, verification
+
+
 def _sensitivity_grid_values(sensitivity) -> list[float]:
     """Collect numeric value-per-share outcomes from deterministic sensitivity grids."""
     values: list[float] = []
@@ -160,7 +205,162 @@ def _ensure_valuation_refusal(valuation: dict) -> None:
     """Never return an empty valuation without an actionable refusal signal."""
     if valuation.get("base_value_per_share") is None:
         valuation["refused"] = True
-        valuation["refusal_reason"] = valuation.get("refusal_reason") or next((reason for reason in valuation.get("refusal_reasons") or [] if reason), None) or "valuation_produced_no_base_value"
+    if valuation.get("refused"):
+        valuation["refusal_reason"] = (
+            valuation.get("refusal_reason")
+            or next((reason for reason in valuation.get("refusal_reasons") or [] if reason), None)
+            or ("valuation_produced_no_base_value" if valuation.get("base_value_per_share") is None else "valuation_refused_without_reason")
+        )
+
+
+def _refused_valuation(reason: str) -> dict:
+    """Explicit refusal envelope for a valuation that could not be produced from verified inputs."""
+    return {
+        "template_id": None,
+        "status": "refused",
+        "applicable": False,
+        "refused": True,
+        "refusal_reason": reason,
+        "refusal_reasons": [reason],
+        "base_value_per_share": None,
+        "base_equity_value": None,
+        "base_upside_downside_pct": None,
+        "methods": [],
+        "methods_applicable": [],
+        "scenarios": {},
+    }
+
+
+def _refused_valuation_reliability(reason: str) -> dict:
+    return {"status": "refused", "central_estimate_refused": True, "refusal_reasons": [reason]}
+
+
+def _valuation_refusal_from_error(exc: ValidationError) -> dict:
+    """Convert a controlled valuation validation failure into an explicit valuation refusal.
+
+    ``ModelValidationError`` subclasses ``ValidationError``, so missing/unresolved inputs raised by
+    either class are covered. The engine message becomes the published refusal reason.
+    """
+    message = str(exc)
+    if "archetype" in message and "requires" in message:
+        return _refused_valuation(f"specialized_archetype_inputs_missing:{exc}")
+    return _refused_valuation(message)
+
+
+def _unresolved_required_claims(actuals: dict) -> list[str]:
+    """Required bridge claims that a verified valuation would refuse (missing is never zero)."""
+    statuses = actuals.get("claim_statuses") or {}
+    return [key for key in REQUIRED_CLAIM_KEYS if actuals.get(key) is None or statuses.get(key) in {"missing_unresolved", "missing_immaterial"}]
+
+
+def _missing_claim_refusal(exc: ValidationError, actuals: dict) -> str | None:
+    """Return the refusal message when ``exc`` is the claim-bridge missing-input refusal."""
+    message = str(exc)
+    if any(f"{key} is missing/unresolved" in message for key in _unresolved_required_claims(actuals)):
+        return message
+    return None
+
+
+def _build_profile_with_deferred_claim_refusal(
+    company: dict,
+    assumptions: dict,
+    cap_data: dict,
+    *,
+    company_id: str,
+    ticker: str,
+    reference=None,
+    as_of=None,
+) -> tuple[dict, str | None]:
+    """Build the valuation profile while deferring an unresolved-claim bridge refusal.
+
+    ``build_profile`` correctly refuses an EV-to-equity bridge when a material claim is unresolved.
+    That refusal must not abort the research pipeline: build the profile with a construction-only
+    placeholder, restore the honest observations, and mark the claim bridge refused so the valuation
+    step publishes an explicit refusal instead of defaulting debt to zero.
+    """
+    try:
+        return build_profile(company, assumptions, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of), None
+    except ValidationError as exc:
+        actuals = company.get("actuals") or {}
+        refusal = _missing_claim_refusal(exc, actuals)
+        if refusal is None:
+            raise
+        missing = _unresolved_required_claims(actuals)
+        placeholder = copy.deepcopy(company)
+        placeholder["actuals"] = copy.deepcopy(actuals)
+        statuses = dict(placeholder["actuals"].get("claim_statuses") or {})
+        for key in missing:
+            placeholder["actuals"][key] = 0.0
+            statuses[key] = "verified_zero"
+        placeholder["actuals"]["claim_statuses"] = statuses
+        profile = build_profile(placeholder, assumptions, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of)
+        rate = float(profile.get("reporting_to_valuation_rate") or 1.0)
+        for key in missing:
+            value = actuals.get(key)
+            profile["actuals"][key] = float(value) / rate if isinstance(value, (int, float)) else None
+        original_statuses = dict(actuals.get("claim_statuses") or {})
+        profile["actuals"]["claim_statuses"] = original_statuses
+        claims = dict(profile["claims"])
+        for key in missing:
+            claims[key] = None
+        if "cash_and_equivalents" in missing:
+            claims["excess_cash"] = None
+        claim_statuses = dict(claims.get("claim_statuses") or {})
+        claim_statuses.update({key: original_statuses.get(key) or "missing_unresolved" for key in missing})
+        claims["claim_statuses"] = claim_statuses
+        claims["unresolved_claims"] = sorted(set(claims.get("unresolved_claims") or []) | set(missing))
+        claims["bridge_conditional"] = True
+        claims["valuation_status"] = "refused_unresolved_claims"
+        claims["refused"] = True
+        claims["refusal_reason"] = refusal
+        claims["warnings"] = [
+            *(claims.get("warnings") or []),
+            *(f"claim_status:{key}:{claim_statuses[key]}" for key in missing),
+            f"claim_refused:{refusal}",
+        ]
+        profile["claims"] = claims
+        return profile, refusal
+
+
+def _value_company_with_refusal(
+    profile: dict,
+    cost_cap: dict,
+    *,
+    base_assumptions: list[dict],
+    assumptions_fixture: dict,
+    valuation_assumptions_all: dict,
+    evidence_by_id: dict,
+    peer_metrics: dict,
+    ai_validation: dict,
+    horizon: int,
+    dependency_schedule_provider=None,
+) -> dict:
+    """Invoke the valuation engine, degrading controlled validation failures to a refusal.
+
+    Only recognized missing-input refusals are converted; invalid models propagate.
+    """
+    try:
+        return value_company(
+            profile,
+            cost_cap,
+            base_assumptions=base_assumptions,
+            assumptions_fixture=assumptions_fixture,
+            valuation_assumptions_all=valuation_assumptions_all,
+            evidence_by_id=evidence_by_id,
+            peer_metrics=peer_metrics,
+            ai_validation=ai_validation,
+            horizon=horizon,
+            dependency_schedule_provider=dependency_schedule_provider,
+        )
+    except ValidationError as exc:
+        message = str(exc)
+        if not (
+            "is missing/unresolved" in message
+            or message.startswith("missing forecast assumptions:")
+            or message == "bank archetype requires common equity and an explicit ROE path; refusing generic DCF fallback"
+        ):
+            raise
+        return _valuation_refusal_from_error(exc)
 
 
 def _analysis_status(
@@ -506,7 +706,9 @@ def _run_r9_research_loop(*, depth: str, state: dict, as_of, acquisition=None, h
         return result
 
     def guidance_adapter(_gap, _state, _budget):
-        guidance = build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=(identity or {}).get("company_id"))
+        guidance = build_structured_guidance(
+            {"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=(identity or {}).get("company_id")
+        )
         return {"state_updates": {"guidance": guidance}, "resolved": bool(guidance.get("available")), "requests": 0, "cost_eur": 0.0}
 
     def classification_adapter(_gap, _state, _budget):
@@ -612,7 +814,7 @@ def _run_isolated_factor_valuations(
                 }
             return None, {"source": "base_no_dependency_schedule", "shared_scenario": "baseline"}
 
-        isolated_valuation = value_company(
+        isolated_valuation = _value_company_with_refusal(
             profile,
             cost_cap,
             base_assumptions=base_assumptions,
@@ -629,6 +831,17 @@ def _run_isolated_factor_valuations(
             horizon=horizon,
             dependency_schedule_provider=provider,
         )
+        if isolated_valuation.get("refused"):
+            impacts[factor_id] = {
+                "factor_id": factor_id,
+                "scenario_id": isolated.get("scenario_id"),
+                "description": isolated.get("description"),
+                "factor_shocks": isolated.get("factor_shocks"),
+                "status": "valuation_refused",
+                "refusal_reason": isolated_valuation.get("refusal_reason"),
+                "affects_valuation": False,
+            }
+            continue
         scenario_row = (isolated_valuation.get("scenarios") or {}).get(scenario_id) or {}
         scenario_value = scenario_row.get("value_per_share")
         fcff_year1 = ((scenario_row.get("financial_estimates") or {}).get("fcff") or {}).get("year1")
@@ -985,7 +1198,17 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     preliminary_fallback = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     preliminary_fallback["archetype"] = archetype
     cap_data = _load_cap_data(fixtures)
-    profile = build_profile(company_for_profile, preliminary_fallback, cap_data, company_id=company_id, ticker=ticker, reference=reference, as_of=as_of)
+    profile, claims_refusal = _build_profile_with_deferred_claim_refusal(
+        company_for_profile,
+        preliminary_fallback,
+        cap_data,
+        company_id=company_id,
+        ticker=ticker,
+        reference=reference,
+        as_of=as_of,
+    )
+    if claims_refusal:
+        interventions.append("valuation_inputs_refused:" + claims_refusal)
     profile["classification"] = classification.to_dict()
     # Sourced segment revenue (when classification reconciled a multi-business issuer) so
     # _segment_decision can deconsolidate instead of always returning "single_business".
@@ -1024,10 +1247,14 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     loop_state = {
         "company_id": company_id,
         "classification": classification.to_dict(),
-        "guidance": build_structured_guidance({"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=company_id),
+        "guidance": build_structured_guidance(
+            {"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=company_id
+        ),
         "peers": peers,
         "dependencies": dependencies,
-        "operating_drivers": extract_operating_drivers(classification=classification.to_dict(), segment_financials=profile.get("segment_financials") or {}, evidence=evidence, as_of=as_of, subject_id=company_id),
+        "operating_drivers": extract_operating_drivers(
+            classification=classification.to_dict(), segment_financials=profile.get("segment_financials") or {}, evidence=evidence, as_of=as_of, subject_id=company_id
+        ),
         "segmentation": segmentation,
         "geopolitical": {
             "assessment": initial_geo,
@@ -1066,10 +1293,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # reinvestment, cash flows and intrinsic value all reflect it.
     accounting_bridge = assess_accounting_bridge(profile, research.get("business_model"))
     _pre_bridge_actuals = dict(profile["actuals"])
-    if accounting_bridge.get("applies_to_forecast"):
-        profile["actuals"] = apply_accounting_bridge_to_actuals(profile["actuals"], accounting_bridge)
-        interventions.append(f"accounting_bridge:{accounting_bridge['archetype']}")
-    elif accounting_bridge.get("limitation"):
+    if not accounting_bridge.get("applies_to_forecast") and accounting_bridge.get("limitation"):
         interventions.append(f"accounting_bridge_limitation:{accounting_bridge['archetype']}")
     # 7b. R9 structured company-specific geopolitical exposure, news evidence assessment and
     # business-specific operating drivers. Deterministic, evidence-linked, refusal-honest.
@@ -1147,7 +1371,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         beta_data["company_beta"] = {"beta": 1.0, "source": "fallback beta 1.0 (company monthly beta unavailable)", "window": "fallback"}
         interventions.append("beta_fallback: company monthly beta unavailable; used 1.0 with disclosed low confidence")
     cost_cap = None
-    if price_available:
+    if price_available and not claims_refusal:
         cost_cap = build_cost_of_capital(
             profile,
             cap_data,
@@ -1158,8 +1382,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             reference=reference,
             as_of=as_of,
         )
-    else:
+    elif not price_available:
         interventions.append("cost_of_capital_refused: WACC/DCF requires a market capitalisation that depends on a listing price")
+    else:
+        interventions.append("cost_of_capital_refused: unresolved claims prevent a verified debt/equity-weighted WACC")
     # 9. Fallback forecast assumptions and AI forecast proposal.
     fallback_fixture = _fallback_assumptions(history_rows, financial_package["company_inputs"]["actuals"], horizon)
     fallback_fixture["archetype"] = archetype
@@ -1249,18 +1475,6 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "extraction": {key: operating_drivers.get(key) for key in ("available", "coverage", "refusals", "limitations")},
         "refusals": driver_forecast.get("refusals") or [],
     }
-    # Verify the industry accounting bridge actually changes forecast FCFF (not merely disclosed); a bridge
-    # that applies but produces no FCFF change is flagged verification_failed, never silently accepted.
-    accounting_bridge_verification = verify_accounting_bridge_effect(
-        unadjusted_actuals=_pre_bridge_actuals,
-        adjusted_actuals=profile["actuals"],
-        bridge=accounting_bridge,
-        assumptions=base_assumptions,
-        horizon=horizon,
-    )
-    ai_validation["accounting_bridge_verification"] = accounting_bridge_verification
-    if accounting_bridge_verification.get("status") == "verification_failed":
-        interventions.append("accounting_bridge_fcff_effect_unverified")
     # Terminal assumptions proposed by AI (optional; fallback used if absent/rejected).
     saved_terminal = {}
     for row in ai_validation.get("accepted", []):
@@ -1285,6 +1499,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         horizon=horizon,
     )
     final_base_assumptions = economic_validation.get("accepted_assumptions", base_assumptions)
+    # Build and validate assumptions from unadjusted actuals. Apply the bridge only
+    # after economic revisions, then test exactly the accepted valuation assumptions.
+    if accounting_bridge.get("applies_to_forecast"):
+        profile["actuals"] = apply_accounting_bridge_to_actuals(profile["actuals"], accounting_bridge)
+    accounting_bridge, accounting_bridge_verification = _verify_or_revert_accounting_bridge(
+        profile,
+        accounting_bridge,
+        unadjusted_actuals=_pre_bridge_actuals,
+        assumptions=final_base_assumptions,
+        horizon=horizon,
+        interventions=interventions,
+        evidence_by_id=evidence_by_id,
+    )
+    if accounting_bridge.get("applies_to_forecast"):
+        interventions.append(f"accounting_bridge:{accounting_bridge['archetype']}")
+    ai_validation["accounting_bridge_verification"] = accounting_bridge_verification
     adversarial = run_adversarial_review(
         ai_client=ai_client,
         profile=profile,
@@ -1300,43 +1530,32 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     # 11. Independent valuation with dependency schedules, peer method, scenarios, reverse DCF, sensitivities.
     # Valuation is explicitly refused when a listing price is unavailable (it cannot be fabricated).
     valuation_reliability_refusal = None
-    if price_available:
+    if price_available and claims_refusal:
+        # The claim bridge is unresolved (missing debt/cash is never treated as zero). Research and
+        # financial analysis have already succeeded; publish an explicit valuation refusal instead.
+        valuation_reliability_refusal = claims_refusal
+        valuation = _refused_valuation(valuation_reliability_refusal)
+        valuation["profile"] = profile
+        valuation["cost_of_capital"] = None
+        _ensure_valuation_refusal(valuation)
+        valuation_reliability = _refused_valuation_reliability(valuation_reliability_refusal)
+        valuation["valuation_reliability"] = valuation_reliability
+        isolated_factor_valuations = {}
+        interventions.append("valuation_refused:" + valuation_reliability_refusal)
+    elif price_available:
         provider = _scenario_schedule_provider(profile, dependencies)
-        try:
-            valuation = value_company(
-                profile,
-                cost_cap,
-                base_assumptions=final_base_assumptions,
-                assumptions_fixture=assumptions_fixture,
-                valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
-                evidence_by_id=evidence_by_id,
-                peer_metrics=_peer_metrics_for_engine(peers),
-                ai_validation=ai_validation,
-                horizon=horizon,
-                dependency_schedule_provider=provider,
-            )
-        except ValidationError as exc:
-            # Only a specialized archetype legitimately refusing to fall back to a generic DCF (e.g. a genuine
-            # bank without acquired CET1/ROE inputs) is surfaced as a refused valuation instead of aborting.
-            # Any other valuation ValidationError is a genuine model/input failure and is re-raised so it is not
-            # mislabelled as a missing-specialized-inputs refusal.
-            message = str(exc)
-            if "archetype" in message and "requires" in message:
-                valuation = {
-                    "template_id": None,
-                    "status": "refused",
-                    "applicable": False,
-                    "refused": True,
-                    "refusal_reason": f"specialized_archetype_inputs_missing:{exc}",
-                    "base_value_per_share": None,
-                    "base_equity_value": None,
-                    "base_upside_downside_pct": None,
-                    "methods": [],
-                    "methods_applicable": [],
-                    "scenarios": {},
-                }
-            else:
-                raise
+        valuation = _value_company_with_refusal(
+            profile,
+            cost_cap,
+            base_assumptions=final_base_assumptions,
+            assumptions_fixture=assumptions_fixture,
+            valuation_assumptions_all={"scenarios": GENERIC_SCENARIOS},
+            evidence_by_id=evidence_by_id,
+            peer_metrics=_peer_metrics_for_engine(peers),
+            ai_validation=ai_validation,
+            horizon=horizon,
+            dependency_schedule_provider=provider,
+        )
         valuation["cost_of_capital"] = cost_cap
         valuation["profile"] = profile
         _ensure_valuation_refusal(valuation)
@@ -1346,19 +1565,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         valuation["valuation_reliability"] = valuation_reliability
         if valuation_reliability.get("central_estimate_refused"):
             interventions.append("cost_of_capital_valuation_reliability:" + ",".join(valuation_reliability.get("refusal_reasons") or []))
-        isolated_factor_valuations = _run_isolated_factor_valuations(
-            profile=profile,
-            cost_cap=cost_cap,
-            base_assumptions=final_base_assumptions,
-            assumptions_fixture=assumptions_fixture,
-            evidence_by_id=evidence_by_id,
-            peer_metrics=_peer_metrics_for_engine(peers),
-            ai_validation=ai_validation,
-            horizon=horizon,
-            dependencies=dependencies,
-            base_valuation=valuation,
-        )
-        _enrich_dependency_lifecycle(dependencies, valuation, isolated_factor_valuations)
+        if valuation.get("refused"):
+            isolated_factor_valuations = {}
+        else:
+            isolated_factor_valuations = _run_isolated_factor_valuations(
+                profile=profile,
+                cost_cap=cost_cap,
+                base_assumptions=final_base_assumptions,
+                assumptions_fixture=assumptions_fixture,
+                evidence_by_id=evidence_by_id,
+                peer_metrics=_peer_metrics_for_engine(peers),
+                ai_validation=ai_validation,
+                horizon=horizon,
+                dependencies=dependencies,
+                base_valuation=valuation,
+            )
+            _enrich_dependency_lifecycle(dependencies, valuation, isolated_factor_valuations)
     else:
         valuation_reliability_refusal = f"valuation_refused_missing_market_price: {price_refusal_reason}"
         valuation = {
@@ -1373,11 +1595,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "cost_of_capital": None,
         }
         _ensure_valuation_refusal(valuation)
-        valuation_reliability = {
-            "status": "refused",
-            "central_estimate_refused": True,
-            "refusal_reasons": [valuation_reliability_refusal],
-        }
+        valuation_reliability = _refused_valuation_reliability(valuation_reliability_refusal)
         valuation["valuation_reliability"] = valuation_reliability
         isolated_factor_valuations = {}
         interventions.append(valuation_reliability_refusal)
@@ -1415,7 +1633,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         external_comparison = {"error": f"{type(exc).__name__}: {exc}", "difference": {"external_target_consensus": None}}
     # 15. Optional repeated AI forecast stability for this company (separate budget).
     stability = None
-    if stability_runs and stability_runs > 1:
+    if stability_runs and stability_runs > 1 and not claims_refusal:
         fallback_base, fallback_validation = build_base_assumptions(fallback_fixture, None, horizon=horizon, evidence_by_id=evidence_by_id, profile=profile)
         stability_context = {
             "profile": profile,

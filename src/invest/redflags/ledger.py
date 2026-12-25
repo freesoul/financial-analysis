@@ -31,6 +31,42 @@ from __future__ import annotations
 
 from .models import ClaimCategory, Confidence, Materiality, Severity, Status
 
+_NON_REPORTED_BASIS = frozenset({"non_gaap", "non_gaap_adjusted", "adjusted", "pro_forma"})
+_REPORTED_BASIS = frozenset({"gaap", "us_gaap", "ifrs", "reported", "reported_gaap", "statutory"})
+
+
+def normalise_accounting_basis(value) -> str | None:
+    """Map a disclosed accounting basis onto ``reported`` / ``non_gaap`` / ``other``."""
+    if value is None:
+        return None
+    text = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    if not text:
+        return None
+    if text in _NON_REPORTED_BASIS or text.startswith("non_gaap") or text.startswith("non_ifrs"):
+        return "non_gaap"
+    if text in _REPORTED_BASIS or text.endswith("_gaap") or text.endswith("_ifrs") or text.startswith("gaap") or text.startswith("ifrs"):
+        return "reported"
+    return "other"
+
+
+def accounting_basis_compatible(guidance_basis, actual_basis) -> tuple[bool, str | None]:
+    """Whether guidance on one accounting basis may be compared with an actual/forecast on another.
+
+    Reported (GAAP/IFRS) and non-GAAP guidance are never interchangeable: a non-GAAP target is
+    retained as a commitment but can never be reconciled against reported actuals. An unstated
+    basis on one side is only refused when the other side is explicitly non-GAAP, otherwise the
+    historical contract (an unstated basis does not by itself block reconciliation) is kept.
+    """
+    guidance = normalise_accounting_basis(guidance_basis)
+    actual = normalise_accounting_basis(actual_basis)
+    if guidance == actual:
+        return True, None
+    if "non_gaap" in {guidance, actual}:
+        return False, "accounting_basis_mismatch: non-GAAP guidance cannot be reconciled or compared with reported (GAAP) actuals/forecasts"
+    if guidance is None or actual is None or guidance == "other" or actual == "other":
+        return True, None
+    return False, f"accounting_basis_mismatch: guidance is {guidance} while the actual/forecast is {actual}"
+
 
 def _within_range(actual, low, high) -> bool | None:
     if actual is None or low is None or high is None:
@@ -46,13 +82,18 @@ def _directional_hit(actual, low, high) -> bool | None:
 
 
 def _compatible(c: dict) -> tuple[bool, str | None]:
-    """Refuse comparisons across incompatible period/currency/definition bases."""
+    """Refuse comparisons across incompatible period/currency/definition/accounting/FX bases."""
     if c.get("actual") is None:
         return False, "no realised actual"
     if c.get("actual_period") and c.get("period") and c["actual_period"] != c["period"]:
         return False, "actual period differs from forecast period"
     if c.get("actual_definition") and c["original"].get("definition") and c["actual_definition"] != c["original"]["definition"]:
         return False, "metric definition changed between guidance and actual"
+    basis_ok, basis_reason = accounting_basis_compatible(c.get("accounting_basis"), c.get("actual_accounting_basis"))
+    if not basis_ok:
+        return False, basis_reason
+    if str(c.get("basis") or "").strip().lower() in {"fx_neutral", "constant_currency"}:
+        return False, "fx_basis_mismatch: FX-neutral/constant-currency guidance cannot be reconciled with a reported actual"
     return True, None
 
 
@@ -83,7 +124,9 @@ def evaluate_commitments(commitments: list[dict]) -> dict:
         hit = _within_range(actual, low, high) if ok else None
         direction = _directional_hit(actual, low, high) if ok else None
         midpoint = (low + high) / 2.0 if (low is not None and high is not None) else None
-        bias = (actual - midpoint) if (actual is not None and midpoint is not None) else None
+        # A bias against an incompatible actual/target is meaningless: only a comparable row may
+        # surface one.
+        bias = (actual - midpoint) if (ok and actual is not None and midpoint is not None) else None
         if ok and hit is not None:
             evaluated += 1
             if hit:

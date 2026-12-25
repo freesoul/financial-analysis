@@ -7,25 +7,111 @@ valuation reliability must be explicitly limited (never merely warned, never fab
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from invest.analysis.accounting import apply_accounting_bridge_to_actuals, assess_accounting_bridge, verify_accounting_bridge_effect
 from invest.analysis.classification import classify_business
+from invest.analysis.orchestrator import _value_company_with_refusal, _verify_or_revert_accounting_bridge
+from invest.errors import ModelValidationError, ValidationError
+from invest.valuation.forecasting import build_fcff_forecast
+from invest.valuation.general import consolidated_fcff_dcf
+from invest.valuation.inputs import build_profile
+
+
+def _bridge_assumptions(*, dep_amort_pct=0.05, fixed_capex_pct=None):
+    """Minimal valid forecast bundle (cf. tests/risk/test_reliability_repairs.py).
+
+    Supports both an explicit capex ratio and the actuals-derived fallback.
+    """
+    rows = [
+        {"assumption_id": "g", "metric": "revenue_growth", "values": [0.0], "provenance": "independent_forecast", "rationale": "g"},
+        {"assumption_id": "m", "metric": "ebit_margin", "values": [0.2], "provenance": "independent_forecast", "rationale": "m"},
+        {"assumption_id": "t", "metric": "cash_tax_rate", "values": [0.24], "provenance": "independent_forecast", "rationale": "t"},
+        {"assumption_id": "d", "metric": "dep_amort_pct_revenue", "values": [dep_amort_pct], "provenance": "independent_forecast", "rationale": "d"},
+        {"assumption_id": "n", "metric": "nwc_pct_incremental_revenue", "values": [0.0], "provenance": "independent_forecast", "rationale": "n"},
+        {"assumption_id": "s", "metric": "sbc_pct_revenue", "values": [0.0], "provenance": "independent_forecast", "rationale": "s"},
+        {"assumption_id": "x", "metric": "share_dilution_pct", "values": [0.0], "provenance": "independent_forecast", "rationale": "x"},
+    ]
+    if fixed_capex_pct is not None:
+        rows.append({"assumption_id": "c", "metric": "capex_pct_revenue", "values": [fixed_capex_pct], "provenance": "independent_forecast", "rationale": "c"})
+    return rows
 
 
 class AccountingBridgeTests(unittest.TestCase):
-    def test_streaming_with_data_adds_incremental_content_to_capex(self):
+    def test_currency_translation_covers_all_content_facts_once(self):
+        actuals = ContentOverlapEvidenceTests._actuals(content_amortization_included_in_da=True, content_cash_investment_excluded_from_capex=True)
+        actuals.update(
+            {
+                "diluted_shares": 10,
+                "cash_and_equivalents": 1,
+                "total_debt": 1,
+                "content_liabilities": 40,
+                "content_liabilities_current": 10,
+                "content_liabilities_noncurrent": 30,
+                "content_other_cash_adjustments": 0,
+                "content_cash_additions": 90,
+            }
+        )
+        company = {"reporting_currency": "EUR", "valuation_currency": "USD", "fx_translation": {"reporting_per_valuation": 2}, "market": {"price": 10}, "actuals": actuals}
+        profile = build_profile(company, {}, {})
+        for key in (
+            "content_production",
+            "content_amortization",
+            "content_cash_additions",
+            "content_cash_payments",
+            "content_liability_change",
+            "content_liabilities",
+            "content_liabilities_current",
+            "content_liabilities_noncurrent",
+            "content_other_cash_adjustments",
+        ):
+            self.assertEqual(profile["actuals"][key], actuals[key] / 2)
+        bridge = assess_accounting_bridge(profile, canonical_archetype="media_streaming")
+        self.assertTrue(bridge["applies_to_forecast"])
+        self.assertEqual(bridge["content_investment_m"], 45)
+        verification = verify_accounting_bridge_effect(
+            unadjusted_actuals=profile["actuals"],
+            adjusted_actuals=apply_accounting_bridge_to_actuals(profile["actuals"], bridge),
+            bridge=bridge,
+            assumptions=_bridge_assumptions(dep_amort_pct=0.2, fixed_capex_pct=0.07),
+            horizon=1,
+        )
+        self.assertEqual(verification["status"], "verified")
+        self.assertAlmostEqual(verification["fcff_delta_year1"], -45)
+        company.pop("fx_translation")
+        with self.assertRaises(ValidationError):
+            build_profile(company, {}, {})
+
+    def test_invalid_model_validation_is_not_a_benign_refusal(self):
+        with patch("invest.analysis.orchestrator.value_company", side_effect=ModelValidationError("invalid forecast assumptions: non-finite value")), self.assertRaises(ModelValidationError):
+            _value_company_with_refusal({}, {}, base_assumptions=[], assumptions_fixture={}, valuation_assumptions_all={}, evidence_by_id={}, peer_metrics={}, ai_validation={}, horizon=1)
+
+    def test_streaming_with_data_adds_reconciled_content_cash_to_capex(self):
         profile = {
-            "actuals": {"revenue": 40000.0, "depreciation_amortization": 9000.0, "content_production": 17000.0, "content_amortization": 16000.0, "capex": 700.0},
+            "actuals": {
+                "revenue": 40000.0,
+                "depreciation_amortization": 18000.0,
+                "content_production": 17000.0,
+                "content_amortization": 16000.0,
+                "content_liability_change": 1000.0,
+                "content_cash_payments": 16000.0,
+                "capex": 700.0,
+                "content_amortization_included_in_da": True,
+                "content_cash_investment_excluded_from_capex": True,
+            },
             "industry": "streaming content",
         }
         bridge = assess_accounting_bridge(profile, {"classification": "media and content business", "tags": ["media"]})
         self.assertEqual(bridge["archetype"], "streaming")
+        self.assertTrue(bridge["reconciled"])
         self.assertTrue(bridge["applies_to_forecast"])
-        self.assertEqual(bridge["content_investment_m"], 1000.0)  # production - amortization, only incremental
+        self.assertTrue(bridge["detail"]["overlap_evidence"]["content_amortization_included_in_da"])
+        self.assertTrue(bridge["detail"]["overlap_evidence"]["content_cash_investment_excluded_from_capex"])
+        self.assertEqual(bridge["content_investment_m"], 16000.0)  # cash paid, not production - amortization
         augmented = apply_accounting_bridge_to_actuals(profile["actuals"], bridge)
-        self.assertEqual(augmented["capex"], 1700.0)  # 700 + 1000
+        self.assertEqual(augmented["capex"], 16700.0)  # 700 + 16000
         # Amortization is NOT re-added to D&A (no double count).
-        self.assertEqual(augmented["depreciation_amortization"], 9000.0)
+        self.assertEqual(augmented["depreciation_amortization"], 18000.0)
 
     def test_streaming_without_data_limits_reliability_not_fabricates(self):
         profile = {"actuals": {"revenue": 40000.0, "depreciation_amortization": 9000.0, "content_production": None, "content_amortization": None}, "industry": "streaming"}
@@ -54,24 +140,92 @@ class AccountingBridgeTests(unittest.TestCase):
         self.assertIsNone(bridge["content_investment_m"])
 
 
+class ContentOverlapEvidenceTests(unittest.TestCase):
+    """Overlap must be affirmatively established; magnitude alone is not proof."""
+
+    @staticmethod
+    def _actuals(**overrides):
+        actuals = {
+            "revenue": 1000.0,
+            "operating_income": 200.0,
+            "cash_tax_rate": 0.24,
+            "depreciation_amortization": 200.0,
+            "capex": 70.0,
+            "content_production": 100.0,
+            "content_amortization": 60.0,
+            "content_liability_change": 10.0,
+            "content_cash_payments": 90.0,
+        }
+        actuals.update(overrides)
+        return actuals
+
+    def assess(self, actuals):
+        return assess_accounting_bridge({"actuals": actuals}, canonical_archetype="media_streaming")
+
+    def test_absent_overlap_evidence_refuses_despite_favourable_magnitudes(self):
+        actuals = self._actuals()
+        bridge = self.assess(actuals)
+        self.assertTrue(bridge["reconciled"])
+        self.assertFalse(bridge["applies_to_forecast"])
+        self.assertIsNone(bridge["content_investment_m"])
+        self.assertIn("affirmative overlap evidence", bridge["limitation"])
+        self.assertIn("content_amortization_included_in_da", bridge["limitation"])
+        self.assertIn("content_cash_investment_excluded_from_capex", bridge["limitation"])
+        self.assertIsNone(bridge["detail"]["overlap_evidence"]["content_amortization_included_in_da"])
+        self.assertIsNone(bridge["overlap_evidence"]["content_amortization_included_in_da"])
+        self.assertEqual(apply_accounting_bridge_to_actuals(actuals, bridge), actuals)
+
+    def test_explicit_negative_overlap_evidence_refuses_with_reason(self):
+        actuals = self._actuals(
+            content_amortization_included_in_da=False,
+            content_cash_investment_excluded_from_capex=False,
+        )
+        bridge = self.assess(actuals)
+        self.assertFalse(bridge["applies_to_forecast"])
+        self.assertIsNone(bridge["content_investment_m"])
+        self.assertIn("declared not to be included in the reported D&A base", bridge["limitation"])
+        self.assertIn("declared to be included in the reported capex base", bridge["limitation"])
+
+    def test_missing_capex_base_is_not_fabricated_as_zero(self):
+        actuals = {"content_amortization": 60.0}
+        bridge = {"archetype": "streaming", "applies_to_forecast": True, "content_investment_m": 90.0}
+        self.assertEqual(apply_accounting_bridge_to_actuals(actuals, bridge), actuals)
+
+    def test_affirmative_overlap_and_reconciled_cash_applies_and_moves_fcff(self):
+        actuals = self._actuals(
+            content_amortization_included_in_da=True,
+            content_cash_investment_excluded_from_capex=True,
+        )
+        bridge = self.assess(actuals)
+        self.assertTrue(bridge["applies_to_forecast"])
+        self.assertEqual(bridge["content_investment_m"], 90.0)
+        adjusted = apply_accounting_bridge_to_actuals(actuals, bridge)
+        self.assertAlmostEqual(adjusted["capex"], 160.0)
+        verification = verify_accounting_bridge_effect(
+            unadjusted_actuals=actuals,
+            adjusted_actuals=adjusted,
+            bridge=bridge,
+            assumptions=_bridge_assumptions(dep_amort_pct=0.20, fixed_capex_pct=0.07),
+            horizon=2,
+        )
+        self.assertEqual(verification["status"], "verified")
+        self.assertAlmostEqual(verification["fcff_delta_year1"], -90.0)
+        self.assertAlmostEqual(verification["fcff_delta_total"], -180.0)
+        # The verified FCFF decrement must flow through to intrinsic value, not stop at the forecast.
+        assumptions = _bridge_assumptions(dep_amort_pct=0.20, fixed_capex_pct=0.07)
+        claims = {"diluted_shares": 100.0}
+        base_value = consolidated_fcff_dcf(build_fcff_forecast(dict(actuals), assumptions, horizon=2), wacc=0.10, terminal_growth=0.02, claims=claims)
+        bridged_value = consolidated_fcff_dcf(build_fcff_forecast(dict(adjusted), assumptions, horizon=2), wacc=0.10, terminal_growth=0.02, claims=claims)
+        self.assertLess(bridged_value["outputs"]["value_per_share"], base_value["outputs"]["value_per_share"])
+
+
 class VerifyAccountingBridgeEffectTests(unittest.TestCase):
     """Counterfactual verification: a forecast-applied bridge must move FCFF."""
 
-    # Minimal valid bundle (cf. tests/risk/test_reliability_repairs.py), deliberately
-    # WITHOUT capex_pct_revenue: build_fcff_forecast derives capex_pct from
-    # actuals["capex"]/revenue only when that assumption is absent, so a fixed
-    # capex_pct_revenue would mask the bridge's capex increment (delta 0).
+    # Minimal valid bundle is defined by _bridge_assumptions above.
     @staticmethod
     def _assumptions():
-        return [
-            {"assumption_id": "g", "metric": "revenue_growth", "values": [0.0], "provenance": "independent_forecast", "rationale": "g"},
-            {"assumption_id": "m", "metric": "ebit_margin", "values": [0.2], "provenance": "independent_forecast", "rationale": "m"},
-            {"assumption_id": "t", "metric": "cash_tax_rate", "values": [0.24], "provenance": "independent_forecast", "rationale": "t"},
-            {"assumption_id": "d", "metric": "dep_amort_pct_revenue", "values": [0.05], "provenance": "independent_forecast", "rationale": "d"},
-            {"assumption_id": "n", "metric": "nwc_pct_incremental_revenue", "values": [0.0], "provenance": "independent_forecast", "rationale": "n"},
-            {"assumption_id": "s", "metric": "sbc_pct_revenue", "values": [0.0], "provenance": "independent_forecast", "rationale": "s"},
-            {"assumption_id": "x", "metric": "share_dilution_pct", "values": [0.0], "provenance": "independent_forecast", "rationale": "x"},
-        ]
+        return _bridge_assumptions()
 
     def _actuals(self, capex=200.0):
         return {
@@ -139,6 +293,130 @@ class VerifyAccountingBridgeEffectTests(unittest.TestCase):
         self.assertLess(large["fcff_delta_year1"], small["fcff_delta_year1"])
 
 
+class AccountingBridgeRollbackTests(unittest.TestCase):
+    """Only an applied-and-verified bridge may affect the forecast/valuation."""
+
+    @staticmethod
+    def _actuals():
+        return {
+            "revenue": 1000.0,
+            "operating_income": 200.0,
+            "cash_tax_rate": 0.24,
+            "depreciation_amortization": 200.0,
+            "capex": 70.0,
+            "content_production": 100.0,
+            "content_amortization": 60.0,
+            "content_liability_change": 10.0,
+            "content_cash_payments": 90.0,
+            "content_amortization_included_in_da": True,
+            "content_cash_investment_excluded_from_capex": True,
+        }
+
+    def _applied(self):
+        actuals = self._actuals()
+        bridge = assess_accounting_bridge({"actuals": actuals}, canonical_archetype="media_streaming")
+        self.assertTrue(bridge["applies_to_forecast"])
+        profile = {"actuals": apply_accounting_bridge_to_actuals(actuals, bridge)}
+        self.assertEqual(profile["actuals"]["capex"], 160.0)
+        return actuals, bridge, profile
+
+    def test_fixed_capex_assumption_still_propagates_bridge(self):
+        actuals, bridge, profile = self._applied()
+        interventions = []
+        effective, verification = _verify_or_revert_accounting_bridge(
+            profile,
+            bridge,
+            unadjusted_actuals=dict(actuals),
+            assumptions=_bridge_assumptions(dep_amort_pct=0.20, fixed_capex_pct=0.07),
+            horizon=2,
+            interventions=interventions,
+        )
+        self.assertEqual(verification["status"], "verified")
+        self.assertAlmostEqual(verification["fcff_delta_year1"], -90)
+        self.assertTrue(effective["applies_to_forecast"])
+        self.assertEqual(interventions, [])
+
+    def test_misspecified_da_assumption_excludes_content_amort_and_reverts(self):
+        actuals, bridge, profile = self._applied()
+        interventions = []
+        effective, verification = _verify_or_revert_accounting_bridge(
+            profile,
+            bridge,
+            unadjusted_actuals=dict(actuals),
+            assumptions=_bridge_assumptions(dep_amort_pct=0.05),
+            horizon=2,
+            interventions=interventions,
+        )
+        self.assertEqual(verification["status"], "verification_failed")
+        self.assertFalse(verification["d_and_a_overlap_established"])
+        self.assertIn("below content amortization", verification["note"])
+        self.assertEqual(profile["actuals"], actuals)
+        self.assertFalse(effective["applies_to_forecast"])
+        self.assertTrue(effective["reverted"])
+        self.assertEqual(interventions, ["accounting_bridge_reverted_verification_failed"])
+
+    def test_final_revised_assumptions_fail_and_published_value_is_unadjusted(self):
+        actuals, bridge, profile = self._applied()
+        initial = _bridge_assumptions(dep_amort_pct=0.20, fixed_capex_pct=0.07)
+        initial_verification = verify_accounting_bridge_effect(unadjusted_actuals=actuals, adjusted_actuals=profile["actuals"], bridge=bridge, assumptions=initial, horizon=2)
+        self.assertEqual(initial_verification["status"], "verified")
+        final = _bridge_assumptions(dep_amort_pct=0.05, fixed_capex_pct=0.07)
+        effective, verification = _verify_or_revert_accounting_bridge(profile, bridge, unadjusted_actuals=actuals, assumptions=final, horizon=2, interventions=[])
+        self.assertEqual(verification["status"], "verification_failed")
+        self.assertFalse(effective["applies_to_forecast"])
+        claims = {"diluted_shares": 100.0}
+        baseline = consolidated_fcff_dcf(build_fcff_forecast(actuals, final, horizon=2), wacc=0.10, terminal_growth=0.02, claims=claims)
+        effective_value = consolidated_fcff_dcf(build_fcff_forecast(profile["actuals"], final, horizon=2), wacc=0.10, terminal_growth=0.02, claims=claims)
+        self.assertEqual(effective_value["outputs"]["value_per_share"], baseline["outputs"]["value_per_share"])
+
+    def test_verification_uses_valuation_evidence(self):
+        actuals, bridge, profile = self._applied()
+        assumptions = _bridge_assumptions(dep_amort_pct=0.20, fixed_capex_pct=0.07)
+        assumptions[0]["evidence_ids"] = ["e1"]
+        _, verification = _verify_or_revert_accounting_bridge(
+            profile, bridge, unadjusted_actuals=actuals, assumptions=assumptions, horizon=2, interventions=[], evidence_by_id={"e1": {"text": "source"}}
+        )
+        self.assertEqual(verification["status"], "verified")
+
+    def test_unverifiable_bridge_also_reverts_because_only_verified_may_apply(self):
+        bridge = {"archetype": "streaming", "applies_to_forecast": True, "content_investment_m": 90.0}
+        unadjusted = {"capex": 70.0}
+        profile = {"actuals": {"capex": 160.0}}
+        interventions = []
+        effective, verification = _verify_or_revert_accounting_bridge(
+            profile,
+            bridge,
+            unadjusted_actuals=dict(unadjusted),
+            assumptions=_bridge_assumptions(),
+            horizon=2,
+            interventions=interventions,
+        )
+        self.assertEqual(verification["status"], "not_comparable")
+        self.assertEqual(profile["actuals"], unadjusted)
+        self.assertFalse(effective["applies_to_forecast"])
+        self.assertEqual(effective["revert_reason"], "not_comparable")
+        self.assertEqual(interventions, ["accounting_bridge_reverted_not_comparable"])
+
+    def test_verified_bridge_keeps_adjusted_actuals(self):
+        actuals, bridge, profile = self._applied()
+        interventions = []
+        effective, verification = _verify_or_revert_accounting_bridge(
+            profile,
+            bridge,
+            unadjusted_actuals=dict(actuals),
+            assumptions=_bridge_assumptions(dep_amort_pct=0.20),
+            horizon=2,
+            interventions=interventions,
+        )
+        self.assertEqual(verification["status"], "verified")
+        self.assertLess(verification["fcff_delta_year1"], 0.0)
+        self.assertEqual(profile["actuals"]["capex"], 160.0)
+        self.assertEqual(profile["actuals"]["content_investment_in_capex"], 90.0)
+        self.assertTrue(effective["applies_to_forecast"])
+        self.assertNotIn("reverted", effective)
+        self.assertEqual(interventions, [])
+
+
 class CanonicalArchetypeBridgeTests(unittest.TestCase):
     """The bridge is keyed on the canonical archetype, not depth-dependent free text."""
 
@@ -146,12 +424,16 @@ class CanonicalArchetypeBridgeTests(unittest.TestCase):
     def _profile(**overrides):
         actuals = {
             "revenue": 10000.0,
-            "depreciation_amortization": 900.0,
+            "depreciation_amortization": 2200.0,
             "content_production": 2500.0,
             "content_amortization": 2000.0,
+            "content_liability_change": 2000.0,
+            "content_cash_payments": 500.0,
             "capex": 300.0,
             "capex_tangible": 300.0,
             "capex_intangible": 100.0,
+            "content_amortization_included_in_da": True,
+            "content_cash_investment_excluded_from_capex": True,
         }
         actuals.update(overrides)
         return {"actuals": actuals}

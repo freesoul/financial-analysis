@@ -340,6 +340,13 @@ def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements
     ebit_margin = assumption_map["ebit_margin"]["values"] if "ebit_margin" in assumption_map else tuple([historical_margin] * horizon)
     da_pct = assumption_map["dep_amort_pct_revenue"]["values"] if "dep_amort_pct_revenue" in assumption_map else tuple([float(actuals.get("depreciation_amortization", 0.0)) / base_revenue] * horizon)
     capex_pct = assumption_map["capex_pct_revenue"]["values"] if "capex_pct_revenue" in assumption_map else tuple([float(actuals.get("capex", 0.0)) / base_revenue] * horizon)
+    # The explicit assumption is the unbridged capex basis. The marker is already
+    # included in actual capex, so add it only when that assumption overrides actuals.
+    if "capex_pct_revenue" in assumption_map and actuals.get("content_investment_in_capex") is not None:
+        if base_revenue <= 0:
+            raise ModelValidationError("content investment requires positive base revenue")
+        increment = float(actuals["content_investment_in_capex"]) / base_revenue
+        capex_pct = tuple(value + increment for value in capex_pct)
     nwc_pct = assumption_map["nwc_pct_incremental_revenue"]["values"] if "nwc_pct_incremental_revenue" in assumption_map else tuple([0.0] * horizon)
     sbc_pct = assumption_map["sbc_pct_revenue"]["values"] if "sbc_pct_revenue" in assumption_map else tuple([float(actuals.get("sbc", 0.0)) / base_revenue] * horizon)
     dilution = assumption_map["share_dilution_pct"]["values"] if "share_dilution_pct" in assumption_map else tuple([0.0] * horizon)

@@ -13,6 +13,10 @@ SERIES = {
     "capex": [("2024-12-31", 120.0)],
     "gross_profit": [("2024-12-31", 900.0)],
 }
+_MARGIN_SERIES = {
+    "revenue": [("2025-12-31", 1000.0), ("2026-12-31", 1400.0)],
+    "operating_income": [("2025-12-31", 200.0), ("2026-12-31", 300.0)],
+}
 
 
 def _disc(published, text, url="https://sec.gov/x"):
@@ -102,19 +106,29 @@ class BuildInputsTests(unittest.TestCase):
     def test_build_from_analysis_shape(self):
         analysis = {
             "evidence": [
-                {"text": "We expect full-year FY2023 revenue growth of 16% to 20%.", "published_at": "2023-02-01", "url": "https://sec.gov/a"},
+                {
+                    "text": "We expect full-year FY2023 revenue growth of 16% to 20%.",
+                    "published_at": "2023-02-01",
+                    "url": "https://sec.gov/a",
+                    "kind": "filing_excerpt",
+                    "company_id": "acme",
+                },
             ],
             "financial_package": {
-                "company_inputs": {"reporting_currency": "USD", "history": [{"period_end": "2023-12-31", "metrics": {"revenue": 1180.0}}, {"period_end": "2022-12-31", "metrics": {"revenue": 1000.0}}]}
+                "company_inputs": {
+                    "company_id": "acme",
+                    "reporting_currency": "USD",
+                    "history": [{"period_end": "2023-12-31", "metrics": {"revenue": 1180.0}}, {"period_end": "2022-12-31", "metrics": {"revenue": 1000.0}}],
+                }
             },
         }
-        out = build_ledger_inputs(analysis, as_of="2025-01-01")
+        out = build_ledger_inputs(analysis, as_of="2025-01-01", subject_id="acme")
         self.assertEqual(out["commitments"][0]["metric"], "revenue_growth")
         self.assertAlmostEqual(out["commitments"][0]["actual"], 0.18, places=4)
         self.assertIn("https://sec.gov/a", out["sources"])
 
     def test_no_commitments_records_limitation(self):
-        out = build_ledger_inputs({"evidence": [], "financial_package": {"company_inputs": {"history": []}}}, as_of="2025-01-01")
+        out = build_ledger_inputs({"evidence": [], "financial_package": {"company_inputs": {"company_id": "acme", "history": []}}}, as_of="2025-01-01")
         self.assertEqual(out["commitments"], [])
         self.assertTrue(out["limitations"])
 
@@ -330,3 +344,249 @@ class RealGuidancePhraseTests(unittest.TestCase):
         self.assertEqual({commitment["metric"] for commitment in early}, {"revenue_growth", "capex"})
         late = extract_commitments(adapted, metrics_series={}, as_of="2027-03-01", currency="USD")
         self.assertEqual({commitment["metric"] for commitment in late}, {"revenue_growth", "operating_margin", "capex"})
+
+
+class FxAndAccountingBasisTests(unittest.TestCase):
+    """7.2G.2 review #4/#5: FX basis on either side, and non-GAAP vs reported basis."""
+
+    def test_constant_currency_before_figure_is_fx_neutral_and_not_reconciled(self):
+        series = {"revenue": [("2025-12-31", 1000.0), ("2026-12-31", 1100.0)]}
+        for text in (
+            "We expect FY2026 constant currency revenue growth of 10%.",
+            "We expect FY2026 revenue growth of 10% on a constant currency basis.",
+        ):
+            commitments = extract_commitments([_disc("2026-02-01", text)], metrics_series=series, as_of="2027-06-01")
+            self.assertEqual(len(commitments), 1, text)
+            commitment = commitments[0]
+            self.assertEqual(commitment["change_type"], "growth_fx_neutral", text)
+            self.assertEqual(commitment["basis"], "fx_neutral", text)
+            self.assertIsNone(commitment["actual"], text)
+
+    def test_ambiguous_growth_basis_is_retained_but_not_reconciled(self):
+        series = {"revenue": [("2025-12-31", 1000.0), ("2026-12-31", 1100.0)]}
+        commitment = extract_commitments([_disc("2026-02-01", "We expect FY2026 organic revenue growth of 8%.")], metrics_series=series, as_of="2027-06-01")[0]
+        self.assertEqual(commitment["change_type"], "growth_basis_unstated")
+        self.assertEqual(commitment["basis"], "unstated")
+        self.assertIsNone(commitment["actual"])
+
+    def test_non_gaap_margin_is_not_reconciled_to_reported_actuals(self):
+        series = {
+            "revenue": [("2026-12-31", 1420.0)],
+            "operating_income": [("2026-12-31", 355.0)],
+        }
+        commitment = extract_commitments([_disc("2026-02-01", "We expect FY2026 non-GAAP operating margin of 30%.")], metrics_series=series, as_of="2027-06-01")[0]
+        self.assertEqual(commitment["metric"], "operating_margin")
+        self.assertEqual(commitment["accounting_basis"], "non_gaap")
+        self.assertIsNone(commitment["actual"])
+        self.assertIn("accounting_basis_mismatch", commitment["incomparable_reason"])
+
+    def test_evaluate_commitments_refuses_non_gaap_against_reported_actual(self):
+        commitment = {
+            "commitment_id": "operating_margin:FY2026",
+            "metric": "operating_margin",
+            "period": "FY2026",
+            "basis": "reported",
+            "accounting_basis": "non_gaap",
+            "original": {"low": 0.30, "high": 0.30, "definition": "operating_margin", "unit": "pct"},
+            "revisions": [],
+            "actual": 0.25,
+            "actual_period": "FY2026",
+            "actual_definition": "operating_margin",
+            "actual_accounting_basis": "reported",
+        }
+        ledger = evaluate_commitments([commitment])
+        self.assertEqual(ledger["counts"]["evaluated"], 0)
+        self.assertIn("accounting_basis_mismatch", ledger["commitments"][0]["excluded_reason"])
+
+
+class BelowRevisionOneSidedTests(unittest.TestCase):
+    """7.2G.2 review #6: one-sided 'below' revisions must not call abs(None)."""
+
+    def test_at_least_below_prior_range_negates_the_bound_safely(self):
+        disclosures = [_disc("2026-02-01", "FY2026 revenue guidance to be at least 2% below the prior revenue guidance range.")]
+        commitment = extract_commitments(disclosures, metrics_series={}, as_of="2027-01-01")[0]
+        self.assertEqual(commitment["metric"], "revenue")
+        self.assertEqual(commitment["period"], "FY2026")
+        self.assertEqual(commitment["change_type"], "prior_guidance_revision")
+        self.assertIsNone(commitment["original"]["low"])
+        self.assertAlmostEqual(commitment["original"]["high"], -0.02)
+        self.assertEqual(commitment["original"]["bound"], "max")
+        self.assertEqual(commitment["sign"], "negative")
+
+    def test_at_most_below_prior_range_reverses_the_bound_safely(self):
+        disclosures = [_disc("2026-02-01", "FY2026 revenue guidance to be at most 2% below the prior revenue guidance range.")]
+        commitment = extract_commitments(disclosures, metrics_series={}, as_of="2027-01-01")[0]
+        self.assertAlmostEqual(commitment["original"]["low"], -0.02)
+        self.assertIsNone(commitment["original"]["high"])
+        self.assertEqual(commitment["original"]["bound"], "min")
+
+
+class BlockContextSplitTests(unittest.TestCase):
+    """7.2G.2 review #7: colon-split fragments keep the opener's guidance/period context."""
+
+    def test_colon_block_figures_keep_the_guidance_opener(self):
+        disclosures = [_disc("2026-10-20", "Our FY2026 guidance: revenue of $10 billion and operating margin of 20%.")]
+        by_metric = {commitment["metric"]: commitment for commitment in extract_commitments(disclosures, metrics_series={}, as_of="2026-12-20", currency="USD")}
+        self.assertIn("revenue", by_metric)
+        self.assertIn("operating_margin", by_metric)
+        self.assertEqual(by_metric["revenue"]["period"], "FY2026")
+        self.assertEqual(by_metric["operating_margin"]["period"], "FY2026")
+        self.assertAlmostEqual(by_metric["revenue"]["original"]["low"], 10000.0)
+        self.assertAlmostEqual(by_metric["operating_margin"]["original"]["low"], 0.20)
+
+
+class AccountingBasisIdentityTests(unittest.TestCase):
+    """7.2G.2 second review A1: GAAP and non-GAAP promises coexist as separate commitments."""
+
+    def test_gaap_and_non_gaap_margin_coexist_as_separate_commitments(self):
+        disclosures = [
+            _disc("2026-02-01", "We expect full-year FY2026 GAAP operating margin of 20% to 22%."),
+            _disc("2026-02-01", "We expect full-year FY2026 non-GAAP operating margin of 28% to 30%."),
+        ]
+        commitments = extract_commitments(disclosures, metrics_series=_MARGIN_SERIES, as_of="2027-06-01")
+        self.assertEqual(len(commitments), 2)
+        by_basis = {commitment["accounting_basis"]: commitment for commitment in commitments}
+        self.assertEqual(set(by_basis), {"gaap", "non_gaap"})
+        self.assertAlmostEqual(by_basis["gaap"]["original"]["low"], 0.20)
+        self.assertAlmostEqual(by_basis["non_gaap"]["original"]["low"], 0.28)
+        # The reported-GAAP commitment reconciles to the reported margin; the non-GAAP one does not.
+        self.assertAlmostEqual(by_basis["gaap"]["actual"], 300.0 / 1400.0, places=4)
+        self.assertIsNone(by_basis["non_gaap"]["actual"])
+        self.assertIn("accounting_basis_mismatch", by_basis["non_gaap"]["incomparable_reason"])
+        # Distinct identities so ledger/comparison rows cannot be confused by commitment_id.
+        self.assertEqual(len({commitment["commitment_id"] for commitment in commitments}), 2)
+
+    def test_unstated_guidance_does_not_absorb_a_non_gaap_commitment(self):
+        disclosures = [
+            _disc("2026-02-01", "We expect full-year FY2026 operating margin of 20% to 22%."),
+            _disc("2026-02-01", "We expect full-year FY2026 non-GAAP operating margin of 28% to 30%."),
+        ]
+        commitments = extract_commitments(disclosures, metrics_series=_MARGIN_SERIES, as_of="2027-06-01")
+        self.assertEqual(len(commitments), 2)
+        by_basis = {commitment["accounting_basis"]: commitment for commitment in commitments}
+        self.assertEqual(set(by_basis), {None, "non_gaap"})
+        self.assertIsNotNone(by_basis[None]["actual"])
+        self.assertIsNone(by_basis["non_gaap"]["actual"])
+
+    def test_gaap_and_non_gaap_figures_in_one_sentence_coexist(self):
+        # The GAAP figure must not inherit the next figure's "non-GAAP" marker.
+        disclosures = [
+            _disc("2026-02-01", "We expect full-year FY2026 GAAP operating margin of 20% to 22% and non-GAAP operating margin of 28% to 30%."),
+        ]
+        commitments = extract_commitments(disclosures, metrics_series=_MARGIN_SERIES, as_of="2027-06-01")
+        self.assertEqual(len(commitments), 2)
+        by_basis = {commitment["accounting_basis"]: commitment for commitment in commitments}
+        self.assertEqual(set(by_basis), {"gaap", "non_gaap"})
+        self.assertAlmostEqual(by_basis["gaap"]["original"]["low"], 0.20)
+        self.assertAlmostEqual(by_basis["non_gaap"]["original"]["low"], 0.28)
+        self.assertIsNotNone(by_basis["gaap"]["actual"])
+        self.assertIsNone(by_basis["non_gaap"]["actual"])
+
+    def test_revisions_on_the_same_basis_still_merge(self):
+        disclosures = [
+            _disc("2026-02-01", "We expect full-year FY2026 GAAP operating margin of 20% to 22%."),
+            _disc("2026-05-01", "We are raising guidance: full-year FY2026 GAAP operating margin of 21% to 23%."),
+            _disc("2026-08-01", "We are raising guidance again: full-year FY2026 GAAP operating margin of 22% to 24%."),
+        ]
+        commitments = extract_commitments(disclosures, metrics_series=_MARGIN_SERIES, as_of="2027-06-01")
+        self.assertEqual(len(commitments), 1)
+        commitment = commitments[0]
+        self.assertEqual(commitment["accounting_basis"], "gaap")
+        self.assertAlmostEqual(commitment["original"]["low"], 0.20)
+        self.assertEqual(len(commitment["revisions"]), 2)
+        self.assertAlmostEqual(commitment["revisions"][-1]["low"], 0.22)
+
+    def test_fx_neutral_and_reported_level_targets_do_not_collapse(self):
+        disclosures = [
+            _disc("2026-02-01", "We expect full-year FY2026 revenue of $1.4 billion to $1.5 billion."),
+            _disc("2026-02-01", "We expect full-year FY2026 revenue of $1.3 billion to $1.4 billion on a constant-currency basis."),
+        ]
+        commitments = extract_commitments(disclosures, metrics_series=_MARGIN_SERIES, as_of="2027-06-01")
+        self.assertEqual(len(commitments), 2)
+        by_fx_basis = {commitment["basis"]: commitment for commitment in commitments}
+        self.assertEqual(set(by_fx_basis), {"reported", "fx_neutral"})
+        self.assertAlmostEqual(by_fx_basis["reported"]["original"]["low"], 1400.0)
+        self.assertAlmostEqual(by_fx_basis["fx_neutral"]["original"]["low"], 1300.0)
+        self.assertIsNotNone(by_fx_basis["reported"]["actual"])
+        self.assertIsNone(by_fx_basis["fx_neutral"]["actual"])
+
+
+class CommaDelimitedFxQualifierTests(unittest.TestCase):
+    """7.2G.2 second review A4: a qualifier trailing the figure after a comma still applies."""
+
+    def test_comma_trailing_constant_currency_qualifier_is_fx_neutral(self):
+        series = {"revenue": [("2025-12-31", 1000.0), ("2026-12-31", 1100.0)]}
+        for text in (
+            "We expect full-year FY2026 revenue growth of 10%, on a constant-currency basis.",
+            "We expect full-year FY2026 revenue growth of 10%, in constant currency.",
+            "We expect full-year FY2026 revenue growth of 10%, on an FX-neutral basis.",
+        ):
+            commitment = extract_commitments([_disc("2026-02-01", text)], metrics_series=series, as_of="2027-06-01")[0]
+            self.assertEqual(commitment["change_type"], "growth_fx_neutral", text)
+            self.assertEqual(commitment["basis"], "fx_neutral", text)
+            self.assertIsNone(commitment["actual"], text)
+
+    def test_trailing_qualifier_is_not_attached_across_a_new_metric(self):
+        series = {"revenue": [("2025-12-31", 1000.0), ("2026-12-31", 1100.0)]}
+        text = "We expect full-year FY2026 revenue of $10 billion, while revenue growth of 8% would be on a constant-currency basis."
+        commitments = extract_commitments([_disc("2026-02-01", text)], metrics_series=series, as_of="2027-06-01")
+        by_type = {commitment["change_type"]: commitment for commitment in commitments}
+        # The qualifier belongs to the growth figure, not to the level figure before the comma.
+        self.assertEqual(by_type["level"]["basis"], "reported")
+        self.assertEqual(by_type["growth_fx_neutral"]["basis"], "fx_neutral")
+
+
+class IncomparableBiasTests(unittest.TestCase):
+    """7.2G.2 second review A3: refused comparisons never surface a midpoint bias."""
+
+    def test_midpoint_bias_is_suppressed_on_accounting_basis_mismatch(self):
+        commitment = {
+            "commitment_id": "operating_margin:FY2026:non_gaap",
+            "metric": "operating_margin",
+            "period": "FY2026",
+            "basis": "reported",
+            "accounting_basis": "non_gaap",
+            "original": {"low": 0.28, "high": 0.30, "definition": "operating_margin", "unit": "pct"},
+            "actual": 0.21,
+            "actual_period": "FY2026",
+            "actual_definition": "operating_margin",
+            "actual_accounting_basis": "reported",
+        }
+        row = evaluate_commitments([commitment])["commitments"][0]
+        self.assertFalse(row["evaluated"])
+        self.assertIn("accounting_basis_mismatch", row["excluded_reason"])
+        self.assertIsNone(row["midpoint_bias"])
+        self.assertIsNone(row["optimistic"])
+
+    def test_midpoint_bias_is_suppressed_for_fx_neutral_guidance(self):
+        commitment = {
+            "commitment_id": "revenue:FY2026:fx_neutral",
+            "metric": "revenue",
+            "period": "FY2026",
+            "basis": "fx_neutral",
+            "original": {"low": 10000.0, "high": 10500.0, "definition": "revenue", "unit": "m"},
+            "actual": 10200.0,
+            "actual_period": "FY2026",
+            "actual_definition": "revenue",
+            "actual_accounting_basis": "reported",
+        }
+        row = evaluate_commitments([commitment])["commitments"][0]
+        self.assertFalse(row["evaluated"])
+        self.assertIn("fx_basis_mismatch", row["excluded_reason"])
+        self.assertIsNone(row["midpoint_bias"])
+
+    def test_comparable_row_keeps_its_midpoint_bias(self):
+        commitment = {
+            "commitment_id": "revenue_growth:FY2026",
+            "metric": "revenue_growth",
+            "period": "FY2026",
+            "basis": "yoy",
+            "original": {"low": 0.10, "high": 0.15, "definition": "revenue_growth", "unit": "pct"},
+            "actual": 0.12,
+            "actual_period": "FY2026",
+            "actual_definition": "revenue_growth",
+            "actual_accounting_basis": "reported",
+        }
+        row = evaluate_commitments([commitment])["commitments"][0]
+        self.assertTrue(row["evaluated"])
+        self.assertAlmostEqual(row["midpoint_bias"], -0.005)

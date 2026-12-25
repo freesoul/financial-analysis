@@ -18,6 +18,13 @@ Ownership taxonomy:
 - ``external_counterparty`` — a customer/supplier/competitor mention about a third party.
 - ``unknown``        — ownership cannot be established; treated as non-subject for metric purposes.
 
+Subject ownership must be *affirmative*: a record is subject-owned only when it names the subject
+(``company_id == subject_id``) or, for legacy callers that pass ``subject_id=None``, when it is an ID-less
+record of an intrinsically issuer-owned kind and claims no other owner. Scope keywords (segment/subsidiary/
+instrument) only refine the scope of an already subject-owned record; they never establish ownership. A
+missing subject identity or a missing record owner resolves to ``unknown``: a wrong ``subject`` label is worse
+than an unclassified record.
+
 Scope taxonomy (orthogonal to ownership):
 - ``consolidated`` | ``segment`` | ``subsidiary`` | ``parent`` | ``instrument`` | ``unscoped``.
 """
@@ -49,6 +56,18 @@ UNSCOPED = "unscoped"
 _MACRO_KINDS = frozenset({"shared_condition", "shared_condition_event", "fred_series"})
 _PEER_KINDS = frozenset({"peer_financial_metric"})
 _MARKET_KINDS = frozenset({"market_profile_observation"})
+# Kinds that are intrinsically the analyzed issuer's own disclosure. Only used as a legacy fallback when the
+# caller supplies no subject identity and the record claims no owner; a kind label never overrides a company_id.
+_ISSUER_OWNED_KINDS = frozenset(
+    {
+        "sec_company_fact",
+        "sec_company_fact_history",
+        "filing_excerpt",
+        "earnings_release_excerpt",
+        "disclosed_sensitivity_excerpt",
+        "press_release_excerpt",
+    }
+)
 # Global company_id is used for shared/macro evidence.
 _GLOBAL_IDS = frozenset({"global", ""})
 
@@ -75,6 +94,7 @@ class EvidenceScope:
 
 
 def _record_company_id(record: dict) -> str | None:
+    """Return the lower-cased reporting company id carried by an evidence record, if any."""
     value = record.get("company_id")
     if value is None:
         meta = record.get("metadata")
@@ -97,8 +117,15 @@ def _peer_ticker(record: dict) -> str | None:
 def classify_evidence_scope(record: dict, *, subject_id: str | None) -> EvidenceScope:
     """Classify one evidence record's ownership and scope deterministically.
 
-    ``subject_id`` is the analyzed issuer's slug. When it is ``None`` no record is treated as
-    subject-consolidated (conservative default), because ownership cannot be proven.
+    ``subject_id`` is the analyzed issuer's slug. Subject ownership is affirmative: the record's
+    ``company_id`` must equal ``subject_id``. Scope keywords (segment/subsidiary/instrument) only refine the
+    scope of a record that is already subject-owned.
+
+    When ``subject_id`` is ``None`` no record that names a company can be attributed to the analyzed issuer,
+    so it resolves to ``unknown``. The sole legacy exception is an ID-less record whose kind is intrinsically
+    an issuer-owned disclosure (``_ISSUER_OWNED_KINDS``) and which claims no other owner; that record stays
+    subject-owned so existing callers that omit the subject id keep working without re-admitting foreign
+    companies (a record with any ``company_id`` is never assumed to be the subject).
     """
     subject = str(subject_id).strip().lower() if subject_id else None
     kind = str(record.get("kind") or "").strip().lower()
@@ -116,6 +143,18 @@ def classify_evidence_scope(record: dict, *, subject_id: str | None) -> Evidence
             reason=reason,
         )
 
+    def subject_scope(reason: str) -> EvidenceScope:
+        """Refine the scope of a record whose subject ownership is already established."""
+        if kind in _MARKET_KINDS:
+            return resolved(SUBJECT, INSTRUMENT, "market_profile_observation")
+        if _SUBSIDIARY_RE.search(text):
+            return resolved(SUBJECT, SUBSIDIARY, "subsidiary_mention")
+        if _SEGMENT_RE.search(text) and kind != "sec_company_fact":
+            return resolved(SUBJECT, SEGMENT, "segment_mention")
+        if _INSTRUMENT_RE.search(text):
+            return resolved(SUBJECT, INSTRUMENT, "instrument_mention")
+        return resolved(SUBJECT, CONSOLIDATED, reason)
+
     # Macro / shared conditions are never issuer-specific facts.
     if kind in _MACRO_KINDS and not company_id:
         return resolved(MACRO, CONSOLIDATED, "macro_or_condition_kind")
@@ -130,52 +169,43 @@ def classify_evidence_scope(record: dict, *, subject_id: str | None) -> Evidence
     if _PEER_TEXT_RE.match(text) and (company_id is None or company_id != subject):
         return resolved(PEER, CONSOLIDATED, "peer_text_prefix")
 
-    # Market profile observations are about the subject instrument, not financial statements.
-    if kind in _MARKET_KINDS:
-        if subject is not None and company_id in {None, subject}:
-            return resolved(SUBJECT, INSTRUMENT, "market_profile_observation")
-        return resolved(UNKNOWN, UNSCOPED, "market_observation_owner_unknown")
-
-    # Company id mismatch => a different entity (peer/other) unless it is a global benchmark.
-    if subject is not None and company_id is not None and company_id not in _GLOBAL_IDS and company_id != subject:
+    # A named owner that is not the subject => another entity (peer, or an industry benchmark).
+    if subject is not None and company_id is not None and company_id != subject:
         if _BENCHMARK_RE.search(text):
             return resolved(INDUSTRY_BENCHMARK, CONSOLIDATED, "industry_benchmark_text")
         return resolved(PEER, CONSOLIDATED, "company_id_mismatch")
 
-    # Subject-owned record: refine scope from text/kind.
     if _BENCHMARK_RE.search(text):
         return resolved(INDUSTRY_BENCHMARK, CONSOLIDATED, "industry_benchmark_text")
-    if _SUBSIDIARY_RE.search(text):
-        return resolved(SUBJECT, SUBSIDIARY, "subsidiary_mention")
-    if _SEGMENT_RE.search(text) and kind != "sec_company_fact":
-        return resolved(SUBJECT, SEGMENT, "segment_mention")
-    if _INSTRUMENT_RE.search(text):
-        return resolved(SUBJECT, INSTRUMENT, "instrument_mention")
 
+    # Affirmative ownership: the record names the analyzed issuer. Scope keywords may now refine the scope.
     if subject is not None and company_id == subject:
-        return resolved(SUBJECT, CONSOLIDATED, "company_id_match")
+        return subject_scope("company_id_match")
+
+    # Legacy fallback for callers that omit the subject id: an ID-less record of an issuer-owned kind that
+    # claims no other owner. Anything naming a company stays unknown because it cannot be attributed.
+    if subject is None and company_id is None and kind in _ISSUER_OWNED_KINDS:
+        return subject_scope("subject_kind_without_id")
+
+    # No affirmative ownership link: a kind label or scope keyword alone never proves ownership.
     if company_id is None:
-        # No company id and no peer markers: only trust clearly issuer-owned evidence kinds.
-        if kind in {"sec_company_fact", "sec_company_fact_history", "filing_excerpt", "earnings_release_excerpt", "disclosed_sensitivity_excerpt", "press_release_excerpt"}:
-            return resolved(SUBJECT, CONSOLIDATED, "subject_kind_without_id")
         return resolved(UNKNOWN, UNSCOPED, "owner_unknown")
-    if subject is None and company_id not in _GLOBAL_IDS:
-        # No subject id supplied by the caller: kind-based ownership already excluded peers/macro above; treat
-        # the remaining single-entity records as subject-owned so callers that omit the subject id keep working.
-        return resolved(SUBJECT, CONSOLIDATED, "assumed_subject_no_subject_id")
     return resolved(UNKNOWN, UNSCOPED, "owner_unresolved")
 
 
 def is_subject_consolidated(record: dict, *, subject_id: str | None) -> bool:
     """True only when the record belongs to the subject issuer at consolidated scope."""
-    return classify_evidence_scope(record, subject_id=subject_id).ownership == SUBJECT and classify_evidence_scope(record, subject_id=subject_id).scope == CONSOLIDATED
+    scope = classify_evidence_scope(record, subject_id=subject_id)
+    return scope.ownership == SUBJECT and scope.scope == CONSOLIDATED
 
 
 def subject_evidence(evidence: Iterable[dict], *, subject_id: str | None, include_scopes: frozenset[str] | None = None, allow_owned_kinds: frozenset[str] | None = None) -> list[dict]:
     """Return only subject-owned records (optionally limited to ``include_scopes``).
 
     Non-subject records (peers, macro, benchmarks, external counterparties, unknown) are excluded so they can
-    never become subject-company metrics. ``allow_owned_kinds`` lets a caller admit specific subject-owned kinds
+    never become subject-company metrics. Ownership is affirmative: a record is kept only when it names the
+    subject (``company_id == subject_id``) or matches the ID-less kind-intrinsic fallback documented on
+    :func:`classify_evidence_scope`. ``allow_owned_kinds`` lets a caller admit specific subject-owned kinds
     (e.g. market observations) that are not consolidated-statement facts.
     """
     keep: list[dict] = []
