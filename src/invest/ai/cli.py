@@ -169,13 +169,13 @@ def estimate_ticker(ticker: str, depth: str, *, usage_root: Path | None = None, 
     profile = dict(_DEFAULT_DEPTH_PROFILE.get(depth, _DEFAULT_DEPTH_PROFILE["standard"]))
     basis = "depth_default"
     root = usage_root or default_usage_root()
-    records = [r for r in UsageLedger(root).read() if (r.ticker or "").upper() == ticker.upper() and r.cache_source != "local_cache"]
+    records = [r for r in UsageLedger(root).read() if (r.ticker or "").upper() == ticker.upper() and r.cache_source not in {"local_cache", "ai_result_cache"} and (r.input_tokens or r.output_tokens)]
     if records:
         profile = {
-            "calls": len(records),
-            "input_tokens": sum(r.input_tokens for r in records),
-            "cached_input_tokens": sum(r.cached_input_tokens for r in records),
-            "output_tokens": sum(r.output_tokens for r in records),
+            "calls": profile["calls"],
+            "input_tokens": round(sum(r.input_tokens for r in records) / len(records) * profile["calls"]),
+            "cached_input_tokens": round(sum(r.cached_input_tokens for r in records) / len(records) * profile["calls"]),
+            "output_tokens": round(sum(r.output_tokens for r in records) / len(records) * profile["calls"]),
         }
         basis = "ledger_history"
     expected_usd = compute_cost_usd(

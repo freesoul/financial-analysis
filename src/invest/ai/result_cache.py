@@ -11,14 +11,15 @@ changed evidence set, prompt version or model yields a different key and is re-r
 95-100% savings on identical repeated analyses and makes price-only / macro-only refreshes free, independent
 of the HTTP response cache's 1-day TTL.
 
-The cache never stores prompts or evidence text beyond the key hash; each entry stores only the validated
-payload plus minimal provenance (role/model/prompt_version/created_at). It is privacy-safe and replayable.
+The local, gitignored cache stores model outputs and provenance. Outputs may paraphrase inputs or evidence;
+do not cache portfolio-sensitive requests. Point-in-time callers must set the client's as_of_cutoff.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,16 +51,28 @@ class AIConclusionCache:
         self.root = Path(root) / "ai" / "results"
         self.enabled = True
 
-    def key(self, *, model: str, role: str, prompt_version: str | None, system: str, user: str) -> str:
+    def key(
+        self,
+        *,
+        model: str,
+        role: str,
+        prompt_version: str | None,
+        system: str,
+        user: str,
+        max_output_tokens: int = 700,
+        reasoning_effort: str | None = None,
+        verbosity: str | None = None,
+        as_of_cutoff: str | None = None,
+    ) -> str:
         """Return the deterministic analytical-identity cache key for a request."""
-        material = f"v{CACHE_FORMAT_VERSION}\0{model}\0{role}\0{prompt_version or ''}\0{system}\0{user}"
+        material = json.dumps([CACHE_FORMAT_VERSION, model, role, prompt_version, system, user, max_output_tokens, reasoning_effort, verbosity, as_of_cutoff])
         return _sha(material)
 
     def _path(self, key: str) -> Path:
         """Return the on-disk path for a cache key (2-char shard)."""
         return self.root / key[:2] / f"{key}.json"
 
-    def get(self, key: str) -> dict | None:
+    def get(self, key: str, max_created_at: str | None = None) -> dict | None:
         """Return the cached payload for ``key`` or ``None`` on miss/corruption."""
         path = self._path(key)
         if not path.exists():
@@ -70,6 +83,18 @@ class AIConclusionCache:
             return None
         if not isinstance(entry, dict) or entry.get("cache_format_version") != CACHE_FORMAT_VERSION:
             return None
+        if max_created_at is not None:
+            try:
+                created = datetime.fromisoformat(entry["created_at"])
+                cutoff = datetime.fromisoformat(max_created_at)
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=UTC)
+                if cutoff.tzinfo is None:
+                    cutoff = cutoff.replace(tzinfo=UTC)
+                if created > cutoff:
+                    return None
+            except (KeyError, ValueError, TypeError, AttributeError):
+                return None
         payload = entry.get("payload")
         return payload if isinstance(payload, dict) else None
 
@@ -88,7 +113,7 @@ class AIConclusionCache:
                 "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 "payload": payload,
             }
-            tmp = path.with_suffix(".json.tmp")
+            tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
             tmp.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
             tmp.replace(path)
         except OSError:  # pragma: no cover - cache is best-effort

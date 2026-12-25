@@ -6,6 +6,7 @@ import re
 import threading
 import time
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -345,6 +346,8 @@ class OpenAIClient:
         # Thread-safe reservation so concurrent in-flight calls cannot jointly exceed the budget.
         self._budget_lock = threading.Lock()
         self._reserved_eur = 0.0
+        self._dispatched_calls = 0
+        self.as_of_cutoff: str | None = None
         # Per-call context set by callers to attribute cost to a stage/ticker without changing signatures.
         self.stage: str | None = None
         self.ticker: str | None = None
@@ -384,7 +387,7 @@ class OpenAIClient:
         local_cache_calls = sum(1 for c in self.calls if c.cache_source in {"local_cache", "ai_result_cache"})
         prompt_cache_calls = sum(1 for c in self.calls if c.cache_source == "provider_prompt_cache")
         # "savings" = what would have been spent if locally-cached calls were billed at the exact same usage.
-        local_cache_savings_eur = round(sum(c.cost_eur for c in self.calls if c.cache_source in {"local_cache", "ai_result_cache"}), 6)
+        local_cache_savings_eur = None
         return {
             "model": self.model,
             "calls": len(self.calls),
@@ -414,9 +417,12 @@ class OpenAIClient:
     def _acquire_budget(self, reserve: float) -> None:
         """Atomically reserve worst-case cost against the budget (accounts for in-flight calls)."""
         with self._budget_lock:
+            if self.max_calls is not None and self._dispatched_calls >= self.max_calls:
+                raise BudgetExceededError(f"AI call cap reached ({self.max_calls}); refusing further calls")
             if self.spent_eur + self._reserved_eur + reserve > self.budget_eur:
                 raise BudgetExceededError(f"AI budget guard: spent €{self.spent_eur:.4f} + reserved €{self._reserved_eur:.4f} + reserve €{reserve:.4f} exceeds cap €{self.budget_eur:.2f}")
             self._reserved_eur += reserve
+            self._dispatched_calls += 1
 
     def _release_budget(self, reserve: float, actual_eur: float) -> None:
         """Release a reservation, converting it to actual spend."""
@@ -424,17 +430,48 @@ class OpenAIClient:
             self._reserved_eur = max(0.0, self._reserved_eur - reserve)
             self.spent_eur += actual_eur
 
-    def chat_json(self, role: str, system: str, user: str, *, max_output_tokens: int = 700, repair: bool = False, prompt_version: str | None = None) -> dict:
+    def chat_json(  # pylint: disable=too-many-statements
+        self,
+        role: str,
+        system: str,
+        user: str,
+        *,
+        max_output_tokens: int = 700,
+        repair: bool = False,
+        prompt_version: str | None = None,
+        validate: Callable[[dict], None] | None = None,
+        stage: str | None = None,
+        ticker: str | None = None,
+        prompt_cache_key: str | None = None,
+    ) -> dict:
         """Call OpenAI and return parsed JSON; validates budget before requesting.
 
         A deterministic result cache (keyed by model/role/prompt_version/system/user) is consulted first, so an
         identical repeated analytical request is served locally at zero cost independent of the HTTP TTL.
         """
         repair = repair or role.endswith("_repair")
+        stage = stage if stage is not None else self.stage
+        ticker = ticker if ticker is not None else self.ticker
+        prompt_cache_key = prompt_cache_key if prompt_cache_key is not None else self.prompt_cache_key
         cache_key = None
-        if self.use_result_cache and self.result_cache is not None:
-            cache_key = self.result_cache.key(model=self.model, role=role, prompt_version=prompt_version, system=system, user=user)
-            cached_payload = self.result_cache.get(cache_key)
+        if self.use_result_cache and self.result_cache is not None and validate is not None and not role.startswith("portfolio_"):
+            cache_key = self.result_cache.key(
+                model=self.model,
+                role=role,
+                prompt_version=prompt_version,
+                system=system,
+                user=user,
+                max_output_tokens=max_output_tokens,
+                reasoning_effort=self.reasoning_effort,
+                verbosity=self.verbosity,
+                as_of_cutoff=self.as_of_cutoff,
+            )
+            cached_payload = self.result_cache.get(cache_key, max_created_at=self.as_of_cutoff)
+            if cached_payload is not None:
+                try:
+                    validate(cached_payload)
+                except (ValidationError, ValueError):
+                    cached_payload = None
             if cached_payload is not None:
                 record = AICallRecord(
                     role,
@@ -445,8 +482,8 @@ class OpenAIClient:
                     cost_usd=0.0,
                     cost_eur=0.0,
                     cache_source="ai_result_cache",
-                    stage=self.stage,
-                    ticker=self.ticker,
+                    stage=stage,
+                    ticker=ticker,
                     prompt_version=prompt_version,
                     repair=repair,
                 )
@@ -457,11 +494,8 @@ class OpenAIClient:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
         if self.auth_failed:
             raise AuthenticationError("previous OpenAI authentication failed")
-        if self.max_calls is not None and len(self.calls) >= self.max_calls:
-            raise BudgetExceededError(f"AI call cap reached ({self.max_calls}); refusing further calls")
         estimated_input_tokens = max(1, (len(system) + len(user)) // 4)
         reserve = self._reserve_eur(estimated_input_tokens, max_output_tokens)
-        self._acquire_budget(reserve)
         payload = {
             "model": self.model,
             "messages": [
@@ -471,13 +505,15 @@ class OpenAIClient:
             "response_format": {"type": "json_object"},
             "max_completion_tokens": max_output_tokens,
         }
-        if self.prompt_cache_key:
-            payload["prompt_cache_key"] = self.prompt_cache_key
+        if prompt_cache_key:
+            payload["prompt_cache_key"] = prompt_cache_key
         if self.reasoning_effort:
             payload["reasoning_effort"] = self.reasoning_effort
         if self.verbosity:
             payload["verbosity"] = self.verbosity
         started = time.monotonic()
+        cost_eur = 0.0
+        self._acquire_budget(reserve)
         try:
             response = self.http.post_json(
                 OPENAI_URL,
@@ -513,7 +549,6 @@ class OpenAIClient:
                 )
                 cache_source = "provider_prompt_cache" if cached_input_tokens > 0 else "none"
             cost_eur = 0.0 if local_cache else usd_to_eur(cost_usd, self.eur_per_usd)
-            self._release_budget(reserve, cost_eur)
             record = AICallRecord(
                 role,
                 self.model,
@@ -526,8 +561,8 @@ class OpenAIClient:
                 reasoning_tokens=reasoning_tokens,
                 cache_source=cache_source,
                 latency_ms=round(latency_ms, 2),
-                stage=self.stage,
-                ticker=self.ticker,
+                stage=stage,
+                ticker=ticker,
                 prompt_version=prompt_version,
                 repair=repair,
             )
@@ -535,6 +570,8 @@ class OpenAIClient:
             self._record_ledger(record, purpose=role)
             content = data["choices"][0]["message"]["content"]
             parsed = json.loads(content)
+            if validate is not None:
+                validate(parsed)
             if cache_key is not None and isinstance(parsed, dict):
                 self.result_cache.put(cache_key, role=role, model=self.model, prompt_version=prompt_version, payload=parsed)
             return parsed
@@ -543,17 +580,17 @@ class OpenAIClient:
             raise
         except AuthenticationError as exc:
             self.auth_failed = True
-            self._release_budget(reserve, 0.0)
-            record = AICallRecord(role, self.model, "auth_error", 0, 0, 0.0, 0.0, str(exc), stage=self.stage, ticker=self.ticker, prompt_version=prompt_version, repair=repair)
+            record = AICallRecord(role, self.model, "auth_error", 0, 0, 0.0, 0.0, type(exc).__name__, stage=stage, ticker=ticker, prompt_version=prompt_version, repair=repair)
             self.calls.append(record)
             self._record_ledger(record, purpose=role)
             raise
         except (ProviderError, KeyError, json.JSONDecodeError, ValidationError) as exc:
-            self._release_budget(reserve, 0.0)
-            record = AICallRecord(role, self.model, "error", 0, 0, 0.0, 0.0, str(exc), stage=self.stage, ticker=self.ticker, prompt_version=prompt_version, repair=repair)
+            record = AICallRecord(role, self.model, "error", 0, 0, 0.0, 0.0, type(exc).__name__, stage=stage, ticker=ticker, prompt_version=prompt_version, repair=repair)
             self.calls.append(record)
             self._record_ledger(record, purpose=role)
             raise
+        finally:
+            self._release_budget(reserve, cost_eur)
 
     def _record_ledger(self, record: AICallRecord, *, purpose: str | None) -> None:
         """Persist a call to the cross-run usage ledger (privacy-safe), if configured."""

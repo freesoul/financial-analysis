@@ -2045,10 +2045,10 @@ def _handle_analyze(args) -> None:
     if not tickers:
         raise ValueError("at least one ticker is required")
     if getattr(args, "estimate_only", False):
-        from .ai.cli import estimate_ticker
+        from .ai.cli import _render_estimate, estimate_ticker
 
         for ticker in tickers:
-            estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()))
+            print(_render_estimate(estimate_ticker(ticker, args.research_depth, usage_root=Path(_default_cache_dir()))))
         return 0
     as_of = None if args.as_of is None else parse_statements_iso(args.as_of)
     base_cache = Path(tempfile.mkdtemp(prefix="invest_refresh_analyze_")) if args.refresh else (Path(args.cache_dir) if args.cache_dir else Path(tempfile.mkdtemp(prefix="invest_analyze_")))
@@ -2065,6 +2065,7 @@ def _handle_analyze(args) -> None:
         usage_root=usage_root,
         max_calls=getattr(args, "max_ai_calls", None),
     )
+    ai_client.as_of_cutoff = as_of.isoformat() if as_of is not None else None
     if getattr(args, "no_ai_cache", False):
         ai_client.use_result_cache = False
     stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]

@@ -2187,7 +2187,7 @@ def _run_ai_roles(
     previous_key = getattr(ai_client, "prompt_cache_key", None) if ai_client is not None else None
     previous_stage = getattr(ai_client, "stage", None) if ai_client is not None else None
     previous_ticker = getattr(ai_client, "ticker", None) if ai_client is not None else None
-    if ai_client is not None:
+    if ai_client is not None and not isinstance(ai_client, OpenAIClient):
         ai_client.prompt_cache_key = f"company_roles:{company['company_id']}"
         ai_client.stage = "company_research"
         ai_client.ticker = company.get("company_id")
@@ -2212,19 +2212,44 @@ def _run_ai_roles(
             }
             user = f"{shared_prefix}Role: {role}. Company: {company['name']}. Produce a JSON object resembling {json.dumps(schema)}. Use only listed evidence IDs. Keep concise."
             try:
-                payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
+                if isinstance(ai_client, OpenAIClient):
+
+                    def check(payload: dict) -> None:
+                        validate_citations(payload, allowed)
+                        validate_claim_grounding(payload, evidence_by_id)
+
+                    payload = ai_client.chat_json(
+                        role,
+                        SYSTEM_PROMPT,
+                        user,
+                        max_output_tokens=1800,
+                        validate=check,
+                        stage="company_research",
+                        ticker=company.get("company_id"),
+                        prompt_cache_key=f"company_roles:{company['company_id']}",
+                    )
+                else:
+                    payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
                 validate_payload(role, payload)
                 outputs[role] = payload
             except CitationError as exc:
                 status["errors"].append(f"{role}: citation_or_grounding_error: {exc}")
                 # One repair attempt with explicit error feedback.
                 try:
-                    repair = ai_client.chat_json(
-                        f"{role}_repair",
-                        SYSTEM_PROMPT,
-                        user + f"\nPrevious response failed citation/grounding validation: {exc}. Return corrected JSON using only supported claims.",
-                        max_output_tokens=1800,
-                    )
+                    repair_user = user + f"\nPrevious response failed citation/grounding validation: {exc}. Return corrected JSON using only supported claims."
+                    if isinstance(ai_client, OpenAIClient):
+                        repair = ai_client.chat_json(
+                            f"{role}_repair",
+                            SYSTEM_PROMPT,
+                            repair_user,
+                            max_output_tokens=1800,
+                            validate=check,
+                            stage="company_research",
+                            ticker=company.get("company_id"),
+                            prompt_cache_key=f"company_roles:{company['company_id']}",
+                        )
+                    else:
+                        repair = ai_client.chat_json(f"{role}_repair", SYSTEM_PROMPT, repair_user, max_output_tokens=1800)
                     validate_payload(f"{role}_repair", repair)
                     outputs[role] = repair
                 except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:
@@ -2239,7 +2264,7 @@ def _run_ai_roles(
                     break
                 status["errors"].append(f"{role}: {exc}")
     finally:
-        if ai_client is not None:
+        if ai_client is not None and not isinstance(ai_client, OpenAIClient):
             ai_client.prompt_cache_key = previous_key
             ai_client.stage = previous_stage
             ai_client.ticker = previous_ticker

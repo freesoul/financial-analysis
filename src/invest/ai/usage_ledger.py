@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -94,15 +94,27 @@ class UsageLedger:
     def append(self, record: LedgerRecord) -> None:
         """Append one record under an exclusive cross-process lock (atomic, crash-tolerant)."""
         self._ensure_dir()
+        if record.error:
+            record = replace(record, error="error")
         line = (json.dumps(record.to_dict(), sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
         if fcntl is None:  # pragma: no cover - non-POSIX fallback
-            with self.path.open("ab") as handle:
+            with self.path.open("a+b") as handle:
+                handle.seek(0, os.SEEK_END)
+                if handle.tell():
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b"\n":
+                        handle.write(b"\n")
                 handle.write(line)
             return
         lock_fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
-            with self.path.open("ab") as handle:
+            with self.path.open("a+b") as handle:
+                handle.seek(0, os.SEEK_END)
+                if handle.tell():
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b"\n":
+                        handle.write(b"\n")
                 handle.write(line)
                 handle.flush()
                 os.fsync(handle.fileno())
@@ -115,9 +127,9 @@ class UsageLedger:
         if not self.path.exists():
             return []
         records: list[LedgerRecord] = []
-        with self.path.open("rb") as handle:
+        with self.lock_path.open("a+b") as lock, self.path.open("rb") as handle:
             if fcntl is not None:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
+                fcntl.flock(lock.fileno(), fcntl.LOCK_SH)
             try:
                 for raw in handle:
                     raw = raw.strip()
@@ -131,7 +143,7 @@ class UsageLedger:
                         continue
             finally:
                 if fcntl is not None:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
         return records
 
 
@@ -143,6 +155,9 @@ def _empty_totals() -> dict[str, float]:
         "provider_prompt_cache_calls": 0,
         "input_tokens": 0,
         "cached_input_tokens": 0,
+        "billed_input_tokens": 0,
+        "billed_cached_input_tokens": 0,
+        "replayed_input_tokens": 0,
         "output_tokens": 0,
         "reasoning_tokens": 0,
         "retry_calls": 0,
@@ -156,10 +171,14 @@ def _add(totals: dict[str, float], record: LedgerRecord) -> None:
     totals["calls"] += 1
     if record.cache_source in {"local_cache", "ai_result_cache"}:
         totals["local_cache_calls"] += 1
+        totals["replayed_input_tokens"] += record.input_tokens
     else:
-        totals["billed_calls"] += 1
+        if record.status in {"ok", "cached"} or record.cost_eur or record.cost_usd:
+            totals["billed_calls"] += 1
         totals["cost_eur"] += record.cost_eur
         totals["cost_usd"] += record.cost_usd
+        totals["billed_input_tokens"] += record.input_tokens
+        totals["billed_cached_input_tokens"] += record.cached_input_tokens
     if record.cache_source == "provider_prompt_cache":
         totals["provider_prompt_cache_calls"] += 1
     totals["input_tokens"] += record.input_tokens
@@ -181,13 +200,12 @@ def aggregate(
 
     ``group_by`` may be ``role``, ``model``, ``ticker``, ``stage``, ``period`` or ``cache_source``.
     ``period`` filters to a bucket (``day``|``week``|``month``|``all``); with ``period != all`` a record
-    outside the most-recent bucket is excluded.
+    outside the current UTC bucket is excluded.
     """
     records = list(records)
     if period and period != "all":
-        buckets = {_period_bucket(r.timestamp, period) for r in records}
-        latest = max(buckets) if buckets else None
-        records = [r for r in records if _period_bucket(r.timestamp, period) == latest]
+        current = _period_bucket(utc_now_iso(), period)
+        records = [r for r in records if _period_bucket(r.timestamp, period) == current]
     totals = _empty_totals()
     groups_typed: dict[str, dict[str, float]] = {}
     for record in records:
@@ -229,7 +247,7 @@ def _finish(totals: dict[str, float]) -> None:
     totals["avg_latency_ms"] = round(totals["latency_ms_total"] / calls, 2)
     totals["cost_eur"] = round(float(totals["cost_eur"]), 6)
     totals["cost_usd"] = round(float(totals["cost_usd"]), 6)
-    totals["cached_input_share"] = round(totals["cached_input_tokens"] / max(1, totals["input_tokens"]), 4)
+    totals["cached_input_share"] = round(totals["billed_cached_input_tokens"] / max(1, totals["billed_input_tokens"]), 4)
 
 
 __all__ = ["LedgerRecord", "UsageLedger", "aggregate", "utc_now_iso"]

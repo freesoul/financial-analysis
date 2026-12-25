@@ -25,7 +25,7 @@ class ModelPricing:
     input_usd_per_m: float
     output_usd_per_m: float
     cached_input_usd_per_m: float
-    #: Long-context (>=272K input) rates; ``None`` means "no distinct long rate" (same as short).
+    #: Long-context (>272K input) rates; ``None`` means "no distinct long rate" (same as short).
     long_input_usd_per_m: float | None = None
     long_output_usd_per_m: float | None = None
     #: Batch rates (fifty-percent discount by default); ``None`` means batch pricing is the standard rate times 0.5.
@@ -34,25 +34,31 @@ class ModelPricing:
     batch_cached_input_usd_per_m: float | None = None
 
     def cached_rate(self) -> float:
+        """Return cached input rate."""
         return self.cached_input_usd_per_m
 
     def input_rate(self, *, long_context: bool = False) -> float:
+        """Return the applicable input rate."""
         if long_context and self.long_input_usd_per_m is not None:
             return self.long_input_usd_per_m
         return self.input_usd_per_m
 
     def output_rate(self, *, long_context: bool = False) -> float:
+        """Return the applicable output rate."""
         if long_context and self.long_output_usd_per_m is not None:
             return self.long_output_usd_per_m
         return self.output_usd_per_m
 
     def batch_input_rate(self) -> float:
+        """Return the batch input rate."""
         return self.batch_input_usd_per_m if self.batch_input_usd_per_m is not None else self.input_usd_per_m * 0.5
 
     def batch_output_rate(self) -> float:
+        """Return the batch output rate."""
         return self.batch_output_usd_per_m if self.batch_output_usd_per_m is not None else self.output_usd_per_m * 0.5
 
     def batch_cached_rate(self) -> float:
+        """Return the batch cached-input rate."""
         return self.batch_cached_input_usd_per_m if self.batch_cached_input_usd_per_m is not None else self.cached_input_usd_per_m * 0.5
 
 
@@ -124,7 +130,7 @@ def compute_cost_usd(
     if reasoning_tokens and reasoning_tokens > out:  # pragma: no cover - defensive
         out = int(reasoning_tokens)
     if long_context is None:
-        long_context = total_in >= LONG_CONTEXT_THRESHOLD
+        long_context = total_in > LONG_CONTEXT_THRESHOLD
 
     if batch:
         in_cost = uncached / 1_000_000 * pricing.batch_input_rate()
@@ -142,13 +148,13 @@ def usd_to_eur(usd: float, eur_per_usd: float = DEFAULT_EUR_PER_USD) -> float:
     return usd * eur_per_usd
 
 
-__all__ = [
+__all__ = [  # noqa: RUF022 - avoid duplicate export blocks
     "DEFAULT_EUR_PER_USD",
     "LONG_CONTEXT_THRESHOLD",
     "MODEL_PRICING",
+    "usd_to_eur",
     "ModelPricing",
     "compute_cost_usd",
     "known_model",
     "pricing_for",
-    "usd_to_eur",
 ]

@@ -15,8 +15,9 @@ from invest.ai.pricing import (
     pricing_for,
     usd_to_eur,
 )
+from invest.ai.result_cache import AIConclusionCache
 from invest.ai.usage_ledger import LedgerRecord, UsageLedger, aggregate, utc_now_iso
-from invest.company.ai import BudgetExceededError, OpenAIClient
+from invest.company.ai import BudgetExceededError, CitationError, OpenAIClient
 from invest.data.http import CachedHttpClient
 from invest.data.policies import ProviderPolicy
 
@@ -66,10 +67,12 @@ class PricingTests(unittest.TestCase):
 
     def test_long_context_rate_applies_above_threshold(self):
         below = compute_cost_usd(TERRA, input_tokens=LONG_CONTEXT_THRESHOLD - 1, output_tokens=0)
-        above = compute_cost_usd(TERRA, input_tokens=LONG_CONTEXT_THRESHOLD, output_tokens=0)
+        boundary = compute_cost_usd(TERRA, input_tokens=LONG_CONTEXT_THRESHOLD, output_tokens=0)
+        above = compute_cost_usd(TERRA, input_tokens=LONG_CONTEXT_THRESHOLD + 1, output_tokens=0)
         # Above the boundary the long rate ($2/M) applies to all input tokens.
         self.assertAlmostEqual(below, (LONG_CONTEXT_THRESHOLD - 1) / 1e6 * 1.00)
-        self.assertAlmostEqual(above, LONG_CONTEXT_THRESHOLD / 1e6 * 2.00)
+        self.assertAlmostEqual(boundary, LONG_CONTEXT_THRESHOLD / 1e6)
+        self.assertAlmostEqual(above, (LONG_CONTEXT_THRESHOLD + 1) / 1e6 * 2.00)
 
     def test_batch_is_half_standard(self):
         std = compute_cost_usd(TERRA, input_tokens=200_000, output_tokens=200_000)
@@ -138,6 +141,15 @@ class UsageLedgerTests(unittest.TestCase):
             with ledger.path.open("ab") as handle:
                 handle.write(b'{"timestamp": "2026-01-01", "role": "x"')  # torn JSON, no newline
             self.assertEqual(len(ledger.read()), 1)
+            ledger.append(self._record(role="after"))
+            self.assertEqual([r.role for r in ledger.read()], ["r", "after"])
+
+    def test_billed_tokens_and_current_period(self):
+        records = [self._record(), self._record(cache_source="local_cache"), self._record(ts="2000-01-01T00:00:00Z")]
+        totals = aggregate(records, period="month")["totals"]
+        self.assertEqual(totals["billed_input_tokens"], 100)
+        self.assertEqual(totals["replayed_input_tokens"], 100)
+        self.assertEqual(totals["cached_input_share"], 0.1)
 
     def test_concurrent_appends_are_not_lost(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -156,6 +168,53 @@ class UsageLedgerTests(unittest.TestCase):
 
 
 class ChatJsonAccountingTests(unittest.TestCase):
+    def test_failed_response_releases_budget_and_accounts_usage(self):
+        class BadOnce(_ChatTransport):
+            def request(self, *args):
+                status, content_type, body, headers = super().request(*args)
+                if self.calls == 1:
+                    payload = json.loads(body)
+                    del payload["choices"]
+                    body = json.dumps(payload).encode()
+                return status, content_type, body, headers
+
+        client = _client(BadOnce())
+        with self.assertRaises(KeyError):
+            client.chat_json("a", "s", "u")
+        self.assertEqual(client._reserved_eur, 0)  # pylint: disable=protected-access
+        self.assertGreater(client.spent_eur, 0)
+        self.assertLessEqual(client.spent_eur, client.budget_eur)
+        self.assertEqual(client.chat_json("b", "s", "u"), {"ok": True})
+
+    def test_concurrent_max_calls(self):
+        transport = _ChatTransport()
+        client = _client(transport, max_calls=1)
+        barrier = threading.Barrier(2)
+        results = []
+
+        def attempt():
+            barrier.wait()
+            try:
+                client.chat_json("a", "s", "u")
+                results.append("ok")
+            except BudgetExceededError:
+                results.append("budget")
+
+        threads = [threading.Thread(target=attempt) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertCountEqual(results, ["ok", "budget"])
+        self.assertEqual(transport.calls, 1)
+
+    def test_explicit_context(self):
+        client = _client(_ChatTransport(), prompt_cache_key="old")
+        client.stage, client.ticker = "old", "OLD"
+        client.chat_json("a", "s", "u", stage="new", ticker="NEW", prompt_cache_key="new")
+        self.assertEqual((client.calls[-1].stage, client.calls[-1].ticker), ("new", "NEW"))
+        self.assertEqual((client.stage, client.ticker, client.prompt_cache_key), ("old", "OLD", "old"))
+
     def test_cached_and_reasoning_tokens_are_read_and_priced(self):
         transport = _ChatTransport(prompt_tokens=2000, completion_tokens=300, cached_tokens=1500, reasoning_tokens=120)
         client = _client(transport)
@@ -225,6 +284,45 @@ if __name__ == "__main__":
 
 
 class ResultCacheTests(unittest.TestCase):
+    def test_validation_failure_never_cached_and_hit_revalidated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = _ChatTransport()
+            client = _client(transport, usage_root=Path(tmp))
+
+            def reject(_payload):
+                raise CitationError("unsupported")
+
+            with self.assertRaises(CitationError):
+                client.chat_json("forecast", "s", "u", validate=reject)
+            self.assertEqual(client.result_cache.stats()["entries"], 0)
+            client.chat_json("forecast", "s", "u", validate=lambda p: None)
+            with self.assertRaises(CitationError):
+                client.chat_json("forecast", "s", "u", validate=reject)
+            self.assertEqual(transport.calls, 3)
+
+    def test_cache_hit_does_not_consume_call_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = _ChatTransport()
+            client = _client(transport, usage_root=Path(tmp), max_calls=2)
+            for _ in range(3):
+                client.chat_json("forecast", "s", "u", validate=lambda p: None)
+            client.chat_json("other", "s", "u", validate=lambda p: None)
+            self.assertEqual(transport.calls, 2)
+
+    def test_cutoff_controls_and_concurrent_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = AIConclusionCache(tmp)
+            args = dict(model=TERRA, role="r", prompt_version=None, system="s", user="u")
+            key = cache.key(**args, max_output_tokens=100)
+            self.assertNotEqual(key, cache.key(**args, max_output_tokens=101))
+            threads = [threading.Thread(target=cache.put, args=(key,), kwargs=dict(role="r", model=TERRA, prompt_version=None, payload={"n": n})) for n in range(20)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            self.assertIsNotNone(cache.get(key))
+            self.assertIsNone(cache.get(key, max_created_at="2000-01-01T00:00:00Z"))
+
     def _transport_with_counter(self):
         transport = _ChatTransport(prompt_tokens=1200, completion_tokens=80)
 
@@ -247,9 +345,9 @@ class ResultCacheTests(unittest.TestCase):
                 usage_root=Path(tmp),
                 http=CachedHttpClient(transport=transport, policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0),
             )
-            client.chat_json("forecast", "system", "user")
+            client.chat_json("forecast", "system", "user", validate=lambda p: None)
             self.assertEqual(transport.calls, 1)
-            client.chat_json("forecast", "system", "user")
+            client.chat_json("forecast", "system", "user", validate=lambda p: None)
             # Second identical analytical request is served from the result cache: no new provider call.
             self.assertEqual(transport.calls, 1)
             summary = client.usage_summary()

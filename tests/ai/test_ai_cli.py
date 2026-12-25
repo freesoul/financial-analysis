@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 from invest.ai.cli import aggregate, estimate_ticker, handle_ai_budget, handle_ai_diagnostics, handle_ai_usage
@@ -55,7 +57,8 @@ class AiCliTests(unittest.TestCase):
             self.assertEqual(result["basis"], "ledger_history")
             # The estimate re-prices recorded tokens at current rates (not the stored cost).
             self.assertGreater(result["expected_eur"], 0.0)
-            self.assertEqual(result["calls"], 2)
+            self.assertEqual(result["calls"], 13)
+            self.assertGreater(estimate_ticker("ADBE", "deep", usage_root=Path(tmp))["expected_eur"], result["expected_eur"])
 
     def test_usage_and_budget_render_from_ledger(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -108,8 +111,11 @@ class AnalyzeEstimateOnlyTests(unittest.TestCase):
                 report=None,
                 analyze_format="text",
             )
-            rc = cli._handle_analyze(args)  # pylint: disable=protected-access
+            output = StringIO()
+            with redirect_stdout(output):
+                rc = cli._handle_analyze(args)  # pylint: disable=protected-access
             self.assertEqual(rc, 0)
+            self.assertIn("AI cost estimate for NFLX", output.getvalue())
             self.assertNotIn("client", called)
         finally:
             cli.OpenAIClient = original  # type: ignore[assignment]
