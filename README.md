@@ -84,19 +84,25 @@ market-data coverage propagation, and explicit INSPECT/VALIDATE/RECOMPUTE compon
 Measured against the 7.5.1 baseline (24/55 rows with statements, 44.98% NAV; 5 publishable valuations and 3
 FX/ADS refusals): 23 of the 31 missing rows were recovered from existing caches via verified identity reuse
 (17 distinct issuers + 6 duplicate listings); 3 new issuers (BNP Paribas, Rolls-Royce, W. P. Carey) and a stale
-AEM cache refresh were acquired from free public primary documents with 0 AI calls and €0.00 live AI spend;
-unique operating issuers are 48 (6 duplicates merged, 1 fund excluded); 44/48 now have annual statements;
-strict usable financial packages cover **41/48 issuers (85.4%) and 88.57% of research-eligible NAV** (94.54%
-NAV including the one partial legacy package); the 3 FX/ADS blockers are resolved and the previous 5
-publishable valuations remain publishable (8/8 previously cached full analyses; 10 publishable valuations in
-the integrated report). All 5 independent primary-document accuracy cases plus the interim/TTM case match;
-offline component demonstrations use 0 external calls, 0 AI calls and <1.2 s each. Four issuers (5.46% NAV)
-remain genuinely unsupported due to PDF-only/absent structured public sources or ambiguous/non-SEC access,
-not missing paid entitlements. Not merged into `main`.
+AEM cache refresh were acquired from free public primary documents with 0 AI calls and €0.00 live AI spend.
+Research-eligible operating issuers are 47 (6 duplicates merged, 1 fund excluded, 1 acknowledged inaccessible
+restricted asset NOVATEK excluded from research/actionable denominators while accounting NAV and historical
+records are preserved); 44/47 now have annual statements. Basic research-ready strict packages cover
+**41/47 issuers (87.23%) and 88.57% of research-eligible NAV** (94.54% NAV including one partial legacy
+package); separate business-model-aware capability readiness is reported for reconciliation, historical
+cash-flow, conventional FCFF and specialized methodology (no total-liabilities-as-debt; banks/REITs do not
+inherit industrial capex). The 3 FX/ADS blockers are resolved and the previous 5 publishable valuations remain
+publishable; the integrated report shows 10 publishable valuations across 10 distinct economic issuers
+(8 frozen cached full analyses plus MSFT and META recovered via verified identity). All 5 independent
+primary-document accuracy cases plus the interim/TTM case match; offline component demonstrations use
+0 external calls, 0 AI calls and <1.2 s each. Three investable issuers (5.46% NAV: Rheinmetall PDF-only,
+Hermès F-6-only/no structured ESEF, Leonardo ambiguous identity) remain genuinely unsupported; the BNP/Rolls-Royce
+source registry contains manually verified locators and does not yet demonstrate autonomous international report
+discovery. No paid provider entitlement is required for the remaining gaps.
 
 Documentation: `docs/02_development_plan/milestone_7.5.2.md`, `docs/audit/m7_5_2_acceptance.md`,
 `m7_5_2_financial_coverage.md`, `m7_5_2_acquisition_root_causes.md`, `m7_5_2_financial_accuracy.md`,
-`m7_5_2_component_testing.md` and `m7_5_2_component_testing_guide.md`.
+`m7_5_2_component_testing.md`, `m7_5_2_component_testing_guide.md` and `m7_5_2_publishable_provenance.json`.
 
 ## Requirements
 

@@ -1,6 +1,6 @@
 {
   "schema": "issuer_report_sources_v1",
-  "notes": "Verified public issuer-hosted/ESEF primary report locators used only when filings.xbrl.org or SEC EDGAR is unavailable or inapplicable. Each locator was discovered from the issuer's investor-relations page and verified by fetching the document once.",
+  "notes": "Manually verified issuer-hosted/ESEF primary report locators used for the milestone 7.5.2 acceptance cases (BNP Paribas, Rolls-Royce). These locators were discovered and verified by a developer from the issuer investor-relations pages and fetched once into the permitted cache. This registry does not yet demonstrate autonomous international report discovery or automatic issuer-IR URL resolution; each locator must be verified before use.",
   "sources": [
     {
       "legal_name": "Rolls-Royce Holdings plc",
@@ -15,12 +15,17 @@
       "fiscal_period_end": "2025-12-31",
       "available_at": "2026-03-03T10:28:08Z",
       "verified_at": "2026-12-25",
-      "discovery": "issuer_ir_annual_report_page (issuer-hosted ESEF Inline XBRL)"
+      "discovery": "issuer_ir_annual_report_page (issuer-hosted ESEF Inline XBRL)",
+      "verification_mode": "manual_verified_locator",
+      "autonomous_discovery": false
     },
     {
       "legal_name": "BNP Paribas SA",
       "ticker": "BNP.PA",
-      "aliases": ["BNP Paribas", "BNP"],
+      "aliases": [
+        "BNP Paribas",
+        "BNP"
+      ],
       "country": "FR",
       "reporting_currency": "EUR",
       "accounting_basis": "IFRS",
@@ -29,7 +34,11 @@
       "fiscal_period_end": "2025-12-31",
       "available_at": "2026-05-05T17:20:00Z",
       "verified_at": "2026-12-25",
-      "discovery": "issuer_ir_esef_package"
+      "discovery": "issuer_ir_esef_package",
+      "verification_mode": "manual_verified_locator",
+      "autonomous_discovery": false
     }
-  ]
+  ],
+  "discovery_mode": "manually_verified_locators",
+  "autonomous_discovery": false
 }

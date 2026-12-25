@@ -1,6 +1,6 @@
 {
   "schema": "m7_5_2_independent_financial_accuracy_v1",
-  "generated_at": "2026-12-25T18:22:55.475681+00:00",
+  "generated_at": "2026-12-25T18:37:24.684223+00:00",
   "method": "Independent primary-document inspection (minimal parser in this script) compared with production normalized outputs; production extraction is not used as ground truth.",
   "cases": [
     {
@@ -356,7 +356,7 @@
     "scope_notes": "TTM uses 10-Q/10-K consolidated duration facts; instants (cash/debt/shares) are not TTM-derived."
   },
   "all_cases_match": true,
-  "runtime_seconds": 1.185,
+  "runtime_seconds": 1.127,
   "external_calls": 0,
   "ai_calls": 0,
   "ai_eur": 0.0

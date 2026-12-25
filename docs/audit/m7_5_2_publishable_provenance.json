@@ -1,0 +1,257 @@
+{
+  "schema": "m7_5_2_publishable_reconciliation_v1",
+  "frozen_eight_analyses": [
+    "ADBE",
+    "AMZN",
+    "ASML",
+    "AVGO",
+    "GOOG",
+    "MU",
+    "NFLX",
+    "NVDA"
+  ],
+  "frozen_eight_publishable_count": 8,
+  "frozen_eight_all_publishable": true,
+  "integrated_publishable_issuers": 10,
+  "unique_economic_issuers": 10,
+  "unique_selected_analysis_paths": 10,
+  "duplicate_economic_issuers": [],
+  "duplicate_or_non_affirmative_rows": [],
+  "additional_publishable_issuers": [
+    "META",
+    "MSFT"
+  ],
+  "additional_details": [
+    {
+      "ticker": "MSFT",
+      "issuer_id": "MSF",
+      "issuer_name": "MICROSOFT CORP",
+      "cik": "789019",
+      "selected_analysis_path": ".cache/reports/research/msft.json",
+      "original_cached_full_analysis": true,
+      "affirmative_publication_status": true,
+      "why_additional": "full cached analysis recovered via verified issuer identity (broker listing WKN/alias -> canonical CIK) and passed production revalidation; not part of the previously reported frozen eight"
+    },
+    {
+      "ticker": "META",
+      "issuer_id": "FB2A",
+      "issuer_name": "Meta Platforms, Inc.",
+      "cik": "1326801",
+      "selected_analysis_path": ".cache/reports/research/meta.json",
+      "original_cached_full_analysis": true,
+      "affirmative_publication_status": true,
+      "why_additional": "full cached analysis recovered via verified issuer identity (broker listing WKN/alias -> canonical CIK) and passed production revalidation; not part of the previously reported frozen eight"
+    }
+  ],
+  "missing_frozen_analyses": [],
+  "removed_duplicate_or_non_company_baseline_rows": [
+    "Alphabet",
+    "Amazon.com Inc",
+    "Broadcom Inc",
+    "C3M",
+    "MercadoLibre Inc",
+    "NOVATEK OAO",
+    "NVIDIA Corporation",
+    "Netflix, Inc."
+  ],
+  "baseline_removed_row_count": 8,
+  "library_diagnostics": {
+    "files_indexed": 57,
+    "compatible_files": 57,
+    "rejected_files": {}
+  },
+  "incompatible_legacy_caches_selected": 0,
+  "notes": "The 10 integrated publishable valuations are 10 distinct economic issuers. The frozen eight are all publishable; the two additional ones are MSFT and META, which were present as cached full analyses (msft.json, meta.json) and were matched via verified identity (MSF/FB2A) after the 7.5.2 identity reuse and revalidation fixes. Duplicate listing rows are merged before counting; incompatible schema documents are rejected by the analysis library and cannot be selected.",
+  "records": [
+    {
+      "issuer_id": "Adobe Systems Inc",
+      "analysis_ticker": "ADBE",
+      "canonical_ticker": "ADBE",
+      "canonical_cik": "796343",
+      "issuer_name": "ADOBE INC.",
+      "economic_identity_key": "cik:796343",
+      "selected_analysis_path": ".cache/reports/research/ADBE_72g.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "AMZ",
+      "analysis_ticker": "AMZN",
+      "canonical_ticker": "AMZN",
+      "canonical_cik": "1018724",
+      "issuer_name": "AMAZON COM INC",
+      "economic_identity_key": "cik:1018724",
+      "selected_analysis_path": ".cache/reports/research/amzn.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "ASML",
+      "analysis_ticker": "ASML",
+      "canonical_ticker": "ASML",
+      "canonical_cik": "937966",
+      "issuer_name": "ASML HOLDING NV",
+      "economic_identity_key": "cik:937966",
+      "selected_analysis_path": ".cache/reports/research/asml.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "1YD",
+      "analysis_ticker": "AVGO",
+      "canonical_ticker": "AVGO",
+      "canonical_cik": "1730168",
+      "issuer_name": "Broadcom Inc.",
+      "economic_identity_key": "cik:1730168",
+      "selected_analysis_path": ".cache/reports/research/avgo.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "ABEC",
+      "analysis_ticker": "GOOG",
+      "canonical_ticker": "GOOG",
+      "canonical_cik": "1652044",
+      "issuer_name": "Alphabet Inc.",
+      "economic_identity_key": "cik:1652044",
+      "selected_analysis_path": ".cache/reports/research/goog.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "FB2A",
+      "analysis_ticker": "META",
+      "canonical_ticker": "META",
+      "canonical_cik": "1326801",
+      "issuer_name": "Meta Platforms, Inc.",
+      "economic_identity_key": "cik:1326801",
+      "selected_analysis_path": ".cache/reports/research/meta.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "MSF",
+      "analysis_ticker": "MSFT",
+      "canonical_ticker": "MSFT",
+      "canonical_cik": "789019",
+      "issuer_name": "MICROSOFT CORP",
+      "economic_identity_key": "cik:789019",
+      "selected_analysis_path": ".cache/reports/research/msft.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "Micron Technology, Inc.",
+      "analysis_ticker": "MU",
+      "canonical_ticker": "MU",
+      "canonical_cik": "723125",
+      "issuer_name": "MICRON TECHNOLOGY INC",
+      "economic_identity_key": "cik:723125",
+      "selected_analysis_path": ".cache/reports/research/mu.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "NFC",
+      "analysis_ticker": "NFLX",
+      "canonical_ticker": "NFLX",
+      "canonical_cik": "1065280",
+      "issuer_name": "NETFLIX INC",
+      "economic_identity_key": "cik:1065280",
+      "selected_analysis_path": ".cache/reports/research/NFLX_72g2.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    },
+    {
+      "issuer_id": "NVD",
+      "analysis_ticker": "NVDA",
+      "canonical_ticker": "NVDA",
+      "canonical_cik": "1045810",
+      "issuer_name": "NVIDIA CORP",
+      "economic_identity_key": "cik:1045810",
+      "selected_analysis_path": ".cache/reports/research/nvda.json",
+      "library_schema_status": "compatible",
+      "cache_match_basis": "cik",
+      "revalidation_executed": true,
+      "revalidation_publishable": true,
+      "eligibility_point_estimate_publishable": true,
+      "valuation_publication_publishable": true,
+      "valuation_publication_evidence": [
+        "eligibility.point_estimate_publishable"
+      ],
+      "valuation_publication_status": "publishable"
+    }
+  ]
+}

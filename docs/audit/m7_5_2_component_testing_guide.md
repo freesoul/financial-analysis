@@ -51,6 +51,12 @@ uv run python docs/audit/m7_5_2_build_audit.py
 - `invest.analysis.revalidation.revalidate_components` — shared production claim-bound/eligibility revalidation used by isolated stages and cached full-document portfolio loading.
 - `invest.redflags.issuer_identity` — verified issuer identity enrichment, dedup and fuzzy collision rejection.
 
+## Verified locator / capability notes (final verification pass)
+
+- `config/issuer_report_sources.json` contains **manually verified document locators** for BNP Paribas and Rolls-Royce; it does not yet demonstrate autonomous international report discovery or automatic issuer-IR URL resolution.
+- `assess_statement_completeness(package, business_model=..., sector=...)` now returns business-model-aware capabilities: `basic_fundamental_research_ready`, `financial_statements_reconciled`, `historical_cash_flow_analysis_ready`, `conventional_fcff_valuation_ready` and `specialized_methodology_ready`. `verified_financial_debt` requires a debt observation, never total liabilities; banks/REITs do not inherit industrial capex requirements.
+- Restricted/inaccessible declarations are attached in the integrated analysis path; restricted assets remain in accounting NAV and are excluded from research-eligible/actionable denominators.
+
 ## Current limitations to test around
 
 - Non-SEC annual Inline XBRL extraction currently yields annual + comparative periods; interim/half-year TTM for non-SEC issuers still requires an interim report source.

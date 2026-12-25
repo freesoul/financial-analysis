@@ -13,17 +13,18 @@
   },
   "issuer_inventory_reconciliation": {
     "original_research_eligible_rows": 55,
-    "unique_operating_issuers_after_dedup_and_fund_exclusion": 48,
+    "unique_operating_issuers_after_dedup_fund_and_restricted_exclusion": 47,
     "rows_merged_as_duplicate_economic_issuers": 6,
     "fund_excluded": 1,
-    "removed_row_count": 7,
+    "acknowledged_inaccessible_restricted_issuers_excluded": 1,
+    "removed_row_count": 8,
     "verified_issuer_identity_count": 46,
     "original_missing_rows": 31,
     "original_missing_root_causes": {
+      "acknowledged_inaccessible_restricted_asset_excluded_from_research_denominator": 1,
       "ambiguous_identity_sec_fuzzy_collision_rejected_no_non_sec_source": 1,
       "new_public_acquisition": 3,
       "non_company_fund_or_instrument_excluded": 1,
-      "non_sec_jurisdiction_source_inaccessible_or_absent": 1,
       "non_sec_primary_source_pdf_only_unsupported_format": 1,
       "recovered_existing_cache_via_verified_identity_or_cross_listing": 23,
       "sec_filer_only_f6_no_financial_facts_non_sec_source_unstructured": 1
@@ -32,13 +33,13 @@
     "resolved_through_new_public_acquisition": 3
   },
   "before_public_acquisition_existing_evidence_only": {
-    "issuer_count": 48,
-    "note": "Same 48 unique issuers as after; the three issuers acquired through new public primary documents are counted as unavailable to keep the denominator comparable.",
+    "issuer_count": 47,
+    "note": "Same 47 unique research-eligible issuers as after; the three issuers acquired through new public primary documents are counted as unavailable to keep the denominator comparable. Restricted/inaccessible NOVATEK is excluded from both denominators.",
     "stages": {
       "financial_statement_availability": {
         "issuer_counts": {
           "available": 40,
-          "unavailable": 7,
+          "unavailable": 6,
           "partial": 1
         },
         "nav_weighted_pct": {
@@ -52,7 +53,7 @@
       "research_availability": {
         "issuer_counts": {
           "partial": 40,
-          "unavailable": 7,
+          "unavailable": 6,
           "available": 1
         },
         "nav_weighted_pct": {
@@ -66,8 +67,7 @@
       "historical_market_data_coverage": {
         "issuer_counts": {
           "available": 44,
-          "partial": 3,
-          "unavailable": 1
+          "partial": 3
         },
         "nav_weighted_pct": {
           "available": 96.0,
@@ -80,7 +80,7 @@
       "publishable_valuation": {
         "issuer_counts": {
           "available": 10,
-          "unavailable": 38
+          "unavailable": 37
         },
         "nav_weighted_pct": {
           "available": 46.26,
@@ -94,7 +94,7 @@
         "issuer_counts": {
           "available": 10,
           "unavailable": 34,
-          "baseline_only": 4
+          "baseline_only": 3
         },
         "nav_weighted_pct": {
           "available": 46.26,
@@ -106,7 +106,7 @@
       },
       "allocation_eligibility": {
         "issuer_counts": {
-          "unavailable": 48
+          "unavailable": 47
         },
         "nav_weighted_pct": {
           "available": 0.0,
@@ -119,12 +119,12 @@
     }
   },
   "after_public_acquisition": {
-    "issuer_count": 48,
+    "issuer_count": 47,
     "stages": {
       "financial_statement_availability": {
         "issuer_counts": {
           "available": 43,
-          "unavailable": 4,
+          "unavailable": 3,
           "partial": 1
         },
         "nav_weighted_pct": {
@@ -138,7 +138,7 @@
       "research_availability": {
         "issuer_counts": {
           "partial": 41,
-          "unavailable": 4,
+          "unavailable": 3,
           "available": 3
         },
         "nav_weighted_pct": {
@@ -152,8 +152,7 @@
       "historical_market_data_coverage": {
         "issuer_counts": {
           "available": 44,
-          "partial": 3,
-          "unavailable": 1
+          "partial": 3
         },
         "nav_weighted_pct": {
           "available": 96.0,
@@ -166,7 +165,7 @@
       "publishable_valuation": {
         "issuer_counts": {
           "available": 10,
-          "unavailable": 38
+          "unavailable": 37
         },
         "nav_weighted_pct": {
           "available": 46.26,
@@ -180,7 +179,7 @@
         "issuer_counts": {
           "available": 10,
           "unavailable": 34,
-          "baseline_only": 4
+          "baseline_only": 3
         },
         "nav_weighted_pct": {
           "available": 46.26,
@@ -192,7 +191,7 @@
       },
       "allocation_eligibility": {
         "issuer_counts": {
-          "unavailable": 48
+          "unavailable": 47
         },
         "nav_weighted_pct": {
           "available": 0.0,
@@ -215,12 +214,10 @@
         "usable_for_fundamental_analysis": true,
         "reconciled": true,
         "reconciliation_basis": "independent_identities",
-        "missing_observations": [
-          "capex"
-        ],
+        "missing_observations": [],
         "income_statement_complete": true,
         "balance_sheet_complete": true,
-        "cash_flow_complete": false,
+        "cash_flow_complete": true,
         "shares_basis": "derived_eps_profit"
       },
       "provider_requests_recorded_offline_replay": 0,
@@ -263,12 +260,10 @@
         "usable_for_fundamental_analysis": true,
         "reconciled": true,
         "reconciliation_basis": "independent_identities",
-        "missing_observations": [
-          "capex"
-        ],
+        "missing_observations": [],
         "income_statement_complete": true,
         "balance_sheet_complete": true,
-        "cash_flow_complete": false,
+        "cash_flow_complete": true,
         "shares_basis": "reported_shares_outstanding"
       },
       "provider_requests_recorded_offline_replay": 0,
@@ -294,8 +289,8 @@
         "cash_flow_complete": true,
         "shares_basis": "reported_shares_outstanding"
       },
-      "provider_requests_recorded_offline_replay": 83,
-      "cache_hits_recorded_offline_replay": 5,
+      "provider_requests_recorded_offline_replay": 0,
+      "cache_hits_recorded_offline_replay": 88,
       "root_cause": null,
       "failure_classification": null,
       "ai_calls": 0,
@@ -324,25 +319,154 @@
       "five_year_annual_history_available": 42,
       "ttm_statements_available": 33,
       "financially_usable_issuer_packages": 41,
-      "income_statement_complete": 41,
+      "income_statement_complete": 42,
       "balance_statement_complete": 43,
-      "cash_flow_statement_complete": 35,
-      "reconciled_financial_claims": 31,
-      "verified_cash_and_debt": 43,
+      "cash_flow_statement_complete": 41,
+      "verified_cash": 44,
+      "verified_financial_debt": 39,
+      "verified_cash_and_debt": 39,
+      "reconciled_financial_claims_independent": 4,
       "verified_currency_ads_basis_non_blocking": 15,
-      "no_matched_analysis": 4,
-      "companies_still_missing_material_financial_information": 4
+      "no_matched_analysis": 3,
+      "companies_still_missing_material_financial_information": 3
     },
     "usable_status_counts": {
       "usable_not_fully_reconciled": 37,
       "partially_complete": 3,
       "sufficiently_complete_reconciled": 4
     },
+    "business_model_counts": {
+      "industrial": 38,
+      "reit": 4,
+      "bank": 2
+    },
+    "business_model_nav_pct": {
+      "industrial": 88.17,
+      "reit": 3.95,
+      "bank": 2.42
+    },
+    "reconciliation_basis_counts": {
+      "reconciled_with_derived_liabilities": 25,
+      "not_checked": 4,
+      "material_difference": 11,
+      "independent_identities": 4
+    },
     "not_usable_reason_count": 3,
+    "issuer_counts": {
+      "total_research_eligible_issuers": 47,
+      "matched_analysis_documents": 44,
+      "usable_basic_research_ready": 41,
+      "partial_not_usable": 3,
+      "missing_no_compatible_analysis": 3
+    },
     "strict_usable_issuer_nav_weighted_pct": 88.57,
     "strict_partial_issuer_nav_weighted_pct": 5.97,
     "strict_missing_issuer_nav_weighted_pct": 5.46,
-    "note": "Strict package completeness: presence of a financial_package object alone is never counted as usable; legacy income partials (missing revenue observations) remain explicitly partial."
+    "capability_readiness": {
+      "basic_fundamental_research_readiness": {
+        "ready_issuers": 41,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 87.23,
+        "ready_nav_pct_of_research_eligible_nav": 88.57
+      },
+      "financial_statement_reconciliation": {
+        "ready_issuers": 4,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 8.51,
+        "ready_nav_pct_of_research_eligible_nav": 1.49
+      },
+      "historical_cash_flow_analysis_readiness": {
+        "ready_issuers": 39,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 82.98,
+        "ready_nav_pct_of_research_eligible_nav": 87.58
+      },
+      "conventional_fcff_valuation_readiness": {
+        "ready_issuers": 0,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 0.0,
+        "ready_nav_pct_of_research_eligible_nav": 0.0,
+        "applicable_issuers": 38,
+        "applicable_issuer_pct_of_research_eligible": 80.85,
+        "ready_issuer_pct_of_applicable": 0.0,
+        "applicable_nav_pct_of_research_eligible_nav": 88.17,
+        "ready_nav_pct_of_applicable_nav": 0.0,
+        "not_applicable_issuers": 9,
+        "missing_reason_counts": {
+          "basic_fundamental_research": 3,
+          "financial_statement_reconciliation": 36,
+          "historical_cash_flow_analysis": 5,
+          "priority_claim:lease_liabilities": 2,
+          "priority_claim:minority_interest": 24,
+          "priority_claim:preferred_stock": 20,
+          "verified_financial_debt": 4
+        }
+      },
+      "specialized_methodology_readiness": {
+        "ready_issuers": 1,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 2.13,
+        "ready_nav_pct_of_research_eligible_nav": 0.82,
+        "applicable_issuers": 6,
+        "applicable_issuer_pct_of_research_eligible": 12.77,
+        "ready_issuer_pct_of_applicable": 16.67,
+        "applicable_nav_pct_of_research_eligible_nav": 6.36,
+        "ready_nav_pct_of_applicable_nav": 12.92,
+        "not_applicable_issuers": 41,
+        "missing_reason_counts": {
+          "customer_deposits": 1,
+          "debt_securities": 1,
+          "ffo": 4,
+          "financial_statement_reconciliation": 4,
+          "interest_income": 1,
+          "loans_and_advances_to_customers": 1
+        }
+      }
+    },
+    "note": "Strict package completeness: presence of a financial_package object alone is never counted as usable. Basic research readiness preserves preliminary coverage; reconciliation, historical cash-flow, conventional FCFF and specialized methodology readiness are separate business-model-aware capabilities. Total liabilities are never treated as verified financial debt."
+  },
+  "restricted_assets": {
+    "acknowledged_inaccessible_issuer_count": 1,
+    "restricted_lot_count": 3,
+    "status_counts": {
+      "inaccessible": 3
+    },
+    "excluded_from_research_eligible_denominator": true,
+    "research_eligible_flags_false": true,
+    "missing_company_research_root_cause_absent": true,
+    "accounting_nav_preserved": true,
+    "restricted_nav_pct_of_total_accounting_nav": 0.0,
+    "excluded_from_operating_company_equity_nav": true,
+    "excluded_from_security_optimization_universe": true,
+    "note": "Restricted/inaccessible assets remain in accounting NAV and historical records; they are excluded from research-eligible and actionable investable/research denominators and are not classified as missing company research."
+  },
+  "publishable_valuations": {
+    "issuers": 10,
+    "issuer_ids": [
+      "1YD",
+      "ABEC",
+      "AMZ",
+      "ASML",
+      "Adobe Systems Inc",
+      "FB2A",
+      "MSF",
+      "Micron Technology, Inc.",
+      "NFC",
+      "NVD"
+    ],
+    "analysis_tickers": [
+      "ADBE",
+      "AMZN",
+      "ASML",
+      "AVGO",
+      "GOOG",
+      "META",
+      "MSFT",
+      "MU",
+      "NFLX",
+      "NVDA"
+    ],
+    "nav_pct_of_research_eligible_nav": 46.26
   },
   "frozen_eight_full_analyses_revalidation": {
     "analyses": [
@@ -358,7 +482,12 @@
     "previously_publishable": 5,
     "previously_blocked_fx_ads": 3,
     "publishable_after_corrected_calculation": 8,
-    "previous_five_still_publishable": true
+    "previous_five_still_publishable": true,
+    "additional_two_publishable": [
+      "MSFT",
+      "META"
+    ],
+    "additional_two_provenance": "cached full analyses msft.json/meta.json matched via verified identity (MSF/FB2A), schema-compatible, affirmatively publishable after production revalidation; distinct economic issuers (CIK 789019/1326801)"
   },
   "ai_calls": 0,
   "ai_cost_eur": 0.0,
