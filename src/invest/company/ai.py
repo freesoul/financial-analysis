@@ -328,6 +328,7 @@ class OpenAIClient:
         prompt_cache_key: str | None = None,
         reasoning_effort: str | None = None,
         verbosity: str | None = None,
+        max_calls: int | None = None,
     ) -> None:
         self.api_key = (api_key or env("OPENAI_API_KEY") or "").strip()
         self.model = model
@@ -339,6 +340,7 @@ class OpenAIClient:
         self.calls: list[AICallRecord] = []
         self.spent_eur = 0.0
         self.auth_failed = False
+        self.max_calls = max_calls
         # Thread-safe reservation so concurrent in-flight calls cannot jointly exceed the budget.
         self._budget_lock = threading.Lock()
         self._reserved_eur = 0.0
@@ -426,6 +428,8 @@ class OpenAIClient:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
         if self.auth_failed:
             raise AuthenticationError("previous OpenAI authentication failed")
+        if self.max_calls is not None and len(self.calls) >= self.max_calls:
+            raise BudgetExceededError(f"AI call cap reached ({self.max_calls}); refusing further calls")
         estimated_input_tokens = max(1, (len(system) + len(user)) // 4)
         reserve = self._reserve_eur(estimated_input_tokens, max_output_tokens)
         self._acquire_budget(reserve)
