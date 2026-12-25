@@ -132,6 +132,63 @@ class AccountingBridgeTests(unittest.TestCase):
         self.assertFalse(bridge["applies_to_forecast"])
         self.assertIsNotNone(bridge["detail"]["intangible_intensity"])
 
+    def test_software_rd_expensed_searched_filing_no_incremental_adjustment(self):
+        """ADBE shape: inline filing searched, R&D expensed, no capitalized-software concepts."""
+        actuals = {
+            "revenue": 23769.0,
+            "depreciation_amortization": 745.0,
+            "capex": 179.0,
+            "capex_intangible": None,
+            "rd_expense": 4294.0,
+            "amortization_intangible_assets": 310.0,
+            "deferred_revenue": 7030.0,
+            "deferred_revenue_current": 6905.0,
+            "rpo": 22520.0,
+            "_inline_xbrl_search": {
+                "searched": True,
+                "form": "10-K",
+                "accession": "0000796343-26-000003",
+                "accounting_keys": ["rd_expense", "rpo", "deferred_revenue", "amortization_intangible_assets"],
+            },
+        }
+        bridge = assess_accounting_bridge({"actuals": actuals}, canonical_archetype="software_saas")
+        self.assertEqual(bridge["archetype"], "software")
+        self.assertFalse(bridge["applies_to_forecast"])
+        self.assertIsNone(bridge["limitation"])
+        self.assertIsNone(bridge["reliability_cap"])
+        self.assertEqual(bridge["detail"]["determination"], "no_capitalized_software_reported_rd_expensed")
+        self.assertAlmostEqual(bridge["detail"]["rpo_m"], 22520.0)
+        self.assertAlmostEqual(bridge["detail"]["deferred_revenue_m"], 7030.0)
+        self.assertEqual(bridge["detail"]["non_double_count_proof"]["captured_by"], "rd_expensed_in_operating_income")
+
+    def test_software_justified_incremental_adjustment_verifies(self):
+        actuals = {
+            "revenue": 10000.0,
+            "operating_income": 2000.0,
+            "cash_tax_rate": 0.24,
+            "depreciation_amortization": 500.0,
+            "capex": 200.0,
+            "software_additions": 300.0,
+            "software_amortization": 100.0,
+            "software_additions_excluded_from_capex": True,
+            "software_amortization_included_in_da": True,
+        }
+        bridge = assess_accounting_bridge({"actuals": actuals}, canonical_archetype="software_saas")
+        self.assertTrue(bridge["applies_to_forecast"])
+        self.assertAlmostEqual(bridge["software_investment_m"], 300.0)
+        adjusted = apply_accounting_bridge_to_actuals(actuals, bridge)
+        self.assertAlmostEqual(adjusted["capex"], 500.0)
+        self.assertAlmostEqual(adjusted["software_investment_in_capex"], 300.0)
+        verification = verify_accounting_bridge_effect(
+            unadjusted_actuals=actuals,
+            adjusted_actuals=adjusted,
+            bridge=bridge,
+            assumptions=_bridge_assumptions(dep_amort_pct=0.05),
+            horizon=2,
+        )
+        self.assertEqual(verification["status"], "verified")
+        self.assertAlmostEqual(verification["fcff_delta_year1"], -300.0, places=6)
+
     def test_general_business_no_bridge(self):
         profile = {"actuals": {"revenue": 1000.0, "depreciation_amortization": 50.0}, "industry": "container terminals"}
         bridge = assess_accounting_bridge(profile, {"classification": "port logistics", "tags": []})

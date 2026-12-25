@@ -1,0 +1,682 @@
+{
+  "schema_version": "milestone_7.3.6.benchmark_evaluation.v1",
+  "freeze_commit": "63ee39c7c7ad9d6f866e91e384558354d4d2901f",
+  "as_of_cutoff": "2026-12-20",
+  "benchmark_record": "docs/audit/m7_3_6_research_benchmark.json",
+  "benchmark_fingerprint": "8b28069beab4dbb2ac96911e06af197db5ffd563c43aa3424d3ce2064b62921f",
+  "companies": {
+    "NFLX": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/nflx_quick.json",
+      "status": "complete",
+      "errors": [],
+      "analysis_status": "complete",
+      "archetype": "Subscription video streaming platform",
+      "canonical_archetype": "media_streaming",
+      "segments": {
+        "Reportable Segment": 45183.0
+      },
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "single_business",
+        "parts": 0
+      },
+      "geo_available": true,
+      "geo_jurisdictions": [
+        [
+          "Asia Pacific",
+          0.1185
+        ],
+        [
+          "EMEA",
+          0.3212
+        ],
+        [
+          "Latin America",
+          0.1186
+        ],
+        [
+          "North America",
+          0.4417
+        ]
+      ],
+      "accounting_archetype": "streaming",
+      "accounting_applies": false,
+      "accounting_limitation": "Content investment unavailable: period mismatch between annual content amortization and forecast D&A; cash payments for content not found (no independently tagged cash-paid concept; derived value 17707.455m from additions less liability movement is a presentation identity, not an independent observation); content amortization (16422.166m) exceeds reported depreciation & amortization (392.188m); content amortization is not inside the forecast D&A base, so adding content cash investment to capex would double count; content amortization is declared not to be included in the reported D&A base; adding content cash investment to capex would double count; affirmative overlap evidence missing: content cash investment is not declared to be excluded from the reported capex base (content_cash_investment_excluded_from_capex is not true)",
+      "guidance_commitments": 10,
+      "guidance_credibility": null,
+      "driver_count": 9,
+      "driver_kinds": [
+        "capex",
+        "fx_neutral_growth",
+        "operating_margin",
+        "revenue",
+        "revenue_growth"
+      ],
+      "driver_forecast": {
+        "available": true,
+        "source": "structured_guidance",
+        "first_growth": 0.13,
+        "refusals": []
+      },
+      "dependencies_affecting_statements": 1,
+      "dependencies_affecting_valuation": 1,
+      "dependencies_edges_by_blocked_reason": {
+        "direction_unknown": 1,
+        "qualitative_no_coefficient": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "broad_usd_revenue"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "broad_usd_revenue"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 3,
+        "single_source": 0,
+        "discovery_only": 3,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 127,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.011986
+    },
+    "ADBE": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/adbe_quick.json",
+      "status": "complete",
+      "errors": [],
+      "analysis_status": "complete",
+      "archetype": "Subscription-led application software provider",
+      "canonical_archetype": "software_saas",
+      "segments": {
+        "Digital Media": 17649.0,
+        "Digital Experience": 5864.0,
+        "Publishing And Advertising": 256.0
+      },
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "single_business",
+        "parts": 0
+      },
+      "geo_available": true,
+      "geo_jurisdictions": [
+        [
+          "Asia Pacific",
+          0.1414
+        ],
+        [
+          "EMEA",
+          0.2646
+        ],
+        [
+          "Rest of Americas",
+          0.0669
+        ],
+        [
+          "United States",
+          0.5271
+        ]
+      ],
+      "accounting_archetype": "software",
+      "accounting_applies": false,
+      "accounting_limitation": null,
+      "guidance_commitments": 44,
+      "guidance_credibility": null,
+      "driver_count": 3,
+      "driver_kinds": [
+        "capex",
+        "revenue",
+        "rpo"
+      ],
+      "driver_forecast": {
+        "available": true,
+        "source": "structured_guidance",
+        "first_growth": 0.1170011359,
+        "refusals": []
+      },
+      "dependencies_affecting_statements": 1,
+      "dependencies_affecting_valuation": 1,
+      "dependencies_edges_by_blocked_reason": {
+        "direction_unknown": 1,
+        "qualitative_no_coefficient": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "enterprise_demand_subscription_revenue"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "enterprise_demand_subscription_revenue"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 3,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 140,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.013948
+    },
+    "XOM": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/xom_quick.json",
+      "status": "complete",
+      "errors": [],
+      "analysis_status": "complete",
+      "archetype": "operating company",
+      "canonical_archetype": "industrial_equipment",
+      "segments": {
+        "Sales And Other Operating Revenue": 323820.0,
+        "Income From Equity Affiliates": 5330.0,
+        "Other Revenue": 2054.0
+      },
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "insufficient_segment_evidence",
+        "parts": 0
+      },
+      "geo_available": false,
+      "geo_jurisdictions": [],
+      "accounting_archetype": "general",
+      "accounting_applies": false,
+      "accounting_limitation": null,
+      "guidance_commitments": 0,
+      "guidance_credibility": null,
+      "driver_count": 1,
+      "driver_kinds": [
+        "capex",
+        "revenue"
+      ],
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "first_growth": null,
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "missing_forward_growth_basis",
+            null
+          ],
+          [
+            "insufficient_driver_trend_evidence",
+            "driver_trend"
+          ]
+        ]
+      },
+      "dependencies_affecting_statements": 1,
+      "dependencies_affecting_valuation": 1,
+      "dependencies_edges_by_blocked_reason": {
+        "direction_unknown": 1,
+        "no_financial_line": 1,
+        "qualitative_no_coefficient": 1,
+        "suppressed_by_overlay_reconciliation": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "brent_crude_price_global_dated_usd_per_bbl_usd_spot_quarterly_disclosed_upstream_earnings_after_tax",
+          "brent_upstream_earnings"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "brent_crude_price_global_dated_usd_per_bbl_usd_spot_quarterly_disclosed_upstream_earnings_after_tax"
+        ],
+        "quantified_edges_without_isolated_result": [
+          "brent_upstream_earnings"
+        ],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 116,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.136499
+    },
+    "DAL": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/dal_quick.json",
+      "status": "complete",
+      "errors": [],
+      "analysis_status": "complete",
+      "archetype": "Network airline with an integrated fuel refinery",
+      "canonical_archetype": "commodity_producer",
+      "segments": {},
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "insufficient_segment_evidence",
+        "parts": 0
+      },
+      "geo_available": false,
+      "geo_jurisdictions": [],
+      "accounting_archetype": "general",
+      "accounting_applies": false,
+      "accounting_limitation": null,
+      "guidance_commitments": 0,
+      "guidance_credibility": null,
+      "driver_count": 2,
+      "driver_kinds": [
+        "capex",
+        "load_factor",
+        "revenue"
+      ],
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "first_growth": null,
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "missing_forward_growth_basis",
+            null
+          ],
+          [
+            "insufficient_driver_trend_evidence",
+            "driver_trend"
+          ]
+        ]
+      },
+      "dependencies_affecting_statements": 0,
+      "dependencies_affecting_valuation": 2,
+      "dependencies_edges_by_blocked_reason": {
+        "no_scenario_path_for_cause": 2,
+        "qualitative_no_coefficient": 2,
+        "zero_shock_delta": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "effective_fuel_price_expense",
+          "expense_to_operating_profit",
+          "premium_demand_revenue"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "effective_fuel_price_expense",
+          "expense_to_operating_profit",
+          "premium_demand_revenue"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 126,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.150148
+    },
+    "ASML": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/asml_quick.json",
+      "status": "complete",
+      "errors": [],
+      "analysis_status": "complete",
+      "archetype": "Semiconductor-sector product company",
+      "canonical_archetype": "industrial_equipment",
+      "segments": {},
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "single_business",
+        "parts": 0
+      },
+      "geo_available": true,
+      "geo_jurisdictions": [
+        [
+          "Rest of Asia",
+          0.0001
+        ],
+        [
+          "United States",
+          0.1252
+        ]
+      ],
+      "accounting_archetype": "general",
+      "accounting_applies": false,
+      "accounting_limitation": null,
+      "guidance_commitments": 1,
+      "guidance_credibility": null,
+      "driver_count": 2,
+      "driver_kinds": [
+        "capex",
+        "revenue",
+        "rpo"
+      ],
+      "driver_forecast": {
+        "available": true,
+        "source": "structured_guidance",
+        "first_growth": 0.3469126619,
+        "refusals": []
+      },
+      "dependencies_affecting_statements": 1,
+      "dependencies_affecting_valuation": 1,
+      "dependencies_edges_by_blocked_reason": {
+        "direction_unknown": 1,
+        "superseded_by_quantitative_refinement": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "semiconductor_utilization_to_revenue_deterministic_method_e"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "semiconductor_utilization_to_revenue_deterministic_method_e"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 82,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.122628
+    },
+    "JPM": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/jpm_quick.json",
+      "status": "partial",
+      "errors": [],
+      "analysis_status": "partial",
+      "archetype": "bank",
+      "canonical_archetype": "other",
+      "segments": {},
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "insufficient_segment_evidence",
+        "parts": 0
+      },
+      "geo_available": false,
+      "geo_jurisdictions": [],
+      "accounting_archetype": "general",
+      "accounting_applies": false,
+      "accounting_limitation": null,
+      "guidance_commitments": 0,
+      "guidance_credibility": null,
+      "driver_count": 1,
+      "driver_kinds": [
+        "capex",
+        "revenue"
+      ],
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "first_growth": null,
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "missing_forward_growth_basis",
+            null
+          ],
+          [
+            "insufficient_driver_trend_evidence",
+            "driver_trend"
+          ]
+        ]
+      },
+      "dependencies_affecting_statements": 0,
+      "dependencies_affecting_valuation": 0,
+      "dependencies_edges_by_blocked_reason": {
+        "direction_unknown": 2,
+        "no_scenario_path_for_cause": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "treasury_yield_debt_funding"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "treasury_yield_debt_funding"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 3,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 110,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.131293
+    },
+    "O": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/o_quick.json",
+      "status": "failed",
+      "errors": [
+        {
+          "ticker": "O",
+          "error": "KeyError: 'affo_multiple'"
+        }
+      ]
+    },
+    "SAP": {
+      "raw_result_path": "/home/freesoul/projects/financial-analysis/.cache/invest/dev/m736_groupA/sap_quick.json",
+      "status": "complete",
+      "errors": [],
+      "analysis_status": "complete",
+      "archetype": "Application software company",
+      "canonical_archetype": "software_saas",
+      "segments": {},
+      "segmentation": {
+        "approach": "consolidated",
+        "reason": "single_business",
+        "parts": 0
+      },
+      "geo_available": false,
+      "geo_jurisdictions": [],
+      "accounting_archetype": "software",
+      "accounting_applies": false,
+      "accounting_limitation": "Inline XBRL filing was searched (20-F 0001104659-26-020058) but no capitalized software additions, payments to develop software, payments to acquire intangibles, or expensed R&D concept was present for the anchor period; the reinvestment base may understate intangible investment.",
+      "guidance_commitments": 0,
+      "guidance_credibility": null,
+      "driver_count": 0,
+      "driver_kinds": [
+        "revenue"
+      ],
+      "driver_forecast": {
+        "available": false,
+        "source": null,
+        "first_growth": null,
+        "refusals": [
+          [
+            "no_reconciled_two_factor_pair",
+            null
+          ],
+          [
+            "missing_forward_growth_basis",
+            null
+          ],
+          [
+            "insufficient_driver_trend_evidence",
+            "driver_trend"
+          ]
+        ]
+      },
+      "dependencies_affecting_statements": 2,
+      "dependencies_affecting_valuation": 2,
+      "dependencies_edges_by_blocked_reason": {
+        "direction_unknown": 1,
+        "qualitative_no_coefficient": 1
+      },
+      "isolated_coverage": {
+        "quantified_edge_ids": [
+          "enterprise_demand_revenue",
+          "eurusd_revenue_translation"
+        ],
+        "quantified_edges_with_isolated_result": [
+          "enterprise_demand_revenue",
+          "eurusd_revenue_translation"
+        ],
+        "quantified_edges_without_isolated_result": [],
+        "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+      },
+      "news": {
+        "verified": 3,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence_count": 59,
+      "report_sections": 25,
+      "ai_calls": 12,
+      "ai_cost_eur": 0.124704
+    }
+  },
+  "benchmark_alignment": {
+    "NFLX": {
+      "matched": [],
+      "gaps_or_failures": [
+        "Paid memberships/ARM are not recovered (benchmark marks not recoverable / not disclosed).",
+        "Content FCFF bridge refuses (no independent cash-paid tag; D&A basis mismatch) — reported honestly.",
+        "Some noisy/non-target guidance commitments (e.g. negative operating margin -1.2%, FX-neutral revenue 12.9B) remain.",
+        "Driver forecast applies a constant 13% growth path from structured guidance.",
+        "Claimed FY26 32.6% margin is a Q2 forecast; the October FY26 outlook was 31.5%.",
+        "Deep credibility 0.1 is unreliable: an 8.0M paid-net-additions excerpt was scored against a missed FY24 revenue target.",
+        "Top 10 verified news events do not include the $2.8B WBD termination fee; removal of the fee from normalized economics is not established."
+      ]
+    },
+    "ADBE": {
+      "matched": [
+        "Digital Media 17,649m / Digital Experience 5,864m / Publishing 256m; geography 100% FY2025; software determination (no capitalized software reported, R&D expensed, RPO 23.36B); FY2026 revenue 26.50-26.60B, FY2027 27.90-28.10B and segment subscription ranges recovered at quick; 11.7% then 5.46% extrapolated driver path; 3 verified news events quick."
+      ],
+      "gaps_or_failures": [
+        "Standard/deep guidance history regresses to 1 OCF commitment and 0 verified news because an upfront 8-K exhibit satisfies the guidance gap and its kind is not treated as an accessible news primary.",
+        "SOTP achieved only at deep; quick/standard remain consolidated despite segment revenue.",
+        "Quick guidance credibility withheld (0/29 evaluated).",
+        "Guidance base-period mismatch: 11.7% derived from FY25 vs FY26 guidance was applied to $25.970B TTM base yielding $29.009B year-one revenue instead of $26.55B midpoint; by cutoff Adobe had already reported $26.642B FY26."
+      ]
+    },
+    "XOM": {
+      "matched": [
+        "Statements and capex/revenue drivers acquired; at least one quantitative dependency transmits to statements and valuation; 25-section report with honest refusals."
+      ],
+      "gaps_or_failures": [
+        "Archetype resolves industrial_equipment rather than commodity producer/oil & gas; commodity template not engaged.",
+        "Segments are statement revenue components (Sales & other operating revenue, Income from equity affiliates, Other revenue), not business segments; SOTP refused.",
+        "No geography shares, guidance, news or company-specific production/reserve/realized-price KPIs extracted at quick."
+      ]
+    },
+    "DAL": {
+      "matched": [
+        "Load factor KPI extracted alongside revenue/capex; news/queries bounded; dependency effects reach valuation (2); 25-section report."
+      ],
+      "gaps_or_failures": [
+        "Canonical archetype mislabeled commodity_producer despite network airline description; airline-specific ASM/RPM/yield/fuel/guidance not extracted.",
+        "No segments, geography, guidance or verified news extracted at quick."
+      ]
+    },
+    "ASML": {
+      "matched": [
+        "Inline facts acquired (28 records), geography group identified with 9 members, quantitative semiconductor-utilization dependency transmits to statements and valuation; guided revenue commitment captured; 25-section report."
+      ],
+      "gaps_or_failures": [
+        "Geography coverage only 12.5% (US + Rest of Asia) because two-letter country codes JP/KR/SG/TW/CN/NL are not canonicalized.",
+        "Segmentation consolidated as single_business even though inline segment group was unreconciled; no business segment mix.",
+        "Single annual guidance value broadcast as 34.7% growth across all 7 forecast years.",
+        "No verified news; canonical archetype industrial_equipment rather than semiconductor equipment.",
+        "FY26 revenue range €44–45B was parsed as €44B–€44B (upper bound lost); 34.7% was applied to an already-updated TTM base and repeated for seven years."
+      ]
+    },
+    "JPM": {
+      "matched": [
+        "Bank archetype at descriptive level; 3 verified news events; 25-section partial report."
+      ],
+      "gaps_or_failures": [
+        "Canonical archetype resolves other instead of bank; bank-specific NIM/CET1/credit metrics not extracted at quick.",
+        "No business segments/geography extracted; no dependency transmits; status partial with missing data.",
+        "Evaluation claim that formal quantitative guidance is \"correctly absent\" is wrong: benchmark item JPM.07.latest records ~$97.2B NII ex-Markets and ~$108.6B adjusted expense guidance; app extracted 0 commitments."
+      ]
+    },
+    "O": {
+      "matched": [],
+      "gaps_or_failures": [
+        "Analysis crashes with KeyError: affo_multiple (same REIT failure as blind holdout VICI); no report produced."
+      ]
+    },
+    "SAP": {
+      "matched": [
+        "Software subscription archetype recognized (software_saas); dependencies transmit to statements and valuation (2); 3 verified news events; 25-section complete report."
+      ],
+      "gaps_or_failures": [
+        "No segments, geography, guidance or company-specific cloud/CCB/ARR metrics extracted from 20-F/6-K evidence at quick; drivers 0.",
+        "IFRS/foreign-private-issuer XBRL/text coverage remains limited beyond inline annual extraction."
+      ]
+    },
+    "DE": {
+      "matched": [
+        "Inline XBRL business segments and geography group acquired; partial report produced."
+      ],
+      "gaps_or_failures": [
+        "See holdout results: segment name mismatch, omitted disclosed geography rows, actual-as-guidance, stale debt bound."
+      ]
+    },
+    "TSM": {
+      "matched": [
+        "Complete-status report with verified 5.0 ADS ratio and one quantitative dependency to valuation."
+      ],
+      "gaps_or_failures": [
+        "other archetype; missing 20-F/6-K segments/geo/guidance; unreasonably low 5% reinvestment assumption vs 33.4% capex; 100% U.S. country-risk domicile assignment; USD figures labelled TWD."
+      ]
+    }
+  },
+  "summary": {
+    "benchmark_companies_attempted": 8,
+    "completed_reports": 6,
+    "partial_reports": 1,
+    "failed": 1,
+    "standout_gaps": [
+      "SCTP/segment-name reconciliation (UNH/DE holdout and mixed segment handling)",
+      "archetype canonicalization for insurers, airlines, oil & gas, semis and banks",
+      "foreign private issuer 20-F/6-K coverage",
+      "REIT crash KeyError affo_multiple",
+      "geography ISO country codes",
+      "guidance extraction noise and depth consistency",
+      "benchmark alignment initially overstated JPM/NFLX matches; corrected after independent review",
+      "item-level denominators for coverage/accuracy targets not computed"
+    ]
+  },
+  "independent_review_note": "Independent financial review found TSM valuation economically unbounded, DE actual-as-guidance/debt errors, guidance base-period mismatch, and overstated JPM/NFLX alignment. All recorded; no post-freeze code changes."
+}

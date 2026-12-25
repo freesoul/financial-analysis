@@ -245,6 +245,22 @@ class SegmentCompositionTests(unittest.TestCase):
         self.assertIn("operating company", result["secondary_archetypes"])
         self.assertIsNone(result["ambiguity"])
 
+    def test_software_vendor_digital_media_segment_label_does_not_imply_streaming(self):
+        from invest.analysis.classification import canonical_business_archetype
+        result = canonical_business_archetype(
+            tags=("software", "subscription"),
+            revenue_model_text="Subscription revenue from creative and document productivity software and digital experience software.",
+            industry="Software - Application",
+            provider_description="Application software provider with subscription cloud products.",
+            segments=[
+                {"name": "Digital Media", "revenue": 74.0},
+                {"name": "Digital Experience", "revenue": 25.0},
+                {"name": "Publishing and Advertising", "revenue": 1.0},
+            ],
+        )
+        self.assertEqual(result["archetype"], "software_saas")
+        self.assertEqual(result["evidence"]["segments"]["dominant"], None)
+
     def test_non_dominant_split_reports_ambiguity_not_a_forced_archetype(self):
         market = {
             "industry": "Energy",

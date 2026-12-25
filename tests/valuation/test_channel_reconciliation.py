@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import unittest
 
+from invest.valuation.forecasting import dependency_adjustment_schedule
 from invest.valuation.methods import reconcile_overlay_against_schedule
 
 OVERLAY_REV = {"revenue_growth_shift_y1": -0.03, "revenue_growth_shift_y2": -0.02, "margin_shift_y1": -0.02, "margin_shift_y2": -0.01}
@@ -100,6 +101,62 @@ class MechanismReconciliationTests(unittest.TestCase):
         reconciled, meta = reconcile_overlay_against_schedule(OVERLAY_REV, _schedule(("capex", -5.0)))
         self.assertEqual(reconciled, OVERLAY_REV)
         self.assertIn("independent", meta["overlap_resolution"])
+
+
+class IdentityExclusionChannelTests(unittest.TestCase):
+    """WP-C1: identity exclusion must not suppress an independent overlay margin channel."""
+
+    def test_revenue_only_schedule_retains_independent_margin_overlay(self):
+        simulation = {
+            "company_impacts": {
+                "chainco": {
+                    "financial_estimate_changes": {
+                        "revenue": {"periods": [{"period": p, "delta": 20.0, "low": 20.0, "high": 20.0, "baseline": 1000.0} for p in range(4)]},
+                        "operating_profit": {"periods": [{"period": p, "delta": 5.0, "low": 5.0, "high": 5.0, "baseline": 250.0} for p in range(4)]},
+                    },
+                    "operating_driver_changes": [
+                        {"node_id": "chainco.revenue", "changes": [{"period": 0, "delta": 20.0, "financial_line": "revenue"}]}
+                    ],
+                    "qualitative_dependencies": [],
+                }
+            },
+            "edge_contributions": [
+                {
+                    "edge_id": "factor:rev",
+                    "periods": [
+                        {"period": p, "delta_base": 20.0, "delta_low": 20.0, "delta_high": 20.0, "cause_id": "demand_index", "effect_id": "chainco.revenue", "financial_line": "revenue"}
+                        for p in range(4)
+                    ],
+                },
+                {
+                    "edge_id": "rev:profit",
+                    "periods": [
+                        {
+                            "period": p,
+                            "delta_base": 5.0,
+                            "delta_low": 5.0,
+                            "delta_high": 5.0,
+                            "cause_id": "chainco.revenue",
+                            "effect_id": "chainco.operating_profit",
+                            "financial_line": "operating_profit",
+                        }
+                        for p in range(4)
+                    ],
+                },
+            ],
+            "break_even": [],
+            "extrapolation_events": [],
+            "empirical_model_usage": [],
+        }
+        schedule = dependency_adjustment_schedule(simulation, "chainco", horizon=5, duration_years=1, fade_years=1)
+        self.assertEqual(set(schedule["lines"]), {"revenue"})
+        applied, meta = reconcile_overlay_against_schedule(
+            {"revenue_growth_shift_y1": 0.01, "ebit_margin_shift_y1": 0.006}, schedule
+        )
+        # Same-origin revenue overlap suppressed; independent margin channel retained.
+        self.assertNotIn("revenue_growth_shift_y1", applied)
+        self.assertIn("ebit_margin_shift_y1", applied)
+        self.assertTrue(meta["dependency_material"])
 
 
 if __name__ == "__main__":

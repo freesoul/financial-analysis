@@ -1168,5 +1168,91 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(artifact["stopping_reasons"], ["all_gaps_resolved"])
 
 
+class WPD1SignalTests(unittest.TestCase):
+    """WP-D1: VOI contradiction/cost/probability inputs, adapter signals, suggested sources."""
+
+    def _quantified_gap(self, **overrides) -> ResearchGap:
+        values = {
+            "gap_id": "g1",
+            "stage": "news",
+            "question": "q",
+            "scope": "testco",
+            "impact_low": -0.2,
+            "impact_high": 0.1,
+            "uncertainty": 0.5,
+            "resolvability": 0.5,
+            "action": "news_discovery",
+        }
+        values.update(overrides)
+        return ResearchGap(**values)
+
+    def test_voi_uses_contradiction_probability_and_cost(self):
+        base = score_research_gap(self._quantified_gap())
+        self.assertAlmostEqual(base["voi"], 0.05)
+        self.assertEqual(base["inputs"]["contradiction"], 0.0)
+        self.assertEqual(base["inputs"]["probability"], 0.5)
+        self.assertIsNone(base["inputs"]["expected_cost_eur"])
+
+        contradicted = score_research_gap(self._quantified_gap(contradiction=1.0))
+        self.assertAlmostEqual(contradicted["voi"], 0.10)
+        self.assertEqual(contradicted["inputs"]["contradiction_factor"], 2.0)
+
+        costly = score_research_gap(self._quantified_gap(expected_cost_eur=1.0))
+        self.assertAlmostEqual(costly["voi"], 0.025)
+        self.assertAlmostEqual(costly["inputs"]["cost_factor"], 0.5)
+
+        unlikely = score_research_gap(self._quantified_gap(probability=0.25))
+        self.assertAlmostEqual(unlikely["voi"], 0.025)
+        self.assertEqual(unlikely["inputs"]["probability"], 0.25)
+
+    def test_remaining_question_carries_reason_and_suggested_next_source(self):
+        artifact = run_research_loop(state=_news_state(), acquisition={"evidence": []}, policy=_policy(), adapters={}, as_of=AS_OF)
+        remaining = {row["stage"]: row for row in artifact["remaining_questions"]}
+        self.assertEqual(remaining["news"]["reason"], "no_route")
+        self.assertIn("news_verification", remaining["news"]["suggested_next_source"])
+
+    def test_adapter_source_unavailable_signal(self):
+        def adapter(gap, state, budget):
+            del state, budget
+            return {"error": "source_unavailable:cache_miss", "source_unavailable": True, "evidence": [], "requests": 1, "cost_eur": 0.0}
+
+        artifact = run_research_loop(state=_news_state(), acquisition={"evidence": []}, policy=_policy(), adapters={"news": adapter}, as_of=AS_OF)
+        self.assertIn("source_unavailable", artifact["stopping_reasons"])
+        remaining = {row["stage"]: row for row in artifact["remaining_questions"]}
+        self.assertEqual(remaining["news"]["reason"], "source_unavailable")
+        self.assertIn("news_verification", remaining["news"]["suggested_next_source"])
+        self.assertEqual(artifact["attempted"][0]["limitation_kind"], "source_unavailable")
+
+    def test_adapter_corroborated_signal_recorded(self):
+        def adapter(gap, state, budget):
+            del state, budget
+            return {"evidence": [_evidence("CORR-1")], "requests": 1, "cost_eur": 0.0, "resolved": True, "corroborated": True}
+
+        artifact = run_research_loop(state=_news_state(), acquisition={"evidence": []}, policy=_policy(), adapters={"news": adapter}, as_of=AS_OF)
+        self.assertIn("corroborated_evidence", artifact["stopping_reasons"])
+        self.assertIn("all_gaps_resolved", artifact["stopping_reasons"])
+        self.assertTrue(artifact["attempted"][0]["corroborated"])
+
+    def test_allowed_operations_restricts_adapter_execution(self):
+        called = []
+
+        def adapter(gap, state, budget):
+            called.append(gap.gap_id)
+            return {"evidence": [_evidence("X-1")], "requests": 1, "cost_eur": 0.0, "resolved": True}
+
+        artifact = run_research_loop(
+            state=_news_state(),
+            acquisition={"evidence": []},
+            policy=_policy(allowed_operations=("peers",)),
+            adapters={"news": adapter},
+            as_of=AS_OF,
+        )
+        self.assertEqual(called, [])
+        self.assertIn("provider_restriction", artifact["stopping_reasons"])
+        remaining = {row["stage"]: row for row in artifact["remaining_questions"]}
+        self.assertEqual(remaining["news"]["reason"], "provider_restriction")
+        self.assertIn("news_verification", remaining["news"]["suggested_next_source"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,12 +13,13 @@ from datetime import UTC, date, datetime
 from html.parser import HTMLParser
 
 from ..config import env
-from ..data.http import CachedHttpClient
+from ..data.http import CachedHttpClient, OfflineViolation
 from ..data.market_reference import MarketReference
 from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import ProviderError, ValidationError
 from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
+from .inline_xbrl import extract_inline_xbrl_facts, summarize_inline_xbrl_facts
 
 SIMPLE_RATIOS = (1.0, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 20.0)
 EARNINGS_RELEASE_SOURCE = "8-K/6-K earnings release (preliminary)"
@@ -278,6 +279,258 @@ def _apply_accounting_observations(actuals: dict, result: dict, annual_end: str)
     if actuals.get("content_liabilities") is None and actuals.get("content_liabilities_current") is not None and actuals.get("content_liabilities_noncurrent") is not None:
         actuals["content_liabilities"] = actuals["content_liabilities_current"] + actuals["content_liabilities_noncurrent"]
     actuals["_accounting_observation_issues"] = list(dict.fromkeys(issues))
+
+
+_INLINE_XBRL_ACCOUNTING_KEYS = (
+    "content_production",
+    "content_amortization",
+    "content_liability_change",
+    "content_cash_additions",
+    "content_cash_payments",
+    "content_liabilities",
+    "content_liabilities_current",
+    "content_liabilities_noncurrent",
+    "content_assets",
+    "content_assets_net",
+    "content_assets_noncurrent",
+    "content_commitments",
+    "purchase_obligations",
+    "purchase_obligations_unrecognized",
+    "purchase_obligations_due_next_twelve_months",
+    "purchase_obligations_due_second_and_third_year",
+    "purchase_obligations_due_fourth_and_fifth_year",
+    "purchase_obligations_due_after_fifth_year",
+    "purchase_obligations_due_other",
+    "purchase_obligations_unrecognized_first_anniversary",
+    "purchase_obligations_unrecognized_second_anniversary",
+    "purchase_obligations_unrecognized_third_anniversary",
+    "purchase_obligations_unrecognized_fourth_anniversary",
+    "purchase_obligations_unrecognized_fifth_anniversary",
+    "purchase_obligations_unrecognized_due_after",
+    "software_additions",
+    "software_amortization",
+    "software_capitalized_net",
+    "software_capitalized_gross",
+    "payments_to_develop_software",
+    "payments_to_acquire_intangible_assets",
+    "amortization_intangible_assets",
+    "intangible_assets_net",
+    "rd_expense",
+    "deferred_revenue",
+    "deferred_revenue_current",
+    "deferred_revenue_noncurrent",
+    "deferred_revenue_change",
+    "contract_liability_revenue_recognized",
+    "rpo",
+    "depreciation_amortization_inline",
+)
+
+
+def _inline_xbrl_values_close(left, right) -> bool:
+    if left is None or right is None:
+        return False
+    return abs(float(left) - float(right)) <= max(0.001, 0.01 * max(abs(float(left)), abs(float(right))))
+
+
+def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict) -> list[str]:
+    """Fill only unambiguous anchor-period inline XBRL values into actuals; return conflict issues."""
+    issues: list[str] = []
+    accounting = summary.get("accounting") or {}
+    inline_resolved_keys: set[str] = set()
+    for key in _INLINE_XBRL_ACCOUNTING_KEYS:
+        if key not in accounting or accounting[key] is None:
+            continue
+        value = float(accounting[key])
+        existing = actuals.get(key)
+        if existing is None:
+            actuals[key] = value
+            inline_resolved_keys.add(key)
+        elif not _inline_xbrl_values_close(existing, value):
+            issues.append(f"{key}: inline XBRL value {value:.3f}m conflicts with existing actual {existing}; kept existing")
+    if inline_resolved_keys:
+        # Structured inline XBRL facts supersede heuristic table-parser ambiguity/missing issues for
+        # the same observation; otherwise a clean XBRL value would still be reported unavailable.
+        prior_issues = list(actuals.get("_accounting_observation_issues") or [])
+        filtered = []
+        for issue in prior_issues:
+            text = str(issue)
+            metric_key = text.split(":", 1)[0].strip()
+            if metric_key in inline_resolved_keys and any(word in text.lower() for word in ("ambiguous", "not found", "missing", "unparseable")):
+                continue
+            filtered.append(issue)
+        actuals["_accounting_observation_issues"] = filtered
+    # capex_intangible from explicit cash payments only when not already present and unambiguous.
+    if actuals.get("capex_intangible") is None:
+        pay_intangible = accounting.get("payments_to_acquire_intangible_assets")
+        pay_develop = accounting.get("payments_to_develop_software")
+        candidates = [v for v in (pay_intangible, pay_develop) if v is not None]
+        if len(candidates) == 1 or (len(candidates) == 2 and _inline_xbrl_values_close(candidates[0], candidates[1])):
+            intangible_value = float(candidates[0])
+            actuals["capex_intangible"] = intangible_value
+            existing_capex = actuals.get("capex")
+            existing_tangible = actuals.get("capex_tangible")
+            if existing_capex is not None and (
+                existing_tangible is None
+                or _inline_xbrl_values_close(existing_capex, existing_tangible)
+            ):
+                # Companyfacts capex is the tangible PP&E component when capex_tangible equals it;
+                # include the now-observed intangible component consistently in the capex base.
+                tangible_base = float(existing_tangible) if existing_tangible is not None else float(existing_capex)
+                actuals["capex_tangible"] = tangible_base
+                actuals["capex"] = tangible_base + intangible_value
+            elif existing_capex is not None:
+                issues.append(
+                    "capex_intangible: inline payment observed but reported capex basis cannot be decomposed without double counting; not added to capex"
+                )
+        elif len(candidates) == 2:
+            issues.append("capex_intangible: conflicting inline payments to acquire intangibles / develop software; not assigned")
+    if actuals.get("content_liabilities") is None and actuals.get("content_liabilities_current") is not None and actuals.get("content_liabilities_noncurrent") is not None:
+        actuals["content_liabilities"] = float(actuals["content_liabilities_current"]) + float(actuals["content_liabilities_noncurrent"])
+    # Derived diagnostics (never presented as independently observed cash payments).
+    production = accounting.get("content_production")
+    liability_change = accounting.get("content_liability_change")
+    if (
+        actuals.get("content_cash_payments") is None
+        and actuals.get("content_cash_additions") is None
+        and production is not None
+        and liability_change is not None
+        and actuals.get("content_cash_derived_from_additions") is None
+    ):
+        actuals["content_cash_derived_from_additions"] = float(production) - float(liability_change)
+    all_periods = summary.get("accounting_all_periods") or {}
+    anchor = summary.get("anchor_period_end")
+
+    def _series_total(keys):
+        totals = {}
+        dates = set()
+        for key in keys:
+            dates.update((all_periods.get(key) or {}).keys())
+        for end in dates:
+            total = 0.0
+            complete = True
+            for key in keys:
+                value = (all_periods.get(key) or {}).get(end)
+                if value is None:
+                    complete = False
+                    break
+                total += float(value)
+            if complete:
+                totals[end] = total
+        return totals
+
+    liability_totals = _series_total(("content_liabilities_current", "content_liabilities_noncurrent"))
+    liability_totals.update({end: float(v) for end, v in (all_periods.get("content_liabilities") or {}).items()})
+    if anchor and liability_totals.get(str(anchor)) is not None and actuals.get("content_liability_balance_change") is None:
+        prior_dates = [end for end in liability_totals if end < str(anchor)]
+        if prior_dates:
+            prior = max(prior_dates)
+            actuals["content_liability_balance_change"] = liability_totals[str(anchor)] - liability_totals[prior]
+    asset_series = {}
+    for key in ("content_assets_noncurrent", "content_assets_net", "content_assets"):
+        for end, value in (all_periods.get(key) or {}).items():
+            asset_series.setdefault(end, float(value))
+    content_amort = accounting.get("content_amortization")
+    if (
+        anchor
+        and asset_series.get(str(anchor)) is not None
+        and production is not None
+        and content_amort is not None
+        and actuals.get("content_asset_rollforward_residual") is None
+    ):
+        prior_dates = [end for end in asset_series if end < str(anchor)]
+        if prior_dates:
+            prior = max(prior_dates)
+            actuals["content_asset_rollforward_residual"] = asset_series[str(anchor)] - (asset_series[prior] + float(production) - float(content_amort))
+    # Affirmative separate-presentation evidence only: a distinct D&A line far below content
+    # amortization (matching the reported D&A base) cannot contain it. Never set the flag True here.
+    da_inline = accounting.get("depreciation_amortization_inline")
+    actual_da = actuals.get("depreciation_amortization")
+    if (
+        da_inline is not None
+        and content_amort is not None
+        and float(da_inline) < 0.99 * float(content_amort)
+        and (actual_da is None or _inline_xbrl_values_close(da_inline, actual_da))
+        and "content_amortization_included_in_da" not in actuals
+    ):
+        actuals["content_amortization_included_in_da"] = False
+    actuals["_inline_xbrl_search"] = {
+        "searched": True,
+        "form": annual_filing.get("form"),
+        "accession": annual_filing.get("accession"),
+        "available_at": annual_filing.get("available_at") or annual_filing.get("accepted_at"),
+        "source_url": annual_filing.get("source_url") or summary.get("source", {}).get("source_url") or "",
+        "anchor_period_end": anchor,
+        "accounting_keys": sorted(accounting.keys()),
+    }
+    return issues
+
+
+def _inline_xbrl_lite(summary: dict | None, filing: dict, *, attempted: bool, reason: str | None = None, error: str | None = None) -> dict:
+    if summary is None:
+        return {
+            "available": False,
+            "attempted": attempted,
+            "reason": reason or error,
+            "error": error,
+            "form": filing.get("form"),
+            "accession": filing.get("accession"),
+            "source_url": filing.get("source_url") or "",
+            "available_at": filing.get("available_at") or filing.get("accepted_at"),
+            "anchor_period_end": None,
+            "accounting_keys": [],
+            "evidence_count": 0,
+        }
+    diagnostics = summary.get("diagnostics") or {}
+    extraction = diagnostics.get("extraction") or {}
+    return {
+        "available": bool(extraction.get("facts_emitted")),
+        "attempted": attempted,
+        "form": filing.get("form") or summary.get("source", {}).get("form"),
+        "accession": filing.get("accession") or summary.get("source", {}).get("accession"),
+        "source_url": filing.get("source_url") or summary.get("source", {}).get("source_url") or "",
+        "available_at": filing.get("available_at") or summary.get("source", {}).get("available_at"),
+        "filing_date": filing.get("filing_date"),
+        "anchor_period_end": summary.get("anchor_period_end"),
+        "facts_emitted": extraction.get("facts_emitted"),
+        "numeric_parsed": extraction.get("numeric_parsed"),
+        "non_numeric": extraction.get("non_numeric"),
+        "continued_joined": extraction.get("continued_joined"),
+        "unparseable_numeric": extraction.get("unparseable_numeric"),
+        "missing_context": extraction.get("missing_context"),
+        "accounting_keys": sorted((summary.get("accounting") or {}).keys()),
+        "accounting_observations": diagnostics.get("accounting_observations"),
+        "segment_groups": diagnostics.get("segment_groups"),
+        "geography_groups": diagnostics.get("geography_groups"),
+        "kpi_observations": diagnostics.get("kpi_observations"),
+        "evidence_count": len(summary.get("xbrl_evidence") or []),
+        "diagnostics": {
+            "conflicts": diagnostics.get("conflicts") or [],
+            "excluded_foreign_currency": diagnostics.get("excluded_foreign_currency"),
+            "excluded_future_available": diagnostics.get("excluded_future_available"),
+        },
+    }
+
+
+def _summarize_inline_document(raw, filing: dict, *, reporting_currency, as_of, ticker, company_id, entity_name, consolidated_revenue_m=None, period_end=None) -> dict:
+    source_url = filing.get("source_url") or ""
+    extraction = extract_inline_xbrl_facts(
+        raw,
+        source_url=source_url,
+        available_at=filing.get("available_at") or filing.get("accepted_at") or filing.get("filing_date"),
+        form=filing.get("form"),
+        accession=filing.get("accession"),
+        filing_date=filing.get("filing_date"),
+    )
+    return summarize_inline_xbrl_facts(
+        extraction,
+        reporting_currency=reporting_currency,
+        as_of=as_of,
+        period_end=period_end,
+        consolidated_revenue_m=consolidated_revenue_m,
+        company_id=company_id,
+        ticker=ticker,
+        entity_name=entity_name,
+    )
 
 
 def _parse_iso_timestamp(value) -> datetime | None:
@@ -1618,14 +1871,88 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     actuals["_annual_report_date"] = annual_report_date
     accounting_tables = {"observations": []}
     annual_filing = inputs["annual_filing"]
-    if annual_filing.get("form") == "10-K":
+    inline_summary = None
+    inline_lite = _inline_xbrl_lite(None, annual_filing, attempted=False, reason="annual_filing_not_inline_xbrl_supported_form; inline XBRL attempted only on already-fetched 10-K/20-F documents")
+    inline_segment_financials: list[dict] = []
+    inline_geography_revenue: list[dict] = []
+    inline_evidence: list[dict] = []
+    inline_interim_lite = None
+    if annual_filing.get("form") in {"10-K", "20-F"}:
         try:
             raw, response = sec.fetch_filing_document(filing_cik, annual_filing.get("accession") or "", annual_filing.get("primary_document") or "")
-            locator = f"10-K {annual_filing.get('accession')} {annual_filing.get('primary_document')} sha256:{getattr(response, 'sha256', '')}"
+            locator = f"{annual_filing.get('form') or '10-K'} {annual_filing.get('accession')} {annual_filing.get('primary_document')} sha256:{getattr(response, 'sha256', '')}"
             accounting_tables = _extract_accounting_tables(raw, annual_report_date, reporting_currency, locator)
+            try:
+                inline_summary = _summarize_inline_document(
+                    raw,
+                    annual_filing,
+                    reporting_currency=reporting_currency,
+                    as_of=as_of,
+                    ticker=ticker,
+                    company_id=ticker.lower(),
+                    entity_name=identity_name,
+                    consolidated_revenue_m=actuals.get("revenue"),
+                    period_end=annual_report_date,
+                )
+                inline_segment_financials = inline_summary.get("segment_financials") or []
+                inline_geography_revenue = inline_summary.get("geography_revenue") or []
+                inline_evidence = list(inline_summary.get("xbrl_evidence") or [])
+                inline_lite = _inline_xbrl_lite(inline_summary, annual_filing, attempted=True)
+                inline_lite["sha256"] = getattr(response, "sha256", "")
+            except Exception as inline_exc:  # pylint: disable=broad-exception-caught
+                inline_lite = _inline_xbrl_lite(None, annual_filing, attempted=True, error=f"inline XBRL extraction failed: {type(inline_exc).__name__}: {inline_exc}")
         except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
             accounting_tables["error"] = f"annual filing table acquisition failed: {exc}"
+            inline_lite = _inline_xbrl_lite(None, annual_filing, attempted=False, reason=f"annual filing document unavailable: {exc}")
         _apply_accounting_observations(actuals, accounting_tables, annual_report_date)
+        if inline_summary is not None:
+            inline_issues = _apply_inline_xbrl_summary(actuals, inline_summary, annual_filing)
+            if inline_issues:
+                existing_issues = actuals.get("_accounting_observation_issues") or []
+                actuals["_accounting_observation_issues"] = list(dict.fromkeys([*existing_issues, *inline_issues]))
+    # Bounded latest-10-Q inline XBRL: one additional primary document, only when it postdates
+    # the annual anchor and only on the subject CIK (not a predecessor fallback). Offline cache
+    # misses are recorded, never raised, and interim values never overwrite the annual anchor.
+    if filer_fallback is None:
+        try:
+            interim_filing_obj = filing_snapshot.latest_filing(as_of, forms=("10-Q",))
+        except Exception:  # pylint: disable=broad-exception-caught
+            interim_filing_obj = None
+        if interim_filing_obj is not None:
+            interim_filing = interim_filing_obj.to_dict()
+            interim_report_date = str(interim_filing.get("report_date") or "")
+            if interim_report_date and annual_report_date and interim_report_date > str(annual_report_date) and interim_filing.get("primary_document"):
+                try:
+                    interim_raw, _interim_response = sec.fetch_filing_document(
+                        filing_cik, interim_filing.get("accession") or "", interim_filing.get("primary_document") or ""
+                    )
+                    interim_summary = _summarize_inline_document(
+                        interim_raw,
+                        interim_filing,
+                        reporting_currency=reporting_currency,
+                        as_of=as_of,
+                        ticker=ticker,
+                        company_id=ticker.lower(),
+                        entity_name=identity_name,
+                        consolidated_revenue_m=None,
+                    )
+                    inline_interim_lite = _inline_xbrl_lite(interim_summary, interim_filing, attempted=True)
+                    inline_interim_lite["anchor_accounting"] = interim_summary.get("accounting") or {}
+                    inline_evidence.extend(interim_summary.get("xbrl_evidence") or [])
+                except OfflineViolation as interim_exc:
+                    inline_interim_lite = _inline_xbrl_lite(None, interim_filing, attempted=True, reason=f"offline cache miss for latest 10-Q document: {interim_exc}")
+                except Exception as interim_exc:  # pylint: disable=broad-exception-caught
+                    inline_interim_lite = _inline_xbrl_lite(None, interim_filing, attempted=True, error=f"latest 10-Q inline XBRL failed: {type(interim_exc).__name__}: {interim_exc}")
+    if inline_interim_lite is not None:
+        inline_lite["interim_10q"] = inline_interim_lite
+    inline_evidence = inline_evidence[:80]
+    inline_lite["evidence_count"] = len(inline_evidence)
+    inline_package = {
+        "inline_xbrl": inline_lite,
+        "segment_financials": inline_segment_financials,
+        "geography_revenue": inline_geography_revenue,
+        "xbrl_evidence": inline_evidence,
+    }
     history = extract_annual_history({"facts": facts["facts"]} if "facts" in facts and isinstance(facts.get("facts"), dict) else facts, as_of=as_of, reporting_currency=reporting_currency)
     fmp = _fetch_fmp_statements(ticker, http, as_of, refresh=refresh, allow_fmp=allow_fmp)
     income_annual = _latest_row(fmp.get("income_annual"), as_of)
@@ -1908,6 +2235,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         },
         "annual_reconciliation": reconciliations,
         "accounting_table_provenance": accounting_tables,
+        "inline_xbrl_provenance": inline_lite,
         "interim_reconciliation": interim,
         "earnings_release_preliminary": earnings_release_preliminary,
         "subsequent_filings": subsequent,
@@ -1945,6 +2273,9 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             **inputs,
             "actuals": actuals,
             "history": history,
+            "inline_xbrl": inline_lite,
+            "segment_financials": inline_segment_financials,
+            "geography_revenue": inline_geography_revenue,
             "source_digests": {
                 **inputs.get("source_digests", {}),
                 "companyfacts_sha256": facts_response.sha256,
@@ -1956,4 +2287,5 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         "ads_ratio": ads,
         "financial_data_quality": data_quality,
         "fmp_statements": fmp,
+        **inline_package,
     }

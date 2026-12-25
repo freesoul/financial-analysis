@@ -59,6 +59,7 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
     reported_direction: int | None = None
     direction_basis: str = ""
     direction_metadata: dict = field(default_factory=dict)
+    lifecycle: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """Return a serializable edge."""
@@ -111,6 +112,7 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             "missing_information": list(self.missing_information),
             "scenario_overrides": dict(self.scenario_overrides),
             "research_origin": self.research_origin,
+            "lifecycle": dict(self.lifecycle or {}),
         }
 
     @classmethod
@@ -186,6 +188,7 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             missing_information=list(payload.get("missing_information") or []),
             scenario_overrides=dict(payload.get("scenario_overrides") or {}),
             research_origin=str(payload.get("research_origin", "fixture")),
+            lifecycle=dict(payload.get("lifecycle") or {}),
         )
 
 

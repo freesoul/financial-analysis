@@ -1017,5 +1017,611 @@ class MonetaryNormalizationTests(unittest.TestCase):
         self.assertEqual(forward["refusals"], reverse["refusals"])
 
 
+# --- Milestone 7.3.6 WP-B1: expanded generic KPI vocabulary --------------------------------
+
+
+def _extract_texts(texts, *, segment_financials=None, as_of="2026-06-30") -> dict:
+    return extract_operating_drivers(
+        classification={},
+        segment_financials=segment_financials or {"consolidated_revenue": 10000.0},
+        evidence=[_ev(f"K{i}", text) for i, text in enumerate(texts)],
+        as_of=as_of,
+    )
+
+
+def _by_kind(extracted: dict, kind: str) -> list[dict]:
+    return [driver for driver in extracted["drivers"] if driver["kind"] == kind and driver["status"] != "refused"]
+
+
+class ExpandedKpiExtractionTests(unittest.TestCase):
+    def test_streaming_and_content_kpis(self):
+        extracted = _extract_texts(
+            [
+                "Streaming revenue was $9.5 billion for the fiscal year ended December 31, 2025.",
+                "Paid memberships reached 300 million at the end of the fiscal year ended December 31, 2025.",
+                "Cash content spend was $7.5 billion for the fiscal year ended December 31, 2025.",
+                "Content additions totaled $6.8 billion for the fiscal year ended December 31, 2025.",
+                "Content amortization was $5.2 billion for the fiscal year ended December 31, 2025.",
+                "Content commitments stood at $11 billion as of December 31, 2025.",
+            ]
+        )
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+        self.assertEqual(by_kind["streaming_revenue"]["value"], 9.5e9)
+        self.assertEqual(by_kind["streaming_revenue"]["category"], "financial_observation")
+        self.assertEqual(by_kind["members"]["value"], 300e6)
+        self.assertEqual(by_kind["content_spend"]["value"], 7.5e9)
+        self.assertEqual(by_kind["content_additions"]["value"], 6.8e9)
+        self.assertEqual(by_kind["content_amortization"]["value"], 5.2e9)
+        self.assertEqual(by_kind["content_commitments"]["value"], 11e9)
+        self.assertEqual(by_kind["content_commitments"]["basis"], "point_in_time")
+        # The streaming-revenue figure is not double-counted as plain revenue.
+        self.assertNotIn("revenue", extracted["discovered_kinds"])
+        for kind in ("content_spend", "content_additions", "content_amortization", "members"):
+            self.assertEqual(by_kind[kind]["status"], "validated", kind)
+            self.assertEqual(by_kind[kind]["value_scale_source"], "explicit_word" if kind != "members" else None)
+
+    def test_subscription_software_kpis(self):
+        extracted = _extract_texts(
+            [
+                "Annual recurring revenue (ARR) was $4.2 billion for the fiscal year ended December 31, 2025.",
+                "Remaining performance obligations (RPO) were $6.1 billion as of December 31, 2025.",
+                "Subscription revenue was $3.9 billion for the fiscal year ended December 31, 2025.",
+                "The company had 85,000 customers at the end of the fiscal year ended December 31, 2025.",
+                "Deferred revenue was $1.4 billion as of December 31, 2025.",
+                "Dollar-based net retention was 115% for the fiscal year ended December 31, 2025.",
+                "Sales efficiency was 85% for the fiscal year ended December 31, 2025.",
+                "Gross margin was 72% for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"] if driver["status"] != "refused"}
+        self.assertEqual(by_kind["arr"]["value"], 4.2e9)
+        self.assertEqual(by_kind["rpo"]["value"], 6.1e9)
+        self.assertEqual(by_kind["subscription_revenue"]["value"], 3.9e9)
+        self.assertEqual(by_kind["subscription_revenue"]["category"], "financial_observation")
+        self.assertEqual(by_kind["customers"]["value"], 85000.0)
+        self.assertEqual(by_kind["customers"]["basis"], "point_in_time")
+        self.assertEqual(by_kind["deferred_revenue"]["value"], 1.4e9)
+        self.assertEqual(by_kind["deferred_revenue"]["basis"], "point_in_time")
+        self.assertAlmostEqual(by_kind["net_retention"]["value"], 1.15)
+        self.assertAlmostEqual(by_kind["sales_efficiency"]["value"], 0.85)
+        self.assertAlmostEqual(by_kind["gross_margin"]["value"], 0.72)
+        self.assertNotIn("revenue", extracted["discovered_kinds"])
+
+    def test_airline_kpis(self):
+        extracted = _extract_texts(
+            [
+                "Available seat miles (ASM) were 250 billion for the fiscal year ended December 31, 2025.",
+                "Revenue passenger miles (RPM) totaled 220 billion for the fiscal year ended December 31, 2025.",
+                "Load factor was 84% for the fiscal year ended December 31, 2025.",
+                "Passenger yield was $0.145 per revenue passenger mile for the fiscal year ended December 31, 2025.",
+                "Revenue per available seat mile (RASM) was $0.155 for the fiscal year ended December 31, 2025.",
+                "Cost per available seat mile (CASM) was $0.14 for the fiscal year ended December 31, 2025.",
+                "Fuel consumption was 1.6 billion gallons for the fiscal year ended December 31, 2025.",
+                "Fuel efficiency was 62 miles per gallon for the fiscal year ended December 31, 2025.",
+                "Fleet commitments were $9 billion as of December 31, 2025 for aircraft purchases.",
+                "Labor costs were $7.8 billion for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"]}
+        self.assertEqual(by_kind["available_seat_miles"]["value"], 250e9)
+        self.assertEqual(by_kind["available_seat_miles"]["unit"], "seat-miles")
+        self.assertEqual(by_kind["revenue_passenger_miles"]["value"], 220e9)
+        self.assertAlmostEqual(by_kind["load_factor"]["value"], 0.84)
+        self.assertAlmostEqual(by_kind["passenger_yield"]["value"], 0.145)
+        self.assertEqual(by_kind["passenger_yield"]["unit"], "currency/passenger-mile")
+        self.assertAlmostEqual(by_kind["rasm"]["value"], 0.155)
+        self.assertAlmostEqual(by_kind["casm"]["value"], 0.14)
+        self.assertEqual(by_kind["fuel_consumption"]["value"], 1.6e9)
+        self.assertEqual(by_kind["fuel_efficiency"]["value"], 62.0)
+        self.assertEqual(by_kind["fleet_commitments"]["value"], 9e9)
+        self.assertEqual(by_kind["labor_cost"]["value"], 7.8e9)
+        self.assertTrue(all(driver["status"] == "validated" for driver in by_kind.values()))
+
+    def test_energy_kpis_and_abbreviated_volume_scales(self):
+        extracted = _extract_texts(
+            [
+                "Production averaged 450 mboe/d for the fiscal year ended December 31, 2025.",
+                "Production volumes were 980 mmcf per day for the fiscal year ended December 31, 2025.",
+                "The realized crude price was $72 per barrel for the fiscal year ended December 31, 2025.",
+                "Proved reserves were 1.2 billion barrels as of December 31, 2025.",
+                "Lifting costs were $18 per boe for the fiscal year ended December 31, 2025.",
+                "Refining margins were $9 per barrel for the fiscal year ended December 31, 2025.",
+                "Capital expenditures (capex) were $5.5 billion for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        volumes = {driver["unit"]: driver for driver in _by_kind(extracted, "volume")}
+        self.assertEqual(volumes["boe/day"]["value"], 450_000.0)
+        self.assertEqual(volumes["mcfe/day"]["value"], 980_000_000.0)
+        self.assertEqual(_by_kind(extracted, "price")[0]["value"], 72.0)
+        self.assertEqual(_by_kind(extracted, "price")[0]["unit"], "currency/barrel")
+        self.assertEqual(_by_kind(extracted, "reserves")[0]["value"], 1.2e9)
+        self.assertEqual(_by_kind(extracted, "lifting_cost")[0]["value"], 18.0)
+        self.assertEqual(_by_kind(extracted, "lifting_cost")[0]["unit"], "currency/boe")
+        self.assertEqual(_by_kind(extracted, "refining_margin")[0]["value"], 9.0)
+        self.assertEqual(_by_kind(extracted, "capex")[0]["value"], 5.5e9)
+
+    def test_semiconductor_kpis(self):
+        extracted = _extract_texts(
+            [
+                "The installed base reached 2.5 million units at the end of the fiscal year ended December 31, 2025.",
+                "Order intake was $8.4 billion for the fiscal year ended December 31, 2025.",
+                "Backlog was $3.2 billion as of December 31, 2025.",
+                "Shipment volumes were 12 million units for the fiscal year ended December 31, 2025.",
+                "The largest customer accounted for 22% of revenue for the fiscal year ended December 31, 2025.",
+                "Production capacity was 500,000 wafers per month for the fiscal year ended December 31, 2025.",
+                "Average capacity utilization was 88% for the fiscal year ended December 31, 2025.",
+                "Service revenue was $1.1 billion for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"] if driver["status"] != "refused"}
+        self.assertEqual(by_kind["installed_base"]["value"], 2.5e6)
+        self.assertEqual(by_kind["order_intake"]["value"], 8.4e9)
+        self.assertEqual(by_kind["backlog"]["value"], 3.2e9)
+        self.assertEqual(by_kind["units"]["value"], 12e6)
+        self.assertNotIn("volume", extracted["discovered_kinds"])
+        self.assertAlmostEqual(by_kind["customer_concentration"]["value"], 0.22)
+        self.assertEqual(by_kind["capacity"]["value"], 500000.0)
+        self.assertEqual(by_kind["capacity"]["unit"], "wafers/month")
+        self.assertAlmostEqual(by_kind["capacity_utilization"]["value"], 0.88)
+        self.assertEqual(by_kind["service_revenue"]["value"], 1.1e9)
+        self.assertEqual(by_kind["service_revenue"]["category"], "financial_observation")
+
+        bookings = _extract_texts(["Bookings were $8.9 billion for the fiscal year ended December 31, 2025."])
+        self.assertEqual(_by_kind(bookings, "order_intake")[0]["value"], 8.9e9)
+
+    def test_bank_kpis(self):
+        extracted = _extract_texts(
+            [
+                "Net interest margin was 2.9% for the fiscal year ended December 31, 2025.",
+                "Loans grew 6% year over year for the fiscal year ended December 31, 2025.",
+                "Total deposits were $420 billion as of December 31, 2025.",
+                "Deposits grew 4% year over year for the fiscal year ended December 31, 2025.",
+                "The provision for credit losses was $1.2 billion for the fiscal year ended December 31, 2025.",
+                "Loan balances were $380 billion as of December 31, 2025.",
+                "The CET1 ratio was 12.5% as of December 31, 2025.",
+                "Tangible book value per share was $45.20 as of December 31, 2025.",
+                "Return on tangible equity (ROTE) was 14% for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        by_kind = {driver["kind"]: driver for driver in extracted["drivers"] if driver["status"] != "refused"}
+        self.assertAlmostEqual(by_kind["nim"]["value"], 0.029)
+        self.assertAlmostEqual(by_kind["loan_growth"]["value"], 0.06)
+        self.assertEqual(by_kind["deposits"]["value"], 420e9)
+        self.assertEqual(by_kind["deposits"]["basis"], "point_in_time")
+        self.assertAlmostEqual(by_kind["deposit_growth"]["value"], 0.04)
+        self.assertEqual(by_kind["provision_credit_losses"]["value"], 1.2e9)
+        self.assertEqual(by_kind["loan_balances"]["value"], 380e9)
+        self.assertAlmostEqual(by_kind["cet1_ratio"]["value"], 0.125)
+        self.assertAlmostEqual(by_kind["tangible_book_value_per_share"]["value"], 45.2)
+        self.assertEqual(by_kind["tangible_book_value_per_share"]["unit"], "currency/share")
+        self.assertAlmostEqual(by_kind["rote"]["value"], 0.14)
+
+    def test_reit_kpis(self):
+        extracted = _extract_texts(
+            [
+                "Funds from operations (FFO) were $950 million for the fiscal year ended December 31, 2025.",
+                "Adjusted funds from operations (AFFO) were $880 million for the fiscal year ended December 31, 2025.",
+                "Same-property net operating income (NOI) was $640 million for the fiscal year ended December 31, 2025.",
+                "Occupancy was 96% as of December 31, 2025.",
+                "Rent escalators averaged 3% for the fiscal year ended December 31, 2025.",
+                "The weighted average lease term was 7.2 years as of December 31, 2025.",
+                "The largest tenant accounted for 12% of rent for the fiscal year ended December 31, 2025.",
+                "The weighted average debt maturity was 5.8 years as of December 31, 2025.",
+                "Maintenance capex was $45 million for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        self.assertEqual(len(_by_kind(extracted, "ffo")), 1)
+        self.assertEqual(_by_kind(extracted, "ffo")[0]["value"], 950e6)
+        self.assertEqual(_by_kind(extracted, "affo")[0]["value"], 880e6)
+        self.assertEqual(_by_kind(extracted, "affo")[0]["accounting_basis"], "adjusted")
+        self.assertEqual(_by_kind(extracted, "affo")[0]["status"], "validated")
+        self.assertEqual(_by_kind(extracted, "same_property_noi")[0]["value"], 640e6)
+        self.assertAlmostEqual(_by_kind(extracted, "rent_escalator")[0]["value"], 0.03)
+        self.assertEqual(_by_kind(extracted, "weighted_average_lease_term")[0]["value"], 7.2)
+        self.assertEqual(_by_kind(extracted, "weighted_average_lease_term")[0]["unit"], "years")
+        self.assertAlmostEqual(_by_kind(extracted, "tenant_concentration")[0]["value"], 0.12)
+        self.assertEqual(_by_kind(extracted, "weighted_average_debt_maturity")[0]["value"], 5.8)
+        self.assertEqual(_by_kind(extracted, "maintenance_capex")[0]["value"], 45e6)
+        self.assertNotIn("capex", extracted["discovered_kinds"])
+
+    def test_ambiguous_acronyms_without_numeric_anchor_are_not_discovered(self):
+        extracted = _extract_texts(
+            [
+                "The company discussed ASMCC and RPMFG margin outlooks in general terms for 2025.",
+                "FFO was discussed qualitatively for the fiscal year ended December 31, 2025.",
+                "Management mentioned ROTE and CET1 targets without stating figures for 2025.",
+            ]
+        )
+        self.assertFalse(extracted["available"])
+        self.assertEqual(extracted["drivers"], [])
+        searched = " ".join(extracted["limitations"] + [str(item.get("detail")) for item in extracted["refusals"]])
+        self.assertIn("available seat miles", searched)
+        self.assertIn("same-property NOI", searched)
+        self.assertIn("tangible book", searched)
+
+    def test_scale_and_missing_period_handling_for_new_kinds(self):
+        unscaled = _extract_texts(["Streaming revenue was $9,500,000,000 for the fiscal year ended December 31, 2025."])
+        driver = _by_kind(unscaled, "streaming_revenue")[0]
+        self.assertEqual(driver["value_scale_source"], "assumed")
+        self.assertEqual(driver["status"], "partial")
+        self.assertIn("scale not explicit", " ".join(driver["limitations"]))
+        self.assertAlmostEqual(driver["normalized_value"], 9500.0)
+
+        no_period = _extract_texts(["ARR was $4.2 billion."])
+        arr = _by_kind(no_period, "arr")[0]
+        self.assertEqual(arr["status"], "partial")
+        self.assertEqual(arr["period_end"], "2026-06-30")
+
+    def test_gaap_vs_adjusted_definitions_are_separate_and_disclosed(self):
+        extracted = _extract_texts(
+            [
+                "GAAP operating margin was 20% for the fiscal year ended December 31, 2025.",
+                "Adjusted operating margin was 24% for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        margins = _by_kind(extracted, "operating_margin")
+        self.assertEqual(len(margins), 2)
+        self.assertEqual({driver["accounting_basis"] for driver in margins}, {"gaap", "adjusted"})
+        self.assertEqual(len({driver["driver_id"] for driver in margins}), 2)
+        by_basis = {driver["accounting_basis"]: driver for driver in margins}
+        self.assertEqual(by_basis["gaap"]["status"], "validated")
+        self.assertAlmostEqual(by_basis["gaap"]["value"], 0.20)
+        self.assertEqual(by_basis["adjusted"]["status"], "partial")
+        self.assertAlmostEqual(by_basis["adjusted"]["value"], 0.24)
+        self.assertTrue(any("definition/basis change disclosed" in item for item in extracted["limitations"]))
+        self.assertTrue(any("definition/basis" in item for item in by_basis["adjusted"]["limitations"]))
+
+    def test_conflicting_and_out_of_range_new_kinds_are_refused(self):
+        conflict = _extract_texts(
+            [
+                "Order intake was $8.4 billion for the fiscal year ended December 31, 2025.",
+                "Bookings were $8.9 billion for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        self.assertTrue(any(driver["kind"] == "order_intake" and driver["status"] == "refused" for driver in conflict["drivers"]))
+        self.assertIn("contradictory_values", {item["reason"] for item in conflict["refusals"]})
+
+        out_of_range = _extract_texts(
+            [
+                "Net retention was 1150% for the fiscal year ended December 31, 2025.",
+                "The largest customer accounted for 150% of revenue for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        refused = {driver["kind"]: driver for driver in out_of_range["drivers"] if driver["status"] == "refused"}
+        self.assertEqual(refused["net_retention"].get("reason", "fraction_out_of_range"), "fraction_out_of_range")
+        self.assertIn("fraction_out_of_range", {item["reason"] for item in out_of_range["refusals"]})
+        self.assertIsNone(refused["customer_concentration"]["value"])
+
+
+class StructuredGuidanceForecastTests(unittest.TestCase):
+    def _base_drivers(self) -> dict:
+        return _extract_texts(["Revenue was $10 billion for the fiscal year ended December 31, 2025."])
+
+    def _history(self, currency="USD") -> list[dict]:
+        return [
+            {"period_end": "2025-12-31", "revenue": 1e9, "currency": currency},
+            {"period_end": "2024-12-31", "revenue": 9e8, "currency": currency},
+        ]
+
+    def _assumptions(self) -> list[dict]:
+        return [
+            {"assumption_id": "g", "metric": "revenue_growth", "values": [0.05, 0.05, 0.05], "provenance": "ai", "evidence_ids": ["A1"]},
+            {"assumption_id": "m", "metric": "ebit_margin", "values": [0.18, 0.18, 0.18], "provenance": "ai", "evidence_ids": ["A2"]},
+        ]
+
+    def test_by_metric_growth_and_margin_apply_once(self):
+        guidance = {
+            "by_metric": {
+                "revenue_growth": {"period": "FY2026", "next_period_low": 0.10, "next_period_high": 0.14, "midpoint": 0.12, "unit": "pct", "currency": "USD", "evidence_ids": ["G1"]},
+                "operating_margin": {"period": "FY2026", "next_period_low": 0.22, "next_period_high": 0.26, "midpoint": 0.24, "unit": "pct", "currency": "USD", "evidence_ids": ["G2"]},
+            },
+            "commitments": [{"metric": "revenue_growth", "period": "FY2026", "low": 0.10, "high": 0.14, "midpoint": 0.12, "unit": "pct", "currency": "USD", "source_evidence_ids": ["G1"]}],
+        }
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=3, forward_guidance=guidance)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["basis_kind"], "structured_guidance")
+        self.assertEqual(forecast["source_kind"], "structured_guidance")
+        self.assertEqual(forecast["confidence"], "medium")
+        self.assertEqual(forecast["revenue_growth"], [0.12, 0.12, 0.12])
+        self.assertEqual(forecast["operating_margin"], [0.24, 0.24, 0.24])
+        self.assertEqual(forecast["ebit_margin"], [0.24, 0.24, 0.24])
+        self.assertEqual(forecast["margin_basis_kind"], "structured_guidance")
+        self.assertEqual(forecast["provenance"]["margin"]["evidence_ids"], ["G2"])
+        self.assertTrue(any("single-period guidance is broadcast" in item for item in forecast["limitations"]))
+
+        rows, meta = apply_driver_forecast(assumptions=self._assumptions(), driver_forecast=forecast)
+        self.assertTrue(meta["applied"])
+        self.assertEqual(meta["applied_metrics"], ["revenue_growth", "ebit_margin"])
+        self.assertEqual(rows[0]["values"], [0.12, 0.12, 0.12])
+        self.assertEqual(rows[1]["values"], [0.24, 0.24, 0.24])
+        self.assertEqual(meta["margin_prior_values"], [0.18, 0.18, 0.18])
+        rows2, meta2 = apply_driver_forecast(assumptions=rows, driver_forecast=forecast)
+        self.assertFalse(meta2["applied"])
+        self.assertTrue(meta2["already_applied"])
+        self.assertTrue(meta2["margin_already_applied"])
+        self.assertEqual(rows2[0]["values"], [0.12, 0.12, 0.12])
+        self.assertEqual(rows2[1]["values"], [0.24, 0.24, 0.24])
+
+    def test_commitment_range_midpoint_and_nested_management_guidance(self):
+        guidance = {"management_guidance": {"forward_guidance": {"revenue_growth": {"period": "FY2026", "low": 0.08, "high": 0.12, "unit": "pct", "currency": "USD", "source_evidence_ids": ["M1"]}}}}
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, management_guidance=guidance)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["revenue_growth"], [0.10, 0.10])
+        self.assertEqual(forecast["evidence_ids"], ["M1"])
+
+    def test_revenue_level_guidance_conversion_and_currency_refusal(self):
+        guidance = {"by_metric": {"revenue": {"period": "FY2026", "next_period_low": 1.1, "next_period_high": 1.2, "midpoint": 1.15, "unit": "bn", "currency": "USD", "evidence_ids": ["G3"]}}}
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["revenue_growth"], [0.15, 0.15])
+        self.assertEqual(forecast["provenance"]["revenue"]["growth_kind"], "revenue_level_guidance")
+
+        mismatched = {"by_metric": {"revenue": {"period": "FY2026", "midpoint": 1.15, "unit": "bn", "currency": "EUR", "evidence_ids": ["G3"]}}}
+        refused = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=mismatched)
+        self.assertFalse(refused["available"])
+        self.assertIn("forward_path_currency_mismatch", {item["reason"] for item in refused["refusals"]})
+
+        # History expressed in millions (1000 = $1bn) reconciles to the absolute guidance level.
+        scaled_history = [{"period_end": "2025-12-31", "revenue": 1000.0, "currency": "USD"}]
+        scaled = propose_driver_forecast(drivers=self._base_drivers(), history=scaled_history, horizon=2, forward_guidance=guidance)
+        self.assertTrue(scaled["available"])
+        self.assertEqual(scaled["revenue_growth"], [0.15, 0.15])
+        self.assertTrue(any("scale-reconciled" in item for item in scaled["limitations"]))
+
+    def test_historical_commitments_do_not_block_pending_forward_guidance(self):
+        guidance = {
+            "commitments": [
+                {"metric": "revenue_growth", "period": "FY2024", "midpoint": 0.30, "unit": "pct", "status": "met", "source_evidence_ids": ["H1"]},
+                {"metric": "revenue_growth", "period": "FY2025", "midpoint": 0.25, "unit": "pct", "status": "met", "source_evidence_ids": ["H2"]},
+                {"metric": "revenue_growth", "period": "FY2026", "midpoint": 0.12, "unit": "pct", "status": "pending", "source_evidence_ids": ["P1"]},
+            ]
+        }
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["revenue_growth"], [0.12, 0.12])
+        self.assertEqual(forecast["evidence_ids"], ["P1"])
+
+    def test_incomparable_guidance_is_refused(self):
+        cases = [
+            (
+                {"by_metric": {"revenue_growth": {"period": "FY2026", "midpoint": 0.12, "unit": "pct", "accounting_basis": "adjusted", "evidence_ids": ["G1"]}}},
+                "guidance_basis_incomparable",
+            ),
+            (
+                {
+                    "commitments": [
+                        {
+                            "metric": "revenue_growth",
+                            "period": "FY2026",
+                            "low": 0.10,
+                            "high": None,
+                            "midpoint": None,
+                            "unit": "pct",
+                            "bound": "min",
+                            "directional": True,
+                            "source_evidence_ids": ["G1"],
+                        }
+                    ]
+                },
+                "guidance_range_one_sided",
+            ),
+            (
+                {"by_metric": {"revenue_growth": {"period": "FY2025", "midpoint": 0.12, "unit": "pct", "evidence_ids": ["G1"]}}},
+                "guidance_period_misaligned",
+            ),
+            (
+                {"commitments": [{"metric": "revenue_growth", "period": "Q1 2026", "midpoint": 0.12, "unit": "pct", "source_evidence_ids": ["G1"]}]},
+                "guidance_period_quarterly",
+            ),
+            (
+                {
+                    "by_metric": {"revenue_growth": {"period": "FY2026", "midpoint": 0.12, "unit": "pct", "evidence_ids": ["G1"]}},
+                    "commitments": [{"metric": "revenue_growth", "period": "FY2026", "midpoint": 0.20, "unit": "pct", "source_evidence_ids": ["G9"]}],
+                },
+                "ambiguous_forward_path",
+            ),
+        ]
+        for guidance, reason in cases:
+            with self.subTest(reason=reason):
+                forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
+                self.assertFalse(forecast["available"])
+                self.assertIn(reason, {item["reason"] for item in forecast["refusals"]})
+
+    def test_gross_margin_guidance_never_becomes_ebit_margin(self):
+        guidance = {
+            "revenue_growth": {"status": "validated", "source": "outlook", "values": [0.10, 0.10]},
+            "by_metric": {"gross_margin": {"period": "FY2026", "midpoint": 0.60, "unit": "pct", "evidence_ids": ["GM1"]}},
+        }
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["operating_margin"], [])
+        self.assertIsNone(forecast["margin_basis_kind"])
+        assumptions = [
+            {"assumption_id": "g", "metric": "revenue_growth", "values": [0.05, 0.05], "provenance": "ai"},
+            {"assumption_id": "m", "metric": "ebit_margin", "values": [0.18, 0.18], "provenance": "ai"},
+        ]
+        rows, meta = apply_driver_forecast(assumptions=assumptions, driver_forecast=forecast)
+        self.assertEqual(meta["applied_metrics"], ["revenue_growth"])
+        self.assertEqual(rows[1]["values"], [0.18, 0.18])
+
+    def test_legacy_operating_margin_guidance_maps_to_ebit_margin(self):
+        guidance = {
+            "revenue_growth": {"status": "validated", "source": "outlook", "values": [0.10, 0.10]},
+            "operating_margin": {"status": "validated", "source": "margin outlook", "values": [0.25, 0.26]},
+        }
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
+        self.assertEqual(forecast["operating_margin"], [0.25, 0.26])
+        self.assertEqual(forecast["margin_basis_kind"], "guidance")
+        self.assertEqual(forecast["margin_confidence"], "high")
+
+    def test_margin_row_missing_refuses_only_margin(self):
+        guidance = {
+            "by_metric": {
+                "revenue_growth": {"period": "FY2026", "midpoint": 0.12, "unit": "pct", "evidence_ids": ["G1"]},
+                "operating_margin": {"period": "FY2026", "midpoint": 0.24, "unit": "pct", "evidence_ids": ["G2"]},
+            }
+        }
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=guidance)
+        assumptions = [row for row in self._assumptions() if row["metric"] == "revenue_growth"]
+        assumptions[0]["values"] = [0.05, 0.05]
+        rows, meta = apply_driver_forecast(assumptions=assumptions, driver_forecast=forecast)
+        self.assertTrue(meta["applied"])
+        self.assertEqual(meta["applied_metrics"], ["revenue_growth"])
+        self.assertTrue(meta["margin_refused"])
+        self.assertIn("ebit_margin_assumption_row_missing", meta["reasons"])
+        self.assertEqual(rows[0]["values"], [0.12, 0.12])
+
+    def test_segment_guidance_weighting_and_incomplete_coverage(self):
+        segment_financials = _segments(
+            {"name": "Streaming", "revenue": 600.0, "currency": "USD"},
+            {"name": "Devices", "revenue": 400.0, "currency": "USD"},
+            consolidated=1000.0,
+        )
+        drivers = _extract_texts(["Revenue was $1 billion for the fiscal year ended December 31, 2025."], segment_financials=segment_financials)
+        guidance = {
+            "by_metric": {
+                "streaming_revenue_growth": {"period": "FY2026", "midpoint": 0.20, "unit": "pct", "currency": "USD", "evidence_ids": ["GS"]},
+                "devices_revenue_growth": {"period": "FY2026", "midpoint": 0.05, "unit": "pct", "currency": "USD", "evidence_ids": ["GD"]},
+            }
+        }
+        forecast = propose_driver_forecast(drivers=drivers, history=self._history(), horizon=2, forward_guidance=guidance)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["basis_kind"], "segment_guidance")
+        self.assertEqual(forecast["revenue_growth"], [0.14, 0.14])
+
+        partial = {"by_metric": {"streaming_revenue_growth": {"period": "FY2026", "midpoint": 0.20, "unit": "pct", "evidence_ids": ["GS"]}}}
+        refused = propose_driver_forecast(drivers=drivers, history=self._history(), horizon=2, forward_guidance=partial)
+        self.assertFalse(refused["available"])
+        self.assertIn("segment_guidance_coverage_incomplete", {item["reason"] for item in refused["refusals"]})
+
+    def test_kpi_growth_combination_and_arr_proxy(self):
+        combo = {
+            "by_metric": {
+                "subscribers_growth": {"period": "FY2026", "midpoint": 0.10, "unit": "pct", "evidence_ids": ["K1"]},
+                "price_growth": {"period": "FY2026", "midpoint": 0.05, "unit": "pct", "evidence_ids": ["K2"]},
+            }
+        }
+        forecast = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=combo)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["revenue_growth"], [0.155, 0.155])
+
+        volume_only = {"by_metric": {"subscribers_growth": {"period": "FY2026", "midpoint": 0.10, "unit": "pct", "evidence_ids": ["K1"]}}}
+        refused = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=volume_only)
+        self.assertFalse(refused["available"])
+        self.assertIn("kpi_growth_incomplete", {item["reason"] for item in refused["refusals"]})
+
+        arr_proxy = {"by_metric": {"arr_growth": {"period": "FY2026", "midpoint": 0.18, "unit": "pct", "evidence_ids": ["KA"]}}}
+        proxied = propose_driver_forecast(drivers=self._base_drivers(), history=self._history(), horizon=2, forward_guidance=arr_proxy)
+        self.assertTrue(proxied["available"])
+        self.assertEqual(proxied["revenue_growth"], [0.18, 0.18])
+        self.assertEqual(proxied["confidence"], "low")
+        self.assertTrue(any("proxy" in item for item in proxied["limitations"]))
+
+
+class DriverTrendForecastTests(unittest.TestCase):
+    def _history(self) -> list[dict]:
+        return [{"period_end": "2025-12-31", "revenue": 1e9, "currency": "USD"}]
+
+    def test_revenue_growth_trend_is_damped_and_low_confidence(self):
+        drivers = _extract_texts(
+            [
+                "Revenue grew 18% year over year for the fiscal year ended December 31, 2024.",
+                "Revenue grew 12% year over year for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        forecast = propose_driver_forecast(drivers=drivers, history=self._history(), horizon=3)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["basis_kind"], "driver_trend")
+        self.assertEqual(forecast["confidence"], "low")
+        self.assertEqual(forecast["revenue_growth"], [0.135, 0.1425, 0.14625])
+        self.assertEqual(forecast["provenance"]["revenue"]["observed_growths"], [0.18, 0.12])
+        self.assertEqual(forecast["provenance"]["revenue"]["periods"], ["2024-12-31", "2025-12-31"])
+
+    def test_paired_factor_and_arr_level_trends(self):
+        drivers = _extract_texts(
+            [
+                "Ending paid subscribers were 40 million as of December 31, 2024.",
+                "Ending paid subscribers were 44 million as of December 31, 2025.",
+                "Average revenue per user was $10.00 for the year ended December 31, 2024.",
+                "Average revenue per user was $11.00 for the year ended December 31, 2025.",
+            ]
+        )
+        forecast = propose_driver_forecast(drivers=drivers, history=self._history(), horizon=2)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["basis_kind"], "driver_trend")
+        self.assertEqual(forecast["revenue_growth"], [0.1575, 0.1575])
+        self.assertEqual(forecast["provenance"]["revenue"]["kind"], "subscribersxarpu")
+
+        arr_drivers = _extract_texts(
+            [
+                "Annual recurring revenue (ARR) was $3.0 billion for the fiscal year ended December 31, 2024.",
+                "Annual recurring revenue (ARR) was $3.6 billion for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        arr_forecast = propose_driver_forecast(drivers=arr_drivers, history=self._history(), horizon=2)
+        self.assertTrue(arr_forecast["available"])
+        self.assertEqual(arr_forecast["revenue_growth"], [0.15, 0.15])
+
+    def test_margin_trend_only_forecast_and_apply(self):
+        drivers = _extract_texts(
+            [
+                "Operating margin was 20% for the fiscal year ended December 31, 2024.",
+                "Operating margin was 24% for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        forecast = propose_driver_forecast(drivers=drivers, history=self._history(), horizon=2)
+        self.assertTrue(forecast["available"])
+        self.assertEqual(forecast["revenue_growth"], [])
+        self.assertEqual(forecast["operating_margin"], [0.23, 0.225])
+        self.assertEqual(forecast["margin_basis_kind"], "driver_trend")
+        self.assertEqual(forecast["margin_confidence"], "low")
+
+        assumptions = [
+            {"assumption_id": "g", "metric": "revenue_growth", "values": [0.05, 0.05], "provenance": "ai"},
+            {"assumption_id": "m", "metric": "ebit_margin", "values": [0.18, 0.18], "provenance": "ai"},
+        ]
+        rows, meta = apply_driver_forecast(assumptions=assumptions, driver_forecast=forecast)
+        self.assertEqual(meta["applied_metrics"], ["ebit_margin"])
+        self.assertEqual(rows[0]["values"], [0.05, 0.05])
+        self.assertEqual(rows[1]["values"], [0.23, 0.225])
+
+    def test_insufficient_and_mixed_definition_trends_are_refused(self):
+        single = _extract_texts(["Revenue grew 12% year over year for the fiscal year ended December 31, 2025."])
+        forecast = propose_driver_forecast(drivers=single, history=self._history(), horizon=2)
+        self.assertFalse(forecast["available"])
+        self.assertIn("insufficient_driver_trend_evidence", {item["reason"] for item in forecast["refusals"]})
+
+        mixed = _extract_texts(
+            [
+                "GAAP revenue grew 15% year over year for the fiscal year ended December 31, 2024.",
+                "Adjusted revenue grew 11% year over year for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        mixed_forecast = propose_driver_forecast(drivers=mixed, history=self._history(), horizon=2)
+        self.assertFalse(mixed_forecast["available"])
+        self.assertTrue(any("definition/basis change disclosed" in item for item in mixed["limitations"]))
+
+        quarterly = _extract_texts(
+            [
+                "Revenue grew 10% year over year in Q4 2025.",
+                "Revenue grew 12% year over year in Q1 2026.",
+            ]
+        )
+        quarterly_forecast = propose_driver_forecast(drivers=quarterly, history=self._history(), horizon=2)
+        self.assertFalse(quarterly_forecast["available"])
+
+    def test_invalid_guidance_blocks_trend_fallback(self):
+        drivers = _extract_texts(
+            [
+                "Revenue grew 18% year over year for the fiscal year ended December 31, 2024.",
+                "Revenue grew 12% year over year for the fiscal year ended December 31, 2025.",
+            ]
+        )
+        guidance = {"by_metric": {"revenue_growth": {"period": "FY2026", "midpoint": 0.12, "unit": "pct", "accounting_basis": "adjusted", "evidence_ids": ["G1"]}}}
+        forecast = propose_driver_forecast(drivers=drivers, history=self._history(), horizon=2, forward_guidance=guidance)
+        self.assertFalse(forecast["available"])
+        self.assertIn("guidance_basis_incomparable", {item["reason"] for item in forecast["refusals"]})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,14 @@ from __future__ import annotations
 import unittest
 from datetime import UTC, datetime
 
-from invest.analysis.news import acquire_news_verification, assess_news_evidence
+from invest.analysis.news import (
+    acquire_news_verification,
+    assess_events_with_evidence,
+    assess_news_evidence,
+    deduplicate_events,
+    filter_material_events,
+    rank_material_events,
+)
 
 AS_OF = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 IDENTITY = {"company_id": "acme", "name": "Acme Corp", "tickers": ["ACME"], "website": "https://www.acme.com"}
@@ -467,6 +474,189 @@ class MetamorphicNewsTests(unittest.TestCase):
         self.assertEqual(first["summary"], second["summary"])
         self.assertEqual([event["event_key"] for event in first["events"]], [event["event_key"] for event in second["events"]])
         self.assertEqual([event["verdict"] for event in first["events"]], [event["verdict"] for event in second["events"]])
+
+
+def _primary_filing(
+    title="Acme Corp wins major defense contract",
+    *,
+    published="2026-11-30T09:00:00Z",
+    accessible=True,
+    kind="sec_filing",
+    publisher="SEC EDGAR",
+    url="https://www.sec.gov/Archives/edgar/data/1/acme8k.htm",
+    **extra,
+):
+    item = {
+        "evidence_id": "PRIMARY_ACME_1",
+        "kind": kind,
+        "title": title,
+        "text": f"{title}. Acme Corp announced it won a major defense contract.",
+        "publisher": publisher,
+        "url": url,
+        "published": published,
+        "accessible": accessible,
+    }
+    item.update(extra)
+    return item
+
+
+class PrimaryEvidenceVerificationTests(unittest.TestCase):
+    def _discovery_event(self):
+        return assess_news_evidence(items=[_rss("Acme Corp wins major defense contract")], identity=IDENTITY, as_of=AS_OF)["events"][0]
+
+    def test_accessible_primary_filing_upgrades_discovery_to_verified(self):
+        result = assess_news_evidence(
+            items=[_rss("Acme Corp wins major defense contract")],
+            identity=IDENTITY,
+            as_of=AS_OF,
+            primary_evidence=[_primary_filing()],
+        )
+        event = result["events"][0]
+        self.assertEqual(event["verdict"], "verified_event")
+        self.assertIs(event["numeric_use_allowed"], False)
+        self.assertEqual(event["verification"]["status"], "verified_primary")
+        self.assertEqual(event["verification"]["primary_evidence_ids"], ["PRIMARY_ACME_1"])
+        self.assertEqual(event["materiality_level"], "high")
+        self.assertIsNone(event["materiality"]["quantified_effect"])
+        self.assertEqual(result["summary"]["verified"], 1)
+        self.assertTrue(any(attempt["status"] == "accepted_primary" for attempt in result["verification_attempts"]))
+
+    def test_inaccessible_primary_evidence_stays_discovery_only(self):
+        event = assess_events_with_evidence(
+            events=[self._discovery_event()],
+            identity=IDENTITY,
+            as_of=AS_OF,
+            primary_evidence=[_primary_filing(accessible=False)],
+        )["events"][0]
+        self.assertEqual(event["verdict"], "discovery_only")
+        self.assertIs(event["numeric_use_allowed"], False)
+        self.assertEqual(event["verification"]["status"], "primary_evidence_rejected")
+        self.assertEqual(event["verification"]["attempts"][0]["reason"], "inaccessible_or_discovery_only_record")
+
+    def test_primary_evidence_after_as_of_is_rejected(self):
+        result = assess_events_with_evidence(
+            items=[_rss("Acme Corp wins major defense contract")],
+            identity=IDENTITY,
+            as_of=AS_OF,
+            primary_evidence=[_primary_filing(published="2026-12-05T09:00:00Z")],
+        )
+        self.assertEqual(result["events"][0]["verdict"], "discovery_only")
+        self.assertTrue(any(attempt["reason"] == "published_after_as_of" for attempt in result["verification_attempts"]))
+
+    def test_primary_evidence_for_wrong_issuer_is_rejected(self):
+        wrong = _primary_filing(
+            title="Beta Dynamics wins major defense contract",
+            publisher="SEC EDGAR",
+            url="https://www.sec.gov/Archives/edgar/data/2/beta8k.htm",
+        )
+        wrong["text"] = "Beta Dynamics wins major defense contract. Beta Dynamics announced a contract."
+        result = assess_events_with_evidence(
+            items=[_rss("Acme Corp wins major defense contract")],
+            identity=IDENTITY,
+            as_of=AS_OF,
+            primary_evidence=[wrong],
+        )
+        self.assertEqual(result["events"][0]["verdict"], "discovery_only")
+        self.assertTrue(any(attempt["status"] == "rejected" for attempt in result["verification_attempts"]))
+
+    def test_accessible_tier1_evidence_corroborates_but_is_not_primary(self):
+        tier1 = _primary_filing(
+            kind="article",
+            publisher="Reuters",
+            url="https://www.reuters.com/business/acme-contract-2",
+            evidence_id="PRIMARY_ACME_2",
+        )
+        result = assess_events_with_evidence(
+            items=[_rss("Acme Corp wins major defense contract")],
+            identity=IDENTITY,
+            as_of=AS_OF,
+            primary_evidence=[tier1],
+        )
+        event = result["events"][0]
+        self.assertEqual(event["verdict"], "single_source")
+        self.assertNotEqual(event["verification"]["status"], "verified_primary")
+        self.assertIs(event["numeric_use_allowed"], False)
+
+
+class EventEnrichmentTests(unittest.TestCase):
+    def test_material_event_is_enriched_with_explicit_unknowns(self):
+        item = _rss(
+            "Acme Corp wins major defense contract",
+            summary="Acme Corp said it won a major defense contract.",
+            affected_segment="Defense",
+            event_date="2026-11-28",
+        )
+        event = assess_news_evidence(items=[item], identity=IDENTITY, as_of=AS_OF)["events"][0]
+        enrichment = event["enrichment"]
+        self.assertEqual(enrichment["when_happened"], "2026-11-28")
+        self.assertEqual(enrichment["when_became_public"], "2026-11-30")
+        self.assertEqual(enrichment["affected_company"], "Acme Corp")
+        self.assertEqual(enrichment["affected_segment"], "Defense")
+        self.assertTrue(enrichment["transmission_mechanism"])
+        self.assertIn("revenue", enrichment["affected_financial_variables"])
+        self.assertEqual(enrichment["direction"], "positive")
+        self.assertEqual(enrichment["expected_duration"], "unknown")
+        self.assertEqual(enrichment["reversibility"], "unknown")
+        self.assertEqual(enrichment["counterevidence"], [])
+        self.assertEqual(enrichment["counterevidence_status"], "none_found_in_supplied_records")
+        self.assertTrue(enrichment["monitoring_indicators"])
+        self.assertEqual(enrichment["lifecycle_stage"], "announcement")
+        self.assertIsNone(enrichment["estimated_materiality"]["quantified_effect"])
+        self.assertNotIn("probability", str(enrichment).lower())
+        self.assertTrue(event["shared_event_key"])
+        self.assertEqual(event["event_identity"]["shared_event_key"], event["shared_event_key"])
+
+    def test_shared_industry_event_key_is_stable_across_companies(self):
+        title = "Tariff increase announced for semiconductor imports"
+        first = assess_news_evidence(
+            items=[_article(title, summary="The tariff increase affects Acme Corp semiconductor imports.")],
+            identity=IDENTITY,
+            as_of=AS_OF,
+        )["events"][0]
+        second_identity = {"company_id": "globex", "name": "Globex Corp", "tickers": ["GLBX"], "website": "https://www.globex.example"}
+        second = assess_news_evidence(
+            items=[_article(title, summary="The tariff increase affects Globex Corp semiconductor imports.", url="https://www.reuters.com/business/globex-1")],
+            identity=second_identity,
+            as_of=AS_OF,
+        )["events"][0]
+        self.assertEqual(first["shared_event_key"], second["shared_event_key"])
+        self.assertNotEqual(first["event_key"], second["event_key"])
+        deduped = deduplicate_events([first, second])
+        self.assertEqual(len(deduped), 1)
+        self.assertEqual(deduped[0]["duplicate_count"], 2)
+        self.assertEqual(sorted(deduped[0]["company_ids"]), ["acme", "globex"])
+
+    def test_verified_material_events_rank_above_discovery_noise(self):
+        verified = assess_news_evidence(items=[_article("Acme Corp wins major defense contract", summary="Acme Corp won a contract.")], identity=IDENTITY, as_of=AS_OF)["events"]
+        discovery = assess_news_evidence(items=[_rss("Acme Corp wins major defense contract")], identity=IDENTITY, as_of=AS_OF)["events"]
+        # Force a same-subject verified primary via the primary-evidence path.
+        upgraded = assess_events_with_evidence(events=discovery, identity=IDENTITY, as_of=AS_OF, primary_evidence=[_primary_filing()])["events"]
+        contextual = assess_news_evidence(items=[_rss("Acme Corp opens new office", summary="Acme Corp opened a new office.")], identity=IDENTITY, as_of=AS_OF)["events"]
+        ranked = rank_material_events([*contextual, *verified, *upgraded])
+        self.assertEqual(ranked[0]["verdict"], "verified_event")
+        self.assertEqual(ranked[0]["materiality_level"], "high")
+        filtered = filter_material_events([*contextual, *upgraded], min_level="high", verified_only=True)
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0]["verdict"], "verified_event")
+
+    def test_issuer_owned_earnings_excerpt_is_relevant_without_repeating_company_name(self):
+        identity = {"company_id": "acme", "name": "Acme Corp", "tickers": ["ACME"], "website": "https://acme.example"}
+        item = {
+            "kind": "earnings_release_excerpt",
+            "company_id": "acme",
+            "publisher": "SEC EDGAR / Acme 8-K exhibit",
+            "url": "https://www.sec.gov/Archives/edgar/data/1/ex991.htm",
+            "published": "2026-10-20T00:00:00Z",
+            "text": "In Q4, we expect revenue of $13.4 billion and operating margin expansion; we also announced a restructuring plan.",
+        }
+        result = assess_news_evidence(items=[item], identity=identity, as_of="2026-12-20")
+        self.assertEqual(result["summary"]["verified"], 1)
+        self.assertEqual(result["events"][0]["verdict"], "verified_event")
+        # A similarly unbranded snippet from an unrelated company must not become relevant.
+        unrelated = {**item, "company_id": "globex", "url": "https://www.sec.gov/Archives/edgar/data/2/ex991.htm"}
+        other = assess_news_evidence(items=[unrelated], identity=identity, as_of="2026-12-20")
+        self.assertEqual(other["summary"]["verified"], 0)
+        self.assertEqual(other["events"][0]["verdict"], "irrelevant")
 
 
 if __name__ == "__main__":

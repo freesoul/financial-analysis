@@ -98,6 +98,60 @@ METRIC_TAGS = {
         ("us-gaap", "CostOfContentAmortization"),
         ("us-gaap", "AmortizationOfIntangibleAssetsContent"),
     ],
+    # Generic content balances / liability movement (standard taxonomy only; custom
+    # filer extensions such as NFLX's are acquired from inline XBRL, not here).
+    "content_liabilities_current": [
+        ("us-gaap", "ContentLiabilitiesCurrent"),
+    ],
+    "content_liabilities_noncurrent": [
+        ("us-gaap", "ContentLiabilitiesNoncurrent"),
+    ],
+    "content_liability_change": [
+        ("us-gaap", "IncreaseDecreaseInContentLiabilities"),
+        ("us-gaap", "ChangeInContentLiabilities"),
+    ],
+    "content_assets_noncurrent": [
+        ("us-gaap", "ContentAssetsNetNoncurrent"),
+    ],
+    # Capitalized computer software (internal-use / for-sale): additions, amortization and
+    # capitalized balances. ``payments_to_develop_software`` deliberately reuses the same
+    # cash concept that capex_intangible may select; accounting must not sum the two.
+    "software_additions": [
+        ("us-gaap", "CapitalizedComputerSoftwareAdditions"),
+    ],
+    "software_amortization": [
+        ("us-gaap", "CapitalizedComputerSoftwareAmortization"),
+        ("us-gaap", "CapitalizedComputerSoftwareInternalUseAndSoftwareForSaleAmortizationExpense"),
+    ],
+    "software_capitalized_net": [
+        ("us-gaap", "CapitalizedComputerSoftwareNet"),
+        ("us-gaap", "CapitalizedComputerSoftwareInternalUseAndSoftwareForSaleNet"),
+    ],
+    "software_capitalized_gross": [
+        ("us-gaap", "CapitalizedComputerSoftwareGross"),
+    ],
+    "payments_to_develop_software": [
+        ("us-gaap", "PaymentsToDevelopSoftware"),
+    ],
+    "rd_expense": [
+        ("us-gaap", "ResearchAndDevelopmentExpense"),
+        ("us-gaap", "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost"),
+    ],
+    "deferred_revenue_current": [
+        ("us-gaap", "ContractWithCustomerLiabilityCurrent"),
+        ("us-gaap", "DeferredRevenueCurrent"),
+    ],
+    "deferred_revenue_noncurrent": [
+        ("us-gaap", "ContractWithCustomerLiabilityNoncurrent"),
+        ("us-gaap", "DeferredRevenueNoncurrent"),
+    ],
+    "deferred_revenue": [
+        ("us-gaap", "ContractWithCustomerLiability"),
+        ("us-gaap", "DeferredRevenue"),
+    ],
+    "rpo": [
+        ("us-gaap", "RevenueRemainingPerformanceObligation"),
+    ],
     "operating_cash_flow": [
         ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
         ("us-gaap", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),
@@ -259,6 +313,15 @@ INSTANT_METRICS = {
     "lease_liabilities",
     "lease_current",
     "lease_noncurrent",
+    "content_liabilities_current",
+    "content_liabilities_noncurrent",
+    "content_assets_noncurrent",
+    "software_capitalized_net",
+    "software_capitalized_gross",
+    "deferred_revenue_current",
+    "deferred_revenue_noncurrent",
+    "deferred_revenue",
+    "rpo",
 }
 COVER_METRICS = {"shares_outstanding"}
 COMPONENT_METRICS = {

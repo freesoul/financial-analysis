@@ -216,7 +216,15 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
         if liability_change is None:
             identity_missing.append("change in content liabilities not found")
         if cash_payments is None and cash_additions is None:
-            identity_missing.append("cash payments for content not found")
+            derived_cash = _num(actuals.get("content_cash_derived_from_additions"))
+            if derived_cash is not None:
+                identity_missing.append(
+                    "cash payments for content not found (no independently tagged cash-paid concept; "
+                    f"derived value {derived_cash:.3f}m from additions less liability movement is a presentation "
+                    "identity, not an independent observation)"
+                )
+            else:
+                identity_missing.append("cash payments for content not found")
         if other_adjustments_invalid:
             identity_missing.append("other identified content cash adjustments are not numeric")
         reconciled = False
@@ -285,6 +293,17 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
             "content_other_cash_adjustments_m": other_adjustments if "content_other_cash_adjustments" in actuals else None,
             "overlap_evidence": overlap_evidence,
             "reconciliation_identity": "content additions - increase in content liabilities + identified adjustments = cash paid for content",
+            "content_assets_m": _num(actuals.get("content_assets")),
+            "content_assets_noncurrent_m": _num(actuals.get("content_assets_noncurrent")) or _num(actuals.get("content_assets_net")),
+            "content_liabilities_current_m": _num(actuals.get("content_liabilities_current")),
+            "content_liabilities_noncurrent_m": _num(actuals.get("content_liabilities_noncurrent")),
+            "content_liability_balance_change_m": _num(actuals.get("content_liability_balance_change")),
+            "content_asset_rollforward_residual_m": _num(actuals.get("content_asset_rollforward_residual")),
+            "content_cash_derived_from_additions_m": _num(actuals.get("content_cash_derived_from_additions")),
+            "purchase_obligations_m": _num(actuals.get("purchase_obligations")),
+            "purchase_obligations_unrecognized_m": _num(actuals.get("purchase_obligations_unrecognized")),
+            "content_commitments_m": _num(actuals.get("content_commitments")),
+            "inline_xbrl_search": actuals.get("_inline_xbrl_search") if isinstance(actuals.get("_inline_xbrl_search"), dict) else None,
         }
         if identity is not None:
             detail.update(
@@ -356,29 +375,150 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
         # Negative-reinvestment plausibility: tangible+intangible capex vs D&A.
         total_invest = (capex_tangible or 0.0) + capex_intangible
         reinvest_gap = total_invest - (da or 0.0)
-        limitation = None
+        software_additions = _num(actuals.get("software_additions"))
+        software_amortization = _num(actuals.get("software_amortization"))
+        payments_develop = _num(actuals.get("payments_to_develop_software")) or _num(actuals.get("software_cash_payments"))
+        payments_intangible = _num(actuals.get("payments_to_acquire_intangible_assets"))
+        rd_expense = _num(actuals.get("rd_expense"))
+        amortization_intangible = _num(actuals.get("amortization_intangible_assets")) or _num(actuals.get("amortization_intangible"))
+        deferred_current = _num(actuals.get("deferred_revenue_current"))
+        deferred_noncurrent = _num(actuals.get("deferred_revenue_noncurrent"))
+        deferred_revenue = _num(actuals.get("deferred_revenue"))
+        if deferred_revenue is None and deferred_current is not None and deferred_noncurrent is not None:
+            deferred_revenue = deferred_current + deferred_noncurrent
+        rpo_value = _num(actuals.get("rpo"))
+        marker = actuals.get("_inline_xbrl_search") if isinstance(actuals.get("_inline_xbrl_search"), dict) else {}
+        searched = bool(marker.get("searched"))
+        software_detail: dict = {
+            "capex_tangible_m": capex_tangible,
+            "capex_intangible_m": capex_intangible,
+            "depreciation_amortization_m": da,
+            "intangible_intensity": intangible_intensity,
+            "reinvestment_gap_m": reinvest_gap,
+            "canonical_evidence": canonical_evidence,
+            "software_additions_m": software_additions,
+            "software_amortization_m": software_amortization,
+            "software_capitalized_net_m": _num(actuals.get("software_capitalized_net")),
+            "payments_to_develop_software_m": payments_develop,
+            "payments_to_acquire_intangible_assets_m": payments_intangible,
+            "rd_expense_m": rd_expense,
+            "amortization_intangible_assets_m": amortization_intangible,
+            "deferred_revenue_m": deferred_revenue,
+            "rpo_m": rpo_value,
+            "inline_xbrl_searched": searched,
+            "inline_xbrl_search": marker or None,
+            "note": "Capitalized software and acquired intangibles already flow into capex; the gap versus D&A indicates whether negative reinvestment is economically plausible.",
+        }
+
+        def _close(left, right) -> bool:
+            if left is None or right is None:
+                return False
+            return abs(float(left) - float(right)) <= max(0.001, 0.01 * max(abs(float(left)), abs(float(right))))
+
+        material_limit = max(0.005 * revenue, 0.001) if revenue else None
+        determination = None
+        limitation: str | None = None
         cap = None
-        if capex_intangible is None or (capex_intangible == 0 and revenue and revenue > 0):
+        applies = False
+        software_investment = None
+        if software_additions is not None:
+            captured_by = None
+            if _close(software_additions, capex_intangible):
+                captured_by = "capex_intangible"
+            elif payments_intangible is not None and _close(capex_intangible, payments_intangible):
+                captured_by = "payments_to_acquire_intangible_assets_in_capex_intangible"
+            elif payments_develop is not None and _close(capex_intangible, payments_develop):
+                captured_by = "payments_to_develop_software_in_capex_intangible"
+            if captured_by:
+                determination = "no_incremental_adjustment_already_in_capex_intangible"
+                software_detail["non_double_count_proof"] = {
+                    "captured_by": captured_by,
+                    "software_additions_m": software_additions,
+                    "capex_intangible_m": capex_intangible,
+                    "difference_m": (software_additions - capex_intangible) if capex_intangible is not None else None,
+                }
+            elif material_limit is not None and abs(software_additions) <= material_limit:
+                determination = "no_incremental_adjustment_immaterial_capitalized_software"
+                software_detail["non_double_count_proof"] = {"materiality_limit_m": material_limit}
+            elif actuals.get("software_additions_excluded_from_capex") is True and actuals.get("software_amortization_included_in_da") is True:
+                determination = "incremental_software_investment_affirmatively_excluded_from_capex"
+                applies = True
+                software_investment = payments_develop if payments_develop is not None else software_additions
+                software_detail.update(
+                    {
+                        "software_cash_investment_m": software_investment,
+                        "software_amortization_in_forecast_da": True,
+                        "software_cash_investment_in_forecast_capex": False,
+                    }
+                )
+            else:
+                determination = "capitalized_software_present_but_capex_exclusion_not_affirmatively_established"
+                limitation = (
+                    f"Capitalized software additions ({software_additions:.3f}m) are present but reported capex_intangible "
+                    f"({capex_intangible}) does not match them and no affirmative evidence establishes that the additions are "
+                    "excluded from forecast capex with software amortization inside forecast D&A; an incremental FCFF adjustment would risk double counting."
+                )
+                cap = "partial"
+        elif capex_intangible is not None and capex_intangible != 0:
+            determination = "no_incremental_adjustment_intangible_capex_already_in_capex_intangible"
+            software_detail["non_double_count_proof"] = {
+                "captured_by": "capex_intangible",
+                "capex_intangible_m": capex_intangible,
+                "payments_to_acquire_intangible_assets_m": payments_intangible,
+                "payments_to_develop_software_m": payments_develop,
+            }
+        elif searched and (payments_develop is not None or payments_intangible is not None):
+            payment_value = payments_develop if payments_develop is not None else payments_intangible
+            if actuals.get("software_additions_excluded_from_capex") is True and actuals.get("software_amortization_included_in_da") is True:
+                determination = "incremental_software_investment_affirmatively_excluded_from_capex"
+                applies = True
+                software_investment = payment_value
+            else:
+                determination = "software_cash_payments_present_but_capex_exclusion_not_affirmatively_established"
+                limitation = (
+                    f"Software/intangible cash payments ({payment_value:.3f}m) are present but no affirmative evidence establishes "
+                    "exclusion from forecast capex with amortization inside forecast D&A; an incremental adjustment would risk double counting."
+                )
+                cap = "partial"
+        elif searched and rd_expense is not None:
+            determination = "no_capitalized_software_reported_rd_expensed"
+            software_detail["non_double_count_proof"] = {
+                "captured_by": "rd_expensed_in_operating_income",
+                "rd_expense_m": rd_expense,
+                "software_additions_present": False,
+                "payments_to_develop_software_m": payments_develop,
+                "payments_to_acquire_intangible_assets_m": payments_intangible,
+                "search": {"form": marker.get("form"), "accession": marker.get("accession"), "accounting_keys_present": marker.get("accounting_keys")},
+            }
+        elif searched:
+            determination = "searched_inline_xbrl_but_no_software_evidence"
+            limitation = (
+                "Inline XBRL filing was searched "
+                f"({marker.get('form') or 'filing'} {marker.get('accession') or ''}) but no capitalized software additions, "
+                "payments to develop software, payments to acquire intangibles, or expensed R&D concept was present for the anchor period; "
+                "the reinvestment base may understate intangible investment."
+            ).strip()
+            cap = "partial"
+        elif capex_intangible is None or (capex_intangible == 0 and revenue and revenue > 0):
+            determination = "capitalized_software_not_separately_acquired"
             limitation = "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate "
             "intangible investment. Negative forecast reinvestment should be treated cautiously."
             cap = "partial"
-        return {
+        software_detail["determination"] = determination
+        result = {
             "archetype": "software",
             "canonical_archetype": canonical,
             "content_investment_m": None,
-            "applies_to_forecast": False,
+            "applies_to_forecast": applies,
             "limitation": limitation,
             "reliability_cap": cap,
-            "detail": {
-                "capex_tangible_m": capex_tangible,
-                "capex_intangible_m": capex_intangible,
-                "depreciation_amortization_m": da,
-                "intangible_intensity": intangible_intensity,
-                "reinvestment_gap_m": reinvest_gap,
-                "canonical_evidence": canonical_evidence,
-                "note": "Capitalized software and acquired intangibles already flow into capex; the gap versus D&A indicates whether negative reinvestment is economically plausible.",
-            },
+            "detail": software_detail,
         }
+        if applies:
+            result["software_investment_m"] = software_investment
+            result["verification_status"] = "pending_fcff_verification"
+            result["reconciled"] = True
+        return result
 
     return {
         "archetype": "general",
@@ -400,15 +540,22 @@ def apply_accounting_bridge_to_actuals(actuals: dict, bridge: dict) -> dict:
     and that the content cash investment is not already in capex or working capital, so no amount is
     counted twice.
     """
-    if not bridge.get("applies_to_forecast") or bridge.get("content_investment_m") is None:
+    investment = bridge.get("content_investment_m")
+    is_software = bridge.get("archetype") == "software"
+    if is_software:
+        investment = bridge.get("software_investment_m") or investment
+    if not bridge.get("applies_to_forecast") or investment is None:
         return actuals
     capex = _num(actuals.get("capex"))
     if capex is None:
         # A missing capex base is not zero; refuse to fabricate an augmented base.
         return actuals
     augmented = dict(actuals)
-    augmented["capex"] = capex + float(bridge["content_investment_m"])
-    augmented["content_investment_in_capex"] = float(bridge["content_investment_m"])
+    augmented["capex"] = capex + float(investment)
+    if is_software:
+        augmented["software_investment_in_capex"] = float(investment)
+    else:
+        augmented["content_investment_in_capex"] = float(investment)
     return augmented
 
 
@@ -458,8 +605,12 @@ def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actual
     result["fcff_delta_year1"] = deltas[0]
     result["fcff_delta_total"] = sum(deltas)
     result["fcff_deltas_by_year"] = deltas
+    is_software = bridge.get("archetype") == "software"
     content_amort = _num(unadjusted_actuals.get("content_amortization"))
-    if content_amort is not None and content_amort > 0:
+    software_amort = _num(unadjusted_actuals.get("software_amortization"))
+    overlap_amort = software_amort if is_software else content_amort
+    overlap_label = "software amortization" if is_software else "content amortization"
+    if overlap_amort is not None and overlap_amort > 0:
         try:
             forecast_da = float(base_rows[0].get("depreciation_amortization") or 0.0)
         except (TypeError, ValueError):  # pragma: no cover - defensive
@@ -467,16 +618,20 @@ def verify_accounting_bridge_effect(*, unadjusted_actuals: dict, adjusted_actual
         if forecast_da is not None:
             result["forecast_da_year1"] = forecast_da
             result["content_amortization_m"] = content_amort
-            if forecast_da < content_amort - max(0.001, 0.01 * content_amort):
+            if is_software:
+                result["software_amortization_m"] = software_amort
+            if forecast_da < overlap_amort - max(0.001, 0.01 * overlap_amort):
                 result["d_and_a_overlap_established"] = False
                 result["status"] = "verification_failed"
                 result["note"] = (
-                    f"forecast D&A ({forecast_da:.3f}m) is below content amortization ({content_amort:.3f}m); "
-                    "the forecast D&A basis excludes content amortization, so the content cash investment adjustment would double count"
+                    f"forecast D&A ({forecast_da:.3f}m) is below {overlap_label} ({overlap_amort:.3f}m); "
+                    f"the forecast D&A basis excludes {overlap_label}, so the cash investment adjustment would double count"
                 )
                 return result
             result["d_and_a_overlap_established"] = True
-    investment = _num(bridge.get("content_investment_m"))
+    investment = _num(bridge.get("software_investment_m")) if is_software else _num(bridge.get("content_investment_m"))
+    if investment is None and is_software:
+        investment = _num(bridge.get("content_investment_m"))
     revenue = _num(unadjusted_actuals.get("revenue"))
     expected = [-investment * float(row["adjusted_revenue"]) / revenue for row in base_rows] if investment is not None and revenue and revenue > 0 else []
     if len(deltas) == horizon and len(expected) == horizon and all(delta < -1e-9 and math.isclose(delta, target, rel_tol=1e-9, abs_tol=1e-7) for delta, target in zip(deltas, expected, strict=True)):

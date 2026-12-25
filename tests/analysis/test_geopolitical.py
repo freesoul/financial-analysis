@@ -361,5 +361,171 @@ class GeopoliticalExposureTests(unittest.TestCase):
         self.assertIn("external_rule_after_as_of", _reasons(result))
 
 
+class GeopoliticalTableExtractionTests(unittest.TestCase):
+    def test_table_amount_rows_with_year_columns_and_currency_anchor(self):
+        text = (
+            "Revenue by geography (in millions)\n"
+            "2024 2023\n"
+            "United States $5,000 $4,000\n"
+            "Europe $3,000 $2,500"
+        )
+        result = _investigate([_evidence("E-TABLE-AMT", text)])
+        by_key = {(row["geography"], row["reporting_period"]): row for row in result["jurisdictions"]}
+        self.assertEqual(by_key[("United States", "FY2024")]["value_or_share"], 5000.0)
+        self.assertEqual(by_key[("United States", "FY2023")]["value_or_share"], 4000.0)
+        self.assertEqual(by_key[("Europe", "FY2024")]["value_basis"], "amount")
+        self.assertEqual(by_key[("Europe", "FY2024")]["unit"], "USD_millions")
+        self.assertTrue(result["coverage"]["revenue_geography_known"])
+
+    def test_table_percent_rows_with_header_metric_and_period(self):
+        text = (
+            "Geographic revenue (% of revenue)\n"
+            "Fiscal 2024\n"
+            "United States 45%\n"
+            "EMEA 35%\n"
+            "Asia Pacific 20%"
+        )
+        result = _investigate([_evidence("E-TABLE-PCT", text)])
+        shares = {row["geography"]: row["value_or_share"] for row in result["jurisdictions"]}
+        self.assertEqual(shares, {"United States": 0.45, "EMEA": 0.35, "Asia Pacific": 0.2})
+        self.assertAlmostEqual(result["coverage"]["disclosed_share_covered"], 1.0)
+
+    def test_flattened_header_and_semicolon_rows(self):
+        text = "Revenue by geography (in millions) for fiscal 2024: United States $5,000; Europe $3,000."
+        result = _investigate([_evidence("E-TABLE-FLAT", text)])
+        shares = {row["geography"]: row["value_or_share"] for row in result["jurisdictions"] if row["reporting_period"] == "FY2024"}
+        self.assertEqual(shares, {"United States": 5000.0, "Europe": 3000.0})
+
+    def test_table_row_without_metric_anchor_is_refused(self):
+        result = _investigate([_evidence("E-TABLE-NOMETRIC", "United States 45%")])
+        self.assertEqual(result["jurisdictions"], [])
+        self.assertIn("missing_metric_anchor", _reasons(result))
+
+    def test_table_amount_without_currency_anchor_is_refused(self):
+        text = "Revenue by geography\n2024\nUnited States 5000"
+        result = _investigate([_evidence("E-TABLE-NOCURR", text)])
+        self.assertEqual(result["jurisdictions"], [])
+        self.assertIn("missing_currency_anchor", _reasons(result))
+
+    def test_headquartered_table_row_is_not_a_split(self):
+        text = "Revenue by geography (in millions)\n2024\nHeadquartered in United States $5,000"
+        result = _investigate([_evidence("E-TABLE-HQ", text)])
+        self.assertEqual(result["jurisdictions"], [])
+
+    def test_segment_explicit_geography_aliases_and_period_values(self):
+        segments = {
+            "period": "FY2024",
+            "consolidated_revenue": 1000.0,
+            "geography": [
+                {"geography": "US", "revenue_share": 0.45},
+                {"geography": "EMEA", "revenue_share": 0.35},
+            ],
+        }
+        result = _investigate([], segments=segments)
+        shares = {row["geography"]: row["value_or_share"] for row in result["jurisdictions"]}
+        self.assertEqual(shares, {"United States": 0.45, "EMEA": 0.35})
+
+        period_segments = {"consolidated_revenue": 1000.0, "segments": [{"name": "United States", "shares_by_period": {"FY2024": 45, "FY2023": 40}}]}
+        period_result = _investigate([], segments=period_segments)
+        by_period = {row["reporting_period"]: row["value_or_share"] for row in period_result["jurisdictions"] if row["geography"] == "United States"}
+        self.assertEqual(by_period, {"FY2024": 0.45, "FY2023": 0.4})
+
+
+    def test_united_states_and_canada_region_is_preserved_as_north_america(self):
+        from invest.analysis.geopolitical import _canonical_geography_loose
+        self.assertEqual(_canonical_geography_loose("United States And Canada"), "North America")
+        self.assertEqual(_canonical_geography_loose("North America"), "North America")
+        segments = {
+            "period": "FY2025",
+            "consolidated_revenue": 1000.0,
+            "segments": [
+                {"name": "US and Canada", "geography": "US and Canada", "revenue": 500.0},
+                {"name": "EMEA", "geography": "EMEA", "revenue": 300.0},
+                {"name": "APAC", "geography": "Asia Pacific", "revenue": 200.0},
+            ],
+        }
+        result = _investigate([], segments=segments)
+        shares = {row["geography"]: round(row["value_or_share"], 6) for row in result["jurisdictions"]}
+        self.assertEqual(shares, {"North America": 0.5, "EMEA": 0.3, "Asia Pacific": 0.2})
+        self.assertAlmostEqual(sum(shares.values()), 1.0)
+
+    def test_other_americas_remains_distinct_from_united_states(self):
+        segments = {
+            "period": "FY2025",
+            "consolidated_revenue": 1000.0,
+            "segments": [
+                {"name": "US", "geography": "US", "revenue": 700.0},
+                {"name": "Other Americas", "geography": "Other Americas", "revenue": 100.0},
+                {"name": "EMEA", "geography": "EMEA", "revenue": 200.0},
+            ],
+        }
+        result = _investigate([], segments=segments)
+        shares = {row["geography"]: round(row["value_or_share"], 6) for row in result["jurisdictions"]}
+        self.assertEqual(shares, {"United States": 0.7, "Rest of Americas": 0.1, "EMEA": 0.2})
+        self.assertAlmostEqual(sum(shares.values()), 1.0)
+
+
+class GeopoliticalExposureEnrichmentTests(unittest.TestCase):
+    def test_exposure_carries_rule_transmission_materiality_and_lifecycle(self):
+        evidence = [
+            _evidence("E-GEO-2024", "China represented 20% of revenue, North America 50% of revenue and Europe 30% of revenue for fiscal 2024."),
+            _evidence(
+                "E-RULE-001",
+                "Tariff on semiconductor manufacturing equipment jurisdiction=China event_start=2024-05-01; Federal Register final rule.",
+                kind="shared_condition_event",
+                company_id="global",
+                metadata={"event_id": "FR-2024-001"},
+            ),
+            _evidence("E-ISSUER-CHINA", "We sell semiconductor manufacturing equipment to customers in China and generate revenue there."),
+        ]
+        result = _investigate(evidence, conditions=_conditions_event())
+        exposure = result["exposures"][0]
+        self.assertEqual(exposure["rule"]["jurisdiction"], "China")
+        self.assertEqual(exposure["rule"]["risk_type"], "tariff")
+        self.assertEqual(exposure["rule"]["effective_date"], "2024-05-01")
+        self.assertEqual(exposure["rule"]["scope"], "semiconductor manufacturing equipment")
+        self.assertTrue(exposure["transmission_mechanism"])
+        self.assertIn("revenue", exposure["affected_financial_variables"])
+        self.assertEqual(exposure["direction"], "negative")
+        self.assertEqual(exposure["materiality_level"], "high")
+        self.assertIn("20.0%", exposure["materiality"]["basis"])
+        self.assertEqual(exposure["lifecycle_stage"], "legal_implementation")
+        self.assertEqual(exposure["duration"], "unknown")
+        self.assertEqual(exposure["reversibility"], "unknown")
+        self.assertIsNone(exposure["valuation_effect"])
+        self.assertIsNone(exposure["quantified_valuation_effect"])
+        self.assertTrue(exposure["monitoring_indicators"])
+
+    def test_structured_evidence_rule_without_conditions_creates_exposure(self):
+        evidence = [
+            _evidence(
+                "E-RULE-STRUCT",
+                "Tariff on semiconductor manufacturing equipment affecting China.",
+                kind="shared_condition_event",
+                company_id="global",
+                published_at="2024-05-01",
+                effective_date="2024-05-01",
+                metadata={
+                    "risk_type": "tariff",
+                    "jurisdiction": "China",
+                    "effective_date": "2024-05-01",
+                    "event_id": "FR-STRUCT-1",
+                    "product_scope": "semiconductor manufacturing equipment",
+                },
+            ),
+            _evidence("E-ISSUER-CHINA", "We sell semiconductor manufacturing equipment to customers in China and generate revenue there."),
+        ]
+        result = _investigate(evidence)
+        self.assertEqual(len(result["exposures"]), 1)
+        self.assertEqual(result["exposures"][0]["jurisdiction"], "China")
+        self.assertEqual(result["exposures"][0]["status"], "identified_quantification_refused")
+
+    def test_no_rule_supplied_remains_refusal_not_healthy(self):
+        evidence = [_evidence("E-ISSUER-CHINA", "We sell semiconductor manufacturing equipment to customers in China and generate revenue there.")]
+        result = _investigate(evidence)
+        self.assertEqual(result["exposures"], [])
+        self.assertTrue(any("No dated external rule" in note for note in result["limitations"]))
+
+
 if __name__ == "__main__":
     unittest.main()

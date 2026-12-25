@@ -1,0 +1,546 @@
+{
+  "schema_version": "milestone_7.3.6.depth_evaluation.v1",
+  "freeze_commit": "63ee39c7c7ad9d6f866e91e384558354d4d2901f",
+  "as_of_cutoff": "2026-12-20",
+  "research_depths": [
+    "quick",
+    "standard",
+    "deep"
+  ],
+  "companies": {
+    "NFLX": {
+      "quick": {
+        "run_status": "complete",
+        "archetype": "Subscription video streaming platform",
+        "canonical_archetype": "media_streaming",
+        "segmentation": {
+          "approach": "consolidated",
+          "reason": "single_business",
+          "parts": 0
+        },
+        "segments": {
+          "Reportable Segment": 45183.0
+        },
+        "geo_jurisdictions": [
+          [
+            "Asia Pacific",
+            0.1185,
+            "FY2025"
+          ],
+          [
+            "EMEA",
+            0.3212,
+            "FY2025"
+          ],
+          [
+            "Latin America",
+            0.1186,
+            "FY2025"
+          ],
+          [
+            "North America",
+            0.4417,
+            "FY2025"
+          ]
+        ],
+        "guidance_commitments": 10,
+        "guidance_credibility": null,
+        "guidance_evaluated": 0,
+        "guidance_eligible": 5,
+        "driver_forecast": {
+          "available": true,
+          "source": "structured_guidance",
+          "first_growth": 0.13,
+          "refusals": []
+        },
+        "driver_count": 9,
+        "driver_kinds": [
+          "capex",
+          "fx_neutral_growth",
+          "operating_margin",
+          "revenue",
+          "revenue_growth"
+        ],
+        "dependencies_affecting_statements": 1,
+        "dependencies_affecting_valuation": 1,
+        "isolated_coverage": {
+          "quantified_edge_ids": [
+            "broad_usd_revenue"
+          ],
+          "quantified_edges_with_isolated_result": [
+            "broad_usd_revenue"
+          ],
+          "quantified_edges_without_isolated_result": [],
+          "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+        },
+        "news": {
+          "verified": 3,
+          "single_source": 0,
+          "discovery_only": 3,
+          "conflicting": 0,
+          "irrelevant": 0,
+          "stale": 0,
+          "unknown": 0
+        },
+        "news_verified": 3,
+        "evidence_count": 127,
+        "report_sections": 25,
+        "ai_calls": 12,
+        "ai_cost_eur": 0.011986
+      },
+      "standard": {
+        "run_status": "complete",
+        "archetype": "Subscription video streaming service",
+        "canonical_archetype": "media_streaming",
+        "segmentation": {
+          "approach": "consolidated",
+          "reason": "single_business",
+          "parts": 0
+        },
+        "segments": {
+          "Reportable Segment": 45183.0
+        },
+        "geo_jurisdictions": [
+          [
+            "Asia Pacific",
+            0.1185,
+            "FY2025"
+          ],
+          [
+            "EMEA",
+            0.3212,
+            "FY2025"
+          ],
+          [
+            "Latin America",
+            0.1186,
+            "FY2025"
+          ],
+          [
+            "North America",
+            0.4417,
+            "FY2025"
+          ]
+        ],
+        "guidance_commitments": 15,
+        "guidance_credibility": 0.4,
+        "guidance_evaluated": 3,
+        "guidance_eligible": 8,
+        "driver_forecast": {
+          "available": true,
+          "source": "structured_guidance",
+          "first_growth": 0.13,
+          "refusals": []
+        },
+        "driver_count": 18,
+        "driver_kinds": [
+          "capex",
+          "fx_neutral_growth",
+          "operating_margin",
+          "revenue",
+          "revenue_growth",
+          "streaming_revenue"
+        ],
+        "dependencies_affecting_statements": 1,
+        "dependencies_affecting_valuation": 3,
+        "isolated_coverage": {
+          "quantified_edge_ids": [
+            "advertising_demand_revenue",
+            "broad_usd_revenue",
+            "streaming_demand_revenue"
+          ],
+          "quantified_edges_with_isolated_result": [
+            "advertising_demand_revenue",
+            "broad_usd_revenue",
+            "streaming_demand_revenue"
+          ],
+          "quantified_edges_without_isolated_result": [],
+          "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+        },
+        "news": {
+          "verified": 6,
+          "single_source": 0,
+          "discovery_only": 13,
+          "conflicting": 0,
+          "irrelevant": 4,
+          "stale": 0,
+          "unknown": 0
+        },
+        "news_verified": 6,
+        "evidence_count": 171,
+        "report_sections": 25,
+        "ai_calls": 14,
+        "ai_cost_eur": 0.159539
+      },
+      "deep": {
+        "run_status": "complete",
+        "archetype": "Subscription streaming entertainment provider",
+        "canonical_archetype": "media_streaming",
+        "segmentation": {
+          "approach": "consolidated",
+          "reason": "single_business",
+          "parts": 0
+        },
+        "segments": {
+          "Reportable Segment": 45183.0
+        },
+        "geo_jurisdictions": [
+          [
+            "Asia Pacific",
+            0.1185,
+            "FY2025"
+          ],
+          [
+            "EMEA",
+            0.3212,
+            "FY2025"
+          ],
+          [
+            "Latin America",
+            0.1186,
+            "FY2025"
+          ],
+          [
+            "North America",
+            0.4417,
+            "FY2025"
+          ]
+        ],
+        "guidance_commitments": 22,
+        "guidance_credibility": 0.1,
+        "guidance_evaluated": 8,
+        "guidance_eligible": 13,
+        "driver_forecast": {
+          "available": true,
+          "source": "structured_guidance",
+          "first_growth": 0.13,
+          "refusals": []
+        },
+        "driver_count": 28,
+        "driver_kinds": [
+          "capex",
+          "fx_neutral_growth",
+          "operating_margin",
+          "revenue",
+          "revenue_growth",
+          "streaming_revenue"
+        ],
+        "dependencies_affecting_statements": 2,
+        "dependencies_affecting_valuation": 3,
+        "isolated_coverage": {
+          "quantified_edge_ids": [
+            "cloud_price_expense",
+            "expense_to_operating_profit",
+            "revenue_to_operating_profit",
+            "streaming_demand_revenue",
+            "usd_index_revenue"
+          ],
+          "quantified_edges_with_isolated_result": [
+            "cloud_price_expense",
+            "expense_to_operating_profit",
+            "revenue_to_operating_profit",
+            "streaming_demand_revenue",
+            "usd_index_revenue"
+          ],
+          "quantified_edges_without_isolated_result": [],
+          "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+        },
+        "news": {
+          "verified": 10,
+          "single_source": 0,
+          "discovery_only": 16,
+          "conflicting": 0,
+          "irrelevant": 4,
+          "stale": 0,
+          "unknown": 0
+        },
+        "news_verified": 10,
+        "evidence_count": 193,
+        "report_sections": 25,
+        "ai_calls": 16,
+        "ai_cost_eur": 0.186137
+      }
+    },
+    "ADBE": {
+      "quick": {
+        "run_status": "complete",
+        "archetype": "Subscription-led application software provider",
+        "canonical_archetype": "software_saas",
+        "segmentation": {
+          "approach": "consolidated",
+          "reason": "single_business",
+          "parts": 0
+        },
+        "segments": {
+          "Digital Media": 17649.0,
+          "Digital Experience": 5864.0,
+          "Publishing And Advertising": 256.0
+        },
+        "geo_jurisdictions": [
+          [
+            "Asia Pacific",
+            0.1414,
+            "FY2025"
+          ],
+          [
+            "EMEA",
+            0.2646,
+            "FY2025"
+          ],
+          [
+            "Rest of Americas",
+            0.0669,
+            "FY2025"
+          ],
+          [
+            "United States",
+            0.5271,
+            "FY2025"
+          ]
+        ],
+        "guidance_commitments": 44,
+        "guidance_credibility": null,
+        "guidance_evaluated": 0,
+        "guidance_eligible": 29,
+        "driver_forecast": {
+          "available": true,
+          "source": "structured_guidance",
+          "first_growth": 0.1170011359,
+          "refusals": []
+        },
+        "driver_count": 3,
+        "driver_kinds": [
+          "capex",
+          "revenue",
+          "rpo"
+        ],
+        "dependencies_affecting_statements": 1,
+        "dependencies_affecting_valuation": 1,
+        "isolated_coverage": {
+          "quantified_edge_ids": [
+            "enterprise_demand_subscription_revenue"
+          ],
+          "quantified_edges_with_isolated_result": [
+            "enterprise_demand_subscription_revenue"
+          ],
+          "quantified_edges_without_isolated_result": [],
+          "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+        },
+        "news": {
+          "verified": 3,
+          "single_source": 0,
+          "discovery_only": 0,
+          "conflicting": 0,
+          "irrelevant": 0,
+          "stale": 0,
+          "unknown": 0
+        },
+        "news_verified": 3,
+        "evidence_count": 140,
+        "report_sections": 25,
+        "ai_calls": 12,
+        "ai_cost_eur": 0.013948
+      },
+      "standard": {
+        "run_status": "complete",
+        "archetype": "Subscription-oriented application software provider",
+        "canonical_archetype": "software_saas",
+        "segmentation": {
+          "approach": "consolidated",
+          "reason": "single_business",
+          "parts": 0
+        },
+        "segments": {
+          "Digital Media": 17649.0,
+          "Digital Experience": 5864.0,
+          "Publishing And Advertising": 256.0
+        },
+        "geo_jurisdictions": [
+          [
+            "Asia Pacific",
+            0.1414,
+            "FY2025"
+          ],
+          [
+            "EMEA",
+            0.2646,
+            "FY2025"
+          ],
+          [
+            "Rest of Americas",
+            0.0669,
+            "FY2025"
+          ],
+          [
+            "United States",
+            0.5271,
+            "FY2025"
+          ]
+        ],
+        "guidance_commitments": 1,
+        "guidance_credibility": null,
+        "guidance_evaluated": 0,
+        "guidance_eligible": 1,
+        "driver_forecast": {
+          "available": false,
+          "source": null,
+          "first_growth": null,
+          "refusals": [
+            [
+              "no_reconciled_two_factor_pair",
+              null
+            ],
+            [
+              "missing_forward_growth_basis",
+              null
+            ],
+            [
+              "insufficient_driver_trend_evidence",
+              "driver_trend"
+            ]
+          ]
+        },
+        "driver_count": 3,
+        "driver_kinds": [
+          "capex",
+          "revenue",
+          "rpo"
+        ],
+        "dependencies_affecting_statements": 1,
+        "dependencies_affecting_valuation": 2,
+        "isolated_coverage": {
+          "quantified_edge_ids": [
+            "enterprise_demand_revenue",
+            "rates_nonenterprise_revenue"
+          ],
+          "quantified_edges_with_isolated_result": [
+            "enterprise_demand_revenue",
+            "rates_nonenterprise_revenue"
+          ],
+          "quantified_edges_without_isolated_result": [],
+          "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+        },
+        "news": {
+          "verified": 0,
+          "single_source": 0,
+          "discovery_only": 11,
+          "conflicting": 0,
+          "irrelevant": 5,
+          "stale": 0,
+          "unknown": 0
+        },
+        "news_verified": 0,
+        "evidence_count": 181,
+        "report_sections": 25,
+        "ai_calls": 14,
+        "ai_cost_eur": 0.161557
+      },
+      "deep": {
+        "run_status": "complete",
+        "archetype": "Recurring-revenue application software provider",
+        "canonical_archetype": "software_saas",
+        "segmentation": {
+          "approach": "sum_of_the_parts",
+          "reason": "multi_segment_reconciled",
+          "parts": 2
+        },
+        "segments": {
+          "Digital Media": 17649.0,
+          "Digital Experience": 5864.0,
+          "Publishing And Advertising": 256.0
+        },
+        "geo_jurisdictions": [
+          [
+            "Asia Pacific",
+            0.1414,
+            "FY2025"
+          ],
+          [
+            "EMEA",
+            0.2646,
+            "FY2025"
+          ],
+          [
+            "Rest of Americas",
+            0.0669,
+            "FY2025"
+          ],
+          [
+            "United States",
+            0.5271,
+            "FY2025"
+          ],
+          [
+            "United States",
+            11499.0,
+            "FY2024"
+          ],
+          [
+            "United States",
+            10460.0,
+            "FY2023"
+          ]
+        ],
+        "guidance_commitments": 1,
+        "guidance_credibility": null,
+        "guidance_evaluated": 0,
+        "guidance_eligible": 1,
+        "driver_forecast": {
+          "available": false,
+          "source": null,
+          "first_growth": null,
+          "refusals": [
+            [
+              "no_reconciled_two_factor_pair",
+              null
+            ],
+            [
+              "missing_forward_growth_basis",
+              null
+            ],
+            [
+              "insufficient_driver_trend_evidence",
+              "driver_trend"
+            ]
+          ]
+        },
+        "driver_count": 3,
+        "driver_kinds": [
+          "capex",
+          "revenue",
+          "rpo",
+          "subscription_revenue"
+        ],
+        "dependencies_affecting_statements": 1,
+        "dependencies_affecting_valuation": 1,
+        "isolated_coverage": {
+          "quantified_edge_ids": [
+            "enterprise_demand_revenue"
+          ],
+          "quantified_edges_with_isolated_result": [
+            "enterprise_demand_revenue"
+          ],
+          "quantified_edges_without_isolated_result": [],
+          "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast"
+        },
+        "news": {
+          "verified": 0,
+          "single_source": 0,
+          "discovery_only": 11,
+          "conflicting": 0,
+          "irrelevant": 5,
+          "stale": 0,
+          "unknown": 0
+        },
+        "news_verified": 0,
+        "evidence_count": 189,
+        "report_sections": 25,
+        "ai_calls": 15,
+        "ai_cost_eur": 0.174065
+      }
+    }
+  },
+  "notes": [
+    "NFLX deep credibility 0.1 is unreliable: an 8.0M paid-net-additions excerpt was scored as a missed FY24 revenue target; ADBE quick guidance growth applied to TTM base produced $29.009B year-one vs $26.55B guidance midpoint; ASML €44-45B range parsed €44-44B and broadcast 34.7% for seven years."
+  ]
+}

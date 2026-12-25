@@ -242,6 +242,107 @@ def validate_assumption_bundle(  # pylint: disable=too-many-branches,too-many-st
     return {"accepted": accepted, "rejected": rejected, "warnings": warnings, "horizon": horizon}
 
 
+def _identity_propagation_exclusions(simulation: dict, company_id: str) -> dict[str, dict]:
+    """Identify derived identity-propagation contributions that would double count.
+
+    An edge is derived when its cause node is itself the effect of an upstream
+    edge (e.g. revenue -> operating_profit downstream of factor -> revenue).
+    When the upstream node's financial line is already present in this
+    simulation's statement changes, the forecast will carry that originating
+    shock into EBIT itself (revenue margin effect / expense reversal), so the
+    derived contribution must be excluded from the FCFF schedule.  When no
+    upstream statement line is present (e.g. factor -> fuel_cost driver ->
+    operating_profit), the derived edge is the only carrier and is kept.
+    """
+    impact = (simulation.get("company_impacts") or {}).get(company_id, {})
+    financial_changes = impact.get("financial_estimate_changes") or {}
+    if not financial_changes:
+        return {}
+    contributions = simulation.get("edge_contributions") or []
+    edge_info: dict[str, dict] = {}
+    periods_by_edge: dict[str, dict[int, dict]] = {}
+    for contribution in contributions:
+        edge_id = contribution.get("edge_id")
+        if not edge_id:
+            continue
+        for period_row in contribution.get("periods") or []:
+            edge_info.setdefault(edge_id, period_row)
+            periods_by_edge.setdefault(edge_id, {})[int(period_row.get("period", 0))] = period_row
+    if not edge_info:
+        return {}
+    edges_by_effect: dict[str, list[dict]] = {}
+    edge_ids_by_effect: dict[str, list[str]] = {}
+    for edge_id, info in edge_info.items():
+        if info.get("effect_id"):
+            edges_by_effect.setdefault(str(info["effect_id"]), []).append(info)
+            edge_ids_by_effect.setdefault(str(info["effect_id"]), []).append(edge_id)
+
+    def originating_cause(info: dict) -> str:
+        seen: set[str] = set()
+        current = str(info.get("cause_id") or "")
+        while current and current not in seen:
+            seen.add(current)
+            upstream = edges_by_effect.get(current) or []
+            if not upstream:
+                return current
+            current = str(min(upstream, key=lambda row: str(row.get("edge_id"))).get("cause_id") or "")
+        return current
+
+    driver_line_by_node: dict[str, str | None] = {}
+    for driver in impact.get("operating_driver_changes") or []:
+        for change in driver.get("changes") or []:
+            driver_line_by_node[str(driver.get("node_id"))] = change.get("financial_line") or driver_line_by_node.get(str(driver.get("node_id")))
+
+    exclusions: dict[str, dict] = {}
+    for edge_id in sorted(edge_info):
+        info = edge_info[edge_id]
+        cause_id = str(info.get("cause_id") or "")
+        upstream_edges = edges_by_effect.get(cause_id) or []
+        if not upstream_edges:
+            continue  # originating edge: carries its own shock, never excluded here
+        upstream_line = driver_line_by_node.get(cause_id)
+        if not upstream_line:
+            upstream_line = min(upstream_edges, key=lambda row: str(row.get("edge_id"))).get("financial_line")
+        if not upstream_line or upstream_line == info.get("financial_line"):
+            continue
+        if upstream_line not in financial_changes:
+            continue  # derived edge is the sole carrier to statements; keep it
+        upstream_periods = (financial_changes.get(upstream_line) or {}).get("periods") or []
+        if not any(abs(float(row.get("delta", 0.0))) > 1e-12 for row in upstream_periods):
+            continue
+        upstream_edge_ids = edge_ids_by_effect.get(cause_id) or []
+        if upstream_edge_ids:
+            upstream_edge_nonzero = False
+            for upstream_edge_id in upstream_edge_ids:
+                for upstream_row in (periods_by_edge.get(upstream_edge_id) or {}).values():
+                    if any(
+                        abs(float(upstream_row.get(key, 0.0) or 0.0)) > 1e-12
+                        for key in ("delta_base", "delta_low", "delta_high", "delta")
+                    ):
+                        upstream_edge_nonzero = True
+                        break
+                if upstream_edge_nonzero:
+                    break
+            if not upstream_edge_nonzero:
+                continue  # another shock moved the upstream line; this edge did not contribute
+        periods = periods_by_edge.get(edge_id, {})
+        exclusions[edge_id] = {
+            "edge_id": edge_id,
+            "cause_id": cause_id,
+            "effect_id": info.get("effect_id"),
+            "financial_line": info.get("financial_line"),
+            "upstream_financial_line": upstream_line,
+            "originating_cause_id": originating_cause(info),
+            "reason": "identity_propagation_double_count_excluded",
+            "blocked_reason": "identity_propagation_double_count_excluded",
+            "amount_excluded_year1_base": sum(float(row.get("delta_base", 0.0)) for row in periods.values()),
+            "amount_excluded_year1_low": sum(float(row.get("delta_low", row.get("delta_base", 0.0))) for row in periods.values()),
+            "amount_excluded_year1_high": sum(float(row.get("delta_high", row.get("delta_base", 0.0))) for row in periods.values()),
+            "periods_excluded": sorted(periods),
+        }
+    return exclusions
+
+
 def dependency_adjustment_schedule(
     simulation: dict,
     company_id: str,
@@ -251,11 +352,47 @@ def dependency_adjustment_schedule(
     fade_years: int = 0,
     evidence_ids_by_line: dict[str, list[str]] | None = None,
 ) -> dict:
-    """Convert quarterly M5.1 scenario simulation impacts into an annual, metric-labelled adjustment schedule."""
+    """Convert quarterly M5.1 scenario simulation impacts into an annual, metric-labelled adjustment schedule.
+
+    Identity/derived propagation contributions (e.g. revenue -> operating_profit
+    downstream of an upstream revenue edge whose line is already in the
+    schedule) are excluded per originating cause to prevent double counting in
+    FCFF; see ``_identity_propagation_exclusions``.  Direct contributions to
+    the same line are retained as the residual.
+    """
     impact = (simulation.get("company_impacts") or {}).get(company_id, {})
+    exclusions_by_edge = _identity_propagation_exclusions(simulation, company_id)
+    contributions_by_edge: dict[str, dict[int, dict]] = {}
+    for contribution in simulation.get("edge_contributions") or []:
+        edge_id = contribution.get("edge_id")
+        if edge_id in exclusions_by_edge:
+            contributions_by_edge[edge_id] = {int(row.get("period", 0)): row for row in contribution.get("periods") or []}
+    exclusions_by_line: dict[str, list[dict]] = {}
+    for exclusion in exclusions_by_edge.values():
+        exclusions_by_line.setdefault(str(exclusion.get("financial_line")), []).append(exclusion)
     lines = {}
+    dropped_identity_lines: list[str] = []
     for line, payload in (impact.get("financial_estimate_changes") or {}).items():
-        periods = payload.get("periods", [])
+        raw_periods = payload.get("periods", [])
+        periods = [dict(row) for row in raw_periods]
+        line_exclusions = exclusions_by_line.get(line) or []
+        if line_exclusions:
+            by_period = {int(row.get("period", 0)): row for row in periods}
+            for exclusion in line_exclusions:
+                for period, contribution_row in contributions_by_edge.get(str(exclusion["edge_id"]), {}).items():
+                    target = by_period.get(period)
+                    if target is None:
+                        continue
+                    original_delta = float(target.get("delta", 0.0))
+                    target["delta"] = original_delta - float(contribution_row.get("delta_base", 0.0))
+                    target["low"] = float(target.get("low", original_delta)) - float(
+                        contribution_row.get("delta_low", contribution_row.get("delta_base", 0.0))
+                    )
+                    target["high"] = float(target.get("high", original_delta)) - float(
+                        contribution_row.get("delta_high", contribution_row.get("delta_base", 0.0))
+                    )
+                    if target.get("baseline") is not None:
+                        target["baseline_after"] = float(target["baseline"]) + float(target["delta"])
         annual_year1 = sum(float(row.get("delta", 0.0)) for row in periods)
         low_year1 = sum(float(row.get("low", row.get("delta", 0.0))) for row in periods)
         high_year1 = sum(float(row.get("high", row.get("delta", 0.0))) for row in periods)
@@ -272,9 +409,14 @@ def dependency_adjustment_schedule(
             values.append(annual_year1 * factor)
             low_values.append(low_year1 * factor)
             high_values.append(high_year1 * factor)
+        if line_exclusions and abs(annual_year1) <= 1e-12 and abs(low_year1) <= 1e-12 and abs(high_year1) <= 1e-12:
+            # Line consisted solely of identity-propagation contributions whose
+            # originating shock is already carried by the upstream line.
+            dropped_identity_lines.append(line)
+            continue
         metric = classify_metric(line)
         basis = tax_basis(line)
-        lines[line] = {
+        line_record = {
             "financial_line": line,
             "metric_class": metric,
             "tax_basis": basis,
@@ -288,6 +430,12 @@ def dependency_adjustment_schedule(
             "fade_years": fade_years,
             "schedule_basis": "explicit scenario persistence/fade assumption applied to four-quarter simulated annual delta",
         }
+        if line_exclusions:
+            line_record["identity_propagation_excluded_edge_ids"] = sorted(str(item["edge_id"]) for item in line_exclusions)
+            line_record["identity_propagation_excluded_amount_year1"] = sum(
+                abs(float(item.get("amount_excluded_year1_base") or 0.0)) for item in line_exclusions
+            )
+        lines[line] = line_record
     qualitative = []
     for item in impact.get("qualitative_dependencies", []):
         qualitative.append(
@@ -301,7 +449,7 @@ def dependency_adjustment_schedule(
                 "note": "Qualitative dependency carried as a valuation warning/risk; no numeric coefficient applied.",
             }
         )
-    return {
+    schedule = {
         "company_id": company_id,
         "lines": lines,
         "qualitative": qualitative,
@@ -309,6 +457,13 @@ def dependency_adjustment_schedule(
         "extrapolation_events": simulation.get("extrapolation_events", []),
         "empirical_model_usage": simulation.get("empirical_model_usage", []),
     }
+    if exclusions_by_edge:
+        schedule["identity_propagation_exclusions"] = [
+            {**exclusions_by_edge[edge_id], "line_dropped": exclusions_by_edge[edge_id].get("financial_line") in dropped_identity_lines}
+            for edge_id in sorted(exclusions_by_edge)
+        ]
+        schedule["dropped_identity_propagation_lines"] = sorted(dropped_identity_lines)
+    return schedule
 
 
 def build_fcff_forecast(  # pylint: disable=too-many-locals,too-many-statements

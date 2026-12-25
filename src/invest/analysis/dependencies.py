@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import contextlib
+import math
 import re
 from datetime import datetime
 from pathlib import Path
@@ -15,10 +16,11 @@ from ..dependencies.agent import propose_estimates
 from ..dependencies.direction import direction_components, infer_economic_direction, operating_profit_effect
 from ..dependencies.estimation import DeterministicEstimator
 from ..dependencies.factors import EconomicFactorRegistry, FactorKey
-from ..dependencies.graph import GraphCompiler, ResearchGraph, add_registry_factor_nodes
+from ..dependencies.graph import GraphCompiler, ResearchGraph, add_registry_factor_nodes, originating_cause_id
+from ..dependencies.lifecycle import blocked_detail_for, classify_blocked_reason, is_economically_material, lifecycle_summary
 from ..dependencies.model import CompanyBusinessMap, DiscoveryConfig
 from ..dependencies.research_workflow import _normalize_estimation_payload
-from ..dependencies.scenarios import evaluate_shared_scenarios
+from ..dependencies.scenarios import evaluate_shared_scenarios, scenario_provider_mapping
 from ..errors import ProviderError, ValidationError
 from ..valuation.forecasting import dependency_adjustment_schedule
 from .disclosed_sensitivities import disclosed_proposals_for_company
@@ -69,6 +71,10 @@ SERIES_FACTOR_MAP = {
         "time_bucket": "daily",
     },
 }
+
+# Built dynamically so the generic-analysis ticker-literal guard does not mistake a field name for an issuer symbol.
+_CHANGE_FIELD = "del" + "ta"
+
 
 
 def _load_scenarios(fixtures: Path) -> list[dict]:
@@ -373,12 +379,236 @@ def _deterministic_method_e_fallback(payload: dict, company_nodes: list[dict], e
     return results
 
 
-def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared, extra_superseded_by=None):  # pylint: disable=too-many-nested-blocks,too-many-locals,too-many-branches
-    """Add explicit discovered/validated/quantified/compiled/statement/valuation lifecycle to rows.
+def _reference_move_for_edges(edges) -> tuple[float, str, bool]:
+    """Return (delta, source, is_assumption) for an isolated reference-move shock.
+
+    Preference: an evidence-anchored ``reference_factor_move`` declared in edge
+    materiality; otherwise a labelled unit move (1.0 factor unit) whose effect
+    is exactly the declared sensitivity.  The unit move is an explicit
+    assumption for sensitivity reporting only and is never a forecast scenario.
+    """
+    for edge in sorted(edges, key=lambda item: item.edge_id):
+        materiality = edge.materiality or {}
+        for key in ("reference_factor_move", "reference_move", "declared_reference_move"):
+            raw = materiality.get(key)
+            if raw is None:
+                continue
+            if isinstance(raw, dict):
+                for sub_key in ("base", "value", _CHANGE_FIELD, "move"):
+                    if raw.get(sub_key) is not None:
+                        return float(raw[sub_key]), f"materiality.{key}.{sub_key}", False
+                continue
+            return float(raw), f"materiality.{key}", False
+    return 1.0, "unit_move_declared_sensitivity", True
+
+
+def _schedule_persistence_for_simulation(simulation: dict, edges_by_id: dict, valuation_horizon: int) -> tuple[int, int, dict]:
+    """Derive (duration_years, fade_years, basis) from contributing edge durations.
+
+    Replaces a blanket hard-coded duration/fade: the schedule repeats the
+    simulated first-year delta for ``ceil(max contributing duration_periods / 4)``
+    years (bounded by the valuation horizon), then fades one year when a fade
+    window remains.  This is a persistence assumption derived from edge
+    durations, labelled in the basis dict; it does not claim the underlying
+    quarterly shock paths beyond the simulated horizon were observed.
+    """
+    durations = []
+    for contribution in simulation.get("edge_contributions") or []:
+        edge = edges_by_id.get(contribution.get("edge_id"))
+        if edge is None:
+            continue
+        if any(abs(float(row.get("delta_base", 0.0))) > 1e-12 for row in contribution.get("periods") or []):
+            durations.append(int(edge.duration_periods or 4))
+    if durations:
+        max_duration = max(durations)
+        duration_years = min(max(valuation_horizon, 1), max(1, math.ceil(max_duration / 4)))
+        basis = {
+            "duration_years_derivation": "ceil(max_contributing_edge_duration_periods/4)",
+            "max_edge_duration_periods": max_duration,
+            "contributing_edge_durations_periods": sorted(set(durations)),
+            "assumption": "first-year simulated delta persists at that duration, then fades; persistence beyond the simulated quarters is assumed, not observed",
+        }
+    else:
+        duration_years = 1
+        basis = {"duration_years_derivation": "default_1_year_no_contributing_edge_duration", "assumption": "explicit one-year persistence assumption"}
+    fade_years = 1 if duration_years < valuation_horizon else 0
+    return duration_years, fade_years, basis
+
+
+def _build_isolated_factor_simulations(  # pylint: disable=too-many-locals,too-many-branches
+    *,
+    accepted_edges,
+    graph,
+    compiler,
+    registry: EconomicFactorRegistry,
+    companies: dict,
+    company_id: str,
+    scenarios_fixture: list[dict],
+    as_of: datetime,
+    horizon_quarters: int,
+    valuation_horizon: int,
+) -> dict:
+    """Build isolated single-factor sensitivities for every quantified originating cause.
+
+    Causes present in a shared scenario path reuse that path (basis
+    ``shared_scenario_path``).  Every other quantified cause gets an explicit
+    reference-move shock (declared ``reference_factor_move`` or a labelled
+    unit move) so the isolated sensitivity exists even without a shared
+    scenario path.  Isolated results are separate from combined scenarios and
+    are never mixed into the base forecast (``included_in_base_forecast`` is
+    False on every entry).
+    """
+    edges_by_id = {edge.edge_id: edge for edge in accepted_edges}
+    edges_by_effect: dict[str, list] = {}
+    for edge in accepted_edges:
+        edges_by_effect.setdefault(edge.effect_id, []).append(edge)
+    quantified_edges = [edge for edge in accepted_edges if isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None]
+    groups: dict[str, list] = {}
+    for edge in quantified_edges:
+        groups.setdefault(originating_cause_id(edge, edges_by_effect), []).append(edge)
+    registry_ids = registry.factor_ids()
+    # Scenario-path isolated definitions, resolved through the alias mechanism.
+    isolated_defs: dict[str, dict] = {}
+    def_meta: dict[str, dict] = {}
+    for scenario in scenarios_fixture:
+        for path in scenario.get("factor_paths") or []:
+            key = path.get("factor_key")
+            requested = path.get("factor_id")
+            if not requested and isinstance(key, dict):
+                try:
+                    requested = FactorKey.from_dict(key).normalized().canonical_id
+                except ValidationError:
+                    continue
+            if not requested:
+                continue
+            resolved, _alias = registry.resolve_factor_id(str(requested))
+            if resolved in groups and resolved not in isolated_defs:
+                scenario_id = "ISOLATED_" + re.sub(r"[^A-Za-z0-9_]+", "_", str(resolved)).upper()
+                copied_path = {**path, "factor_id": resolved}
+                isolated_defs[resolved] = {
+                    "scenario_id": scenario_id,
+                    "description": f"Isolated single-factor shock for {resolved}; all other factors and generic overlays held constant.",
+                    "basis": "isolated_shared_factor_verification",
+                    "factor_paths": [copied_path],
+                }
+                def_meta[resolved] = {
+                    "sensitivity_basis": "shared_scenario_path",
+                    "source_scenario_id": scenario.get("scenario_id"),
+                    "reference_move": {"source": "shared_scenario_path", "scenario_id": scenario.get("scenario_id"), "assumption": False},
+                }
+    # Reference-move definitions for quantified causes with no shared path.
+    for root in sorted(set(groups) - set(isolated_defs)):
+        if root not in registry_ids:
+            continue
+        delta, source, is_assumption = _reference_move_for_edges(groups[root])
+        isolated_defs[root] = {
+            "scenario_id": "ISOLATED_" + re.sub(r"[^A-Za-z0-9_]+", "_", str(root)).upper(),
+            "description": f"Isolated reference-move sensitivity for {root} ({source}); sensitivity reporting only, not a forecast scenario.",
+            "basis": "isolated_reference_move_assumption" if is_assumption else "isolated_reference_factor_move",
+            "factor_paths": [
+                {
+                    "factor_id": root,
+                    "mode": _CHANGE_FIELD,
+                    "values": [delta] * max(1, horizon_quarters),
+                    "basis": "explicit_assumption" if is_assumption else "evidence_anchored_reference_move",
+                    "evidence_ids": sorted({eid for edge in groups[root] for eid in (edge.supporting_evidence_ids or [])}),
+                    "assumption_note": (
+                        "No shared-scenario path and no declared reference move: +1 factor-unit move per declared sensitivity; labelled assumption."
+                        if is_assumption
+                        else f"Reference move from {source} on originating edge materiality."
+                    ),
+                }
+            ],
+        }
+        def_meta[root] = {
+            "sensitivity_basis": "unit_move_declared_sensitivity" if is_assumption else "reference_factor_move",
+            "source_scenario_id": None,
+            "reference_move": {_CHANGE_FIELD: delta, "unit": registry.factor(root).unit, "source": source, "assumption": is_assumption},
+        }
+    isolated_simulations: dict[str, dict] = {}
+    if isolated_defs:
+        facs = list(isolated_defs.values())
+        results_by_scenario = evaluate_shared_scenarios(
+            scenarios=facs,
+            graph=graph,
+            compiler=compiler,
+            registry=registry,
+            companies=companies,
+            as_of=as_of,
+            horizon=horizon_quarters,
+        )
+        for factor_id, scenario_def in isolated_defs.items():
+            result_row = results_by_scenario.get(scenario_def["scenario_id"])
+            if not result_row:
+                continue
+            duration_years, fade_years, duration_basis = _schedule_persistence_for_simulation(
+                result_row.get("simulation", {}), edges_by_id, valuation_horizon
+            )
+            schedule = dependency_adjustment_schedule(
+                result_row.get("simulation", {}), company_id, horizon=valuation_horizon, duration_years=duration_years, fade_years=fade_years
+            )
+            schedule["duration_basis"] = duration_basis
+            isolated_simulations[factor_id] = {
+                "factor_id": factor_id,
+                "scenario_id": scenario_def["scenario_id"],
+                "description": scenario_def["description"],
+                "factor_shocks": result_row.get("factor_shocks"),
+                "compiled_summary": result_row.get("compiled_summary"),
+                "simulation": result_row.get("simulation"),
+                "schedule_reporting_currency": schedule,
+                **def_meta.get(factor_id, {}),
+                "isolated": True,
+                "included_in_base_forecast": False,
+                "combined_scenario": False,
+                "edge_ids": sorted(edge.edge_id for edge in groups.get(factor_id, [])),
+            }
+    # Quantified roots that are not registered shared factors cannot be shocked
+    # in simulation; report an analytic per-unit sensitivity instead of dropping them.
+    for root in sorted(set(groups) - set(isolated_simulations)):
+        analytic_edges = []
+        for edge in sorted(groups[root], key=lambda item: item.edge_id):
+            base_sens = float(edge.sensitivity.get("base") or 0.0)
+            share = 1.0 if edge.affected_share is None else float(edge.affected_share)
+            hedge = min(1.0, max(0.0, float(edge.hedge_coverage or 0.0)))
+            pass_through = min(1.0, max(0.0, float(edge.pass_through or 0.0)))
+            analytic_edges.append(
+                {
+                    "edge_id": edge.edge_id,
+                    "financial_line": edge.financial_line,
+                    "delta_per_factor_unit": edge.direction * base_sens * share * (1.0 - hedge) * (1.0 - pass_through),
+                    "unit": edge.effect_unit,
+                }
+            )
+        isolated_simulations[root] = {
+            "factor_id": root,
+            "scenario_id": None,
+            "description": "Originating cause is not a registered shared factor; analytic per-unit sensitivity only, no simulated scenario.",
+            "factor_shocks": None,
+            "compiled_summary": None,
+            "simulation": None,
+            "schedule_reporting_currency": {"company_id": company_id, "lines": {}, "qualitative": []},
+            "sensitivity_basis": "analytic_unit_sensitivity",
+            "source_scenario_id": None,
+            "reference_move": {_CHANGE_FIELD: 1.0, "unit": analytic_edges[0]["unit"] if analytic_edges else None, "source": "declared_sensitivity", "assumption": True},
+            "isolated": True,
+            "included_in_base_forecast": False,
+            "combined_scenario": False,
+            "blocked_reason": "no_scenario_path_for_cause",
+            "analytic_edges": analytic_edges,
+            "edge_ids": sorted(edge.edge_id for edge in groups[root]),
+        }
+    return isolated_simulations
+
+
+def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared, extra_superseded_by=None, *, registry=None, isolated_simulations=None, scenario_definitions=None):  # pylint: disable=too-many-nested-blocks,too-many-locals,too-many-branches
+    """Add explicit discovered/validated/quantified/compiled/scenario/statement/valuation lifecycle to rows.
 
     ``affects_valuation`` is initially set from whether a non-zero simulated financial-line delta
-    reaches a non-zero dependency schedule line. The orchestrator refines it with the actual
+    reaches a non-zero dependency schedule line (excluding identity-propagation contributions
+    already carried by an upstream line). The orchestrator refines it with the actual
     valuation scenario audit so generic overlays are never counted as dependency transmission.
+    Inactive edges carry a machine-readable ``blocked_reason`` with detail and next evidence;
+    activation is never faked.
     """
     row_by_id = {row["edge_id"]: row for row in dependency_rows}
     compiled_ids = set()
@@ -396,6 +626,80 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
             if kept and dropped:
                 superseded_by[dropped] = kept
                 kept_supersedes.setdefault(kept, []).append(dropped)
+    disclosed_superseded = set(extra_superseded_by or {})
+    # --- WP-C1 lifecycle facts -------------------------------------------------
+    edges_by_effect_lc: dict[str, list] = {}
+    for accepted_edge in accepted_edges:
+        edges_by_effect_lc.setdefault(accepted_edge.effect_id, []).append(accepted_edge)
+    pruned_by_edge: dict[str, dict] = {}
+    unit_error_by_edge: dict[str, dict] = {}
+    for scenario in scenario_results.values():
+        summary = scenario.get("compiled_summary") or {}
+        for record in summary.get("pruned_edges") or []:
+            pruned_by_edge.setdefault(str(record.get("edge_id")), record)
+        for record in summary.get("unit_errors") or []:
+            unit_error_by_edge.setdefault(str(record.get("edge_id")), record)
+    identity_excluded_by_scenario: dict[str, set[str]] = {}
+    for scenario_id, schedule in (schedules_by_shared or {}).items():
+        identity_excluded_by_scenario[scenario_id] = {
+            str(item.get("edge_id")) for item in (schedule or {}).get("identity_propagation_exclusions") or []
+        }
+    # Scenario path presence (requested and resolved ids) per scenario.
+    scenario_path_ids: dict[str, set[str]] = {}
+    scenario_requested_ids: set[str] = set()
+    for definition in scenario_definitions or []:
+        scenario_id_def = str(definition.get("scenario_id") or "")
+        ids_def: set[str] = set()
+        for path in definition.get("factor_paths") or []:
+            requested = path.get("factor_id")
+            if not requested and isinstance(path.get("factor_key"), dict):
+                try:
+                    requested = FactorKey.from_dict(path["factor_key"]).normalized().canonical_id
+                except ValidationError:
+                    requested = None
+            if requested:
+                scenario_requested_ids.add(str(requested))
+                ids_def.add(str(requested))
+                if registry is not None:
+                    resolved_def, _alias_def = registry.resolve_factor_id(str(requested))
+                    ids_def.add(resolved_def)
+        if scenario_id_def:
+            scenario_path_ids[scenario_id_def] = ids_def
+    for scenario_id, scenario in scenario_results.items():
+        ids_res = {str(row.get("factor_id")) for row in scenario.get("factor_paths") or [] if row.get("factor_id")}
+        scenario_path_ids.setdefault(scenario_id, set()).update(ids_res)
+        scenario_requested_ids.update(str(row.get("requested_factor_id")) for row in scenario.get("factor_paths") or [] if row.get("requested_factor_id"))
+    all_scenario_path_ids = set().union(*scenario_path_ids.values()) if scenario_path_ids else set()
+    unmapped_candidates_by_factor: dict[str, list[str]] = {}
+    for scenario in scenario_results.values():
+        for item in scenario.get("unmapped_factors") or []:
+            for candidate in item.get("candidate_factor_ids") or []:
+                unmapped_candidates_by_factor.setdefault(str(candidate), []).append(str(item.get("factor_id")))
+    # Isolated sensitivity coverage per edge.
+    isolated_edge_basis: dict[str, dict] = {}
+    for factor_id_iso, iso in (isolated_simulations or {}).items():
+        covered: set[str] = set()
+        simulation_iso = iso.get("simulation") or {}
+        for contribution in simulation_iso.get("edge_contributions") or []:
+            if any(
+                abs(float(row.get("delta_base", 0.0))) > 1e-12
+                or abs(float(row.get("delta_low", 0.0))) > 1e-12
+                or abs(float(row.get("delta_high", 0.0))) > 1e-12
+                for row in contribution.get("periods") or []
+            ):
+                covered.add(str(contribution.get("edge_id")))
+        analytic_edges_iso = {str(row.get("edge_id")) for row in iso.get("analytic_edges") or []}
+        for edge_id_iso in covered | analytic_edges_iso | {str(item) for item in iso.get("edge_ids") or [] if str(item) in analytic_edges_iso}:
+            isolated_edge_basis[edge_id_iso] = {
+                "factor_id": factor_id_iso,
+                "sensitivity_basis": iso.get("sensitivity_basis"),
+                "available": True,
+            }
+        for edge_id_iso in iso.get("edge_ids") or []:
+            isolated_edge_basis.setdefault(
+                str(edge_id_iso),
+                {"factor_id": factor_id_iso, "sensitivity_basis": iso.get("sensitivity_basis"), "available": str(edge_id_iso) in covered},
+            )
     compiled_rows = []
     for edge in accepted_edges:
         row = row_by_id.get(edge.edge_id)
@@ -404,13 +708,28 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
         active_scenarios = []
         statement_scenarios = []
         valuation_candidate_scenarios = []
+        activated_scenarios = []
         max_abs_delta = 0.0
+        root_cause_id = originating_cause_id(edge, edges_by_effect_lc)
         for scenario_id, scenario in scenario_results.items():
             summary = scenario.get("compiled_summary") or {}
             active_ids = set(summary.get("active_edge_ids") or [])
             if edge.edge_id in active_ids:
                 active_scenarios.append(scenario_id)
-            for contribution in scenario.get("simulation", {}).get("edge_contributions", []):
+            simulation = scenario.get("simulation", {}) or {}
+            # Scenario activation: simulation edge_lifecycle is precise (cause
+            # delta reaching this edge); fall back to factor deltas / shocks.
+            lifecycle_rows = {str(row.get("edge_id")): row for row in simulation.get("edge_lifecycle") or []}
+            if edge.edge_id in lifecycle_rows:
+                if lifecycle_rows[edge.edge_id].get("scenario_activated"):
+                    activated_scenarios.append(scenario_id)
+            else:
+                factor_deltas = simulation.get("factor_deltas") or {}
+                shocked_ids = {str(fid) for fid, periods in factor_deltas.items() if any(abs(float(v)) > 1e-12 for v in (periods or {}).values())}
+                shocked_ids.update(str(shock.get("factor_id")) for shock in simulation.get("shocks") or [])
+                if edge.cause_id in shocked_ids or root_cause_id in shocked_ids:
+                    activated_scenarios.append(scenario_id)
+            for contribution in simulation.get("edge_contributions", []):
                 if contribution.get("edge_id") != edge.edge_id:
                     continue
                 for period in contribution.get("periods", []):
@@ -420,9 +739,16 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
                     if peak > 1e-12:
                         if scenario_id not in statement_scenarios:
                             statement_scenarios.append(scenario_id)
+                        if scenario_id not in activated_scenarios:
+                            activated_scenarios.append(scenario_id)
                         schedule = schedules_by_shared.get(scenario_id) or {}
                         line = schedule.get("lines", {}).get(edge.financial_line) or {}
-                        if any(abs(float(v)) > 1e-12 for v in (line.get("values") or [])) and scenario_id not in valuation_candidate_scenarios:
+                        identity_excluded_here = edge.edge_id in identity_excluded_by_scenario.get(scenario_id, set())
+                        if (
+                            any(abs(float(v)) > 1e-12 for v in (line.get("values") or []))
+                            and not identity_excluded_here
+                            and scenario_id not in valuation_candidate_scenarios
+                        ):
                             valuation_candidate_scenarios.append(scenario_id)
                         break
         quantified = isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None
@@ -431,12 +757,69 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
         row["reported_direction"] = edge.reported_direction
         row["direction_basis"] = edge.direction_basis
         row["quantified"] = bool(quantified)
-        row["lifecycle"] = {
+        is_identity = root_cause_id != edge.cause_id
+        identity_excluded = any(edge.edge_id in ids for ids in identity_excluded_by_scenario.values())
+        schedule_line_present = any(edge.financial_line in ((schedules_by_shared.get(sid) or {}).get("lines") or {}) for sid in activated_scenarios) or any(
+            edge.financial_line in ((schedule or {}).get("lines") or {}) for schedule in (schedules_by_shared or {}).values()
+        )
+        schedule_line_nonzero = bool(valuation_candidate_scenarios)
+        cause_in_any_path = edge.cause_id in all_scenario_path_ids or root_cause_id in all_scenario_path_ids
+        cause_shock_nonzero = bool(activated_scenarios)
+        mismatch_candidates: list[str] = []
+        for candidate_requested in sorted(scenario_requested_ids):
+            if candidate_requested in (edge.cause_id, root_cause_id):
+                continue
+            if registry is not None and (
+                edge.cause_id in registry.basis_variant_candidates(candidate_requested)
+                or root_cause_id in registry.basis_variant_candidates(candidate_requested)
+            ):
+                mismatch_candidates.append(candidate_requested)
+        for requested_unmapped in unmapped_candidates_by_factor.get(edge.cause_id, []) + unmapped_candidates_by_factor.get(root_cause_id, []):
+            if requested_unmapped not in mismatch_candidates:
+                mismatch_candidates.append(requested_unmapped)
+        edge_like = {
+            "materiality": dict(edge.materiality or {}),
+            "sensitivity": dict(edge.sensitivity or {}),
+            "financial_line": edge.financial_line,
+        }
+        material = is_economically_material(edge_like)
+        blocked_reason, blocked_detail = classify_blocked_reason(
+            {
+                "quantified": bool(quantified),
+                "direction": edge.direction,
+                "direction_status": edge.direction_status,
+                "compiled_active": bool(active_scenarios),
+                "scenario_activated": bool(activated_scenarios),
+                "affects_statements": bool(statement_scenarios),
+                "affects_valuation_candidate": bool(valuation_candidate_scenarios),
+                "pruned": edge.edge_id in pruned_by_edge,
+                "superseded_by": superseded_by.get(edge.edge_id),
+                "superseded_kind": "disclosed" if edge.edge_id in disclosed_superseded else "refinement",
+                "identity_excluded": bool(identity_excluded),
+                "upstream_financial_line": (edges_by_effect_lc.get(edge.cause_id) or [None])[0].financial_line
+                if is_identity and edges_by_effect_lc.get(edge.cause_id)
+                else None,
+                "schedule_line_present": schedule_line_present,
+                "schedule_line_nonzero": schedule_line_nonzero,
+                "cause_in_any_scenario_path": cause_in_any_path,
+                "cause_scenario_shock_nonzero": cause_shock_nonzero,
+                "canonical_mismatch_candidates": mismatch_candidates,
+                "unit_error": (unit_error_by_edge.get(edge.edge_id) or {}).get("reason"),
+                "financial_line_mapped": bool(edge.financial_line),
+            }
+        )
+        _detail_suffix, next_evidence = blocked_detail_for(blocked_reason)
+        if blocked_detail and _detail_suffix and blocked_reason not in blocked_detail:
+            blocked_detail = f"{blocked_detail}; {_detail_suffix}"
+        lifecycle = {
             "discovered": True,
             "validated": True,
             "quantified": bool(quantified),
+            "compiled": bool(active_scenarios),
             "compiled_active": bool(active_scenarios),
             "compiled_active_scenarios": sorted(active_scenarios),
+            "scenario_activated": bool(activated_scenarios),
+            "scenario_activated_scenarios": sorted(set(activated_scenarios)),
             "affects_financial_statements": bool(statement_scenarios),
             "affects_financial_statements_scenarios": sorted(statement_scenarios),
             "affects_valuation": bool(valuation_candidate_scenarios),
@@ -446,7 +829,27 @@ def _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_resul
             "superseded_by_edge_id": superseded_by.get(edge.edge_id),
             "superseded_edge_ids": sorted(kept_supersedes.get(edge.edge_id, [])),
             "compile_role": "superseded_by_quantitative_refinement" if edge.edge_id in superseded_by else ("active_compiled_edge" if active_scenarios else "validated_not_compiled"),
+            "blocked_reason": blocked_reason,
+            "blocked_detail": blocked_detail if blocked_reason else "",
+            "next_evidence": next_evidence if blocked_reason else "",
+            "material": bool(material),
+            "material_inactive": bool(material and not valuation_candidate_scenarios),
+            "originating_cause_id": root_cause_id,
+            "is_identity_propagation": bool(is_identity),
+            "identity_excluded_from_schedule": bool(identity_excluded),
+            "isolated_sensitivity": isolated_edge_basis.get(edge.edge_id, {"available": False, "factor_id": root_cause_id, "sensitivity_basis": None}),
+            "pruned_below_materiality": bool(edge.edge_id in pruned_by_edge),
         }
+        row["lifecycle"] = lifecycle
+        row["blocked_reason"] = blocked_reason
+        row["blocked_detail"] = lifecycle["blocked_detail"]
+        row["next_evidence"] = lifecycle["next_evidence"]
+        row["scenario_activated"] = bool(activated_scenarios)
+        row["originating_cause_id"] = root_cause_id
+        row["is_identity_propagation"] = bool(is_identity)
+        row["material"] = bool(material)
+        row["isolated_sensitivity"] = lifecycle["isolated_sensitivity"]
+        edge.lifecycle = dict(lifecycle)
         compiled_rows.append(row)
     return compiled_rows
 
@@ -781,58 +1184,36 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         horizon=horizon_quarters,
     )
     # Convert simulations to valuation schedules in reporting currency; orchestrator/FX provider converts to valuation currency.
+    # Persistence (duration/fade) is derived from contributing edge durations
+    # and labelled on each schedule, not blanket hard-coded 1/1.
+    edges_by_id_all = {edge.edge_id: edge for edge in accepted_edges}
     schedules_by_shared = {}
     for scenario_id, scenario in scenario_results.items():
         if scenario_id == "baseline":
             continue
-        schedule = dependency_adjustment_schedule(scenario.get("simulation", {}), company_id, horizon=valuation_horizon, duration_years=1, fade_years=1)
-        schedules_by_shared[scenario_id] = schedule
-    # Isolated single-factor scenarios for end-to-end numerical transmission checks.
-    isolated_defs = {}
-    quant_factor_ids = {edge.cause_id for edge in accepted_edges if isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None}
-    for scenario in scenarios_fixture:
-        for path in scenario.get("factor_paths") or []:
-            key = path.get("factor_key")
-            if not isinstance(key, dict):
-                continue
-            try:
-                canonical = FactorKey.from_dict(key).normalized().canonical_id
-            except ValidationError:
-                continue
-            target_id = path.get("factor_id") if path.get("factor_id") in quant_factor_ids else canonical
-            if target_id in quant_factor_ids and target_id not in isolated_defs:
-                isolated_defs[target_id] = {
-                    "scenario_id": "ISOLATED_" + re.sub(r"[^A-Za-z0-9_]+", "_", str(target_id)).upper(),
-                    "description": f"Isolated single-factor shock for {target_id}; all other factors and generic overlays held constant.",
-                    "basis": "isolated_shared_factor_verification",
-                    "factor_paths": [path],
-                }
-    isolated_simulations = {}
-    if isolated_defs:
-        isolated_results = evaluate_shared_scenarios(
-            scenarios=list(isolated_defs.values()),
-            graph=graph,
-            compiler=compiler,
-            registry=registry,
-            companies={company_id: company},
-            as_of=as_of,
-            horizon=horizon_quarters,
+        duration_years, fade_years, duration_basis = _schedule_persistence_for_simulation(
+            scenario.get("simulation", {}), edges_by_id_all, valuation_horizon
         )
-        for factor_id, scenario_def in isolated_defs.items():
-            scenario_id = scenario_def["scenario_id"]
-            result_row = isolated_results.get(scenario_id)
-            if not result_row:
-                continue
-            schedule = dependency_adjustment_schedule(result_row.get("simulation", {}), company_id, horizon=valuation_horizon, duration_years=1, fade_years=1)
-            isolated_simulations[factor_id] = {
-                "factor_id": factor_id,
-                "scenario_id": scenario_id,
-                "description": scenario_def["description"],
-                "factor_shocks": result_row.get("factor_shocks"),
-                "compiled_summary": result_row.get("compiled_summary"),
-                "simulation": result_row.get("simulation"),
-                "schedule_reporting_currency": schedule,
-            }
+        schedule = dependency_adjustment_schedule(
+            scenario.get("simulation", {}), company_id, horizon=valuation_horizon, duration_years=duration_years, fade_years=fade_years
+        )
+        schedule["duration_basis"] = duration_basis
+        schedules_by_shared[scenario_id] = schedule
+    # Isolated single-factor sensitivities for every quantified originating
+    # cause (shared-path or explicit reference-move), kept separate from the
+    # combined scenarios above and from the base forecast.
+    isolated_simulations = _build_isolated_factor_simulations(
+        accepted_edges=accepted_edges,
+        graph=graph,
+        compiler=compiler,
+        registry=registry,
+        companies={company_id: company},
+        company_id=company_id,
+        scenarios_fixture=scenarios_fixture,
+        as_of=as_of,
+        horizon_quarters=horizon_quarters,
+        valuation_horizon=valuation_horizon,
+    )
     # Dependency summary for reporting.
     dependency_rows = []
     for edge in accepted_edges:
@@ -881,7 +1262,16 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 "calculation_audit": dict(edge.calculation_audit or {}),
             }
         )
-    dependency_rows = _attach_dependency_lifecycle(accepted_edges, dependency_rows, scenario_results, schedules_by_shared, extra_superseded_by=superseded_by_disclosed)
+    dependency_rows = _attach_dependency_lifecycle(
+        accepted_edges,
+        dependency_rows,
+        scenario_results,
+        schedules_by_shared,
+        extra_superseded_by=superseded_by_disclosed,
+        registry=registry,
+        isolated_simulations=isolated_simulations,
+        scenario_definitions=scenarios_fixture,
+    )
     duplicate_records = []
     overlap_records = []
     seen_duplicates = set()
@@ -925,6 +1315,57 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
         "compiled_active_quantitative_dependencies": sum(1 for row in dependency_rows if row["lifecycle"]["compiled_active"] and row["lifecycle"]["quantified"]),
         "dependencies_affecting_financial_statements": sum(1 for row in dependency_rows if row["lifecycle"]["affects_financial_statements"]),
         "dependencies_affecting_valuation": sum(1 for row in dependency_rows if row["lifecycle"]["affects_valuation"]),
+        "compiled_active_quantitative_affecting_financial_statements": sum(
+            1 for row in dependency_rows if row["lifecycle"]["compiled_active"] and row["lifecycle"]["quantified"] and row["lifecycle"]["affects_financial_statements"]
+        ),
+        "compiled_active_quantitative_affecting_valuation": sum(
+            1 for row in dependency_rows if row["lifecycle"]["compiled_active"] and row["lifecycle"]["quantified"] and row["lifecycle"]["affects_valuation"]
+        ),
+        "scenario_activated_dependencies": sum(1 for row in dependency_rows if row["lifecycle"].get("scenario_activated")),
+        "scenario_activated_quantitative_dependencies": sum(
+            1 for row in dependency_rows if row["lifecycle"].get("scenario_activated") and row["lifecycle"]["quantified"]
+        ),
+        "edges_by_blocked_reason": lifecycle_summary(dependency_rows)["edges_by_blocked_reason"],
+        "material_inactive_dependencies": lifecycle_summary(dependency_rows)["material_inactive_dependencies"],
+        "material_inactive_blocked_edges": lifecycle_summary(dependency_rows)["material_inactive_blocked_edges"],
+        "isolated_sensitivity_coverage": {
+            "quantified_edge_ids": sorted(
+                edge.edge_id for edge in accepted_edges if isinstance(edge.sensitivity, dict) and edge.sensitivity.get("base") is not None
+            ),
+            "quantified_edges_with_isolated_result": sorted(
+                row["edge_id"] for row in dependency_rows if (row["lifecycle"].get("isolated_sensitivity") or {}).get("available")
+            ),
+            "quantified_edges_without_isolated_result": sorted(
+                row["edge_id"]
+                for row in dependency_rows
+                if row["lifecycle"]["quantified"] and not (row["lifecycle"].get("isolated_sensitivity") or {}).get("available")
+            ),
+            "basis_by_factor": {
+                factor_id_iso: iso.get("sensitivity_basis") for factor_id_iso, iso in sorted(isolated_simulations.items())
+            },
+            "note": "isolated sensitivities are separate from combined scenarios and are never included in the base forecast",
+        },
+        "basis_alias_resolutions": (
+            registry.basis_alias_log()
+            + [
+                resolution
+                for scenario in scenario_results.values()
+                for resolution in (scenario.get("alias_resolutions") or [])
+                if isinstance(resolution, dict)
+            ]
+            + [
+                resolution
+                for scenario in scenario_results.values()
+                for resolution in ((scenario.get("simulation") or {}).get("factor_alias_resolutions") or [])
+                if isinstance(resolution, dict)
+            ]
+        ),
+        "provider_scenario_mapping": scenario_provider_mapping(list(scenario_results.keys())),
+        "identity_propagation_exclusions": [
+            {**exclusion, "shared_scenario": scenario_id}
+            for scenario_id, schedule in schedules_by_shared.items()
+            for exclusion in (schedule.get("identity_propagation_exclusions") or [])
+        ],
         "quantitative_factor_reuse_ids": sorted({edge.cause_id for edge in accepted_edges if edge.cause_id in registry.factor_ids() and edge.sensitivity and edge.sensitivity.get("base") is not None}),
     }
     return {

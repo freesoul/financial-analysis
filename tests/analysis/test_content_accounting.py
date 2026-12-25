@@ -291,3 +291,44 @@ class ContentAccountingTests(unittest.TestCase):
         bridge = assess_accounting_bridge({"actuals": actuals}, canonical_archetype="software_saas")
         self.assertFalse(bridge["applies_to_forecast"])
         self.assertEqual(apply_accounting_bridge_to_actuals(actuals, bridge)["capex"], 200)
+        self.assertEqual(bridge["detail"]["determination"], "no_incremental_adjustment_already_in_capex_intangible")
+        self.assertIsNone(bridge["limitation"])
+
+    def test_nflx_like_inline_values_produce_specific_refusal(self):
+        """Real NFLX-shape inputs: additions/change/amortization are present, but no independent
+        cash-paid concept exists and content amortization sits outside the reported D&A line."""
+        actuals = {
+            "revenue": 45183.036,
+            "operating_income": 6853.2,
+            "cash_tax_rate": 0.24,
+            "capex": 688.220,
+            "depreciation_amortization": 333.389,
+            "content_production": 17096.617,
+            "content_amortization": 16422.166,
+            "content_liability_change": -610.838,
+            "content_cash_derived_from_additions": 17707.455,
+            "content_amortization_included_in_da": False,
+            "content_assets": 32778.392,
+            "content_assets_noncurrent": 32778.392,
+            "content_liabilities": 5664.330,
+            "content_liabilities_current": 4084.854,
+            "content_liabilities_noncurrent": 1579.476,
+            "content_liability_balance_change": -510.157,
+            "content_asset_rollforward_residual": -348.521,
+            "purchase_obligations": 24039.228,
+            "purchase_obligations_unrecognized": 18400.0,
+            "_inline_xbrl_search": {"searched": True, "form": "10-K", "accession": "acc-nflx", "accounting_keys": ["content_production"]},
+        }
+        bridge = self.bridge(actuals)
+        self.assertFalse(bridge["applies_to_forecast"])
+        self.assertIsNone(bridge["content_investment_m"])
+        self.assertIn("cash payments for content not found", bridge["limitation"])
+        self.assertIn("no independently tagged cash-paid concept", bridge["limitation"])
+        self.assertIn("exceeds reported depreciation & amortization", bridge["limitation"])
+        self.assertIn("declared not to be included", bridge["limitation"])
+        detail = bridge["detail"]
+        self.assertAlmostEqual(detail["content_assets_m"], 32778.392)
+        self.assertAlmostEqual(detail["content_liability_balance_change_m"], -510.157)
+        self.assertAlmostEqual(detail["purchase_obligations_m"], 24039.228)
+        self.assertAlmostEqual(detail["content_cash_derived_from_additions_m"], 17707.455)
+        self.assertEqual(apply_accounting_bridge_to_actuals(actuals, bridge), actuals)
