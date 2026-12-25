@@ -209,6 +209,10 @@ METRIC_TAGS = {
         ("us-gaap", "Assets"),
         ("ifrs-full", "Assets"),
     ],
+    "total_liabilities": [
+        ("us-gaap", "Liabilities"),
+        ("ifrs-full", "Liabilities"),
+    ],
     "interest_expense": [
         ("us-gaap", "InterestExpense"),
         ("us-gaap", "InterestExpenseNonoperating"),
@@ -301,6 +305,7 @@ INSTANT_METRICS = {
     "preferred_stock",
     "minority_interest",
     "total_assets",
+    "total_liabilities",
     "receivables",
     "inventory",
     "payables",

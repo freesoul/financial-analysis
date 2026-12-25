@@ -1,0 +1,177 @@
+{
+  "schema": "m7_5_2_independent_accuracy_fixture_v1",
+  "notes": "Compact public-company primary-disclosure values independently verified by docs/audit/m7_5_2_financial_accuracy.py; not private portfolio data.",
+  "cases": [
+    {
+      "company": "rolls_royce",
+      "period_end": "2025-12-31",
+      "reporting_currency": "GBP",
+      "source": {
+        "type": "issuer_hosted_esef_inline_xbrl",
+        "url": "https://www.rolls-royce.com/investors/results-reports-and-presentations/annual-report-2025.xhtml",
+        "locator": "cached primary ESEF document (SHA recorded in acquisition result)",
+        "independent_parser": "raw xbrli:context + ix:nonFraction regex reader in this script"
+      },
+      "independent_primary": {
+        "revenue": 21207.0,
+        "operating_income": 4468.0,
+        "net_income": 5836.0,
+        "operating_cash_flow": 4565.0,
+        "capex": 621.0,
+        "cash_and_equivalents": 6244.0,
+        "assets": 38115.0,
+        "liabilities": 35362.0,
+        "equity": 2753.0,
+        "total_debt": 4272.0,
+        "diluted_shares": 8448.0764
+      },
+      "definition_notes": [
+        "Scope: consolidated undimensioned IFRS facts of Rolls-Royce Holdings plc.",
+        "total_debt = CurrentBorrowingsAndLeaseLiabilities + NoncurrentBorrowingsAndLeaseLiabilities; includes lease liabilities as disclosed.",
+        "diluted_shares derived independently from disclosed ProfitLossAttributableToOwnersOfParent / DilutedEarningsLossPerShare because share count is not tagged in the ESEF report."
+      ]
+    },
+    {
+      "company": "bnp_paribas",
+      "period_end": "2025-12-31",
+      "reporting_currency": "EUR",
+      "source": {
+        "type": "issuer_hosted_esef_package_inline_xbrl",
+        "url": "https://reports.invest.bnpparibas/esef/2025/bnp-2025-12-31-1-en.zip",
+        "locator": "cached primary ESEF report package",
+        "independent_parser": "raw xbrli:context + ix:nonFraction regex reader in this script"
+      },
+      "independent_primary": {
+        "revenue": 51223.0,
+        "operating_income": 16296.0,
+        "net_income": 12858.0,
+        "operating_cash_flow": 46571.0,
+        "cash_and_equivalents": 204833.0,
+        "assets": 2792981.0,
+        "liabilities": 2660808.0,
+        "equity": 132173.0,
+        "customer_deposits": 1075564.0,
+        "loans_and_advances_to_customers": 897358.0,
+        "total_debt": 208401.0,
+        "diluted_shares": 1188.0466
+      },
+      "definition_notes": [
+        "Bank business model: revenue is RevenuesFromContinuingActivities (net banking income presentation); operating income is ProfitLossFromOperatingActivities.",
+        "No industrial capex definition imposed on the bank; customer deposits and customer loans are verified as bank-specific statements.",
+        "total_debt = debt securities + subordinated debt disclosed in the bank's financial liabilities note.",
+        "diluted_shares derived independently from group-share profit / basic EPS because shares are not tagged in the ESEF report."
+      ]
+    },
+    {
+      "company": "wp_carey",
+      "period_end": "2025-12-31",
+      "reporting_currency": "USD",
+      "source": {
+        "type": "sec_companyfacts_10k",
+        "url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001025378.json",
+        "locator": "cached SEC Company Facts; form 10-K, latest filed for FY2025",
+        "independent_parser": "independent tag/period/form selection in this script"
+      },
+      "independent_primary": {
+        "revenue": 1716.485,
+        "net_income": 466.359,
+        "operating_cash_flow": 1282.319,
+        "cash_and_equivalents": 155.329,
+        "total_assets": 17990.232,
+        "total_liabilities": 9856.09,
+        "stockholders_equity": 8118.257,
+        "total_debt": 8722.69,
+        "diluted_shares": 221.112343
+      },
+      "definition_notes": [
+        "REIT business model: industrial capex is not reported as a standard tag; capex is not forced to zero and remains an explicitly missing observation.",
+        "Assets = Liabilities + StockholdersEquity + MinorityInterest reconciles exactly (minority interest 15.885m)."
+      ]
+    },
+    {
+      "company": "coca_cola",
+      "period_end": "income/OCF TTM ending 2026-10-02; capex/cash/debt/shares FY2025-12-31",
+      "reporting_currency": "USD",
+      "source": {
+        "type": "sec_companyfacts_10k_plus_10q_bridge",
+        "url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000021344.json",
+        "locator": "cached SEC Company Facts; 10-K FY2025 and 10-Q YTD bridge to Q3 2026",
+        "independent_parser": "independent tag/period/form selection + TTM formula in this script"
+      },
+      "independent_primary": {
+        "revenue": 51054.0,
+        "operating_income": 15337.0,
+        "net_income": 14629.0,
+        "operating_cash_flow": 16227.0,
+        "capex": 2112.0,
+        "cash_and_equivalents": 10270.0,
+        "total_debt": 45436.0,
+        "diluted_shares": 4313.0
+      },
+      "definition_notes": [
+        "Production anchors income and operating cash flow to TTM ending 2026-10-02 when a newer 10-Q is available; independent values apply the same FY2025 + YTD2026 Q3 - YTD2025 Q3 formula with the same us-gaap concept family.",
+        "Balance/capex/share values remain annual FY2025 in production; independent values use the same FY2025 10-K period.",
+        "total_debt = LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities + CommercialPaper (short-term borrowings), matching the production debt definition.",
+        "This case exposed and fixed a tag-mixing defect: the TTM bridge previously mixed us-gaap:ProfitLoss YTD with us-gaap:NetIncomeLoss annual; both now use NetIncomeLoss consistently."
+      ]
+    },
+    {
+      "company": "asml_holding",
+      "period_end": "2025-12-31",
+      "reporting_currency": "EUR",
+      "source": {
+        "type": "sec_companyfacts_20f_ifrs",
+        "url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000937966.json",
+        "locator": "cached SEC Company Facts; form 20-F, latest filed for FY2025",
+        "independent_parser": "independent tag/period/form selection in this script"
+      },
+      "independent_primary": {},
+      "definition_notes": [
+        "Foreign private issuer reporting in EUR under IFRS; US listing is ordinary shares (cover evidence), so no ADS share-ratio adjustment applies.",
+        "Currency and period verified independently from companyfacts unit EUR and FY end 2025-12-31."
+      ]
+    }
+  ],
+  "interim_ttm_case": {
+    "company": "wp_carey_interim_ttm",
+    "period_end": "2026-09-30",
+    "reporting_currency": "USD",
+    "formula": "FY2025 annual + YTD 2026 Q3 - YTD 2025 Q3 (duration metrics only; balance-sheet instants excluded)",
+    "inputs": {
+      "revenue": {
+        "fy2025": 1716.485,
+        "ytd_2026_q3": 1383.874,
+        "ytd_2025_q3": 1271.938
+      },
+      "net_income": {
+        "fy2025": 466.359,
+        "ytd_2026_q3": 502.641,
+        "ytd_2025_q3": 318.04
+      },
+      "operating_cash_flow": {
+        "fy2025": 1282.319,
+        "ytd_2026_q3": 938.572,
+        "ytd_2025_q3": 977.686
+      }
+    },
+    "checks": {
+      "revenue": {
+        "production_ttm": 1828.4209999999998,
+        "independent_ttm": 1828.421,
+        "match": true
+      },
+      "net_income": {
+        "production_ttm": 650.96,
+        "independent_ttm": 650.96,
+        "match": true
+      },
+      "operating_cash_flow": {
+        "production_ttm": 1243.205,
+        "independent_ttm": 1243.205,
+        "match": true
+      }
+    },
+    "match": true,
+    "scope_notes": "TTM uses 10-Q/10-K consolidated duration facts; instants (cash/debt/shares) are not TTM-derived."
+  }
+}

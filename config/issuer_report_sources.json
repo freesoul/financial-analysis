@@ -1,0 +1,35 @@
+{
+  "schema": "issuer_report_sources_v1",
+  "notes": "Verified public issuer-hosted/ESEF primary report locators used only when filings.xbrl.org or SEC EDGAR is unavailable or inapplicable. Each locator was discovered from the issuer's investor-relations page and verified by fetching the document once.",
+  "sources": [
+    {
+      "legal_name": "Rolls-Royce Holdings plc",
+      "ticker": "RR.L",
+      "lei": "213800EC7997ZBLZJH69",
+      "country": "GB",
+      "reporting_currency": "GBP",
+      "accounting_basis": "IFRS",
+      "report_url": "https://www.rolls-royce.com/investors/results-reports-and-presentations/annual-report-2025.xhtml",
+      "package_url": "https://www.rolls-royce.com/~/media/Files/R/Rolls-Royce/documents/annual-report/2026/213800EC7997ZBLZJH69-2025-12-31.zip",
+      "source_page": "https://www.rolls-royce.com/investors/results-reports-and-presentations/annual-report-2025.aspx",
+      "fiscal_period_end": "2025-12-31",
+      "available_at": "2026-03-03T10:28:08Z",
+      "verified_at": "2026-12-25",
+      "discovery": "issuer_ir_annual_report_page (issuer-hosted ESEF Inline XBRL)"
+    },
+    {
+      "legal_name": "BNP Paribas SA",
+      "ticker": "BNP.PA",
+      "aliases": ["BNP Paribas", "BNP"],
+      "country": "FR",
+      "reporting_currency": "EUR",
+      "accounting_basis": "IFRS",
+      "package_url": "https://reports.invest.bnpparibas/esef/2025/bnp-2025-12-31-1-en.zip",
+      "source_page": "https://invest.bnpparibas/en/search/reports/documents/financial-reports",
+      "fiscal_period_end": "2025-12-31",
+      "available_at": "2026-05-05T17:20:00Z",
+      "verified_at": "2026-12-25",
+      "discovery": "issuer_ir_esef_package"
+    }
+  ]
+}

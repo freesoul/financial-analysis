@@ -239,6 +239,118 @@ def cmd_ai_cache_check(_args) -> int:
     return 0
 
 
+def cmd_acquire_financials(args) -> int:
+    """Acquire lightweight issuer-level financial statements/documents without full company research."""
+    from invest.analysis.financial_acquisition import acquire_financials  # pylint: disable=import-outside-toplevel
+
+    if args.live:
+        os.environ.pop("INVEST_OFFLINE", None)
+    elif args.offline:
+        os.environ["INVEST_OFFLINE"] = "1"
+    ticker = str(args.ticker).strip()
+    analyze_root = Path(".cache/invest/analyze")
+    result_dir = Path(args.cache_dir) if args.cache_dir else analyze_root / ticker.lower()
+    cache_dir = args.cache_dir
+    if not cache_dir:
+        from invest.analysis.financial_acquisition import resolve_financial_identity  # pylint: disable=import-outside-toplevel
+
+        preliminary = resolve_financial_identity(ticker)
+        existing = analyze_root / ticker.lower()
+        esef_root = Path(".cache/invest/esef")
+        if str(preliminary.get("route") or "").startswith("non_sec") and esef_root.exists():
+            cache_dir = str(esef_root)
+        elif existing.exists():
+            cache_dir = str(existing)
+        else:
+            cache_dir = str(analyze_root / ticker.lower())
+    result = acquire_financials(
+        ticker,
+        as_of=args.as_of,
+        mode=args.mode,
+        documents_only=args.documents_only,
+        cache_dir=cache_dir,
+    )
+    cache_path = result_dir
+    cache_path.mkdir(parents=True, exist_ok=True)
+    (cache_path / "acquire_financials_result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    package = result.get("package")
+    if isinstance(package, dict) and package.get("company_inputs"):
+        identity_result = result.get("identity") or {}
+        canonical_ticker = identity_result.get("canonical_ticker") or ticker
+        canonical_name = identity_result.get("canonical_name") or identity_result.get("legal_name") or ticker
+        reporting_currency = package.get("reporting_currency") or identity_result.get("reporting_currency") or "USD"
+        identity_doc = {
+            "ticker": canonical_ticker,
+            "tickers": [canonical_ticker],
+            "cik": identity_result.get("canonical_cik"),
+            "name": canonical_name,
+            "exchange": identity_result.get("exchange"),
+            "country": identity_result.get("country"),
+            "instrument_kind": identity_result.get("instrument_kind"),
+        }
+        market_doc = {
+            "ticker": canonical_ticker,
+            "company_name": canonical_name,
+            "currency": reporting_currency,
+            "price_currency": reporting_currency,
+            "price": None,
+            "country": identity_result.get("country"),
+            "sector": "unknown",
+            "industry": "unknown",
+            "acquisition_only_market_metadata": True,
+        }
+        analysis_doc = {
+            "ticker": canonical_ticker,
+            "mode": "statements_only",
+            "as_of": result.get("as_of"),
+            "point_in_time": {"as_of": result.get("as_of"), "source": "lightweight_financial_acquisition"},
+            "identity": identity_doc,
+            "market": market_doc,
+            "research": {},
+            "limitations": [
+                "statements-only acquisition: no company AI research, forecasts, valuation or peer discovery",
+                f"reporting form: {((package.get('company_inputs') or {}).get('annual_filing') or {}).get('form') or 'unknown'}",
+            ],
+            "financial_package": package,
+            "financial_data_quality": package.get("financial_data_quality") or {},
+            "translation_treatment": {
+                "status": "not_assessed_at_acquisition",
+                "note": "Statements-only acquisition does not assert listing valuation currency or FX conversion.",
+            },
+            "completeness": result.get("completeness"),
+        }
+        (cache_path / "analysis.json").write_text(json.dumps(analysis_doc) + "\n", encoding="utf-8")
+    summary = {
+        "query": ticker,
+        "status": result.get("status"),
+        "route": (result.get("identity") or {}).get("route"),
+        "canonical_ticker": (result.get("identity") or {}).get("canonical_ticker"),
+        "canonical_cik": (result.get("identity") or {}).get("canonical_cik"),
+        "requested_mode": result.get("requested_mode"),
+        "completeness": result.get("completeness"),
+        "root_cause": result.get("root_cause"),
+        "failure_classification": result.get("failure_classification"),
+        "provider_requests": result.get("provider_requests"),
+        "cache_hits": result.get("cache_hits"),
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "runtime_seconds": result.get("runtime_seconds"),
+        "cache_dir": str(cache_path),
+        "result_file": str(cache_path / "acquire_financials_result.json"),
+    }
+    if result.get("documents"):
+        summary["documents"] = {
+            "status": result["documents"].get("status"),
+            "filing_count": result["documents"].get("filing_count"),
+        }
+    text = json.dumps(summary, indent=2)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(text)
+    return 0 if result.get("status") not in {"unresolved_identity", "acquisition_failed", "offline_cache_miss"} else 1
+
 
 def cmd_run_stage(args) -> int:
     """Execute one production research component independently on frozen evidence (offline)."""
@@ -250,6 +362,7 @@ def cmd_run_stage(args) -> int:
         evidence=args.evidence,
         report=args.report,
         offline=True,
+        mode=getattr(args, "mode", "recompute"),
     )
     text = json.dumps(payload, indent=2)
     if args.out:
@@ -271,6 +384,7 @@ def cmd_run_stage(args) -> int:
     else:
         print(text)
     return 0
+
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Fast development commands (offline by default).")
@@ -338,9 +452,21 @@ def main(argv=None) -> int:
     p_stage.add_argument("--ticker", default=None, help="Company ticker (required for company stages)")
     p_stage.add_argument("--evidence", default=None, help="Explicit frozen analysis document (default: resolve cached/regression artifact)")
     p_stage.add_argument("--report", default=None, help="Frozen integrated portfolio report for portfolio_coverage")
+    p_stage.add_argument("--mode", default="recompute", choices=("inspect", "validate", "recompute"), help="Execution mode: INSPECT frozen summary, VALIDATE checks, RECOMPUTE production calculation")
     p_stage.add_argument("--offline", action="store_true", help="Offline-only mode (default; external calls are refused)")
     p_stage.add_argument("--out", default=None, help="Write the full JSON result to this path")
     p_stage.set_defaults(func=cmd_run_stage)
+
+    p_acq = sub.add_parser("acquire-financials", help="Acquire issuer-level financial statements/documents without full company research.")
+    p_acq.add_argument("--ticker", required=True, help="Ticker, broker symbol/name, CIK or verified issuer identifier")
+    p_acq.add_argument("--mode", default="statements", choices=("statements", "annual", "interim", "documents"), help="Requested statement/document scope")
+    p_acq.add_argument("--documents-only", action="store_true", help="Acquire primary documents only without extracting statements")
+    p_acq.add_argument("--as-of", default=None, help="Point-in-time cutoff (ISO date/datetime; default now)")
+    p_acq.add_argument("--cache-dir", default=None, help="Permitted shared cache directory (default: .cache/invest/analyze/<ticker>)")
+    p_acq.add_argument("--offline", action="store_true", help="Refuse external requests; use recorded cache only (default)")
+    p_acq.add_argument("--live", action="store_true", help="Explicitly permit live public primary-source acquisition into the permitted cache")
+    p_acq.add_argument("--out", default=None, help="Write the full acquisition result JSON to this path")
+    p_acq.set_defaults(func=cmd_acquire_financials)
 
     args = parser.parse_args(argv)
     return args.func(args)

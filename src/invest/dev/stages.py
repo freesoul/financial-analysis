@@ -33,6 +33,10 @@ STAGE_ALIASES = {
     "debt_extraction": "debt",
     "debt_and_claims_extraction": "debt",
     "claims": "debt",
+    "cash_flow": "cash_flow",
+    "cash-flow": "cash_flow",
+    "cashflow": "cash_flow",
+    "statement_cash_flow": "cash_flow",
     "geography": "geography",
     "geographic_extraction": "geography",
     "geopolitics": "geography",
@@ -67,8 +71,9 @@ STAGE_ALIASES = {
 }
 
 STAGE_FUNCTIONS = {
-    "financials": "financial_package + required-claims/accounting normalization (analysis helpers)",
-    "debt": "analysis.financials._apply_inline_xbrl_summary on frozen inline-XBRL evidence",
+    "financials": "financial_package + statement completeness/reconciliation/debt/cash component reconstruction (analysis helpers)",
+    "debt": "analysis.statement_components.reconstruct_debt + analysis.financials._apply_inline_xbrl_summary on frozen evidence",
+    "cash_flow": "analysis.statement_components.reconstruct_cash + cash/investment reconciliation on frozen statements",
     "geography": "analysis.orchestrator._inline_geography_rows + analysis.geopolitical.investigate_geopolitical_exposure",
     "segments": "analysis.orchestrator._inline_segment_financials + frozen segment_financials summary",
     "operating_kpis": "analysis.operating_drivers.extract_operating_drivers",
@@ -89,6 +94,7 @@ STAGE_FUNCTIONS = {
 # ---------------------------------------------------------------------------
 # Generic helpers
 # ---------------------------------------------------------------------------
+
 
 def _num(value):
     if isinstance(value, bool):
@@ -215,151 +221,22 @@ def _validation(checks: list[dict]) -> dict:
 # Revalidation helpers (shared with valuation_eligibility / expected_return)
 # ---------------------------------------------------------------------------
 
+
 def revalidate_components(document: dict) -> dict:
     """Execute current production claim-bound and eligibility logic on a frozen document.
 
-    Returns a new dict; the original document is never modified.
+    Delegates to the shared production implementation in ``invest.analysis.revalidation`` so
+    isolated revalidation and production never diverge.
     """
-    from invest.analysis.eligibility import assess_eligibility
-    from invest.analysis.reliability import _compute_claim_bounds
+    from invest.analysis.revalidation import revalidate_components as _revalidate
 
-    fp = document.get("financial_package") or {}
-    profile = document.get("profile") or {}
-    valuation = document.get("valuation") or {}
-    peers = document.get("peers") or {}
-    forecast = document.get("forecast") or {}
-    claims_bounds = _compute_claim_bounds(profile, peers, {}, valuation)
-    ads = document.get("ads_ratio_estimate") or {}
-    fx_status = ((fp.get("fx_translation") or {}).get("status"))
-    fdq = fp.get("financial_data_quality") or document.get("financial_data_quality") or {}
-    market = document.get("market") or {}
-    provenance = {
-        "actuals": profile.get("actuals") or {},
-        "claims": profile.get("claims") or {},
-        "short_window_beta": ((market.get("beta_detail") or {}).get("status") == "computed_short_window_provider_limited"),
-        "fx_ads_low_confidence": ads.get("confidence") == "low" or fx_status != "verified",
-        "newer_interim_filed": bool(fdq.get("newer_interim_filed")),
-    }
-    eligibility = assess_eligibility(
-        evidence_count=len(document.get("evidence") or []),
-        research=document.get("research") or {},
-        financial_data_quality=fdq,
-        valuation=valuation,
-        claims_bounds=claims_bounds,
-        economic_validation=forecast.get("economic_validation") or {},
-        adversarial=forecast.get("adversarial_review") or {},
-        peers=peers,
-        confidence=document.get("confidence") or {},
-        stability=document.get("ai_stability"),
-        provenance=provenance,
-        redflag_consequences=document.get("redflag_consequences"),
-    )
-    compatibility = _financial_input_compatibility(document)
-    publication_blockers = _publication_blockers(eligibility, provenance, claims_bounds)
-    allocation_blockers = _allocation_blockers(eligibility)
-    corrected = copy.deepcopy(document)
-    corrected["claim_bounds"] = claims_bounds
-    corrected["eligibility"] = eligibility
-    return {
-        "claims_bounds": claims_bounds,
-        "eligibility": eligibility,
-        "provenance": {
-            "fx_ads_low_confidence": provenance["fx_ads_low_confidence"],
-            "short_window_beta": provenance["short_window_beta"],
-            "newer_interim_filed": provenance["newer_interim_filed"],
-            "bridge_conditional": bool((profile.get("claims") or {}).get("bridge_conditional")),
-            "ads_ratio_confidence": ads.get("confidence"),
-            "fx_translation_status": fx_status,
-        },
-        "compatibility": compatibility,
-        "publication_blockers": publication_blockers,
-        "allocation_blockers": allocation_blockers,
-        "corrected_document": corrected,
-    }
-
-
-def _financial_input_compatibility(document: dict) -> dict:
-    fp = document.get("financial_package") or {}
-    inputs = fp.get("company_inputs") or {}
-    actuals = inputs.get("actuals") or {}
-    required = ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares")
-    missing_required = [key for key in required if actuals.get(key) is None]
-    fx_status = (fp.get("fx_translation") or {}).get("status")
-    checks = [
-        {"check": "identity_present", "status": "pass" if document.get("identity") else "fail", "detail": "identity block present" if document.get("identity") else "identity block missing"},
-        {"check": "market_present", "status": "pass" if document.get("market") else "fail", "detail": "market block present" if document.get("market") else "market block missing"},
-        {"check": "financial_package_present", "status": "pass" if fp else "fail", "detail": "financial_package present" if fp else "financial_package missing"},
-        {"check": "required_actuals_present", "status": "pass" if not missing_required else "fail", "detail": "all required bridge actuals present" if not missing_required else f"missing required actuals: {', '.join(missing_required)}"},
-        {"check": "currency_scale_present", "status": "pass" if fp.get("reporting_currency") and (document.get("profile") or {}).get("valuation_currency") else "warning", "detail": f"reporting={fp.get('reporting_currency')} valuation={(document.get('profile') or {}).get('valuation_currency')}"},
-        {"check": "fx_translation", "status": "pass" if (fp.get("fx_translation") or {}).get("status") == "verified" else "warning", "detail": f"fx_translation.status={fx_status}"},
-        {"check": "annual_history", "status": "pass" if inputs.get("history") else "warning", "detail": f"{len(inputs.get('history') or [])} historical periods"},
-        {"check": "valuation_methods", "status": "pass" if (document.get("valuation") or {}).get("methods") else "warning", "detail": f"{len((document.get('valuation') or {}).get('methods') or [])} valuation methods"},
-    ]
-    failures = [row["check"] for row in checks if row["status"] == "fail"]
-    return {"compatible": not failures, "checks": checks, "missing_required_actuals": missing_required}
-
-
-def _publication_blockers(eligibility: dict, provenance: dict, claims_bounds: dict) -> list[str]:
-    blockers: list[str] = []
-    for blocker in eligibility.get("analytical_blockers") or []:
-        if blocker not in blockers:
-            blockers.append(str(blocker))
-    if not eligibility.get("point_estimate_publishable"):
-        if eligibility.get("conditional_valuation"):
-            if provenance.get("fx_ads_low_confidence"):
-                blockers.append("low_confidence_fx_ads_translation")
-            validation = eligibility.get("claim_bounds_validation") or {}
-            if validation.get("blockers"):
-                blockers.extend(f"claim_bounds:{item}" for item in validation["blockers"])
-            if claims_bounds.get("claim_bounds_material"):
-                blockers.append("material_claim_bound")
-            if not any(item.startswith("claim_bounds:") or item in {"material_claim_bound", "low_confidence_fx_ads_translation"} for item in blockers):
-                blockers.append("conditional_valuation")
-        if not eligibility.get("research_available"):
-            blockers.append("research_insufficient")
-        if not eligibility.get("financial_statements_reconciled"):
-            blockers.append("financial_statements_not_reconciled")
-        if not eligibility.get("forecast_economically_supported"):
-            blockers.append("forecast_economically_unsupported")
-        if not eligibility.get("valuation_available"):
-            blockers.append("valuation_unavailable")
-        if not eligibility.get("valuation_financially_defensible"):
-            blockers.append("valuation_not_financially_defensible")
-    return sorted(dict.fromkeys(blockers))
-
-
-def _allocation_blockers(eligibility: dict) -> list[str]:
-    if eligibility.get("eligible_for_valuation_driven_allocation"):
-        return []
-    blockers: list[str] = []
-    if not eligibility.get("point_estimate_publishable"):
-        blockers.append("valuation_not_publishable")
-    if eligibility.get("manual_review_required"):
-        blockers.append("manual_review_required")
-    flags = list(eligibility.get("flags") or [])
-    for flag in flags:
-        if flag.startswith("adversarial_high_challenges") or flag in {
-            "redflag_coverage_insufficient",
-            "inadequate_peer_sample",
-            "high_model_uncertainty",
-            "low_financial_data_quality",
-            "short_window_beta",
-            "cost_of_capital_valuation_reliability_refused",
-            "primary_outside_stability_range",
-            "material_ai_instability",
-            "economic_validation_revisions",
-            "material_bounded_claim_uncertainty",
-            "bounded_optional_claim_uncertainty",
-        }:
-            blockers.append(flag)
-    if eligibility.get("conditional_valuation"):
-        blockers.append("conditional_valuation")
-    return sorted(dict.fromkeys(blockers))
+    return _revalidate(document)
 
 
 # ---------------------------------------------------------------------------
 # Company component stages
 # ---------------------------------------------------------------------------
+
 
 def _required_actuals_check(actuals: dict) -> list[str]:
     keys = ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares")
@@ -368,6 +245,7 @@ def _required_actuals_check(actuals: dict) -> list[str]:
 
 def stage_financials(document: dict) -> dict:
     fp = document.get("financial_package") or {}
+    stage_mode = str(document.get("_dev_stage_mode") or "recompute").lower()
     inputs = fp.get("company_inputs") or {}
     actuals = inputs.get("actuals") or {}
     history = inputs.get("history") or []
@@ -375,15 +253,18 @@ def stage_financials(document: dict) -> dict:
     claim_statuses = actuals.get("claim_statuses") or {}
     missing_required = _required_actuals_check(actuals)
     core = (
-        "revenue", "operating_income", "net_income", "operating_cash_flow", "capex",
-        "depreciation_amortization", "cash_and_equivalents", "total_debt", "diluted_shares",
+        "revenue",
+        "operating_income",
+        "net_income",
+        "operating_cash_flow",
+        "capex",
+        "depreciation_amortization",
+        "cash_and_equivalents",
+        "total_debt",
+        "diluted_shares",
     )
     normalized_actuals = {key: actuals.get(key) for key in core if key in actuals}
-    periods = [
-        {"period_end": row.get("period_end"), "revenue": (row.get("metrics") or {}).get("revenue"), "metric_count": len(row.get("metrics") or {})}
-        for row in history
-        if isinstance(row, dict)
-    ]
+    periods = [{"period_end": row.get("period_end"), "revenue": (row.get("metrics") or {}).get("revenue"), "metric_count": len(row.get("metrics") or {})} for row in history if isinstance(row, dict)]
     unresolved_claims = sorted(key for key, status in claim_statuses.items() if str(status) in {"missing_unresolved", "missing_immaterial"})
     outputs = {
         "reporting_currency": fp.get("reporting_currency"),
@@ -404,12 +285,32 @@ def stage_financials(document: dict) -> dict:
             "history_cagr": fdq.get("history_cagr"),
         },
     }
+    if stage_mode != "inspect" and fp:
+        from invest.analysis.statement_components import assess_statement_components
+
+        components = assess_statement_components(copy.deepcopy(fp))
+        outputs["statement_components"] = components
+        outputs["completeness_status"] = components["completeness"].get("status")
+        outputs["recomputation"] = {
+            "executed": True,
+            "function": "invest.analysis.statement_components.assess_statement_components",
+            "completeness": components["completeness"].get("status"),
+            "reconciliation": components["reconciliation"].get("status"),
+            "missing_priority_claims": components.get("missing_priority_claims"),
+        }
+    else:
+        outputs["recomputation"] = {"executed": False, "mode": "inspect"}
     checks: list[dict] = []
     _check(checks, "required_actuals", "pass" if not missing_required else "fail", "all required actuals present" if not missing_required else f"missing: {', '.join(missing_required)}")
     _check(checks, "annual_filing", "pass" if fdq.get("annual_filing") else "warning", f"annual filing form={((fdq.get('annual_filing') or {}).get('form'))}")
     _check(checks, "history_periods", "pass" if len(history) >= 2 else "warning", f"{len(history)} historical periods surfaced")
     _check(checks, "fx_translation", "pass" if (fp.get("fx_translation") or {}).get("status") == "verified" else "warning", f"fx_translation.status={(fp.get('fx_translation') or {}).get('status')}")
-    _check(checks, "required_claim_statuses", "pass" if all(str(claim_statuses.get(key) or "") not in {"missing_unresolved", "missing_immaterial"} for key in ("cash_and_equivalents", "total_debt")) else "fail", f"claim statuses={ {key: claim_statuses.get(key) for key in ('cash_and_equivalents', 'total_debt')} }")
+    _check(
+        checks,
+        "required_claim_statuses",
+        "pass" if all(str(claim_statuses.get(key) or "") not in {"missing_unresolved", "missing_immaterial"} for key in ("cash_and_equivalents", "total_debt")) else "fail",
+        f"claim statuses={ {key: claim_statuses.get(key) for key in ('cash_and_equivalents', 'total_debt')} }",
+    )
     urls = []
     annual = fdq.get("annual_filing") or {}
     for key in ("source_url", "url"):
@@ -431,10 +332,22 @@ def stage_financials(document: dict) -> dict:
 
 def stage_debt(document: dict) -> dict:
     from invest.analysis.financials import _INLINE_XBRL_ACCOUNTING_KEYS, _apply_inline_xbrl_summary
+    from invest.analysis.statement_components import reconstruct_debt
 
     fp = document.get("financial_package") or {}
     inputs = fp.get("company_inputs") or {}
     actuals = inputs.get("actuals") or {}
+    stage_mode = str(document.get("_dev_stage_mode") or "recompute").lower()
+    if stage_mode == "inspect":
+        return {
+            "inputs": {"actual_fields": len(actuals), "mode": "inspect"},
+            "outputs": {
+                "frozen_debt": {key: actuals.get(key) for key in ("total_debt", "short_term_borrowings", "long_term_debt_total", "lease_liabilities")},
+                "recomputation": {"executed": False, "mode": "inspect"},
+            },
+            "validation": _validation([{"check": "inspection_only", "status": "warning", "detail": "INSPECT mode returns frozen debt fields without recomputation"}]),
+            "source_references": [],
+        }
     inline = fp.get("inline_xbrl") or {}
     anchor = inline.get("anchor_period_end")
     accounting: dict[str, float] = {}
@@ -451,12 +364,7 @@ def stage_debt(document: dict) -> dict:
         value = _num(meta.get("value_m"))
         if value is None:
             continue
-        if (
-            anchor
-            and meta.get("period_end")
-            and str(meta.get("period_end")) != str(anchor)
-            and meta.get("period_start") is None
-        ):
+        if anchor and meta.get("period_end") and str(meta.get("period_end")) != str(anchor) and meta.get("period_start") is None:
             # Instant debt facts must anchor to the same period; flow facts may vary.
             continue
         if metric in accounting and abs(accounting[metric] - value) > max(1e-6, 1e-6 * abs(value)):
@@ -466,12 +374,6 @@ def stage_debt(document: dict) -> dict:
         if "debt" in str(metric) or "borrow" in str(metric):
             debt_facts.append((metric, value))
     actuals_copy = copy.deepcopy(actuals)
-    for key in (
-        "total_debt", "short_term_borrowings", "short_term_securitization_borrowings",
-        "long_term_debt_noncurrent", "long_term_debt_current", "long_term_debt_total",
-        "total_debt_components", "_inline_debt_derived", "_inline_xbrl_summary",
-    ):
-        actuals_copy.pop(key, None)
     annual_filing = {
         "form": inline.get("form"),
         "filing_date": inline.get("filing_date"),
@@ -479,8 +381,24 @@ def stage_debt(document: dict) -> dict:
         "anchor_period_end": anchor,
         "source_url": inline.get("source_url"),
     }
-    summary = {"accounting": accounting, "anchor_period_end": anchor}
-    issues = _apply_inline_xbrl_summary(actuals_copy, summary, annual_filing)
+    if fp.get("xbrl_evidence") or inline.get("available"):
+        for key in (
+            "total_debt",
+            "short_term_borrowings",
+            "short_term_securitization_borrowings",
+            "long_term_debt_noncurrent",
+            "long_term_debt_current",
+            "long_term_debt_total",
+            "total_debt_components",
+            "_inline_debt_derived",
+            "_inline_xbrl_summary",
+        ):
+            actuals_copy.pop(key, None)
+        summary = {"accounting": accounting, "anchor_period_end": anchor}
+        issues = _apply_inline_xbrl_summary(actuals_copy, summary, annual_filing)
+    else:
+        issues = []
+    has_inline = bool(fp.get("xbrl_evidence") or inline.get("available"))
     recomputed = _num(actuals_copy.get("total_debt"))
     frozen_total = _num(actuals.get("total_debt"))
     components = actuals_copy.get("total_debt_components") or {}
@@ -507,10 +425,15 @@ def stage_debt(document: dict) -> dict:
         "matches_frozen": bool(recomputed is not None and frozen_total is not None and abs(recomputed - frozen_total) <= max(1e-6, abs(frozen_total) * 1e-9)),
         "conflicts": conflicts,
         "issues": issues,
+        "debt_components": reconstruct_debt(actuals_copy, actuals.get("claim_statuses") or {}),
+        "recomputation": {"executed": True, "function": "invest.analysis.statement_components.reconstruct_debt" + (" + invest.analysis.financials._apply_inline_xbrl_summary" if has_inline else "")},
     }
     checks: list[dict] = []
-    _check(checks, "inline_xbrl_available", "pass" if inline.get("available") else "fail", f"inline_xbrl.available={inline.get('available')} attempted={inline.get('attempted')}")
-    _check(checks, "debt_components_found", "pass" if len(debt_facts) >= 1 else "fail", f"{len(debt_facts)} debt/borrowing facts in frozen XBRL evidence")
+    if has_inline:
+        _check(checks, "inline_xbrl_available", "pass" if inline.get("available") else "fail", f"inline_xbrl.available={inline.get('available')} attempted={inline.get('attempted')}")
+        _check(checks, "debt_components_found", "pass" if len(debt_facts) >= 1 else "warning", f"{len(debt_facts)} debt/borrowing facts in frozen XBRL evidence")
+    else:
+        _check(checks, "inline_xbrl_available", "not_applicable", "package uses direct financial_package actuals (no legacy inline_xbrl evidence block)")
     _check(checks, "total_debt_recomputed", "pass" if recomputed is not None and recomputed > 0 else "fail", f"recomputed total_debt={recomputed}")
     _check(checks, "matches_frozen_observation", "pass" if outputs["matches_frozen"] else "warning", f"recomputed={recomputed} frozen={frozen_total}")
     _check(checks, "xbrl_conflicts", "pass" if not conflicts else "fail", "no conflicting anchor-period facts" if not conflicts else "; ".join(conflicts))
@@ -526,6 +449,73 @@ def stage_debt(document: dict) -> dict:
         "outputs": outputs,
         "validation": _validation(checks),
         "source_references": _source_references(document, evidence_ids=evidence_ids, urls=urls, limit=8),
+    }
+
+
+def stage_cash_flow(document: dict) -> dict:
+    from invest.analysis.statement_components import reconstruct_cash
+
+    fp = document.get("financial_package") or {}
+    inputs = fp.get("company_inputs") or {}
+    actuals = inputs.get("actuals") or {}
+    stage_mode = str(document.get("_dev_stage_mode") or "recompute").lower()
+    statuses = actuals.get("claim_statuses") if isinstance(actuals.get("claim_statuses"), dict) else {}
+    frozen_cash = {key: actuals.get(key) for key in ("cash_and_equivalents", "short_term_investments", "cash_and_investments")}
+    if stage_mode == "inspect":
+        return {
+            "inputs": {"actual_fields": len(actuals), "mode": "inspect"},
+            "outputs": {"frozen_cash": frozen_cash, "recomputation": {"executed": False, "mode": "inspect"}},
+            "validation": _validation([{"check": "inspection_only", "status": "warning", "detail": "INSPECT mode returns frozen cash fields without recomputation"}]),
+            "source_references": [],
+        }
+    cash = reconstruct_cash(actuals, statuses)
+    operating = _num(actuals.get("operating_cash_flow"))
+    capex = _num(actuals.get("capex"))
+    investing = _num(actuals.get("investing_cash_flow"))
+    financing = _num(actuals.get("financing_cash_flow"))
+    cash_flow_reconciliation = None
+    if operating is not None and investing is not None and financing is not None:
+        free_cash_flow = operating - abs(capex or 0.0)
+        cash_flow_reconciliation = {
+            "operating_cash_flow_m": operating,
+            "investing_cash_flow_m": investing,
+            "financing_cash_flow_m": financing,
+            "net_change_from_reported_flows_m": operating + investing + financing,
+            "free_cash_flow_m": free_cash_flow,
+        }
+    outputs = {
+        "cash": cash,
+        "cash_flow_components": cash_flow_reconciliation,
+        "operating_cash_flow_m": operating,
+        "capex_m": capex,
+        "free_cash_flow_m": (operating - abs(capex)) if operating is not None and capex is not None else None,
+        "recomputed": True,
+        "recomputation": {"executed": True, "function": "invest.analysis.statement_components.reconstruct_cash"},
+    }
+    checks: list[dict] = []
+    _check(
+        checks,
+        "cash_claim_present",
+        "pass" if cash["cash_and_equivalents"]["value_m"] is not None else "warning",
+        f"cash={cash['cash_and_equivalents']['value_m']} state={cash['cash_and_equivalents']['state']}",
+    )
+    _check(
+        checks,
+        "short_term_investments_classified",
+        "pass" if cash["short_term_investments"]["state"] != "missing_and_unresolved" else "warning",
+        f"short_term_investments state={cash['short_term_investments']['state']}",
+    )
+    _check(
+        checks,
+        "cash_and_investments_derived",
+        "pass" if cash["cash_and_investments"]["value_m"] is not None else "warning",
+        f"cash_and_investments={cash['cash_and_investments']['value_m']} basis={cash['cash_and_investments'].get('basis')}",
+    )
+    return {
+        "inputs": {"actual_fields": len(actuals), "claim_status_count": len(statuses), "mode": "recompute"},
+        "outputs": outputs,
+        "validation": _validation(checks),
+        "source_references": [],
     }
 
 
@@ -591,8 +581,7 @@ def stage_geography(document: dict) -> dict:
             "coverage": geopolitical.get("coverage"),
             "jurisdiction_count": len(geopolitical.get("jurisdictions") or []),
             "jurisdictions": [
-                {"geography": row.get("geography"), "canonical_geography": row.get("canonical_geography"), "share": row.get("share")}
-                for row in (geopolitical.get("jurisdictions") or [])
+                {"geography": row.get("geography"), "canonical_geography": row.get("canonical_geography"), "share": row.get("share")} for row in (geopolitical.get("jurisdictions") or [])
             ],
             "exposure_count": len(geopolitical.get("exposures") or []),
             "refusals": geopolitical.get("refusals"),
@@ -643,10 +632,7 @@ def stage_segments(document: dict) -> dict:
                 "period_end": row.get("period_end") or (row.get("period") or {}).get("end"),
                 "currency": row.get("currency"),
                 "member_count": len(row.get("members") or []),
-                "members": [
-                    {"name": member.get("member_name") or member.get("member"), "value_m": _num(member.get("value_m"))}
-                    for member in (row.get("members") or [])
-                ],
+                "members": [{"name": member.get("member_name") or member.get("member"), "value_m": _num(member.get("value_m"))} for member in (row.get("members") or [])],
                 "sum_leaf_members_m": _num(row.get("sum_leaf_members_m")),
                 "sum_presented_members_m": _num(row.get("sum_presented_members_m")),
                 "consolidated_revenue_m": _num(row.get("consolidated_revenue_m")),
@@ -663,9 +649,16 @@ def stage_segments(document: dict) -> dict:
     }
     checks: list[dict] = []
     reconciled_groups = [group for group in group_summaries if (group.get("reconciliation") or {}).get("status") == "reconciled"]
-    _check(checks, "segment_evidence_surfaced", "pass" if inline_segments or group_summaries else "fail", f"{len(inline_segments or {})} normalized inline segments, {len(group_summaries)} frozen groups")
+    _check(
+        checks, "segment_evidence_surfaced", "pass" if inline_segments or group_summaries else "fail", f"{len(inline_segments or {})} normalized inline segments, {len(group_summaries)} frozen groups"
+    )
     if group_summaries:
-        _check(checks, "segment_group_reconciled", "pass" if reconciled_groups else "warning", f"{len(reconciled_groups)}/{len(group_summaries)} groups reconciled to consolidated revenue; unreconciled members are not used for revenue weights")
+        _check(
+            checks,
+            "segment_group_reconciled",
+            "pass" if reconciled_groups else "warning",
+            f"{len(reconciled_groups)}/{len(group_summaries)} groups reconciled to consolidated revenue; unreconciled members are not used for revenue weights",
+        )
     else:
         _check(checks, "segment_group_reconciled", "warning", "no segment rows in frozen evidence")
     urls = sorted({group["source_url"] for group in group_summaries if isinstance(group.get("source_url"), str)})
@@ -814,7 +807,12 @@ def stage_guidance_reconciliation(document: dict) -> dict:
     }
     checks: list[dict] = []
     _check(checks, "guidance_available", "pass" if guidance.get("available") else "warning", f"guidance available={guidance.get('available')}")
-    _check(checks, "comparison_computed", "pass" if rows or guidance.get("commitments") else "warning", f"{summary.get('total', 0)} guidance rows compared; agree={summary.get('agree', 0)} differ={summary.get('differ', 0)} incomparable={summary.get('incomparable', 0)}")
+    _check(
+        checks,
+        "comparison_computed",
+        "pass" if rows or guidance.get("commitments") else "warning",
+        f"{summary.get('total', 0)} guidance rows compared; agree={summary.get('agree', 0)} differ={summary.get('differ', 0)} incomparable={summary.get('incomparable', 0)}",
+    )
     if summary.get("material_differences"):
         _check(checks, "material_differences", "warning", f"{summary.get('material_differences')} material guidance/forecast differences")
     _check(checks, "comparability_limitations", "warning" if comparison.get("limitations") or comparison.get("comparability") else "pass", f"comparability={comparison.get('comparability')!r}")
@@ -882,7 +880,12 @@ def stage_management_redflags(document: dict) -> dict:
     }
     checks: list[dict] = []
     _check(checks, "management_evidence_surfaced", "pass" if management else "warning", f"management evidence {'present' if management else 'absent'} in frozen research")
-    _check(checks, "redflag_coverage", "pass" if coverage.get("overall") == "fully_assessed" else ("warning" if coverage.get("overall") else "fail"), f"coverage.overall={coverage.get('overall')!r} (missing coverage never implies health)")
+    _check(
+        checks,
+        "redflag_coverage",
+        "pass" if coverage.get("overall") == "fully_assessed" else ("warning" if coverage.get("overall") else "fail"),
+        f"coverage.overall={coverage.get('overall')!r} (missing coverage never implies health)",
+    )
     _check(checks, "critical_red_flags", "fail" if consequence.get("critical_causes") else "pass", f"critical_causes={consequence.get('critical_causes') or []}")
     evidence_ids = [eid for row in findings[:10] for eid in (row.get("evidence_ids") or [])]
     return {
@@ -924,8 +927,18 @@ def stage_peers(document: dict) -> dict:
     }
     checks: list[dict] = []
     _check(checks, "peer_research_surfaced", "pass" if peers else "fail", f"baskets={len(peers.get('baskets') or {})} peer_metrics={len(peer_metrics)}")
-    _check(checks, "economic_financial_comparison_available", "pass" if component.get("economic_financial_comparison_available") else "warning", f"comparable_peers={component.get('comparable_peers')} (minimum 2 peers with financial observations for operating comparison)")
-    _check(checks, "relative_valuation_adequate", "pass" if component.get("relative_valuation_adequate") else "warning", f"adequate baskets={component.get('adequate_relative_valuation_baskets') or []}; minimum safeguard unchanged")
+    _check(
+        checks,
+        "economic_financial_comparison_available",
+        "pass" if component.get("economic_financial_comparison_available") else "warning",
+        f"comparable_peers={component.get('comparable_peers')} (minimum 2 peers with financial observations for operating comparison)",
+    )
+    _check(
+        checks,
+        "relative_valuation_adequate",
+        "pass" if component.get("relative_valuation_adequate") else "warning",
+        f"adequate baskets={component.get('adequate_relative_valuation_baskets') or []}; minimum safeguard unchanged",
+    )
     refs = []
     for basket in (peers.get("baskets") or {}).values():
         for row in (basket.get("peers") or [])[:2]:
@@ -1016,7 +1029,7 @@ def _validate_forecast(document: dict) -> dict:
         dependencies=document.get("dependencies") or {},
         horizon=horizon,
     )
-    frozen = (forecast.get("economic_validation") or {})
+    frozen = forecast.get("economic_validation") or {}
     return {"validation": result, "frozen": frozen, "assumptions": assumptions, "horizon": horizon}
 
 
@@ -1050,7 +1063,12 @@ def stage_forecast(document: dict) -> dict:
     _check(checks, "forecast_assumptions_present", "pass" if ctx["assumptions"] else "fail", f"{len(ctx['assumptions'])} forecast assumptions")
     failures = result.get("material_validation_failures") or []
     _check(checks, "material_validation_failures", "fail" if failures else "pass", f"material validation failures={failures}" if failures else "no material validation failures")
-    _check(checks, "forecast_checks_reproduced", "pass" if outputs["matches_frozen_checks"] else "warning", "recomputed forecast checks match frozen validation" if outputs["matches_frozen_checks"] else "recomputed checks differ from frozen observation")
+    _check(
+        checks,
+        "forecast_checks_reproduced",
+        "pass" if outputs["matches_frozen_checks"] else "warning",
+        "recomputed forecast checks match frozen validation" if outputs["matches_frozen_checks"] else "recomputed checks differ from frozen observation",
+    )
     if result.get("warnings"):
         _check(checks, "validation_warnings", "warning", f"{len(result.get('warnings') or [])} validation warning(s)")
     evidence_ids = [eid for row in ctx["assumptions"][:8] for eid in (row.get("evidence_ids") or [])]
@@ -1071,7 +1089,11 @@ def stage_reinvestment_validation(document: dict) -> dict:
     ctx = _validate_forecast(document)
     result = ctx["validation"]
     assumptions = ctx["assumptions"]
-    checks_out = [row for row in (result.get("forecast_checks") or []) if str(row.get("name")) in {"reinvestment_growth_consistency", "capex_pct_revenue_bounds"} or "reinvest" in str(row.get("name")) or "capex" in str(row.get("name"))]
+    checks_out = [
+        row
+        for row in (result.get("forecast_checks") or [])
+        if str(row.get("name")) in {"reinvestment_growth_consistency", "capex_pct_revenue_bounds"} or "reinvest" in str(row.get("name")) or "capex" in str(row.get("name"))
+    ]
     failures = [item for item in (result.get("material_validation_failures") or []) if "capex" in str(item) or "reinvest" in str(item) or "depreciation" in str(item)]
     capex_assumptions = [row for row in assumptions if row.get("metric") in {"capex_pct_revenue", "dep_amort_pct_revenue"}]
     outputs = {
@@ -1083,7 +1105,14 @@ def stage_reinvestment_validation(document: dict) -> dict:
         },
         "reinvestment_checks": checks_out,
         "capex_assumptions": [
-            {"assumption_id": row.get("assumption_id"), "metric": row.get("metric"), "values": row.get("values"), "unit": row.get("unit"), "evidence_ids": row.get("evidence_ids"), "rationale": (row.get("rationale") or "")[:240]}
+            {
+                "assumption_id": row.get("assumption_id"),
+                "metric": row.get("metric"),
+                "values": row.get("values"),
+                "unit": row.get("unit"),
+                "evidence_ids": row.get("evidence_ids"),
+                "rationale": (row.get("rationale") or "")[:240],
+            }
             for row in capex_assumptions
         ],
         "material_validation_failures": failures,
@@ -1095,7 +1124,12 @@ def stage_reinvestment_validation(document: dict) -> dict:
     reinvest = next((row for row in checks_out if row.get("name") == "reinvestment_growth_consistency"), None)
     if reinvest:
         status = "pass" if reinvest.get("status") == "pass" else "fail"
-        _check(checks, "reinvestment_growth_consistency", status, f"average_growth={reinvest.get('average_growth')} average_capex_pct_revenue={reinvest.get('average_capex_pct_revenue')} historical_capex_pct_revenue={reinvest.get('historical_capex_pct_revenue')}")
+        _check(
+            checks,
+            "reinvestment_growth_consistency",
+            status,
+            f"average_growth={reinvest.get('average_growth')} average_capex_pct_revenue={reinvest.get('average_capex_pct_revenue')} historical_capex_pct_revenue={reinvest.get('historical_capex_pct_revenue')}",
+        )
     else:
         _check(checks, "reinvestment_growth_consistency", "warning", "reinvestment consistency check not surfaced by economic validation")
     _check(checks, "material_capex_departures", "fail" if failures else "pass", f"material validation failures={failures}" if failures else "no material reinvestment/capex departures")
@@ -1121,11 +1155,7 @@ def stage_valuation(document: dict) -> dict:
     profile = copy.deepcopy(document.get("profile") or {})
     cost_cap = copy.deepcopy(document.get("cost_of_capital") or {})
     assumptions = forecast.get("assumptions") or []
-    evidence_by_id = {
-        str(row.get("evidence_id")): row
-        for row in (document.get("evidence") or [])
-        if isinstance(row, dict) and row.get("evidence_id")
-    }
+    evidence_by_id = {str(row.get("evidence_id")): row for row in (document.get("evidence") or []) if isinstance(row, dict) and row.get("evidence_id")}
     peer_metrics = document.get("peer_metrics_for_engine") or (document.get("peers") or {}).get("peer_metrics") or {}
     horizon = len((assumptions[0].get("values") if assumptions else []) or []) or document.get("horizon_years") or 5
     recomputed = value_company(
@@ -1242,10 +1272,18 @@ def stage_valuation_eligibility(document: dict) -> dict:
             "basis": {
                 key: (eligibility.get("basis") or {}).get(key)
                 for key in (
-                    "adequate_peer_basket", "model_uncertainty", "financial_data_quality",
-                    "company_business_risk", "material_ai_instability", "primary_outside_stability_range",
-                    "short_window_beta", "high_adversarial_challenges", "economic_validation_revisions",
-                    "high_adversarial_challenge_ids", "fx_ads_low_confidence", "bridge_conditional",
+                    "adequate_peer_basket",
+                    "model_uncertainty",
+                    "financial_data_quality",
+                    "company_business_risk",
+                    "material_ai_instability",
+                    "primary_outside_stability_range",
+                    "short_window_beta",
+                    "high_adversarial_challenges",
+                    "economic_validation_revisions",
+                    "high_adversarial_challenge_ids",
+                    "fx_ads_low_confidence",
+                    "bridge_conditional",
                 )
             },
         },
@@ -1266,14 +1304,29 @@ def stage_valuation_eligibility(document: dict) -> dict:
         },
     }
     checks: list[dict] = []
-    _check(checks, "financial_inputs_compatible", "pass" if revalidation["compatibility"]["compatible"] else "fail", "required frozen financial inputs present and compatible" if revalidation["compatibility"]["compatible"] else f"missing: {revalidation['compatibility']['missing_required_actuals']}")
-    _check(checks, "claims_bounded_validated", "pass" if claim_validation.get("valid") else ("warning" if claim_validation.get("blockers") else "pass"), f"bounded optional claims valid={claim_validation.get('valid')} blockers={claim_validation.get('blockers')}")
+    _check(
+        checks,
+        "financial_inputs_compatible",
+        "pass" if revalidation["compatibility"]["compatible"] else "fail",
+        "required frozen financial inputs present and compatible" if revalidation["compatibility"]["compatible"] else f"missing: {revalidation['compatibility']['missing_required_actuals']}",
+    )
+    _check(
+        checks,
+        "claims_bounded_validated",
+        "pass" if claim_validation.get("valid") else ("warning" if claim_validation.get("blockers") else "pass"),
+        f"bounded optional claims valid={claim_validation.get('valid')} blockers={claim_validation.get('blockers')}",
+    )
     _check(checks, "eligibility_recomputed", "pass", "current production assess_eligibility executed on frozen evidence")
     if not eligibility.get("point_estimate_publishable"):
         _check(checks, "point_estimate_publication", "warning", f"not publishable; blockers={revalidation['publication_blockers']}")
     else:
         _check(checks, "point_estimate_publication", "pass", "point estimate publishable under current production eligibility")
-    _check(checks, "allocation_safeguards", "pass" if not eligibility.get("eligible_for_valuation_driven_allocation") or not eligibility.get("manual_review_required") else "warning", f"allocation eligible={eligibility.get('eligible_for_valuation_driven_allocation')} manual_review={eligibility.get('manual_review_required')}")
+    _check(
+        checks,
+        "allocation_safeguards",
+        "pass" if not eligibility.get("eligible_for_valuation_driven_allocation") or not eligibility.get("manual_review_required") else "warning",
+        f"allocation eligible={eligibility.get('eligible_for_valuation_driven_allocation')} manual_review={eligibility.get('manual_review_required')}",
+    )
     fp = document.get("financial_package") or {}
     annual = (fp.get("financial_data_quality") or {}).get("annual_filing") or {}
     urls = [annual.get("source_url")] if isinstance(annual.get("source_url"), str) else []
@@ -1334,7 +1387,12 @@ def stage_expected_return(document: dict) -> dict:
         "allocation_blockers": revalidation["allocation_blockers"],
     }
     checks: list[dict] = []
-    _check(checks, "publication_gate", "pass" if publication.get("publishable") else "warning", f"publishable={publication.get('publishable')} status={publication.get('status')} reason={publication.get('reason')}")
+    _check(
+        checks,
+        "publication_gate",
+        "pass" if publication.get("publishable") else "warning",
+        f"publishable={publication.get('publishable')} status={publication.get('status')} reason={publication.get('reason')}",
+    )
     if bounded.get("available"):
         _check(checks, "authoritative_expected_return", "pass", f"expected_return={bounded.get('expected_return')} basis={bounded.get('canonical_return_basis')}")
     else:
@@ -1350,7 +1408,9 @@ def stage_expected_return(document: dict) -> dict:
         },
         "outputs": outputs,
         "validation": _validation(checks),
-        "source_references": _source_references(document, urls=[u for u in [((document.get("financial_package") or {}).get("financial_data_quality") or {}).get("annual_filing", {}).get("source_url")] if isinstance(u, str)], limit=6),
+        "source_references": _source_references(
+            document, urls=[u for u in [((document.get("financial_package") or {}).get("financial_data_quality") or {}).get("annual_filing", {}).get("source_url")] if isinstance(u, str)], limit=6
+        ),
     }
 
 
@@ -1365,6 +1425,7 @@ def _counter_dict(values) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 # Portfolio coverage component stage
 # ---------------------------------------------------------------------------
+
 
 def _coverage_report_path(report: str | Path | None = None) -> Path:
     if report:
@@ -1431,7 +1492,10 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
     eligibility_block = integrated.get("eligibility") or {}
     permissions_by_issuer = eligibility_block.get("permissions") if isinstance(eligibility_block.get("permissions"), dict) else {}
     decisions = integrated.get("decisions") or {}
-    redflags_meta = {"total_nav": total_nav, "research_eligible_nav": (denominators_block.get("research_eligible_nav") or {}).get("nav") if isinstance(denominators_block.get("research_eligible_nav"), dict) else None}
+    redflags_meta = {
+        "total_nav": total_nav,
+        "research_eligible_nav": (denominators_block.get("research_eligible_nav") or {}).get("nav") if isinstance(denominators_block.get("research_eligible_nav"), dict) else None,
+    }
     try:
         recomputed = coverage_report(
             assessments,
@@ -1456,7 +1520,12 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
     stage_counts_new = {name: entry.get("counts_by_status") for name, entry in (recomputed_funnel.get("stages") or {}).items()}
     changed_stages = sorted(name for name in stage_counts_new if stage_counts_current.get(name) != stage_counts_new[name])
     root_causes = [
-        {"category": row.get("category"), "issuers": row.get("issuers"), "nav_fraction": row.get("nav_fraction"), "nav_fraction_of_research_eligible_nav": row.get("nav_fraction_of_research_eligible_nav")}
+        {
+            "category": row.get("category"),
+            "issuers": row.get("issuers"),
+            "nav_fraction": row.get("nav_fraction"),
+            "nav_fraction_of_research_eligible_nav": row.get("nav_fraction_of_research_eligible_nav"),
+        }
         for row in ((recomputed.get("missing_coverage_root_causes") or {}).get("primary") or [])
         if row.get("issuers")
     ]
@@ -1466,10 +1535,7 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
         "company_specific_expected_return": recomputed.get("company_specific_expected_return"),
         "baseline_or_missing_expected_return": recomputed.get("baseline_or_missing_expected_return"),
         "capability_readiness": recomputed.get("capability_readiness"),
-        "coverage_funnel_stages": {
-            name: entry
-            for name, entry in (recomputed_funnel.get("stages") or {}).items()
-        },
+        "coverage_funnel_stages": {name: entry for name, entry in (recomputed_funnel.get("stages") or {}).items()},
         "root_causes": root_causes,
         "per_issuer_count": len(recomputed.get("per_issuer_funnel") or []),
         "unresolved_holdings_count": len(recomputed.get("unresolved_holdings") or []),
@@ -1478,7 +1544,12 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
     }
     checks: list[dict] = []
     checks_obj = (recomputed.get("denominators") or {}).get("reconciliation") if isinstance(recomputed.get("denominators"), dict) else {}
-    _check(checks, "coverage_recomputed", "pass", f"{len(recomputed.get('per_issuer_funnel') or [])} per-issuer rows and {len(recomputed.get('denominator_navs') or {})} denominators recomputed by production coverage_report")
+    _check(
+        checks,
+        "coverage_recomputed",
+        "pass",
+        f"{len(recomputed.get('per_issuer_funnel') or [])} per-issuer rows and {len(recomputed.get('denominator_navs') or {})} denominators recomputed by production coverage_report",
+    )
     _check(checks, "denominator_reconciliation", "pass" if (checks_obj or {}).get("reconciles") else "warning", f"reconciles={(checks_obj or {}).get('reconciles')}")
     if changed_stages:
         _check(checks, "report_stage_differences", "warning", f"stage counts differ from frozen report for: {', '.join(changed_stages)}")
@@ -1495,7 +1566,15 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
         "outputs": outputs,
         "validation": _validation(checks),
         "source_references": [
-            {"evidence_id": None, "kind": "frozen_portfolio_report", "publisher": None, "source_url": str(_coverage_report_path(report_path) if report_path or document is None else "in_memory"), "locator": None, "available_at": integrated.get("as_of"), "digest": None}
+            {
+                "evidence_id": None,
+                "kind": "frozen_portfolio_report",
+                "publisher": None,
+                "source_url": str(_coverage_report_path(report_path) if report_path or document is None else "in_memory"),
+                "locator": None,
+                "available_at": integrated.get("as_of"),
+                "digest": None,
+            }
         ],
     }
 
@@ -1503,6 +1582,7 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
 STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "financials": stage_financials,
     "debt": stage_debt,
+    "cash_flow": stage_cash_flow,
     "geography": stage_geography,
     "segments": stage_segments,
     "operating_kpis": stage_operating_kpis,
@@ -1526,8 +1606,13 @@ def run_stage(
     evidence: str | Path | None = None,
     report: str | Path | None = None,
     offline: bool = True,
+    mode: str = "recompute",
 ) -> dict:
-    """Execute one production component independently on frozen evidence."""
+    """Execute one production component independently on frozen evidence.
+
+    ``mode`` distinguishes INSPECT (frozen-only summary), VALIDATE (checks + recompute)
+    and RECOMPUTE (re-execute the production calculation from frozen upstream evidence).
+    """
     started = time.perf_counter()
     canonical = STAGE_ALIASES.get(str(stage or "").strip().lower())
     if canonical is None:
@@ -1552,7 +1637,9 @@ def run_stage(
         if not ticker:
             raise ValueError("--ticker is required for company component stages")
         path, document, digest = load_evidence(ticker, evidence)
-        payload = STAGE_RUNNERS[canonical](document)
+        stage_document = dict(document)
+        stage_document["_dev_stage_mode"] = str(mode or "recompute").strip().lower()
+        payload = STAGE_RUNNERS[canonical](stage_document)
         source = {
             "path": str(path),
             "sha256": digest,
@@ -1568,10 +1655,13 @@ def run_stage(
         "stage_requested": stage,
         "ticker": (source.get("ticker") or (ticker or "").upper() or None) if canonical != "portfolio_coverage" else None,
         "offline": bool(offline),
+        "execution_mode": str(mode or "recompute").strip().lower(),
         "elapsed_seconds": elapsed,
         "api_calls": 0,
+        "external_calls": 0,
         "ai_calls": 0,
         "ai_eur": 0.0,
+        "ai_cost_eur": 0.0,
         "source": source,
         # Expose the required component contract at top level as well as through the runner.
         "inputs": payload.get("inputs") or {},

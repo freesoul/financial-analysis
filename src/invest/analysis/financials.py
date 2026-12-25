@@ -406,19 +406,14 @@ def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict
             actuals["capex_intangible"] = intangible_value
             existing_capex = actuals.get("capex")
             existing_tangible = actuals.get("capex_tangible")
-            if existing_capex is not None and (
-                existing_tangible is None
-                or _inline_xbrl_values_close(existing_capex, existing_tangible)
-            ):
+            if existing_capex is not None and (existing_tangible is None or _inline_xbrl_values_close(existing_capex, existing_tangible)):
                 # Companyfacts capex is the tangible PP&E component when capex_tangible equals it;
                 # include the now-observed intangible component consistently in the capex base.
                 tangible_base = float(existing_tangible) if existing_tangible is not None else float(existing_capex)
                 actuals["capex_tangible"] = tangible_base
                 actuals["capex"] = tangible_base + intangible_value
             elif existing_capex is not None:
-                issues.append(
-                    "capex_intangible: inline payment observed but reported capex basis cannot be decomposed without double counting; not added to capex"
-                )
+                issues.append("capex_intangible: inline payment observed but reported capex basis cannot be decomposed without double counting; not added to capex")
         elif len(candidates) == 2:
             issues.append("capex_intangible: conflicting inline payments to acquire intangibles / develop software; not assigned")
     if actuals.get("content_liabilities") is None and actuals.get("content_liabilities_current") is not None and actuals.get("content_liabilities_noncurrent") is not None:
@@ -467,13 +462,7 @@ def _apply_inline_xbrl_summary(actuals: dict, summary: dict, annual_filing: dict
         for end, value in (all_periods.get(key) or {}).items():
             asset_series.setdefault(end, float(value))
     content_amort = accounting.get("content_amortization")
-    if (
-        anchor
-        and asset_series.get(str(anchor)) is not None
-        and production is not None
-        and content_amort is not None
-        and actuals.get("content_asset_rollforward_residual") is None
-    ):
+    if anchor and asset_series.get(str(anchor)) is not None and production is not None and content_amort is not None and actuals.get("content_asset_rollforward_residual") is None:
         prior_dates = [end for end in asset_series if end < str(anchor)]
         if prior_dates:
             prior = max(prior_dates)
@@ -814,11 +803,57 @@ def _resolve_fx(reporting_currency: str, valuation_currency: str, http: CachedHt
 
 
 def _extract_cover_share_info(sec: SecEdgarClient, cik: str, annual: dict) -> dict:  # pylint: disable=too-many-locals
-    """Best-effort share-count and ADS-ratio extraction from the latest annual filing cover page."""
-    result = {"shares_m": None, "shares_source": None, "ads_ratio": None, "ads_ratio_source": None, "warning": None}
+    """Best-effort share-count, security-title and ADS-ratio extraction from the latest annual filing cover page."""
+    result = {
+        "shares_m": None,
+        "shares_source": None,
+        "ads_ratio": None,
+        "ads_ratio_source": None,
+        "security_title": None,
+        "instrument_kind": None,
+        "trading_symbol": None,
+        "listing_exchange": None,
+        "warning": None,
+    }
     try:
         raw, response = sec.fetch_filing_document(cik, annual.get("accession") or "", annual.get("primary_document") or "")
         text = _filing_text(raw)
+
+        # Cover-page security registration table: distinguishes ordinary shares listed directly
+        # on a US exchange (e.g. ASML, Ferrari) from American Depositary Shares (e.g. TSM, NVO).
+        registration = re.search(
+            r"Securities registered (?:or to be registered )?pursuant to Section 12\(b\)(.*?)Securities registered (?:or to be registered )?pursuant to Section 12\(g\)",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if registration:
+            block = registration.group(1)
+            header = re.search(
+                r"Title of [Ee]ach [Cc]lass\s*:?\s*(?:Trading Symbol(?:\(s\))?\s*:?\s*)?(?:Name of (?:each|the) [Ee]xchange on [Ww]hich [Rr]egistered\s*:?)?",
+                block,
+                flags=re.IGNORECASE,
+            )
+            data_block = block[header.end() :] if header else block
+            data_block = re.sub(r"\s+", " ", data_block).strip()
+            if data_block:
+                result["security_title"] = data_block[:240] or None
+            lowered_block = data_block.casefold()
+            if any(marker in lowered_block for marker in ("american depositary receipt", "american depositary share", "depositary share", "depositary receipt", " adr", " ads", "gdr")):
+                result["instrument_kind"] = "depositary_receipt"
+            elif any(marker in lowered_block for marker in ("common share", "common stock", "ordinary share", "ordinary stock", "b shares", "a shares")):
+                result["instrument_kind"] = "ordinary_share"
+            symbol_match = re.search(r"\b(?:Trading Symbol|Trading Symbol\(s\))\s*:?\s*([A-Z][A-Z0-9.\-]{0,9})\b", data_block)
+            if symbol_match:
+                result["trading_symbol"] = symbol_match.group(1)
+            exchange_match = re.search(
+                r"\b(?:Trading Symbol|Trading Symbol\(s\))\s*:?\s*[A-Z][A-Z0-9.\-]{0,9}\s+(.{0,80}?)(?:Securities registered|\Z)",
+                block,
+                flags=re.IGNORECASE,
+            )
+            if exchange_match:
+                exchange = re.sub(r"\s+", " ", exchange_match.group(1)).strip()
+                if exchange:
+                    result["listing_exchange"] = exchange
 
         class_values = [float(v.replace(",", "")) for v in re.findall(r"Class\s+(?:[A-Z][A-Za-z0-9-]*\s+)*common stock\s+([\d,]{6,})", text, flags=re.IGNORECASE)]
         class_values = [v for v in class_values if v >= 1_000]
@@ -826,13 +861,13 @@ def _extract_cover_share_info(sec: SecEdgarClient, cik: str, annual: dict) -> di
             result["shares_m"] = sum(class_values) / 1_000_000.0
             result["shares_source"] = "annual filing cover class share table"
         else:
-            single = re.findall(r"(?:there were|were)\s+([\d,]{6,})\s+(?:shares of\s+)?(?:common stock|ordinary shares|shares)\s+(?:outstanding|issued)", text, flags=re.IGNORECASE)
+            single = re.findall(r"(?:there were|were)\s+([\d,]{6,})\s+(?:shares of\s+)?(?:common stock|ordinary shares|shares|common shares)\s+(?:outstanding|issued)", text, flags=re.IGNORECASE)
             single_vals = [float(v.replace(",", "")) for v in single if float(v.replace(",", "")) >= 1_000_000]
             if single_vals:
                 result["shares_m"] = max(single_vals) / 1_000_000.0
                 result["shares_source"] = "annual filing cover sentence"
         ads_match = re.search(
-            r"(?:ADS|American Depositary Shares?)[^.]{0,160}?(?:represents?|equal to|equals)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)\s*(?:\(\s*\d+(?:\.\d+)?\s*\)\s*)?(?:ordinary shares?|common shares?|shares?)",
+            r"(?:ADS|American Depositary (?:Shares?|Receipts?))[^.]{0,200}?(?:each\s+)?represent(?:s|ing|ed by)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)\s*(?:\(\s*\d+(?:\.\d+)?\s*\)\s*)?(?:[A-Z]\s+)?(?:ordinary shares?|common shares?|b shares?|a shares?|shares?)",
             text,
             flags=re.IGNORECASE,
         )
@@ -841,6 +876,9 @@ def _extract_cover_share_info(sec: SecEdgarClient, cik: str, annual: dict) -> di
             token = ads_match.group(1).lower()
             result["ads_ratio"] = float(token) if token.replace(".", "", 1).isdigit() else word_map.get(token)
             result["ads_ratio_source"] = "annual filing ADS ratio disclosure"
+            result["instrument_kind"] = "depositary_receipt"
+        elif result["instrument_kind"] is None and re.search(r"\bcommon\s+stock\b|\bcommon\s+shares?\b|\bordinary\s+shares?\b", text[:20000], flags=re.IGNORECASE):
+            result["instrument_kind"] = "ordinary_share"
         result["locator"] = f"{annual.get('form')} {annual.get('accession')} {annual.get('primary_document')} retrieved {getattr(response, 'retrieved_at', '')}"
     except (ProviderError, ValidationError, ValueError, KeyError, OSError) as exc:
         result["warning"] = f"cover share extraction failed: {type(exc).__name__}: {exc}"
@@ -976,9 +1014,11 @@ def _financial_freshness(anchor_basis: str, annual_report_date: str | None, inte
 
 
 def _sec_period_record(facts: dict, metric: str, *, min_days: int, max_days: int, as_of: datetime, end_near: date | None = None, end_before: date | None = None) -> dict | None:
-
-    best = None
+    # Keep the same taxonomy concept across the annual+YTD TTM bridge: use METRIC_TAGS
+    # preference order rather than lexicographic tag order. Mixing us-gaap:NetIncomeLoss with
+    # us-gaap:ProfitLoss (which differ by non-controlling interests) corrupts the bridge.
     for taxonomy, tag in METRIC_TAGS.get(metric, []):
+        best = None
         for record in _raw_fact_records(facts, taxonomy, tag, "USD"):
             if record.get("form") != "10-Q" or not record.get("start") or not record.get("end"):
                 continue
@@ -997,13 +1037,13 @@ def _sec_period_record(facts: dict, metric: str, *, min_days: int, max_days: int
                 continue
             if end_before is not None and end <= end_before:
                 continue
-            key = (end, filed, tag)
+            key = (end, filed)
             if best is None or key > best[0]:
                 best = (key, record, days, start, end, filed)
-    if best is None:
-        return None
-    _, record, days, start, end, filed = best
-    return {"value": _to_millions(record, "USD", "flow"), "start": start, "end": end, "days": days, "filed": filed, "tag": record.get("unit")}
+        if best is not None:
+            _, record, days, start, end, filed = best
+            return {"value": _to_millions(record, "USD", "flow"), "start": start, "end": end, "days": days, "filed": filed, "tag": tag}
+    return None
 
 
 def _sec_interim_ttm(facts: dict, actuals: dict, annual_report_date: str | None, as_of: datetime, reporting_currency: str) -> dict:
@@ -1616,21 +1656,9 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         share_row = _extract_6k_row(text, share_patterns, annual_end=annual_end, filing_date=filing_date)
         if share_row is not None and (share_row.get("duration") != revenue.get("duration") or share_row.get("period_end") != period_end):
             share_row = None
-        latest_quarter_shares = (
-            float(share_row["current_q"]) * scale
-            if share_row is not None and share_row.get("current_q") is not None and share_row.get("has_ytd") == expected_has_ytd
-            else None
-        )
-        annual_diluted_shares = (
-            float(share_row["current_ytd"]) * scale
-            if share_row is not None and use_annual and share_row.get("current_ytd") is not None
-            else None
-        )
-        prior_year_diluted_shares = (
-            float(share_row["prior_ytd"]) * scale
-            if share_row is not None and use_annual and share_row.get("prior_ytd") is not None
-            else None
-        )
+        latest_quarter_shares = float(share_row["current_q"]) * scale if share_row is not None and share_row.get("current_q") is not None and share_row.get("has_ytd") == expected_has_ytd else None
+        annual_diluted_shares = float(share_row["current_ytd"]) * scale if share_row is not None and use_annual and share_row.get("current_ytd") is not None else None
+        prior_year_diluted_shares = float(share_row["prior_ytd"]) * scale if share_row is not None and use_annual and share_row.get("prior_ytd") is not None else None
         if use_annual:
             ttm_revenue = float(revenue["current_ytd"]) * scale
             ttm_operating = float(operating["current_ytd"]) * scale
@@ -1750,14 +1778,18 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "quarter_prior": quarter_prior,
             "diluted_shares_m": annual_diluted_shares,
         }
-        share_count_bridge = {
-            "latest_quarter_diluted_shares_m": latest_quarter_shares,
-            "annual_diluted_shares_m": annual_diluted_shares,
-            "prior_year_diluted_shares_m": prior_year_diluted_shares,
-            "period_end": period_end.isoformat(),
-            "basis": "diluted_weighted_average",
-            "source": "earnings_release_diluted_share_row",
-        } if (latest_quarter_shares is not None or annual_diluted_shares is not None) else None
+        share_count_bridge = (
+            {
+                "latest_quarter_diluted_shares_m": latest_quarter_shares,
+                "annual_diluted_shares_m": annual_diluted_shares,
+                "prior_year_diluted_shares_m": prior_year_diluted_shares,
+                "period_end": period_end.isoformat(),
+                "basis": "diluted_weighted_average",
+                "source": "earnings_release_diluted_share_row",
+            }
+            if (latest_quarter_shares is not None or annual_diluted_shares is not None)
+            else None
+        )
         cash_flow = rows.get("operating_cash_flow")
         if cash_flow is not None and (cash_flow.get("duration") != revenue["duration"] or cash_flow.get("period_end") != period_end):
             # A cash-flow row from a different statement period cannot be bridged with this income statement.
@@ -1785,9 +1817,7 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
             "requires_review": bool(material_metrics),
             "ttm_supersedes_annual": True,
             "ttm_days_after_annual": days_after_annual,
-            "anchor_basis": (
-                "unaudited_preliminary_annual_results_from_earnings_release" if use_annual else "ttm_income_from_earnings_release_preliminary"
-            ),
+            "anchor_basis": ("unaudited_preliminary_annual_results_from_earnings_release" if use_annual else "ttm_income_from_earnings_release_preliminary"),
             "latest_ytd": {
                 "period_end": period_end.isoformat(),
                 "revenue_m": float(revenue["current_ytd"]) * scale,
@@ -1967,8 +1997,14 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     refresh: bool = False,
     allow_fmp: bool = True,
     reference=None,
+    statement_mode: str = "all",
 ) -> dict:
-    """Acquire annual/interim SEC and FMP financials, reconcile them, translate FX/ADS and assess claim gaps."""
+    """Acquire annual/interim SEC and FMP financials, reconcile them, translate FX/ADS and assess claim gaps.
+
+    ``statement_mode`` is one of ``all`` (annual + interim/6-K), ``annual`` (skip interim
+    acquisition and preliminary earnings-release bridging) or ``interim`` (compute the interim/TTM
+    bridge; annual anchor remains as the compatible bridge baseline and is flagged as such).
+    """
     _ = identity_name
     sec = SecEdgarClient(http)
     submissions, submissions_response = sec.fetch_submissions(cik)
@@ -2046,7 +2082,8 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     # Bounded latest-10-Q inline XBRL: one additional primary document, only when it postdates
     # the annual anchor and only on the subject CIK (not a predecessor fallback). Offline cache
     # misses are recorded, never raised, and interim values never overwrite the annual anchor.
-    if filer_fallback is None:
+    include_interim = statement_mode != "annual"
+    if include_interim and filer_fallback is None:
         try:
             interim_filing_obj = filing_snapshot.latest_filing(as_of, forms=("10-Q",))
         except Exception:  # pylint: disable=broad-exception-caught
@@ -2056,9 +2093,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             interim_report_date = str(interim_filing.get("report_date") or "")
             if interim_report_date and annual_report_date and interim_report_date > str(annual_report_date) and interim_filing.get("primary_document"):
                 try:
-                    interim_raw, _interim_response = sec.fetch_filing_document(
-                        filing_cik, interim_filing.get("accession") or "", interim_filing.get("primary_document") or ""
-                    )
+                    interim_raw, _interim_response = sec.fetch_filing_document(filing_cik, interim_filing.get("accession") or "", interim_filing.get("primary_document") or "")
                     interim_summary = _summarize_inline_document(
                         interim_raw,
                         interim_filing,
@@ -2146,20 +2181,23 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     # Remove temporary marker before serialization.
     reconciliations = _reconcile_statements(actuals, fmp, as_of)
     annual_report_date = actuals.pop("_annual_report_date", annual_report_date)
-    interim = _interim_ttm(fmp, actuals, as_of, annual_report_date)
-    sec_interim = _sec_interim_ttm(facts, actuals, annual_report_date, as_of, reporting_currency)
-    if not interim.get("available") and sec_interim.get("available"):
-        interim = sec_interim
-    elif interim.get("available") and sec_interim.get("available"):
-        interim["alternative_sec_10q_bridge"] = sec_interim
-    else:
-        interim["sec_10q_bridge"] = sec_interim
-    if not interim.get("available"):
-        foreign_6k = _foreign_6k_interim(sec, http, filing_cik, inputs.get("annual_filing") or {}, actuals, as_of, reporting_currency)
-        if foreign_6k.get("available"):
-            interim = foreign_6k
+    if include_interim:
+        interim = _interim_ttm(fmp, actuals, as_of, annual_report_date)
+        sec_interim = _sec_interim_ttm(facts, actuals, annual_report_date, as_of, reporting_currency)
+        if not interim.get("available") and sec_interim.get("available"):
+            interim = sec_interim
+        elif interim.get("available") and sec_interim.get("available"):
+            interim["alternative_sec_10q_bridge"] = sec_interim
         else:
-            interim["foreign_6k_fallback"] = foreign_6k
+            interim["sec_10q_bridge"] = sec_interim
+        if not interim.get("available"):
+            foreign_6k = _foreign_6k_interim(sec, http, filing_cik, inputs.get("annual_filing") or {}, actuals, as_of, reporting_currency)
+            if foreign_6k.get("available"):
+                interim = foreign_6k
+            else:
+                interim["foreign_6k_fallback"] = foreign_6k
+    else:
+        interim = {"available": False, "requested": False, "reason": "annual-only acquisition requested", "metric_periods": {}}
     anchor_basis = "latest_annual_sec"
     annual_anchor_actuals = {
         key: actuals.get(key)
@@ -2229,7 +2267,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
             pass
     freshness = _financial_freshness(anchor_basis, annual_report_date, interim, subsequent, as_of)
     earnings_release_preliminary = None
-    if freshness.get("anchor_may_understate_most_recent_period") and freshness.get("latest_earnings_release"):
+    if include_interim and freshness.get("anchor_may_understate_most_recent_period") and freshness.get("latest_earnings_release"):
         release_filing = freshness.get("release") or next(
             (item for item in subsequent if item.get("accession") == (freshness.get("latest_earnings_release") or {}).get("accession")),
             freshness.get("latest_earnings_release") or {},
@@ -2446,6 +2484,7 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         "subsequent_filings": subsequent,
         "newer_interim_filed": any(str(item.get("form")) in {"10-Q", "6-K"} for item in subsequent),
         "fx_translation": fx,
+        "statement_mode": statement_mode,
         "listing_security": {"price_currency": market.get("price_currency"), "ads_ratio_estimate": ads, "filing_cover_extraction": cover_info},
         "claim_statuses": actuals.get("claim_statuses", {}),
     }
