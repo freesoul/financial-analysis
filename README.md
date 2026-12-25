@@ -298,3 +298,11 @@ Recorded network responses live in `fixtures/real/` (with URLs, timestamps and
 digests); `fixtures/synthetic/` holds hand-checked numeric fixtures. `docs/audit/`
 and `fixtures/` contain large generated artifacts — query them explicitly rather
 than reading them wholesale.
+
+### Developing and validating efficiently (offline-first)
+
+Set `INVEST_OFFLINE=1` (or pass `analyze --offline`) to replay recorded provider and AI caches with zero
+external calls; any cache miss fails explicitly. Use `python scripts/dev.py test|report|revalue|redflags|timings`
+for fast targeted validation and `python scripts/dev.py offline-replay NFLX --cache-dir .cache/invest/dev/analyze`
+for a full offline pipeline replay. Never delete shared caches to simulate cold starts. See `AGENTS.md`
+("Development and validation workflow") and `docs/audit/m7_3_5_dev_workflow_acceptance.md`.

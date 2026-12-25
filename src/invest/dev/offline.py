@@ -7,6 +7,7 @@ result cache) continue to serve normally. Existing tests pass explicit stub tran
 
 from __future__ import annotations
 
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -47,8 +48,6 @@ def offline_ai_client(
 @contextmanager
 def offline_env():
     """Context manager that sets INVEST_OFFLINE=1 for the duration of a block."""
-    import os
-
     previous = os.environ.get("INVEST_OFFLINE")
     os.environ["INVEST_OFFLINE"] = "1"
     try:

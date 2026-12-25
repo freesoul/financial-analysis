@@ -16,21 +16,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..company.ai import BudgetExceededError
 from ..data.http import OfflineViolation
 from ..errors import AuthenticationError, ProviderError
-
-
-class _BudgetLikeError(Exception):
-    """Fallback budget error if the real BudgetExceededError is unavailable."""
-
-
-def _budget_error(message: str) -> Exception:
-    try:
-        from ..company.ai import BudgetExceededError  # local import to avoid a cycle
-
-        return BudgetExceededError(message)
-    except Exception:  # pragma: no cover - defensive
-        return _BudgetLikeError(message)
 
 
 def _default_payload(role: str) -> dict:
@@ -80,7 +68,7 @@ class ScriptedAI:
         if self.mode == "timeout":
             raise ProviderError("simulated timeout")
         if self.mode == "quota":
-            raise _budget_error("simulated quota/budget exhaustion")
+            raise BudgetExceededError("simulated quota/budget exhaustion")
         if self.mode == "auth":
             raise AuthenticationError("simulated authentication failure")
         if self.mode == "refusal":
@@ -88,6 +76,7 @@ class ScriptedAI:
         payload = self.responses.get(role)
         if payload is None:
             payload = _default_payload(role)
+        del kwargs
         return dict(payload)
 
     def usage_summary(self) -> dict:
@@ -127,6 +116,7 @@ class StrictReplayAI:
 
     def chat_json(self, role: str, system: str, user: str, *, max_output_tokens: int = 700, **kwargs: Any) -> dict:
         """Return the recorded response for the exact request, or fail if it was not recorded."""
+        del max_output_tokens, kwargs
         self.calls.append({"role": role, "stage": self.stage, "ticker": self.ticker})
         key = (role, system, user)
         if key not in self.responses:

@@ -14,6 +14,8 @@ implementation. Checkpoints always carry provenance (schema version, timestamp, 
 fingerprints) and refuse to load when the inputs do not match the recorded provenance.
 """
 
+# Deferred production imports keep invest.dev light and avoid import cycles; pylint: disable=import-outside-toplevel
+
 from __future__ import annotations
 
 import copy
@@ -39,6 +41,7 @@ def canonical_fingerprint(payload: Any) -> str:
 
 
 def _now_iso() -> str:
+    """Return the current UTC time as an ISO-8601 Z-suffixed string."""
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
@@ -55,6 +58,7 @@ class Checkpoint:
     payload: dict
 
     def to_dict(self) -> dict:
+        """Return the checkpoint as a plain JSON-serializable dict."""
         return {
             "stage": self.stage,
             "schema_version": self.schema_version,
@@ -243,18 +247,3 @@ def rerun_redflags(report: dict, *, ticker: str | None = None) -> dict:
 
     result = select_result(report, ticker)
     return attach_redflags_to_analysis(result)
-
-
-__all__ = [
-    "CHECKPOINT_SCHEMA_VERSION",
-    "Checkpoint",
-    "CheckpointError",
-    "canonical_fingerprint",
-    "load_analysis_report",
-    "load_checkpoint",
-    "recompute_valuation",
-    "regenerate_report",
-    "rerun_redflags",
-    "save_checkpoint",
-    "select_result",
-]

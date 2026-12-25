@@ -130,18 +130,16 @@ def cmd_offline_replay(args) -> int:
 
 
 def cmd_timings(_args) -> int:
-    """Measure tier timings (L1 targeted, L2 component, L3 offline replay when a cache is given)."""
-    import unittest
-
+    """Measure tier timings honestly (subprocess for L1 so interpreter startup is included)."""
     results: dict[str, float] = {}
-    # L1: one affected unit-test module (no network/AI)
     started = time.perf_counter()
-    loader = unittest.TestLoader()
-    suite = loader.loadTestsFromName("tests.ai.test_ai_accounting")
-    with Path(os.devnull).open("w", encoding="utf-8") as sink:
-        unittest.TextTestRunner(verbosity=0, stream=sink).run(suite)
+    subprocess.call(
+        [str(ROOT / "scripts" / "run-tests.sh"), "uv", "run", "python", "-m", "unittest", "tests.ai.test_ai_accounting"],
+        cwd=str(ROOT),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     results["L1_targeted_module_seconds"] = round(time.perf_counter() - started, 3)
-    # L2: isolated component stages on a frozen report (valuation, report, red flags)
     frozen = ROOT / "docs" / "audit" / "m7_2g1_nflx_deep.json"
     if frozen.exists():
         from invest.dev.replay import load_analysis_report, recompute_valuation, regenerate_report, rerun_redflags
