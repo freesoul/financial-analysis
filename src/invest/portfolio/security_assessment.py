@@ -206,13 +206,49 @@ def _redflag_component(redflag_item: dict | None) -> dict:
     coverage = redflag_item.get("coverage") or {}
     if assessment.get("unassessed"):
         return _component(UNAVAILABLE, reason="issuer unassessed (not healthy)", purchase_eligibility=assessment.get("purchase_eligibility"))
+    findings = redflag_item.get("findings") or []
+    purchase_eligibility = assessment.get("purchase_eligibility")
+    critical = [
+        {
+            "rule_id": finding.get("rule_id"),
+            "severity": finding.get("severity"),
+            "status": finding.get("status"),
+            "statement": finding.get("statement"),
+        }
+        for finding in findings
+        if isinstance(finding, dict)
+        and (
+            str(finding.get("severity") or "").lower() in {"critical", "serious"}
+            or str(finding.get("status") or "").lower() in {"critical", "serious", "blocked"}
+        )
+    ]
+    # A blocked red-flag eligibility is itself a critical gate even when individual findings are
+    # not surfaced in the compact list; never let a purchase slip through as "assessed".
+    if str(purchase_eligibility or "").lower() == "blocked" and not critical:
+        critical = [
+            {
+                "rule_id": "red_flag_purchase_eligibility_blocked",
+                "severity": str(assessment.get("highest_severity") or "critical"),
+                "status": "blocked",
+                "statement": assessment.get("consequence") or assessment.get("note") or "red-flag assessment blocks automatic purchase",
+            }
+        ]
+    governance_serious = sum(
+        1
+        for finding in findings
+        if isinstance(finding, dict)
+        and str(finding.get("severity") or "").lower() in {"critical", "high", "serious"}
+        and ("govern" in str(finding.get("rule_id") or "").lower() or "govern" in str(finding.get("category") or "").lower())
+    )
     return _component(
         AVAILABLE if coverage.get("overall") == "fully_assessed" else PARTIAL,
         highest_severity=assessment.get("highest_severity"),
-        purchase_eligibility=assessment.get("purchase_eligibility"),
+        purchase_eligibility=purchase_eligibility,
         coverage_overall=coverage.get("overall"),
         actionable_count=assessment.get("actionable_count"),
         coverage_gaps=redflag_item.get("coverage_gaps"),
+        critical=critical,
+        serious_governance_findings=governance_serious,
     )
 
 

@@ -221,12 +221,14 @@ def action_permissions(
     red_flags = components.get("red_flags") or {}
     critical_findings = red_flags.get("critical") if isinstance(red_flags.get("critical"), list) else None
     rf_state = red_flags.get("state")
-    purchase_eligibility = red_flags.get("purchase_eligibility")
+    purchase_eligibility = str(red_flags.get("purchase_eligibility") or "").casefold() or None
     valuation_available = bool(eligibility.get("valuation_available"))
-    manual_review = bool(eligibility.get("manual_review_required"))
+    redflag_manual_review = purchase_eligibility in {"manual_review", "blocked"}
+    manual_review = bool(eligibility.get("manual_review_required")) or redflag_manual_review
     unassessed = rf_state == "unavailable" and (assessment.get("status") == "insufficient_evidence" or assessment.get("reason"))
-    assessed_but_partial = rf_state == "partial"
-    has_critical = bool(critical_findings) or bool(red_flags.get("serious_governance_findings"))
+    unassessed = unassessed or purchase_eligibility in {"unassessed", "insufficient_evidence"}
+    assessed_but_partial = rf_state == "partial" or purchase_eligibility == "partial_coverage"
+    has_critical = bool(critical_findings) or bool(red_flags.get("serious_governance_findings")) or purchase_eligibility == "blocked"
     expected = assessment.get("expected_return_bounded") or {}
     expected_available = bool(expected.get("available")) and expected.get("expected_return") is not None
 
@@ -263,8 +265,8 @@ def action_permissions(
     purchase_blocked_reason = None
     if unassessed:
         purchase_blocked_reason = "insufficient evidence (issuer unassessed); missing evidence is not health."
-    elif has_critical:
-        purchase_blocked_reason = "critical or serious governance finding blocks automatic purchase pending analyst review."
+    elif has_critical or purchase_eligibility == "blocked":
+        purchase_blocked_reason = "critical or serious red-flag/governance finding blocks automatic purchase pending analyst review."
     elif purchase_eligibility == "manual_review" or manual_review:
         purchase_blocked_reason = "manual review required before adding capital."
     elif assessed_but_partial or purchase_eligibility == "partial_coverage":
