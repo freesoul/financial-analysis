@@ -1703,6 +1703,7 @@ def build_portfolio_report(
     offline: bool = False,
     max_workers: int = 1,
     resolve_ticker=None,
+    preacquired_outcomes: dict | None = None,
 ) -> dict:
     """Build the private portfolio red-flag report.
 
@@ -1729,19 +1730,30 @@ def build_portfolio_report(
     # document, larger. We keep the stated total and report any difference explicitly, preserving
     # unresolved exposure so it is never hidden.
     total_nav, nav_reconciliation = _reconcile_nav(stated_total, resolved_nav, portfolio)
-    outcomes = _acquire_analyses(
-        eligible,
-        analyses_dir=analyses_root,
-        cache_root=cache_root,
-        as_of_text=as_of_text,
-        offline=offline,
-        ai_client=ai_client,
-        budget_eur=budget_eur,
-        skip_governance=skip_governance,
-        max_workers=max_workers,
-        resolve_ticker=resolve_ticker,
-        issuer_resolver=_build_issuer_resolver(offline, resolve_ticker),
-    )
+    if preacquired_outcomes is not None:
+        # The unified research orchestrator already applied depth, budget and per-issuer
+        # isolation; reuse its outcomes rather than acquiring a second time.
+        outcomes = {
+            issuer["issuer_id"]: dict(
+                preacquired_outcomes.get(issuer["issuer_id"])
+                or {"analysis": None, "limitation": "research plan returned no analysis for this issuer."}
+            )
+            for issuer in eligible
+        }
+    else:
+        outcomes = _acquire_analyses(
+            eligible,
+            analyses_dir=analyses_root,
+            cache_root=cache_root,
+            as_of_text=as_of_text,
+            offline=offline,
+            ai_client=ai_client,
+            budget_eur=budget_eur,
+            skip_governance=skip_governance,
+            max_workers=max_workers,
+            resolve_ticker=resolve_ticker,
+            issuer_resolver=_build_issuer_resolver(offline, resolve_ticker),
+        )
     per_issuer: dict[str, dict] = {}
     raw_findings: dict[str, list] = {}
     holdings = []

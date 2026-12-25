@@ -80,6 +80,7 @@ ROOT_CAUSE_CATEGORIES = (
     "economic_validation_failure",
     "material_red_flags",
     "unresolved_claims",
+    "missing_company_research",
 )
 UNSPECIFIED_ROOT_CAUSE = "unspecified_missing_coverage"
 ALL_ROOT_CAUSES = (*ROOT_CAUSE_CATEGORIES, UNSPECIFIED_ROOT_CAUSE)
@@ -1070,6 +1071,21 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         signal_text, "unsupported_specialized_methodology", "specialized methodology", "specialized_methodology", "unsupported methodology", "pending specialized", "specialized assumption acquisition"
     ):
         add_candidate("unsupported_specialized_methodology")
+    if _has(
+        signal_text,
+        "missing_company_research",
+        "no current company analysis",
+        "no company analysis",
+        "no current company research",
+        "missing company analysis",
+        "research not available",
+        "deferred_offline",
+        "deferred_cached_only",
+        "point_in_time_refused",
+        "incompatible_schema",
+        "legacy_schema",
+    ):
+        add_candidate("missing_company_research")
     if _has(signal_text, "missing_filing", "missing filing", "no filing", "filing unavailable", "filing missing", "unavailable filing"):
         add_candidate("missing_filing")
     # Financial/management root causes require surfaced evidence (a reason/phrase), not merely
@@ -1115,6 +1131,7 @@ def _funnel_row(assessment, *, value, value_source, base_holding, redflag_item, 
         "research_budget",
         "unavailable_external_provider",
         "stale_data",
+        "missing_company_research",
     ]
     if material_primary_eligible:
         priority.append("material_red_flags")

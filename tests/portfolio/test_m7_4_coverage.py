@@ -306,7 +306,9 @@ class RootCauseTests(unittest.TestCase):
         self.assertEqual(primary_total, len(unresolved))
         self.assertEqual(row_for(report, "FILE")["primary_root_cause"], "missing_filing")
         self.assertIn("missing_financial_observation", row_for(report, "FILE")["root_cause_candidates"])
-        self.assertEqual(row_for(report, "BASE")["primary_root_cause"], "unspecified_missing_coverage")
+        # A baseline-only holding has no company research: the surfaced reason maps to the
+        # explicit missing_company_research category, not to a fabricated filing/observation cause.
+        self.assertEqual(row_for(report, "BASE")["primary_root_cause"], "missing_company_research")
         filing_row = primary_for(report, "missing_filing")
         self.assertAlmostEqual(filing_row["nav_fraction"], 0.25, places=4)
         self.assertEqual(filing_row["impact"]["publishable_valuation"]["issuers"], 1)
