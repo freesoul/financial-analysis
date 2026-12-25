@@ -283,3 +283,40 @@ The following are additional acceptance requirements layered on the milestone, t
 Post-review landing: R2, R3, R4, R5, R6, R7, R8, R9 and Objective 1 (generic classification reconciliation)
 and Objective 2 (R1 canonical-factor reconciliation) committed. Package N acceptance recorded in
 `docs/audit/m7_2g_package_n_acceptance.md`.
+
+## 7. 7.2G.2 — evidence ownership, semantic guidance, content accounting, classification generalization
+
+Continuation of 7.2G after the 7.2G.1 acceptance. Work packages (each a commit, all green):
+
+- **#1 Evidence ownership/scope** (`analysis/evidence_scope.py`): deterministic
+  ownership (subject/peer/industry-benchmark/macro/external) + scope (consolidated/segment/subsidiary/
+  instrument). Peer/foreign/unknown records can never become subject metrics. Affirmative ownership is
+  required (company_id == subject, or a truly global/issuer-owned kind without a conflicting owner); scope
+  keywords only refine an already-subject record. Enforced in operating drivers, guidance and the shared
+  ledger boundary (raw evidence + explicit disclosures filtered; unresolved subject refused).
+- **#2 Semantic guidance** (`redflags/promise_ledger.py`, `analysis/guidance.py`, `redflags/ledger.py`):
+  typed change_type (level/growth_reported/growth_fx_neutral/pp_change/bps_impact/relative_change/
+  prior_guidance_revision/consensus_comparison/...); FX-neutral vs reported growth separated (both-side and
+  comma qualifiers); non-GAAP never reconciled/comparable to GAAP actuals/forecast; commitment identity
+  includes accounting/FX basis; one-sided "below" revisions are None-safe; colon-split keeps context;
+  FX-neutral levels surfaced as incomparable (not dropped); `midpoint_bias` suppressed on mismatch.
+- **#3 Monetary-unit normalization + financial-vs-operating separation** (`analysis/operating_drivers.py`):
+  values carry value_scale/currency/period_type; unscaled absolutes are partial not validated; consolidated
+  revenue is a financial observation, not an operating KPI (counts block surfaced).
+- **#4 Content/software accounting** (`analysis/accounting.py`, `analysis/financials.py`,
+  `valuation/forecasting.py`, `valuation/inputs.py`, `analysis/orchestrator.py`): table-aware extraction;
+  reconciliation identity `additions − increase_in_liabilities (+adjustments) ≈ cash paid` (amortization
+  removed from the identity); **affirmative overlap evidence required** (else refuse); FX-translated content
+  observations; reconciled bridge **propagates into FCFF** (verified −90 delta, lower intrinsic value, no
+  double count) and is **reverted if verification against the final assumptions fails**.
+- **Objective 1 generalization** (`analysis/classification.py`): incidental software does not make a
+  manufacturer SaaS; metadata-only specialized labels stay unresolved; consumer "equipment" is not
+  industrial; commodity revenue composition dominates and is depth-stable; labels serialized as clean
+  strings. Verified on unseen GE (→industrial_equipment), DE (→industrial_equipment, graceful refusal),
+  NKE (→consumer_staples), FCX (→stable commodity_producer), AIG (→insurer), NVS (→pharmaceuticals).
+- **Robustness** (`analysis/orchestrator.py`): a missing required valuation input degrades to an explicit
+  refusal (research retained) instead of aborting; conversion narrowed to recognised missing-input errors.
+
+Acceptance record: `docs/audit/m7_2g2_acceptance.md` (Package N matrix, post-fix re-verification, three
+independent reviews + repairs, ten verifications, budget ≈ €4.94/€5, honest limitations). All six diverse
+issuers are genuinely unseen; Caterpillar is excluded from the unseen count. Isolated from 7.3.1; no 7.3.

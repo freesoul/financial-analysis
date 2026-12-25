@@ -1,0 +1,3260 @@
+{
+  "mode": "package_n_acceptance_runner",
+  "milestone": "7.2G",
+  "run_status": "partial",
+  "generated_at": "2026-12-25T05:50:20.587838Z",
+  "as_of": "2026-12-20T00:00:00Z",
+  "cache_dir": ".cache/invest/analyze",
+  "implementation_fingerprint": {
+    "algorithm": "sha256",
+    "sha256": "d17f8130414d73367bb85704be37cf21c063d4723ab9b699b22cf10290640556",
+    "git_head": "0bb9dad2818c9009ca64ebd7e1ade7e2e36840d6",
+    "files": {
+      "src/invest/analysis/classification.py": "771c979cd358b958f7f12a6fd116e01eb8b0c57c9598360e4486b87674419e65",
+      "src/invest/analysis/accounting.py": "7c611b9d539074b165d7c162f1602dc8574e321432307f1537e03c8a1349dc1e",
+      "src/invest/analysis/guidance.py": "76db451fa1cc61db595e7a417d09e7a7c4ac14fa14dd3c77ca3891110c194d9e",
+      "src/invest/analysis/operating_drivers.py": "615463f6c14bf3cb71f3fc5ed5991e7f0037b896dbfece74d755577ce2ceaec1",
+      "src/invest/analysis/research_loop.py": "3340aeb4582337337b63e6a146db9f6439506d11b4c4d7f1e2628a86d8b6ab69",
+      "src/invest/analysis/news.py": "188f14461f76377d44be01a7fb1532fd8011d55a040b239808cbf6fce6842ec9",
+      "src/invest/analysis/geopolitical.py": "da0a6d33e1a2062172e4a6044c44ad774c60b6c4e895beded012549b736d3cea",
+      "src/invest/analysis/orchestrator.py": "e104fdfe4fea360ec085ccee6263cf4defda67d0ee73bf1e4cdacf9f2a4954a4",
+      "src/invest/analysis/financials.py": "43522244e4de9b9c275cf2a787ea049d3057698ab5fe2043f41a761d936f106f",
+      "src/invest/valuation/methods.py": "165269bd3a5a6f113f51f35ea0b200cb85e52cd14fee1d0d0ed8246e8130c47e"
+    }
+  },
+  "tickers": [
+    "NFLX",
+    "ADBE",
+    "GE",
+    "DE",
+    "FCX",
+    "NKE",
+    "AIG",
+    "NVS"
+  ],
+  "depths": [
+    "quick",
+    "standard",
+    "deep"
+  ],
+  "runs": [
+    {
+      "ticker": "NFLX",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 0,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "NFLX",
+        "name": "NETFLIX INC",
+        "cik": "1065280"
+      },
+      "base_value_per_share": 38.54644868509445,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "media_streaming",
+        "sector": "Communication Services",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "e various economic models underlying these channels include subscription, which may be bundled with other services, transactional, a"
+      },
+      "financials": {
+        "statement_metric_count": 41,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 66,
+        "unique_source_urls": 12
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "canonical_archetype": "media_streaming",
+        "applies_to_forecast": false,
+        "limitation": "Content investment unavailable: content_production: numeric column ambiguous; content_liability_change: numeric column ambiguous; period mismatch between annual content amortization and forecast D&...",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Content investment unavailable: content_production: numeric column ambiguous; content_liability_change: numeric column ambiguous; period mismatch between annual content amortization and forecast D&...",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "remaining_gap_count": 4,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 35.84559164040705,
+          "base": 38.54644868509445,
+          "high": 39.75261701399915
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 57.0,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T20:20:10.014332Z"
+      }
+    },
+    {
+      "ticker": "NFLX",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 1,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "NFLX",
+        "name": "NETFLIX INC",
+        "cik": "1065280"
+      },
+      "base_value_per_share": 38.54644868509445,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "media_streaming",
+        "sector": "Communication Services",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "our members. In Q3, revenue growth was driven primarily by subscription revenue, reflecting increases in memberships and pricing, g"
+      },
+      "financials": {
+        "statement_metric_count": 41,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": true,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 1
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 2,
+        "operating_kpis": 2,
+        "financial_observations": 2,
+        "counts": {
+          "financial_observations": 2,
+          "operating_kpis": 2,
+          "drivers": 2,
+          "economic_drivers": 2,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "operating_margin",
+          "revenue",
+          "revenue_growth"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 0
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 8,
+        "conflicting": 0,
+        "irrelevant": 9,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 112,
+        "unique_source_urls": 32
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "canonical_archetype": "media_streaming",
+        "applies_to_forecast": false,
+        "limitation": "Content investment unavailable: content_production: numeric column ambiguous; content_liability_change: numeric column ambiguous; period mismatch between annual content amortization and forecast D&...",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Content investment unavailable: content_production: numeric column ambiguous; content_liability_change: numeric column ambiguous; period mismatch between annual content amortization and forecast D&...",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 1,
+        "resolved_gap_count": 5,
+        "remaining_gap_count": 2,
+        "remaining_reasons": [
+          "unavailable",
+          "no_route"
+        ],
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 35.84559164040705,
+          "base": 38.54644868509445,
+          "high": 39.75261701399915
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 57.0,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T20:20:10.014332Z"
+      }
+    },
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.010256,
+      "order": 2,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "NFLX",
+        "name": "NETFLIX INC",
+        "cik": "1065280"
+      },
+      "base_value_per_share": 38.54644868509445,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "media_streaming",
+        "sector": "Communication Services",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "cts earnings. In Q3, revenue growth was driven primarily by subscription revenue, reflecting increases in memberships and pricing, g"
+      },
+      "financials": {
+        "statement_metric_count": 41,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": true,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 2,
+        "incomparable": 1
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 1,
+        "operating_kpis": 1,
+        "financial_observations": 2,
+        "counts": {
+          "financial_observations": 2,
+          "operating_kpis": 1,
+          "drivers": 1,
+          "economic_drivers": 1,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "fx",
+          "fx_neutral_growth",
+          "revenue",
+          "revenue_growth"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 0
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 8,
+        "conflicting": 0,
+        "irrelevant": 13,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 144,
+        "unique_source_urls": 34
+      },
+      "accounting_bridge": {
+        "archetype": "streaming",
+        "canonical_archetype": "media_streaming",
+        "applies_to_forecast": false,
+        "limitation": "Content investment unavailable: content_production: numeric column ambiguous; content_liability_change: numeric column ambiguous; period mismatch between annual content amortization and forecast D&...",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Content investment unavailable: content_production: numeric column ambiguous; content_liability_change: numeric column ambiguous; period mismatch between annual content amortization and forecast D&...",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3143
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 1,
+        "resolved_gap_count": 5,
+        "remaining_gap_count": 2,
+        "remaining_reasons": [
+          "unavailable",
+          "no_route"
+        ],
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 4,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 35.84559164040705,
+          "base": 38.54644868509445,
+          "high": 39.75261701399915
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 57.0,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T20:20:10.014332Z"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.046148,
+      "order": 3,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "ADBE",
+        "name": "ADOBE INC.",
+        "cik": "796343"
+      },
+      "base_value_per_share": 319.0787242669125,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Technology",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "The increases in total revenue were due to subscription revenue growth across our Digital Media and Digital Experie"
+      },
+      "financials": {
+        "statement_metric_count": 38,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 72,
+        "unique_source_urls": 17
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3077
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "remaining_gap_count": 4,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 315.7326467690127,
+          "base": 319.0787242669125,
+          "high": 338.1445997468152
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 59.3,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T20:50:51.461591Z"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.0,
+      "order": 4,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "ADBE",
+        "name": "ADOBE INC.",
+        "cik": "796343"
+      },
+      "base_value_per_share": 321.69279602548625,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Technology",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "ents and revenue is recognized ratably over the contractual subscription period. We offer many of our products via a SaaS model or a"
+      },
+      "financials": {
+        "statement_metric_count": 38,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 8,
+        "conflicting": 0,
+        "irrelevant": 9,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 111,
+        "unique_source_urls": 37
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3077
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 318.3227362178749,
+          "base": 321.69279602548625,
+          "high": 342.5820071205329
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 59.1,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T20:50:51.461591Z"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.00985,
+      "order": 5,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "ADBE",
+        "name": "ADOBE INC.",
+        "cik": "796343"
+      },
+      "base_value_per_share": 321.95665580533614,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Technology",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "customers. If any of our assumptions about revenue from our subscription-based solutions prove incorrect, our actual results may suf"
+      },
+      "financials": {
+        "statement_metric_count": 38,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 2,
+        "counts": {
+          "financial_observations": 2,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 2
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 8,
+        "conflicting": 0,
+        "irrelevant": 13,
+        "stale": 0,
+        "unknown": 2
+      },
+      "evidence": {
+        "total_records": 144,
+        "unique_source_urls": 39
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.3077
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 316.2321511380832,
+          "base": 321.95665580533614,
+          "high": 341.6945256457894
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 56.7,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-24T20:50:51.461591Z"
+      }
+    },
+    {
+      "ticker": "GE",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.124275,
+      "order": 6,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "GE",
+        "name": "GENERAL ELECTRIC CO",
+        "cik": "40545"
+      },
+      "base_value_per_share": 169.58570909569917,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "ents in which we, other engine manufacturers and airframers operate, are highly competitive in terms of pricing, product and service quality, product development and entry into service, produc"
+      },
+      "financials": {
+        "statement_metric_count": 37,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 1,
+        "operating_kpis": 1,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 1,
+          "drivers": 1,
+          "economic_drivers": 1,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue",
+          "rpo"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 0
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 67,
+        "unique_source_urls": 16
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2571
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "remaining_gap_count": 4,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 162.99231073128675,
+          "base": 169.58570909569917,
+          "high": 173.63698329601803
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 51.5,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:07:57.807939Z"
+      }
+    },
+    {
+      "ticker": "GE",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.141485,
+      "order": 7,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "GE",
+        "name": "GENERAL ELECTRIC CO",
+        "cik": "40545"
+      },
+      "base_value_per_share": 175.75170973891062,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "nbsp;&nbsp; PR Newswire Commercial Engines & Services (CES) designs, develops, manufactures and services jet engines for commercial airframes, as well as business aviation and"
+      },
+      "financials": {
+        "statement_metric_count": 37,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": true,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 1,
+        "operating_kpis": 1,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 1,
+          "drivers": 1,
+          "economic_drivers": 1,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue",
+          "rpo"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 0
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 4,
+        "conflicting": 0,
+        "irrelevant": 16,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 117,
+        "unique_source_urls": 41
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2571
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 1,
+        "resolved_gap_count": 5,
+        "remaining_gap_count": 2,
+        "remaining_reasons": [
+          "unavailable",
+          "no_route"
+        ],
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 168.90655049489953,
+          "base": 175.75170973891062,
+          "high": 179.95394171195443
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 54.0,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:07:57.807939Z"
+      }
+    },
+    {
+      "ticker": "GE",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.154191,
+      "order": 8,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "GE",
+        "name": "GENERAL ELECTRIC CO",
+        "cik": "40545"
+      },
+      "base_value_per_share": 179.6710937903268,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "software_saas",
+        "sector": "Industrials",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "ents in which we, other engine manufacturers and airframers operate, are highly competitive in terms of pricing, product and service quality, product development and entry into service, produc"
+      },
+      "financials": {
+        "statement_metric_count": 37,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": true,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 1,
+        "operating_kpis": 1,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 1,
+          "drivers": 1,
+          "economic_drivers": 1,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue",
+          "rpo"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 0
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 4,
+        "conflicting": 0,
+        "irrelevant": 18,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 127,
+        "unique_source_urls": 44
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2571
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 1,
+        "resolved_gap_count": 5,
+        "remaining_gap_count": 2,
+        "remaining_reasons": [
+          "unavailable",
+          "no_route"
+        ],
+        "action_count": 3
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 1
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 177.9389414889732,
+          "base": 179.6710937903268,
+          "high": 180.22746781600588
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 54.4,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:07:57.807939Z"
+      }
+    },
+    {
+      "ticker": "DE",
+      "depth": "quick",
+      "status": "error",
+      "error": "ValidationError: total_debt is missing/unresolved; refusing an EV-to-equity bridge rather than defaulting to zero",
+      "cost_eur": 0.060764,
+      "order": 9
+    },
+    {
+      "ticker": "DE",
+      "depth": "standard",
+      "status": "error",
+      "error": "ValidationError: total_debt is missing/unresolved; refusing an EV-to-equity bridge rather than defaulting to zero",
+      "cost_eur": 0.076196,
+      "order": 10
+    },
+    {
+      "ticker": "DE",
+      "depth": "deep",
+      "status": "error",
+      "error": "ValidationError: total_debt is missing/unresolved; refusing an EV-to-equity bridge rather than defaulting to zero",
+      "cost_eur": 0.092764,
+      "order": 11
+    },
+    {
+      "ticker": "FCX",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.15728,
+      "order": 12,
+      "analysis_status": "partial",
+      "identity": {
+        "ticker": "FCX",
+        "name": "FREEPORT-MCMORAN INC",
+        "cik": "831259"
+      },
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": false,
+      "valuation_refusal": {
+        "refused": true,
+        "reasons": [
+          "unbounded_claim:short_term_investments",
+          "template_refused:commodity_normalized_cycle:missing_inputs:normalized_volume,normalized_price,normalized_unit_cost,royalty_rate"
+        ]
+      },
+      "classification": {
+        "archetype": "commodity producer",
+        "canonical_archetype": "commodity_producer",
+        "sector": "Basic Materials",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "revenues for 2025 primarily included sales of copper (75%), gold (15%) and molybdenum (8%). Refer to Note 14 for a summary o"
+      },
+      "financials": {
+        "statement_metric_count": 33,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 67,
+        "unique_source_urls": 12
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "commodity_producer",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2368
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "remaining_gap_count": 4,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 43.3,
+      "confidence_label": "refused",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:26:15.817989Z"
+      }
+    },
+    {
+      "ticker": "FCX",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.122977,
+      "order": 13,
+      "analysis_status": "partial",
+      "identity": {
+        "ticker": "FCX",
+        "name": "FREEPORT-MCMORAN INC",
+        "cik": "831259"
+      },
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": false,
+      "valuation_refusal": {
+        "refused": true,
+        "reasons": [
+          "unbounded_claim:short_term_investments",
+          "template_refused:commodity_normalized_cycle:missing_inputs:normalized_volume,normalized_price,normalized_unit_cost,royalty_rate"
+        ]
+      },
+      "classification": {
+        "archetype": "commodity producer",
+        "canonical_archetype": "commodity_producer",
+        "sector": "Basic Materials",
+        "confidence": 0.7,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "revenues for 2025 primarily included sales of copper (75%), gold (15%) and molybdenum (8%). Refer to Note 14 for a summary o"
+      },
+      "financials": {
+        "statement_metric_count": 33,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 9,
+        "conflicting": 0,
+        "irrelevant": 6,
+        "stale": 0,
+        "unknown": 2
+      },
+      "evidence": {
+        "total_records": 108,
+        "unique_source_urls": 32
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "commodity_producer",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2368
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 43.3,
+      "confidence_label": "refused",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:26:15.817989Z"
+      }
+    },
+    {
+      "ticker": "FCX",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.173175,
+      "order": 14,
+      "analysis_status": "partial",
+      "identity": {
+        "ticker": "FCX",
+        "name": "FREEPORT-MCMORAN INC",
+        "cik": "831259"
+      },
+      "base_value_per_share": null,
+      "base_value_basis": null,
+      "point_estimate_justified": false,
+      "valuation_refusal": {
+        "refused": true,
+        "reasons": [
+          "unbounded_claim:short_term_investments",
+          "template_refused:commodity_normalized_cycle:missing_inputs:normalized_volume,normalized_price,normalized_unit_cost,royalty_rate"
+        ]
+      },
+      "classification": {
+        "archetype": "commodity producer",
+        "canonical_archetype": "industrial_equipment",
+        "sector": "Basic Materials",
+        "confidence": 0.5,
+        "ambiguity_status": "material_conflict",
+        "secondary_archetypes": [],
+        "primary_activity": "025, compared with 2024, primarily reflect lower copper and gold sales volumes, primarily resulting from the September 2025"
+      },
+      "financials": {
+        "statement_metric_count": 33,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "current_within_anchor",
+        "anchor_may_understate": false,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 9,
+        "conflicting": 0,
+        "irrelevant": 6,
+        "stale": 0,
+        "unknown": 2
+      },
+      "evidence": {
+        "total_records": 124,
+        "unique_source_urls": 32
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "industrial_equipment",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2368
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 8,
+        "unresolved_blocker_count": 3,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 4,
+        "remaining_reasons": [
+          "attempt_failed",
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 5
+      },
+      "dependencies": {
+        "quantified_edges": 2,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {},
+        "value_range": {
+          "low": null,
+          "base": null,
+          "high": null
+        },
+        "scenario_count": 0
+      },
+      "confidence_overall": 43.3,
+      "confidence_label": "refused",
+      "eligibility_status": "manual_review",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:26:15.817989Z"
+      }
+    },
+    {
+      "ticker": "NKE",
+      "depth": "quick",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.113968,
+      "order": 15,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "NKE",
+        "name": "NIKE, Inc.",
+        "cik": "320187"
+      },
+      "base_value_per_share": 25.051606212598323,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "industrial_equipment",
+        "sector": "Consumer Cyclical",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "les present NIKE Brand revenues disaggregated by reportable operating segment, distribution channel and major product line: FISCAL 2026 COMPARED TO FISCAL 2025 • NIKE, Inc. Repo"
+      },
+      "financials": {
+        "statement_metric_count": 36,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": false,
+        "driver_count": 0,
+        "operating_kpis": 0,
+        "financial_observations": 1,
+        "counts": {
+          "financial_observations": 1,
+          "operating_kpis": 0,
+          "drivers": 0,
+          "economic_drivers": 0,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "revenue",
+          "revenue_growth"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 0,
+        "conflicting": 0,
+        "irrelevant": 0,
+        "stale": 0,
+        "unknown": 0
+      },
+      "evidence": {
+        "total_records": 68,
+        "unique_source_urls": 13
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "industrial_equipment",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2857
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 3,
+        "remaining_gap_count": 4,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 18.29538950760248,
+          "base": 25.051606212598323,
+          "high": 48.76468783949959
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 57.9,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:39:21.757886Z"
+      }
+    },
+    {
+      "ticker": "NKE",
+      "depth": "standard",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.149922,
+      "order": 16,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "NKE",
+        "name": "NIKE, Inc.",
+        "cik": "320187"
+      },
+      "base_value_per_share": 24.59901251878305,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "operating company",
+        "canonical_archetype": "industrial_equipment",
+        "sector": "Consumer Cyclical",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "are key factors in our success. Technical innovation in the design and manufacturing process of athletic footwear, apparel and equipment receives continued emphasis as we strive to produce product"
+      },
+      "financials": {
+        "statement_metric_count": 36,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 2,
+        "operating_kpis": 2,
+        "financial_observations": 2,
+        "counts": {
+          "financial_observations": 2,
+          "operating_kpis": 2,
+          "drivers": 2,
+          "economic_drivers": 2,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "margin_change",
+          "revenue",
+          "revenue_growth"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 1
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 13,
+        "conflicting": 0,
+        "irrelevant": 4,
+        "stale": 0,
+        "unknown": 1
+      },
+      "evidence": {
+        "total_records": 116,
+        "unique_source_urls": 34
+      },
+      "accounting_bridge": {
+        "archetype": "general",
+        "canonical_archetype": "industrial_equipment",
+        "applies_to_forecast": false,
+        "limitation": "",
+        "reliability_cap": null,
+        "verification_status": "not_applicable",
+        "verification_note": "bridge does not adjust forecast cash flows",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2857
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 3,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 17.842795813787205,
+          "base": 24.59901251878305,
+          "high": 48.76468783949959
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 55.7,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:39:21.757886Z"
+      }
+    },
+    {
+      "ticker": "NKE",
+      "depth": "deep",
+      "as_of": "2026-12-20T00:00:00Z",
+      "status": "ok",
+      "cost_eur": 0.166992,
+      "order": 17,
+      "analysis_status": "complete",
+      "identity": {
+        "ticker": "NKE",
+        "name": "NIKE, Inc.",
+        "cik": "320187"
+      },
+      "base_value_per_share": 25.143212446776005,
+      "base_value_basis": "published",
+      "point_estimate_justified": true,
+      "valuation_refusal": {
+        "refused": false,
+        "reasons": []
+      },
+      "classification": {
+        "archetype": "Global branded athletic products designer and marketer",
+        "canonical_archetype": "software_saas",
+        "sector": "{'name': 'Consumer cyclical', 'evidence_ids': ['RES_SEC_NKE_10K_2026-07-15_3_feff0501']}",
+        "confidence": 0.6,
+        "ambiguity_status": "none",
+        "secondary_archetypes": [],
+        "primary_activity": "ckly repair damage to our Information Technology Systems or supply systems, we could be late in delivering, or be unable to deliver, p"
+      },
+      "financials": {
+        "statement_metric_count": 36,
+        "history_periods": 5,
+        "has_statement_data": true
+      },
+      "financial_freshness": {
+        "status": "newer_earnings_release_not_fully_incorporated",
+        "anchor_may_understate": true,
+        "preliminary_incorporated": false
+      },
+      "guidance": {
+        "available": false,
+        "credibility": null,
+        "management_quality": "unknown",
+        "agree": 0,
+        "differ": 0,
+        "incomparable": 0
+      },
+      "operating_drivers": {
+        "available": true,
+        "driver_count": 2,
+        "operating_kpis": 2,
+        "financial_observations": 2,
+        "counts": {
+          "financial_observations": 2,
+          "operating_kpis": 2,
+          "drivers": 2,
+          "economic_drivers": 2,
+          "reconciled_identities": 0,
+          "quantified_dependencies": 0,
+          "drivers_affecting_forecasts": 0
+        },
+        "discovered_kinds": [
+          "margin_change",
+          "revenue",
+          "revenue_growth"
+        ],
+        "pair_count": 0,
+        "coverage_complete": false,
+        "refusal_count": 4
+      },
+      "driver_forecast": {
+        "available": false,
+        "applied": false,
+        "refused": true,
+        "basis_kind": null,
+        "pair_ids": []
+      },
+      "geopolitical": {
+        "revenue_geography_known": false,
+        "exposure_count": 0
+      },
+      "news": {
+        "verified": 0,
+        "single_source": 0,
+        "discovery_only": 1,
+        "conflicting": 0,
+        "irrelevant": 4,
+        "stale": 0,
+        "unknown": 5
+      },
+      "evidence": {
+        "total_records": 129,
+        "unique_source_urls": 23
+      },
+      "accounting_bridge": {
+        "archetype": "software",
+        "canonical_archetype": "software_saas",
+        "applies_to_forecast": false,
+        "limitation": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "reliability_cap": "partial",
+        "verification_status": "not_applicable",
+        "verification_note": "Capitalized software / acquired-intangible investment was not separately acquired; the reinvestment base may understate",
+        "fcff_delta_year1": null
+      },
+      "redflag_coverage": {
+        "status": "partially_assessed",
+        "assessed_fraction": 0.2857
+      },
+      "research_loop": {
+        "stopping_reasons": [
+          "all_gaps_resolved",
+          "depth_objectives_met",
+          "routes_unavailable",
+          "zero_yield"
+        ],
+        "initial_gap_count": 7,
+        "unresolved_blocker_count": 2,
+        "resolved_gap_count": 4,
+        "remaining_gap_count": 3,
+        "remaining_reasons": [
+          "unavailable",
+          "attempt_failed",
+          "no_route"
+        ],
+        "action_count": 4
+      },
+      "dependencies": {
+        "quantified_edges": 1,
+        "qualitative_count": 2,
+        "affecting_valuation": 0
+      },
+      "scenarios": {
+        "double_count_status": {
+          "base": "not_applicable",
+          "bear": "no_reconciliation",
+          "bull": "no_reconciliation",
+          "GLOBAL_INFLATION_SHOCK": "no_reconciliation",
+          "SUPPLY_DISRUPTION": "no_reconciliation",
+          "TARIFF_ESCALATION_PARTIAL_YEAR": "no_reconciliation"
+        },
+        "value_range": {
+          "low": 18.38699574178016,
+          "base": 25.143212446776005,
+          "high": 47.79399766868278
+        },
+        "scenario_count": 6
+      },
+      "confidence_overall": 60.6,
+      "confidence_label": "medium",
+      "eligibility_status": "portfolio_risk_only",
+      "valuation_freshness": {
+        "status": "quote_retrieved_after_requested_cutoff",
+        "requested_as_of": "2026-12-20T00:00:00Z",
+        "market_retrieved_at": "2026-12-25T05:39:21.757886Z"
+      }
+    },
+    {
+      "ticker": "AIG",
+      "depth": "quick",
+      "status": "budget_exhausted",
+      "error": "budget_exhausted: spent EUR 1.6002 + per-run allowance EUR 0.3500 exceeds total budget EUR 1.8500",
+      "cost_eur": 0.0,
+      "order": 18
+    }
+  ],
+  "unattempted_runs": [
+    {
+      "ticker": "AIG",
+      "depth": "standard",
+      "order": 19
+    },
+    {
+      "ticker": "AIG",
+      "depth": "deep",
+      "order": 20
+    },
+    {
+      "ticker": "NVS",
+      "depth": "quick",
+      "order": 21
+    },
+    {
+      "ticker": "NVS",
+      "depth": "standard",
+      "order": 22
+    },
+    {
+      "ticker": "NVS",
+      "depth": "deep",
+      "order": 23
+    }
+  ],
+  "depth_comparison": [
+    {
+      "ticker": "NFLX",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": 38.54644868509445,
+        "standard": 38.54644868509445,
+        "deep": 38.54644868509445
+      },
+      "confidence": {
+        "quick": {
+          "label": "medium",
+          "overall": 57.0
+        },
+        "standard": {
+          "label": "medium",
+          "overall": 57.0
+        },
+        "deep": {
+          "label": "medium",
+          "overall": 57.0
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": 38.54644868509445,
+          "base_value_to": 38.54644868509445,
+          "base_value_delta": 0.0,
+          "base_value_delta_pct": 0.0,
+          "additional_information": [
+            "research_loop:+2 resolved gaps",
+            "research_loop:-1 unresolved blockers",
+            "guidance became available",
+            "operating drivers became available",
+            "operating_drivers:+2"
+          ],
+          "lower_uncertainty_bearer": "tie",
+          "uncertainty_change": "unchanged"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": 38.54644868509445,
+          "base_value_to": 38.54644868509445,
+          "base_value_delta": 0.0,
+          "base_value_delta_pct": 0.0,
+          "additional_information": [
+            "guidance comparisons:+2",
+            "quantified_dependency_edges:+3"
+          ],
+          "lower_uncertainty_bearer": "tie",
+          "uncertainty_change": "unchanged"
+        }
+      ],
+      "lower_uncertainty_depth": "quick"
+    },
+    {
+      "ticker": "ADBE",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": 319.0787242669125,
+        "standard": 321.69279602548625,
+        "deep": 321.95665580533614
+      },
+      "confidence": {
+        "quick": {
+          "label": "medium",
+          "overall": 59.3
+        },
+        "standard": {
+          "label": "medium",
+          "overall": 59.1
+        },
+        "deep": {
+          "label": "medium",
+          "overall": 56.7
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": 319.0787242669125,
+          "base_value_to": 321.69279602548625,
+          "base_value_delta": 2.6140717585737434,
+          "base_value_delta_pct": 0.8192560518033933,
+          "additional_information": [
+            "research_loop:+1 resolved gaps"
+          ],
+          "lower_uncertainty_bearer": "quick",
+          "uncertainty_change": "worsened"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": 321.69279602548625,
+          "base_value_to": 321.95665580533614,
+          "base_value_delta": 0.26385977984989495,
+          "base_value_delta_pct": 0.08202228433769171,
+          "additional_information": [
+            "quantified_dependency_edges:+2"
+          ],
+          "lower_uncertainty_bearer": "standard",
+          "uncertainty_change": "worsened"
+        }
+      ],
+      "lower_uncertainty_depth": "quick"
+    },
+    {
+      "ticker": "GE",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": 169.58570909569917,
+        "standard": 175.75170973891062,
+        "deep": 179.6710937903268
+      },
+      "confidence": {
+        "quick": {
+          "label": "medium",
+          "overall": 51.5
+        },
+        "standard": {
+          "label": "medium",
+          "overall": 54.0
+        },
+        "deep": {
+          "label": "medium",
+          "overall": 54.4
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": 169.58570909569917,
+          "base_value_to": 175.75170973891062,
+          "base_value_delta": 6.166000643211447,
+          "base_value_delta_pct": 3.635919958168116,
+          "additional_information": [
+            "research_loop:+2 resolved gaps",
+            "research_loop:-1 unresolved blockers",
+            "guidance became available"
+          ],
+          "lower_uncertainty_bearer": "standard",
+          "uncertainty_change": "improved"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": 175.75170973891062,
+          "base_value_to": 179.6710937903268,
+          "base_value_delta": 3.9193840514161877,
+          "base_value_delta_pct": 2.2300688040182712,
+          "additional_information": [],
+          "lower_uncertainty_bearer": "deep",
+          "uncertainty_change": "improved"
+        }
+      ],
+      "lower_uncertainty_depth": "deep"
+    },
+    {
+      "ticker": "FCX",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": null,
+        "standard": null,
+        "deep": null
+      },
+      "confidence": {
+        "quick": {
+          "label": "refused",
+          "overall": 43.3
+        },
+        "standard": {
+          "label": "refused",
+          "overall": 43.3
+        },
+        "deep": {
+          "label": "refused",
+          "overall": 43.3
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": null,
+          "base_value_to": null,
+          "base_value_delta": null,
+          "base_value_delta_pct": null,
+          "additional_information": [
+            "research_loop:+1 resolved gaps"
+          ],
+          "lower_uncertainty_bearer": "tie",
+          "uncertainty_change": "unchanged"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": null,
+          "base_value_to": null,
+          "base_value_delta": null,
+          "base_value_delta_pct": null,
+          "additional_information": [
+            "quantified_dependency_edges:+1"
+          ],
+          "lower_uncertainty_bearer": "tie",
+          "uncertainty_change": "unchanged"
+        }
+      ],
+      "lower_uncertainty_depth": "quick"
+    },
+    {
+      "ticker": "NKE",
+      "depths": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "base_values": {
+        "quick": 25.051606212598323,
+        "standard": 24.59901251878305,
+        "deep": 25.143212446776005
+      },
+      "confidence": {
+        "quick": {
+          "label": "medium",
+          "overall": 57.9
+        },
+        "standard": {
+          "label": "medium",
+          "overall": 55.7
+        },
+        "deep": {
+          "label": "medium",
+          "overall": 60.6
+        }
+      },
+      "transitions": [
+        {
+          "from_depth": "quick",
+          "to_depth": "standard",
+          "base_value_from": 25.051606212598323,
+          "base_value_to": 24.59901251878305,
+          "base_value_delta": -0.4525936938152739,
+          "base_value_delta_pct": -1.8066454101760026,
+          "additional_information": [
+            "research_loop:+1 resolved gaps",
+            "operating drivers became available",
+            "operating_drivers:+2",
+            "quantified_dependency_edges:+2"
+          ],
+          "lower_uncertainty_bearer": "quick",
+          "uncertainty_change": "worsened"
+        },
+        {
+          "from_depth": "standard",
+          "to_depth": "deep",
+          "base_value_from": 24.59901251878305,
+          "base_value_to": 25.143212446776005,
+          "base_value_delta": 0.5441999279929561,
+          "base_value_delta_pct": 2.212283633651643,
+          "additional_information": [
+            "classification:operating company->Global branded athletic products designer and marketer"
+          ],
+          "lower_uncertainty_bearer": "deep",
+          "uncertainty_change": "improved"
+        }
+      ],
+      "lower_uncertainty_depth": "deep"
+    }
+  ],
+  "attribution": [
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": 38.54644868509445,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": 321.95665580533614,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "GE",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": 179.6710937903268,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "DE",
+      "depth": null,
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_current_value",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no successful run for this ticker"
+    },
+    {
+      "ticker": "FCX",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "NKE",
+      "depth": "deep",
+      "baseline_value": null,
+      "current_value": 25.143212446776005,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_baseline",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no prior baseline value supplied; change cannot be attributed"
+    },
+    {
+      "ticker": "AIG",
+      "depth": null,
+      "baseline_value": null,
+      "current_value": null,
+      "delta": null,
+      "delta_pct": null,
+      "status": "no_current_value",
+      "attributed_causes": [],
+      "unexplained": false,
+      "note": "no successful run for this ticker"
+    }
+  ],
+  "acceptance": [
+    {
+      "ticker": "NFLX",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "pass",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "NETFLIX INC (CIK 1065280)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "operating company (canonical media_streaming)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'current_within_anchor'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "streaming bridge coherently not applied"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "1 operating KPI driver(s): fx, fx_neutral_growth, revenue, revenue_growth"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "5/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 38.54644868509445 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "144 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    },
+    {
+      "ticker": "ADBE",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "pass",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "partial"
+      },
+      "generalization": {
+        "overall": "partial",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "ADOBE INC. (CIK 796343)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "operating company (canonical software_saas)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'newer_earnings_release_not_fully_incorporated'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "software bridge coherently not applied"
+          },
+          "operating_driver_discovery": {
+            "status": "refused",
+            "note": "no operating drivers extracted; 2 financial observation(s) are statement line items, not operating KPIs"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 321.95665580533614 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "144 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "supporting sub-check downgraded the verdict: operating_driver_discovery=refused"
+      }
+    },
+    {
+      "ticker": "GE",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "partial",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "pass",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "GENERAL ELECTRIC CO (CIK 40545)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "operating company (canonical software_saas)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'newer_earnings_release_not_fully_incorporated'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "software bridge coherently not applied"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "1 operating KPI driver(s): revenue, rpo"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "5/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 179.6710937903268 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "127 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    },
+    {
+      "ticker": "DE",
+      "depth": null,
+      "checks": {
+        "financial_freshness": "refused",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "refused",
+        "quantitative_transmission": "refused",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "refused",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "refused",
+        "generalization": "refused"
+      },
+      "generalization": null,
+      "note": "no successful run"
+    },
+    {
+      "ticker": "FCX",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "pass",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "n/a",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "partial",
+        "generalization": "partial"
+      },
+      "generalization": {
+        "overall": "partial",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "FREEPORT-MCMORAN INC (CIK 831259)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "commodity producer (canonical industrial_equipment)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'current_within_anchor'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "general archetype: no specialized bridge required"
+          },
+          "operating_driver_discovery": {
+            "status": "refused",
+            "note": "no operating drivers extracted; 1 financial observation(s) are statement line items, not operating KPIs"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/8 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "explicit valuation refusal with reason: unbounded_claim:short_term_investments; template_refused:commodity_normalized_cycle:missing_inputs:normalized_volume,normalized_price,normalized_unit_cost,royalty_rate"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "124 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "supporting sub-check downgraded the verdict: operating_driver_discovery=refused"
+      }
+    },
+    {
+      "ticker": "NKE",
+      "depth": "deep",
+      "checks": {
+        "financial_freshness": "partial",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "pass",
+        "quantitative_transmission": "partial",
+        "source_relevance": "partial",
+        "industry_specific_accounting": "partial",
+        "valuation_uncertainty": "pass",
+        "red_flag_coverage": "partial",
+        "generalization": "pass"
+      },
+      "generalization": {
+        "overall": "pass",
+        "core": [
+          "issuer_identity_correct",
+          "classification_appropriate",
+          "valuation_template_applicable",
+          "evidence_grounding",
+          "honest_refusal"
+        ],
+        "subchecks": {
+          "issuer_identity_correct": {
+            "status": "pass",
+            "note": "NIKE, Inc. (CIK 320187)"
+          },
+          "classification_appropriate": {
+            "status": "pass",
+            "note": "Global branded athletic products designer and marketer (canonical software_saas)"
+          },
+          "financial_statements_consistent": {
+            "status": "pass",
+            "note": "statements present; freshness 'newer_earnings_release_not_fully_incorporated'"
+          },
+          "accounting_treatment_appropriate": {
+            "status": "pass",
+            "note": "software bridge coherently not applied"
+          },
+          "operating_driver_discovery": {
+            "status": "pass",
+            "note": "2 operating KPI driver(s): margin_change, revenue, revenue_growth"
+          },
+          "research_completeness": {
+            "status": "pass",
+            "note": "4/7 research gaps resolved"
+          },
+          "valuation_template_applicable": {
+            "status": "pass",
+            "note": "base value 25.143212446776005 produced (published)"
+          },
+          "evidence_grounding": {
+            "status": "pass",
+            "note": "129 evidence record(s); news counts present"
+          },
+          "honest_refusal": {
+            "status": "pass",
+            "note": "no silent refusal recorded"
+          },
+          "no_ticker_specific_logic": {
+            "status": "verified_by_guard",
+            "note": "static: tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic"
+          }
+        },
+        "note": "core and supporting sub-checks passed"
+      }
+    },
+    {
+      "ticker": "AIG",
+      "depth": null,
+      "checks": {
+        "financial_freshness": "refused",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "refused",
+        "quantitative_transmission": "refused",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "refused",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "refused",
+        "generalization": "refused"
+      },
+      "generalization": null,
+      "note": "no successful run"
+    },
+    {
+      "ticker": "NVS",
+      "depth": null,
+      "checks": {
+        "financial_freshness": "refused",
+        "guidance_utilization": "refused",
+        "management_quality": "refused",
+        "economic_dependencies": "refused",
+        "quantitative_transmission": "refused",
+        "source_relevance": "refused",
+        "industry_specific_accounting": "refused",
+        "valuation_uncertainty": "refused",
+        "red_flag_coverage": "refused",
+        "generalization": "refused"
+      },
+      "generalization": null,
+      "note": "no successful run"
+    }
+  ],
+  "acceptance_check_rules": {
+    "financial_freshness": "pass: current_within_anchor or newer_earnings_release_incorporated_preliminary; partial: another recorded status or anchor_may_understate; refused: no freshness status.",
+    "guidance_utilization": "pass: guidance available and >=1 comparable (agree/differ) comparison; partial: available but no comparable comparison; refused: guidance unavailable.",
+    "management_quality": "pass: high; partial: medium; refused: low or unknown (insufficient evidence).",
+    "economic_dependencies": "pass: >=1 quantitative dependency edge; partial: only qualitative edges; refused: none recorded.",
+    "quantitative_transmission": "pass: >=1 dependency confirmed affecting valuation; partial: quantified edges but none confirmed in valuation; refused: no quantified edge.",
+    "source_relevance": "pass: >=1 verified news event and no conflicting evidence; partial: single-source/conflicting/discovery-only evidence; refused: no relevant evidence.",
+    "industry_specific_accounting": "n/a: general archetype (no bridge needed); pass: bridge applies to forecast and counterfactual verification passed; refused: verification_failed; partial: specialized bridge not applied or not verified.",
+    "valuation_uncertainty": "refused: no base value; pass: justified point estimate and confidence score >= 50; partial: conditional/unjustified estimate or justified estimate with score < 50.",
+    "red_flag_coverage": "n/a: not_applicable; pass: fully_assessed or assessed fraction >= 0.75; partial: partially_assessed or >= 0.50; refused: unassessed/insufficient evidence.",
+    "generalization": "pass: core sub-checks (issuer identity, classification, valuation template applicable-or-honest-refusal, evidence grounding, honest refusal) pass, no supporting sub-check is partial/refused, and the run produced a value or an explicit reasoned refusal; partial: core holds but a supporting sub-check is partial/refused; refused: run failed/malformed or a core sub-check refused. A numeric value alone is never a pass."
+  },
+  "generalization_subcheck_rules": {
+    "issuer_identity_correct": "pass: ticker/CIK/name present and consistent; partial: identity present but incomplete; refused: identity ticker contradicts the record; na: identity fields absent from the compact record.",
+    "classification_appropriate": "pass: archetype present, not the evidence-free default fallback, canonical archetype recorded; partial: default operating-company fallback without evidence or canonical archetype missing; refused: no archetype.",
+    "financial_statements_consistent": "pass: some statement data present and freshness status recorded without contradiction; partial: statements present but freshness status missing; refused: no statement data or a preliminary/anchor contradiction.",
+    "accounting_treatment_appropriate": "pass: general archetype or coherent applies/verification state; partial: canonical mismatch or a non-coherent applies/verification state; refused: no bridge assessment or verification_failed.",
+    "operating_driver_discovery": "pass: operating-KPI driver_count > 0 (financial observations alone do not count); partial: drivers reported available but driver_count == 0; refused: no operating drivers extracted.",
+    "research_completeness": "pass: some gaps resolved and resolved/(resolved+remaining) >= 0.5 (or nothing remains); partial: some resolved below 0.5, or only no_route remain; refused: research-loop artifact missing or remaining gaps with open routes; na: no gaps registered.",
+    "valuation_template_applicable": "pass: a base value was produced OR an explicit refusal carries a reason; refused: silent failure (no value and no reason).",
+    "evidence_grounding": "pass: evidence records and news counts present; partial: only one of the two; refused: neither.",
+    "honest_refusal": "pass: every refusal site (valuation, research, drivers, bridge verification) carries a reason; refused: any silent refusal.",
+    "no_ticker_specific_logic": "verified_by_guard: static, delegated to tests/analysis/test_generic_analysis.py::test_production_pipeline_modules_have_no_ticker_specific_business_logic and tests/analysis/test_generalization.py."
+  },
+  "classification_scope": [
+    {
+      "ticker": "NFLX",
+      "scope": "known"
+    },
+    {
+      "ticker": "ADBE",
+      "scope": "known"
+    },
+    {
+      "ticker": "GE",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "DE",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "FCX",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "NKE",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "AIG",
+      "scope": "unseen"
+    },
+    {
+      "ticker": "NVS",
+      "scope": "unseen"
+    }
+  ],
+  "cost_summary": {
+    "run_count": 19,
+    "ok_runs": 15,
+    "error_runs": 3,
+    "budget_exhausted_runs": 1,
+    "run_costs_eur": 1.600243,
+    "prior_spend_eur": 3.05,
+    "cumulative_spend_eur": 4.650243,
+    "budget_exhausted": true,
+    "total_budget_eur": 1.85,
+    "remaining_budget_eur": 0.249757,
+    "within_budget": true
+  },
+  "budget": {
+    "total_budget_eur": 1.85,
+    "budget_per_run_eur": 0.35,
+    "spent_eur": 1.600243,
+    "remaining_eur": 0.249757
+  },
+  "consistency_check": "passed"
+}

@@ -1,0 +1,78 @@
+{
+  "as_of": "2026-12-20T00:00:00Z",
+  "note": "Post-classification-fix re-verification (compact). DE(None) refused on missing total_debt. All six genuinely unseen; CAT excluded.",
+  "results": [
+    {
+      "ticker": "GE",
+      "run": "cls_recheck",
+      "status": "complete",
+      "archetype": "operating company",
+      "sector": "Industrials",
+      "industry": "Aerospace & Defense",
+      "canonical_archetype": "industrial_equipment",
+      "base_value_per_share": 175.75198133509429,
+      "valuation_refused": null,
+      "refusal_reason": null
+    },
+    {
+      "ticker": "DE",
+      "run": "cls_recheck",
+      "status": "partial",
+      "archetype": "operating company",
+      "sector": "Industrials",
+      "industry": "Agricultural - Machinery",
+      "canonical_archetype": "industrial_equipment",
+      "base_value_per_share": null,
+      "valuation_refused": true,
+      "refusal_reason": "total_debt is missing/unresolved; refusing an EV-to-equity bridge rather than defaulting to zero"
+    },
+    {
+      "ticker": "NKE",
+      "run": "cls_recheck",
+      "status": "complete",
+      "archetype": "operating company",
+      "sector": "Consumer Cyclical",
+      "industry": "Apparel - Footwear & Accessories",
+      "canonical_archetype": "consumer_staples",
+      "base_value_per_share": 20.46938811141946,
+      "valuation_refused": null,
+      "refusal_reason": null
+    },
+    {
+      "ticker": "FCX",
+      "run": "fcx_check",
+      "status": "partial",
+      "archetype": "commodity producer",
+      "sector": "Basic Materials",
+      "industry": "Copper",
+      "canonical_archetype": "commodity_producer",
+      "base_value_per_share": null,
+      "valuation_refused": true,
+      "refusal_reason": "template_refused:commodity_normalized_cycle:missing_inputs:normalized_volume,normalized_price,normalized_unit_cost,royalty_rate"
+    },
+    {
+      "ticker": "AIG",
+      "run": "aig",
+      "status": "partial",
+      "archetype": "Property and casualty insurer",
+      "sector": "Financial Services",
+      "industry": "Fire, Marine & Casualty Insurance",
+      "canonical_archetype": "insurer",
+      "base_value_per_share": null,
+      "valuation_refused": true,
+      "refusal_reason": "template_refused:insurer_valuation:missing_inputs:normalized_roe,growth"
+    },
+    {
+      "ticker": "NVS",
+      "run": "nvs",
+      "status": "complete",
+      "archetype": "operating company",
+      "sector": "Healthcare",
+      "industry": "Pharmaceutical Preparations",
+      "canonical_archetype": "pharmaceuticals",
+      "base_value_per_share": 200.602198421811,
+      "valuation_refused": null,
+      "refusal_reason": null
+    }
+  ]
+}
