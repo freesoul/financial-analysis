@@ -227,7 +227,7 @@ def save_research_state(state: dict, path: str | Path) -> Path:
 
 
 def _row_is_raw_position(row: dict) -> bool:
-    raw_markers = ("lot_id", "account_id", "instrument_id") in row or "market_value_local" in row
+    raw_markers = any(field in row for field in ("lot_id", "account_id", "instrument_id", "market_value_local"))
     return bool(raw_markers and "position_count" not in row)
 
 

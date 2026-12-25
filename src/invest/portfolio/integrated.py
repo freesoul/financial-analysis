@@ -380,6 +380,19 @@ def _input_provenance(portfolio: dict, computed: dict, report: dict, execution: 
 def _limitations(report: dict, execution: dict, stress_summary: dict) -> list[str]:
     out: list[str] = []
     disclosures = report.get("disclosures") or {}
+    fx_conversion = disclosures.get("fx_conversion") or {}
+    if fx_conversion.get("status") == "incomplete" or (fx_conversion.get("missing_fx_error_count") or 0) > 0:
+        out.append(
+            "FX conversion is incomplete: "
+            f"{fx_conversion.get('missing_fx_error_count')} missing-FX value(s) for currencies {', '.join(fx_conversion.get('currencies') or []) or 'unknown'} were excluded from base-currency NAV/weights; supply --market-data or FX rates. NAV and weights cover included lots only."
+        )
+    reconciliation_errors = [
+        row
+        for row in ((report.get("integrated") or {}).get("data_quality") or {}).get("computed_data_quality", {}).get("errors") or []
+        if isinstance(row, dict) and "reconcil" in str(row.get("type") or "")
+    ]
+    if reconciliation_errors:
+        out.append(f"{len(reconciliation_errors)} broker reconciliation discrepancy(ies) are reported in data quality; reconcile broker totals before executing transactions.")
     if disclosures.get("stale_broker_sessions"):
         out.append(f"{len(disclosures['stale_broker_sessions'])} broker session(s) are stale relative to the requested as-of cutoff.")
     if disclosures.get("stale_prices"):
@@ -624,6 +637,13 @@ def build_integrated_analysis(
         "note": "Each constraint has an explicit status: enforced, partially_enforced, unsupported or not_applicable. Unsupported mandatory constraints prevent authoritative recommendation publication.",
     }
     transaction_summary = report.get("rebalance") or {}
+    trades_payload = transaction_summary.get("trades") if isinstance(transaction_summary.get("trades"), dict) else {}
+    trade_list = list(trades_payload.get("trades") or [])
+    known_cost_total = 0.0
+    for trade in trade_list:
+        cost = trade.get("cost") if isinstance(trade.get("cost"), dict) else {}
+        value = cost.get("total_base") if cost.get("total_base") is not None else cost.get("total")
+        known_cost_total += float(value or 0.0)
     recommendation_summary = {
         "selection": recommendation.get("selection"),
         "status": recommendation.get("status"),
@@ -666,7 +686,15 @@ def build_integrated_analysis(
             "accounting": computed.get("accounting"),
             "tax": report.get("tax"),
         },
-        "data_quality": {"disclosures": report.get("disclosures"), "eligibility": report.get("eligibility")},
+        "data_quality": {
+            "disclosures": report.get("disclosures"),
+            "eligibility": report.get("eligibility"),
+            "computed_data_quality": {
+                "status": (computed.get("data_quality") or {}).get("status"),
+                "errors": (computed.get("data_quality") or {}).get("errors") or [],
+                "warnings": (computed.get("data_quality") or {}).get("warnings") or [],
+            },
+        },
         "research": research_summary,
         "coverage": research_coverage,
         "company_findings": _company_findings(assessments, report.get("decisions")),
@@ -702,17 +730,21 @@ def build_integrated_analysis(
             "note": "Security target weights are fractions of NAV consistent with the selected alternative and constraints; implementation is simulated only.",
         },
         "transactions": {
-            "status": transaction_summary.get("status"),
-            "trades": transaction_summary.get("trades"),
-            "sells": transaction_summary.get("sells"),
-            "funded_buys": transaction_summary.get("funded_buys"),
-            "unfunded_buys": transaction_summary.get("unfunded_buys"),
-            "rejected": transaction_summary.get("rejected"),
-            "restricted_or_unsellable": transaction_summary.get("restricted_or_unsellable"),
-            "cash": transaction_summary.get("cash"),
-            "costs": transaction_summary.get("costs") or transaction_summary.get("estimated_costs"),
-            "tax": transaction_summary.get("tax"),
-            "warnings": transaction_summary.get("warnings"),
+            "status": trades_payload.get("status") or transaction_summary.get("status"),
+            "trades": trade_list,
+            "sells": list(trades_payload.get("sells") or []),
+            "funded_buys": list(trades_payload.get("funded_buys") or []),
+            "unfunded_buys": list(trades_payload.get("unfunded_buys") or []),
+            "rejected": list(trades_payload.get("rejected") or []),
+            "restricted_or_unsellable": list(trades_payload.get("restricted_or_unsellable") or []),
+            "cash": trades_payload.get("cash") or transaction_summary.get("cash"),
+            "costs": {
+                "total_base": known_cost_total,
+                "trade_count": len(trade_list),
+                "per_trade": [{"symbol": t.get("symbol"), "side": t.get("side"), "cost_base": ((t.get("cost") or {}).get("total_base") if isinstance(t.get("cost"), dict) else None)} for t in trade_list],
+            },
+            "tax": transaction_summary.get("tax") or trades_payload.get("tax"),
+            "warnings": trades_payload.get("warnings") or transaction_summary.get("warnings"),
         },
         "counterfactuals": counterfactuals,
         "recommendation": recommendation_summary,

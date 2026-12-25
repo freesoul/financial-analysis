@@ -374,9 +374,16 @@ def build_security_assessment(
     applicable = available + partial + unavailable
 
     listings = []
+    valuation_currency = valuation.get("valuation_currency")
     for position in listing_positions:
         price = _num(position.get("market_price"))
-        base_value = None if valuation_withheld else _num(valuation.get("base_value_per_share"))
+        listing_currency = position.get("currency")
+        currency_mismatch = bool(
+            valuation_currency
+            and listing_currency
+            and str(valuation_currency).upper() != str(listing_currency).upper()
+        )
+        base_value = None if (valuation_withheld or currency_mismatch) else _num(valuation.get("base_value_per_share"))
         listings.append(
             {
                 "lot_id": position.get("lot_id"),
@@ -393,11 +400,18 @@ def build_security_assessment(
                 "adr_ratio": position.get("adr_ratio"),
                 "valuation_currency": valuation.get("valuation_currency"),
                 "price_vs_intrinsic_pct": ((base_value / price - 1.0) if base_value and price else None),
-                "valuation_comparison_withheld": valuation_withheld,
+                "valuation_comparison_withheld": bool(valuation_withheld or currency_mismatch),
+                "valuation_comparison_reason": (
+                    "diagnostic_valuation_not_publishable" if valuation_withheld else ("listing_currency_differs_from_valuation_currency" if currency_mismatch else None)
+                ),
                 "note": (
                     "Intrinsic valuation comparison withheld: diagnostic valuation is not publishable."
                     if valuation_withheld
-                    else "Listing-specific price/currency/adr ratio preserved; issuer research reused."
+                    else (
+                        "Intrinsic valuation comparison withheld: listing currency differs from valuation currency and no verified currency/ADR conversion is available; issuer research reused without transferring price."
+                        if currency_mismatch
+                        else "Listing-specific price/currency/adr ratio preserved; issuer research reused."
+                    )
                 ),
             }
         )
@@ -423,6 +437,8 @@ def build_security_assessment(
         "expected_return_bounded": expected,
         "eligibility": {
             "valuation_available": valuation_available,
+            "point_estimate_publishable": eligibility.get("point_estimate_publishable", scenarios.get("point_estimate_publishable")),
+            "conditional_valuation": eligibility.get("conditional_valuation", scenarios.get("conditional_valuation")),
             "eligible_for_portfolio_risk_analysis": eligibility.get("eligible_for_portfolio_risk_analysis"),
             "eligible_for_valuation_driven_allocation": eligibility.get("eligible_for_valuation_driven_allocation"),
             "manual_review_required": eligibility.get("manual_review_required"),

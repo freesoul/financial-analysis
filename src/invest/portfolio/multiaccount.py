@@ -109,6 +109,8 @@ def compute_trades(
     investable budget).  ``base`` is the investable base from :func:`build_investable_base`.
     """
     nav = _num(base.get("nav")) or 0.0
+    base_currency = str(base.get("base_currency") or computed.get("base_currency") or "EUR").upper()
+    target_nav = nav + max(0.0, float(contributions or 0.0))
     cost_profiles = cost_profiles or {}
     cash_by_account = available_cash_by_account(computed)
     broker_by_account = {aid: str((acct or {}).get("broker") or "default").lower() for aid, acct in (computed.get("accounts") or {}).items()}
@@ -131,7 +133,7 @@ def compute_trades(
     unmatched = []
     for asset_id, holding in (base.get("holdings") or {}).items():
         current_value = _num(holding.get("value_base")) or 0.0
-        target_value = float(target_weights.get(asset_id, 0.0)) * nav
+        target_value = float(target_weights.get(asset_id, 0.0)) * target_nav
         delta = target_value - current_value
         if abs(delta) < 1e-9:
             continue
@@ -183,20 +185,38 @@ def compute_trades(
     for sell in sells:
         broker = sell["broker"]
         profile = cost_profiles.get(broker) or {}
-        cost = transaction_cost(quantity=sell["quantity"], price=sell["price"], side="sell", broker=broker, currency=sell["currency"], profile=profile)
+        cost = transaction_cost(
+            quantity=sell["quantity"],
+            price=sell["price"],
+            side="sell",
+            broker=broker,
+            currency=sell["currency"],
+            profile=profile,
+            value_base=abs(sell["value_base"]),
+            base_currency=base_currency,
+        )
         sell["cost"] = cost
         sell["notional_base"] = abs(sell["value_base"])
-        sell["net_proceeds_base"] = sell["notional_base"] - cost["total"]
+        sell["net_proceeds_base"] = sell["notional_base"] - cost["total_base"]
         broker_cash[broker] = broker_cash.get(broker, 0.0) + sell["net_proceeds_base"]
         trades.append(sell)
     unfunded = []
     for buy in buys:
         broker = buy["broker"]
         profile = cost_profiles.get(broker) or {}
-        cost = transaction_cost(quantity=buy["quantity"], price=buy["price"], side="buy", broker=broker, currency=buy["currency"], profile=profile)
+        cost = transaction_cost(
+            quantity=buy["quantity"],
+            price=buy["price"],
+            side="buy",
+            broker=broker,
+            currency=buy["currency"],
+            profile=profile,
+            value_base=abs(buy["value_base"]),
+            base_currency=base_currency,
+        )
         buy["cost"] = cost
         buy["cash_before"] = broker_cash.get(broker, 0.0)
-        required = buy["value_base"] + cost["total"]
+        required = buy["value_base"] + cost["total_base"]
         if broker_cash.get(broker, 0.0) + 1e-9 >= required:
             used_cash = max(0.0, required - max(0.0, broker_cash.get(broker, 0.0) - cash_available_at_start.get(broker, 0.0)))
             broker_cash[broker] = broker_cash.get(broker, 0.0) - required
@@ -211,7 +231,7 @@ def compute_trades(
         broker: cash_available_at_start.get(broker, 0.0)
         + (float(contributions) if broker == _default_broker(computed) else 0.0)
         + sum(sell["net_proceeds_base"] for sell in sells if sell["broker"] == broker)
-        - sum(buy["value_base"] + buy["cost"]["total"] for buy in trades if buy.get("funding") and buy["broker"] == broker)
+        - sum(buy["value_base"] + buy["cost"]["total_base"] for buy in trades if buy.get("funding") and buy["broker"] == broker)
         - withdrawal_plan["reserved_by_broker"].get(broker, 0.0)
         for broker in set(broker_cash) | set(cash_available_at_start)
     }

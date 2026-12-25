@@ -226,12 +226,14 @@ def _expected_returns(base: dict, assessments: list[dict], *, baseline_return: f
         assessment = by_issuer.get(str(holding.get("issuer_id")))
         bounded = (assessment or {}).get("expected_return_bounded") or {}
         value = _num(bounded.get("expected_return"))
+        company_specific = bool(bounded.get("company_specific", False)) and str(bounded.get("basis") or "") != "market_baseline_fallback"
         if value is None:
             # Missing valuation: explicit market baseline with wide uncertainty, never a fabricated
             # opportunity. The confidence penalty keeps it from out-ranking a valued security.
             result[asset_id] = {
                 "expected_return": baseline_return,
                 "available": False,
+                "company_specific": False,
                 "confidence": "low",
                 "uncertainty": 0.5,
                 "basis": "market_baseline_fallback",
@@ -241,10 +243,11 @@ def _expected_returns(base: dict, assessments: list[dict], *, baseline_return: f
         else:
             result[asset_id] = {
                 "expected_return": value,
-                "available": True,
+                "available": bool(company_specific and bounded.get("available", True)),
+                "company_specific": company_specific,
                 "confidence": bounded.get("confidence") or "low",
                 "uncertainty": 0.5 if bounded.get("confidence") == "low" else (0.3 if bounded.get("confidence") == "medium" else 0.15),
-                "basis": "valuation_plus_convergence",
+                "basis": "valuation_plus_convergence" if company_specific else (bounded.get("basis") or "market_baseline_fallback"),
                 "downside": _num(bounded.get("downside")) if bounded.get("downside") is not None else value - 0.25,
                 "upside": _num(bounded.get("upside")) if bounded.get("upside") is not None else value + 0.25,
                 "fundamental_component": bounded.get("fundamental_component"),
@@ -286,8 +289,16 @@ def _covariance(base: dict, covariance_input: dict | None) -> tuple[dict[str, li
     if n == 0:
         return {"asset_order": [], "matrix": []}, notes
     default_var = 0.0225  # 15% annual vol placeholder variance for unestimated assets
-    if covariance_input and covariance_input.get("asset_order") == assets and covariance_input.get("matrix"):
-        return {"asset_order": assets, "matrix": covariance_input["matrix"]}, notes
+    if covariance_input:
+        input_order = list(covariance_input.get("asset_order") or [])
+        input_matrix = covariance_input.get("matrix") or covariance_input.get("covariance")
+        if input_order and input_matrix and len(input_order) == len(input_matrix):
+            index = {asset_id: pos for pos, asset_id in enumerate(input_order)}
+            if all(asset in index for asset in assets):
+                reordered = [[float(input_matrix[index[a]][index[b]]) for b in assets] for a in assets]
+                if input_order != assets:
+                    notes.append("security covariance reordered onto optimiser asset order")
+                return {"asset_order": assets, "matrix": reordered}, notes
     matrix = [[0.0] * n for _ in range(n)]
     for i in range(n):
         matrix[i][i] = default_var
@@ -332,6 +343,8 @@ def _linear_solve(matrix: list[list[float]], rhs: list[float]) -> list[float] | 
 def _risk_budget_weights(order: list[str], cov: list[list[float]], *, budget: float, max_single: float) -> list[float]:
     """Equal risk contribution via multiplicative fixed point (deterministic)."""
     n = len(order)
+    if n == 0 or budget <= 0.0:
+        return [0.0] * n
     vols = [math.sqrt(max(cov[i][i], 1e-12)) for i in range(n)]
     inv = [1.0 / v for v in vols]
     total = sum(inv) or 1.0
@@ -342,7 +355,7 @@ def _risk_budget_weights(order: list[str], cov: list[list[float]], *, budget: fl
         contrib = [w[i] * sum(cov[i][j] * w[j] for j in range(n)) / port_vol for i in range(n)]
         target = port_vol / n
         new = [w[i] * (target / contrib[i]) ** 0.5 if contrib[i] > 1e-15 else w[i] for i in range(n)]
-        scale = budget / (sum(new) or 1.0)
+        scale = budget / (sum(new) or 1.0) if sum(new) else 0.0
         new = [x * scale for x in new]
         if sum(abs(new[i] - w[i]) for i in range(n)) < 1e-10:
             w = new

@@ -1150,6 +1150,17 @@ def compute_portfolio(
         cash_by_key[key] = cash
     for key, cash in cash_by_key.items():
         currency = key[1]
+        if not str(cash.get("currency") or "").strip():
+            if any(abs(float(cash.get(field) or 0.0)) > 0 for field in ("settled_amount", "unsettled_amount", "unclassified_amount", "reserved_amount", "locked_amount")):
+                issues.append(
+                    {
+                        "severity": "warning",
+                        "type": "missing_cash_currency",
+                        "account_id": key[0],
+                        "cash_id": cash.get("cash_id"),
+                        "message": f"Cash row on account {key[0]} has no currency; it is treated as base currency {base_currency}.",
+                    }
+                )
         settled = float(cash.get("settled_amount") or 0.0)
         unsettled = float(cash.get("unsettled_amount") or 0.0)
         unclassified = float(cash.get("unclassified_amount") or 0.0)

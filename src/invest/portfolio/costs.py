@@ -42,8 +42,15 @@ def transaction_cost(
     trade_currency: str | None = None,
     profile: dict | None = None,
     value_base: float | None = None,
+    base_currency: str | None = None,
 ) -> dict:
-    """Estimated cost of one trade in trade currency and, when provided, base currency."""
+    """Estimated cost of one trade in trade currency and, when provided, base currency.
+
+    ``value_base`` is the signed or unsigned base-currency notional of the trade. When supplied,
+    the local-currency cost is converted to base currency (``total_base``) using the implied
+    base-per-local rate, so funding and wealth calculations never mix local costs into base notional.
+    An FX conversion cost applies when the trade currency differs from the base currency.
+    """
     profile = profile or default_cost_profile(broker)
     notional = abs(float(quantity) * float(price))
     commission_min = _num(profile.get("commission_min")) or 0.0
@@ -53,10 +60,17 @@ def transaction_cost(
     spread = notional * half_spread_bps / 10000.0
     slippage = notional * (_num(profile.get("slippage_bps")) or 0.0) / 10000.0
     fx_cost = 0.0
-    if trade_currency and currency and str(trade_currency).upper() != str(currency).upper():
+    needs_fx = bool(
+        (trade_currency and currency and str(trade_currency).upper() != str(currency).upper())
+        or (base_currency and currency and str(base_currency).upper() != str(currency).upper())
+    )
+    if needs_fx:
         fx_cost = notional * (_num(profile.get("fx_conversion_bps")) or 0.0) / 10000.0
     tax = notional * (_num(profile.get("transaction_tax_bps")) or 0.0) / 10000.0
     total = commission + spread + slippage + fx_cost + tax
+    base_notional = abs(float(value_base)) if value_base is not None else None
+    conversion_rate = (base_notional / notional) if base_notional is not None and notional > 0 else 1.0
+    total_base = total * conversion_rate if base_notional is not None else total
     return {
         "side": side,
         "broker": broker,
@@ -67,6 +81,8 @@ def transaction_cost(
         "fx_conversion": fx_cost,
         "transaction_tax": tax,
         "total": total,
+        "total_base": total_base,
+        "base_conversion_rate": conversion_rate,
         "total_bps_of_notional": (total / notional * 10000.0) if notional > 0 else 0.0,
         "profile": profile,
     }

@@ -414,6 +414,15 @@ def _alternative_availability(mode: str, base: dict) -> tuple[bool, str | None, 
         )
     if mode == "risk_reduction_only":
         return True, None, "reduce_negative_downside_exposures_toward_cash_no_purchases"
+    if mode == "cash_only":
+        cash_available = _num(base.get("cash_weight"))
+        if cash_available is None:
+            cash_amount = _num(base.get("available_cash"))
+            nav = _num(base.get("nav"))
+            cash_available = (cash_amount / nav) if cash_amount and nav else None
+        if not cash_available or cash_available <= 1e-9:
+            return False, "no deployable available cash; cash_only cannot deploy contributions or sell holdings", "unavailable_no_cash"
+        return True, None, "deploy_available_cash_no_sales"
     return True, None, mode
 
 
@@ -423,7 +432,32 @@ def _target_for(mode: str, current: dict[str, float], target: dict[str, float], 
     if mode == "apply":
         return dict(target)
     if mode in {"cash_only", "contributions_only"}:
-        return dict(current)
+        nav = _num(base.get("nav")) or 0.0
+        target_total = sum(float(_num(w) or 0.0) for w in target.values())
+        if nav <= 0 or target_total <= 1e-12:
+            return dict(current)
+        if mode == "contributions_only":
+            amount = _contributions_amount(base) or 0.0
+            if amount <= 0:
+                return dict(current)
+            new_nav = nav + amount
+            base_weights = {asset_id: weight * nav / new_nav for asset_id, weight in current.items()}
+            deploy_fraction = amount / new_nav
+        else:
+            # Deploy almost all available cash, leaving a small buffer for transaction costs so the
+            # resulting orders are funded instead of rejected for a few basis points of cost.
+            deploy_fraction = (_num(cash_weight) or 0.0) * 0.98
+            if deploy_fraction <= 1e-9:
+                return dict(current)
+            base_weights = dict(current)
+        if sum(base_weights.values()) + deploy_fraction > 1.0 + 1e-6:
+            deploy_fraction = max(0.0, 1.0 - sum(base_weights.values()))
+        if deploy_fraction <= 1e-9:
+            return dict(current)
+        deployed = dict(base_weights)
+        for asset_id, weight in target.items():
+            deployed[asset_id] = deployed.get(asset_id, 0.0) + deploy_fraction * (float(weight) / target_total)
+        return deployed
     if mode == "risk_reduction_only":
         # Deterministic: trim 25% of each exposure whose explicit downside return is
         # negative (a measured first de-risking step toward cash, not a liquidation
@@ -457,28 +491,32 @@ def _target_for(mode: str, current: dict[str, float], target: dict[str, float], 
 
 
 def _reconstruct_post_trade(base: dict, current_weights: dict[str, float], plan: dict, cash_weight: float, *, nav: float) -> tuple[dict[str, float], float, dict]:
-    weights = dict(current_weights)
+    if nav <= 0:
+        return dict(current_weights), cash_weight, {"executed_trades": 0}
+    contributions = max(0.0, _num((base or {}).get("contributions")) or 0.0)
+    effective_nav = nav + contributions
+    weights = {asset_id: weight * nav / effective_nav for asset_id, weight in current_weights.items()}
+    effective_cash = (cash_weight * nav + contributions) / effective_nav
     spent = 0.0
     raised = 0.0
-    if nav <= 0:
-        return weights, cash_weight, {"executed_trades": 0}
     executed = 0
     for sell in plan.get("sells") or []:
         asset_id = sell.get("asset_id")
         value = abs(_num(sell.get("value_base")) or 0.0)
-        cost = _num((sell.get("cost") or {}).get("total")) or 0.0
-        weights[asset_id] = max(0.0, (_num(weights.get(asset_id)) or 0.0) - value / nav)
-        raised += value - cost
+        cost = (_num((sell.get("cost") or {}).get("total_base")) if (sell.get("cost") or {}).get("total_base") is not None else (_num((sell.get("cost") or {}).get("total")) or 0.0))
+        known_tax = _num(((sell.get("tax") or {}).get("estimate") or {}).get("tax")) or 0.0
+        weights[asset_id] = max(0.0, (_num(weights.get(asset_id)) or 0.0) - value / effective_nav)
+        raised += value - cost - max(0.0, known_tax)
         executed += 1
     for buy in plan.get("funded_buys") or []:
         asset_id = buy.get("asset_id")
         value = _num(buy.get("value_base")) or 0.0
-        cost = _num((buy.get("cost") or {}).get("total")) or 0.0
-        weights[asset_id] = (_num(weights.get(asset_id)) or 0.0) + value / nav
+        cost = (_num((buy.get("cost") or {}).get("total_base")) if (buy.get("cost") or {}).get("total_base") is not None else (_num((buy.get("cost") or {}).get("total")) or 0.0))
+        weights[asset_id] = (_num(weights.get(asset_id)) or 0.0) + value / effective_nav
         spent += value + cost
         executed += 1
-    cash_new = max(0.0, cash_weight + (raised - spent) / nav)
-    return weights, cash_new, {"executed_trades": executed, "spent_base": spent, "raised_base": raised}
+    cash_new = max(0.0, effective_cash + (raised - spent) / effective_nav)
+    return weights, cash_new, {"executed_trades": executed, "spent_base": spent, "raised_base": raised, "effective_nav": effective_nav}
 
 
 def _plan_costs(plan: dict) -> dict:
@@ -494,7 +532,8 @@ def _plan_costs(plan: dict) -> dict:
     unknown_base = 0.0
     tax_estimated = False
     for trade in plan.get("trades") or []:
-        tx += _num((trade.get("cost") or {}).get("total")) or 0.0
+        cost = trade.get("cost") or {}
+        tx += _num(cost.get("total_base")) if cost.get("total_base") is not None else (_num(cost.get("total")) or 0.0)
     for sell in plan.get("sells") or []:
         tax_block = sell.get("tax") or {}
         if not tax_block:
@@ -820,12 +859,12 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
         # decision to retain the current portfolio. Cash-only is evaluated in the SAME pool above.
         # Status strings feasible_do_nothing/infeasible are preserved for backward compatibility;
         # reason_code carries the WP13 do-nothing semantics.
-        if not any_feasible or not do_nothing_feasible:
+        if not any_feasible:
             return {
                 "selection": "do_nothing",
                 "status": "infeasible",
                 "reason_code": "infeasible_mandate",
-                "reason": "mandate is infeasible: no portfolio (including current holdings) satisfies the hard constraints.",
+                "reason": "mandate is infeasible: no feasible portfolio satisfies the hard constraints.",
                 "candidates": reasons,
                 "rejections": rejections,
             }
@@ -837,6 +876,8 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
                 "current holdings is NOT a proven-optimal portfolio and active trades on generic/unresolved "
                 "estimates require explicit user review"
             )
+            if not do_nothing_feasible:
+                reason_text += ". Current holdings also violate at least one hard constraint; feasible rebalancing solutions exist but cannot be recommended without sufficient company-specific research, so the violations require analyst review"
             if compat_reason:
                 reason_text += f". Additionally, material weights mix incompatible expected-return bases ({compat_reason}); no distributions are fabricated to force compatibility"
             return {

@@ -1534,6 +1534,28 @@ def _portfolio_document_for_redflags(args) -> dict:
     return compute_portfolio(document, as_of=as_of_date)
 
 
+def _portfolio_inputs(args, market_data: dict | None, analysis: dict | None = None):
+    """Load raw portfolio + computed overview with market FX injected BEFORE accounting.
+
+    Market prices/FX must be applied to the raw consolidated document (lots are in their
+    trading/reporting currency) before ``compute_portfolio`` converts base-currency values.
+    Injecting FX into an already-computed overview cannot recover lots excluded for missing FX.
+    """
+    raw = _portfolio_raw_for_redflags(args)
+    if isinstance(raw, dict) and "positions" in raw and "totals" in raw:
+        return raw, raw
+    as_of_date = date.fromisoformat(str(getattr(args, "as_of", None))[:10]) if getattr(args, "as_of", None) else None
+    offline = bool(getattr(args, "portfolio_offline", True)) or bool(getattr(args, "cached_only", False))
+    raw_for_compute = inject_market_fx(raw, market_data) if market_data else raw
+    if not offline and not raw_for_compute.get("fx_rates"):
+        try:
+            _auto_acquire_fx(raw_for_compute, as_of_date)
+        except Exception:  # pylint: disable=broad-except
+            pass
+    computed = compute_portfolio(raw_for_compute, as_of=as_of_date, analysis_results=analysis or {}, market_data=market_data or None)
+    return raw_for_compute, computed
+
+
 def _portfolio_symbol_resolver(offline: bool):
     """Resolve broker-local issuer symbols to analyzable tickers (public identifiers only)."""
     if offline:
@@ -1668,12 +1690,8 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
     )
 
     view = args.portfolio_command
-    portfolio = _portfolio_document_for_redflags(args)
-    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None)
-    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     # Heavy market/company inputs are injected when a market-data file or analyses are supplied.
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
-    portfolio_for_compute = inject_market_fx(portfolio, market_data) if market_data else portfolio
     analysis = {}
     analysis_paths = []
     for item in getattr(args, "analysis_results", None) or []:
@@ -1684,10 +1702,10 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
             analysis_paths.append(p)
     if analysis_paths:
         analysis = load_analysis_results(analysis_paths)
-    if isinstance(portfolio_for_compute, dict) and "positions" in portfolio_for_compute and "totals" in portfolio_for_compute:
-        computed = portfolio_for_compute
-    else:
-        computed = compute_portfolio(portfolio_for_compute, as_of=as_of_date, analysis_results=analysis, market_data=market_data or None)
+    portfolio_for_compute, computed = _portfolio_inputs(args, market_data or None, analysis)
+    portfolio = portfolio_for_compute
+    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
+    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     factor_analysis = None
     try:
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)
@@ -1701,7 +1719,7 @@ def _handle_portfolio_security(args) -> None:  # pylint: disable=too-many-locals
         ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=budget, cache_dir=cache_root / "_ai_cache")
     constraints = _security_constraints(args)
     report = build_decision_report(
-        _portfolio_raw_for_redflags(args),
+        portfolio,
         computed,
         analyses_dir=Path(args.analyses_dir),
         cache=Path(args.cache_dir) if getattr(args, "cache_dir", None) else None,
@@ -1757,11 +1775,7 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
         write_integrated_reports,
     )
 
-    portfolio = _portfolio_document_for_redflags(args)
-    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None)
-    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     market_data = load_market_data(args.market_data) if getattr(args, "market_data", None) else {}
-    portfolio_for_compute = inject_market_fx(portfolio, market_data) if market_data else portfolio
     analysis = {}
     analysis_paths = []
     for item in getattr(args, "analysis_results", None) or []:
@@ -1772,10 +1786,10 @@ def _handle_portfolio_analyze(args) -> None:  # pylint: disable=too-many-locals,
             analysis_paths.append(path)
     if analysis_paths:
         analysis = load_analysis_results(analysis_paths)
-    if isinstance(portfolio_for_compute, dict) and "positions" in portfolio_for_compute and "totals" in portfolio_for_compute:
-        computed = portfolio_for_compute
-    else:
-        computed = compute_portfolio(portfolio_for_compute, as_of=as_of_date, analysis_results=analysis, market_data=market_data or None)
+    portfolio, computed = _portfolio_inputs(args, market_data or None, analysis)
+    portfolio_for_compute = portfolio
+    as_of = getattr(args, "as_of", None) or (portfolio.get("as_of") if isinstance(portfolio, dict) else None) or (computed.get("as_of") if isinstance(computed, dict) else None)
+    as_of_date = date.fromisoformat(str(as_of)[:10]) if as_of else None
     factor_analysis = None
     try:
         factor_analysis = economic_factor_exposure_analysis(computed, portfolio_for_compute, analysis, market_data or None)

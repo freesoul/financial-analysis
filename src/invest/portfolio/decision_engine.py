@@ -210,7 +210,12 @@ def _legacy_costs(computed: dict) -> dict:
 
 def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dict, *, as_of: str, jurisdiction: str) -> dict:
     rules = tax_rules(jurisdiction, as_of=as_of)
+    lots_by_key: dict[tuple[str, str, str], list[dict]] = {}
     lots_by_symbol: dict[str, list[dict]] = {}
+
+    def _lot_key(account_id, listing_id, symbol):
+        return (str(account_id or ""), str(listing_id or ""), str(symbol or "").upper())
+
     for position in computed.get("positions") or []:
         if position.get("nontradable"):
             continue
@@ -221,29 +226,47 @@ def _apply_tax_estimate(trades: dict, base: dict, computed: dict, portfolio: dic
         base_currency = _num(position.get("market_value_base"))
         per_unit = (cost_basis / quantity) if quantity and cost_basis is not None else None
         currency_price = (base_currency / quantity) if quantity and base_currency is not None else price
-        lots_by_symbol.setdefault(symbol, []).append(
-            {
-                "lot_id": position.get("lot_id"),
-                "quantity": quantity,
-                "cost_basis_per_unit": per_unit,
-                "acquisition_date": position.get("acquisition_date"),
-                "acquisition_source": position.get("acquisition_source") or "broker_lot",
-                "currency": position.get("currency"),
-                "market_price": currency_price,
-            }
-        )
+        # Never fabricate a true acquisition date from a snapshot: when the broker does not assert
+        # a true acquisition source, a snapshot-provided date cannot establish holding period.
+        acquisition_source = position.get("acquisition_source") or "snapshot"
+        lot = {
+            "lot_id": position.get("lot_id"),
+            "quantity": quantity,
+            "cost_basis_per_unit": per_unit,
+            "acquisition_date": position.get("acquisition_date"),
+            "acquisition_source": acquisition_source,
+            "currency": position.get("currency"),
+            "market_price": currency_price,
+        }
+        lots_by_key.setdefault(_lot_key(position.get("account_id"), position.get("listing_id"), symbol), []).append(lot)
+        lots_by_symbol.setdefault(symbol, []).append(lot)
     tax_rows = []
     for sell in trades.get("sells") or []:
         symbol = str(sell.get("symbol") or "").upper()
-        lots = lots_by_symbol.get(symbol) or []
+        key = _lot_key(sell.get("account_id"), sell.get("listing_id"), symbol)
+        lots = lots_by_key.get(key) or lots_by_symbol.get(symbol) or []
         if not lots:
-            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data"})
+            unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "insufficient lot data for disposal; tax not assumed zero"}
+            sell["tax"] = {"estimate": unknown, "lot_gains": None, "lot_selection": "fifo", "reason": "insufficient_lot_data"}
+            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information"})
             continue
-        price = lots[0].get("market_price") or sell.get("price")
-        gain = lot_gains(lots, sell.get("quantity") or 0.0, price)
+        quantity = abs(_num(sell.get("quantity")) or 0.0)
+        value_base = abs(_num(sell.get("value_base")) or 0.0)
+        unit_base = (value_base / quantity) if quantity > 0 and value_base > 0 else (lots[0].get("market_price") or sell.get("price"))
+        if any(lot.get("cost_basis_per_unit") is None for lot in lots):
+            unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "cost basis missing for at least one tax lot; tax not assumed zero"}
+            sell["tax"] = {"rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")}, "estimate": unknown, "lot_gains": None, "lot_selection": "fifo", "reason": "insufficient_cost_basis"}
+            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information"})
+            continue
+        gain = lot_gains(lots, quantity, unit_base)
         months = [holding_period_months(lot.get("acquisition_date"), as_of, lot.get("acquisition_source")) for lot in lots]
         months = [m for m in months if m is not None]
         holding = min(months) if months else None
+        if not gain["fifo"]["covered"]:
+            unknown = {"status": "unknown", "tax": None, "confidence": "insufficient_information", "note": "disposal exceeds documented lot quantity; uncovered gain tax not assumed zero"}
+            sell["tax"] = {"rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")}, "estimate": unknown, "lot_gains": gain, "lot_selection": "fifo", "reason": "insufficient_lot_quantity"}
+            tax_rows.append({"symbol": symbol, "status": "insufficient_lot_data", "tax": None, "confidence": "insufficient_information", "realized_gain": gain["fifo"]["realized_gain"]})
+            continue
         tax = disposal_tax(jurisdiction=jurisdiction, realized_gain=gain["fifo"]["realized_gain"], holding_months=holding, rules=rules)
         sell["tax"] = {"rules": {k: rules.get(k) for k in ("jurisdiction", "version", "effective_from", "status", "confidence")}, "estimate": tax, "lot_gains": gain, "lot_selection": "fifo"}
         tax_rows.append({"symbol": symbol, "status": tax.get("status"), "tax": tax.get("tax"), "confidence": tax.get("confidence"), "realized_gain": gain["fifo"]["realized_gain"]})
@@ -515,12 +538,16 @@ def build_decision_report(
         # report flag and the exported-analysis file. A success in our own acquisition is never
         # discarded because the separate red-flag pass missed it (and vice versa).
         analysis = analyses_by_issuer.get(issuer_id)
-        if analysis is None:
+        if analysis is None and research_execution is None:
+            # Point-in-time / refresh / offline orchestration decisions are authoritative: when a
+            # research execution was supplied, a deferred/refused/stale outcome must NOT be bypassed
+            # by reloading an arbitrary cached file.
             analysis = _load_issuer_analysis(
                 redflags,
                 issuer_id,
                 cache_root=Path(cache) if cache else DEFAULT_CACHE_DIR,
                 analyses_root=Path(analyses_dir) if analyses_dir else DEFAULT_ANALYSES_DIR,
+                as_of_text=as_of_text,
             )
         if analysis is None and not item.get("analysis_available"):
             assessments.append(market_baseline_assessment(issuer, listings, baseline_return=baseline_return, base_currency=base_currency, reason="no current company analysis"))
@@ -685,11 +712,8 @@ def build_decision_report(
         covariance=covariance_model,
         nav=nav,
     )
-    feasibility_status = optimizer_result.get("feasibility_status") or ((optimizer_result.get("recommended_method") or {}).get("feasibility_status"))
-    mandate_infeasible = (
-        optimizer_result.get("mandate_feasible") is False
-        or str(feasibility_status or "").casefold() in {"infeasible_mandate", "infeasible"}
-    )
+    feasibility_status = optimizer_result.get("feasibility_status")
+    mandate_infeasible = optimizer_result.get("mandate_feasible") is False or str(feasibility_status or "").casefold() == "infeasible_mandate"
     if mandate_infeasible:
         prior_rec = dict(counterfactual.get("recommendation") or {})
         counterfactual["recommendation"] = {
@@ -782,6 +806,12 @@ def build_decision_report(
             },
             "covariance": {
                 **{k: cov.get(k) for k in ("status", "n_observations", "shrinkage", "asset_order", "missing_assets", "substituted_assets", "psd", "basis")},
+                "annualized": cov.get("annualized", True) if cov.get("covariance") else None,
+                "periods_per_year": cov.get("periods_per_year", 12) if cov.get("covariance") else None,
+                "units": "annualized_return_variance" if cov.get("covariance") else None,
+                "estimated_assets": cov.get("estimated_assets"),
+                "proxy_correlation": cov.get("proxy_correlation"),
+                "proxy_variance": cov.get("proxy_variance"),
                 "fingerprint": correlation_fingerprint(cov) if cov.get("covariance") else None,
                 "stressed": cov.get("stressed", False),
                 "original_fingerprint": cov.get("original_fingerprint"),
@@ -1013,8 +1043,12 @@ def _target_rows(base: dict, nav_targets: dict, computed: dict) -> list[dict]:
     return rows
 
 
-def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, analyses_root: Path, outcomes_by_ticker: dict | None = None) -> dict | None:
-    """Return an acquired analysis for the issuer, falling back to the exported analysis file."""
+def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, analyses_root: Path, outcomes_by_ticker: dict | None = None, as_of_text: str | None = None) -> dict | None:
+    """Return an acquired analysis for the issuer, falling back to the exported analysis file.
+
+    Only used when no research orchestration execution was supplied; still refuses future-dated
+    (non-point-in-time) documents.
+    """
     ticker = None
     for issuer in redflags.get("issuers") or []:
         if str(issuer.get("issuer_id")) == issuer_id:
@@ -1034,8 +1068,15 @@ def _load_issuer_analysis(redflags: dict, issuer_id: str, *, cache_root: Path, a
     for path in path_options:
         if path.is_file():
             analysis = _load_analysis_file(path)
-            if analysis is not None:
-                return analysis
+            if analysis is None:
+                continue
+            if as_of_text:
+                doc_as_of = analysis.get("as_of") or analysis.get("analysis_as_of")
+                if not doc_as_of and isinstance(analysis.get("point_in_time"), dict):
+                    doc_as_of = analysis["point_in_time"].get("requested_as_of") or analysis["point_in_time"].get("as_of")
+                if doc_as_of and str(doc_as_of)[:10] > str(as_of_text)[:10]:
+                    continue
+            return analysis
     return None
 
 
@@ -1145,12 +1186,12 @@ def _effective_plan(
     if selection == "lower_turnover":
         blended = {aid: 0.5 * (current_weights.get(aid, 0.0) + full_targets.get(aid, 0.0)) for aid in set(current_weights) | set(full_targets)}
         return blended, build_trades(blended)
-    # apply / high_confidence / cash_only: full target (cash_only keeps current and only deploys cash,
-    # which the trade engine already handles via funding).
+    # Alternatives with their own stored target weights (high_confidence subset, cash/contribution
+    # deployment, risk reduction, strategic adjustment) must execute exactly that target.
+    if selection in {"cash_only", "contributions_only", "high_confidence", "risk_reduction_only", "strategic_adjustment"} and isinstance(selected_target_weights, dict):
+        return dict(selected_target_weights), build_trades(selected_target_weights)
     if selection in {"cash_only", "contributions_only"}:
         return dict(current_weights), build_trades(current_weights)
-    if selection in {"risk_reduction_only", "strategic_adjustment"} and isinstance(selected_target_weights, dict):
-        return dict(selected_target_weights), build_trades(selected_target_weights)
     return dict(full_targets), trades_full
 
 
@@ -1186,6 +1227,10 @@ def _summary_block(*, computations: dict, redflags: dict, decisions: dict, count
 def _disclosures(portfolio: dict, computations: dict, *, as_of: str) -> dict:
     from .multiaccount import available_cash_by_account  # pylint: disable=import-outside-toplevel
 
+    data_quality = computations.get("data_quality") or {}
+    errors = data_quality.get("errors") or []
+    fx_errors = [row for row in errors if isinstance(row, dict) and str(row.get("type") or "").lower() == "missing_fx_rate"]
+    fx_currencies = sorted({str(row.get("currency")) for row in fx_errors if row.get("currency")})
     return {
         "stale_broker_sessions": _stale_sessions(portfolio, as_of),
         "stale_prices": _stale_prices(computations, as_of),
@@ -1193,7 +1238,18 @@ def _disclosures(portfolio: dict, computations: dict, *, as_of: str) -> dict:
         "tax_lot_coverage": _lot_coverage(computations),
         "restricted_assets": _portfolio_restricted(computations),
         "cash_by_account": available_cash_by_account(computations),
-        "note": "Stale sessions/prices, missing transaction history and incomplete tax-lot data are disclosed explicitly; no decision is pretended executable when an input is stale or missing.",
+        "fx_conversion": {
+            "status": "incomplete" if fx_errors else "ok",
+            "missing_fx_error_count": len(fx_errors),
+            "currencies": fx_currencies,
+            "data_quality_status": data_quality.get("status"),
+            "note": (
+                "Some base-currency values were excluded because no point-in-time FX rate was available; NAV/weights cover included lots only. Supply --market-data or populate document FX rates."
+                if fx_errors
+                else "All included lots cash were converted with available FX rates."
+            ),
+        },
+        "note": "Stale sessions/prices, missing FX conversion, missing transaction history and incomplete tax-lot data are disclosed explicitly; no decision is pretended executable when an input is stale or missing.",
     }
 
 

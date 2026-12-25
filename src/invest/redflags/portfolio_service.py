@@ -219,12 +219,9 @@ def _position_aliases(position: dict, eligible: bool, asset_class: str, index: i
     for raw in (position.get("symbol"), position.get("ticker")):
         symbol = _normalise_symbol(raw)
         if symbol:
+            # Only the full listing symbol participates in issuer grouping: a bare base symbol
+            # (e.g. "T" from "T.TO") must never merge distinct issuers sharing a ticker stem.
             aliases.add(f"{scope}:symbol:{symbol}")
-            raw_symbol = _text(raw)
-            if "." in raw_symbol:
-                base = _normalise_symbol(raw_symbol.split(".", 1)[0])
-                if base:
-                    aliases.add(f"{scope}:symbol:{base}")
     if not aliases:
         fallback = _text(position.get("instrument_id")) or _text(position.get("lot_id")) or str(index)
         aliases.add(f"{scope}:instrument:{fallback}")
@@ -498,6 +495,18 @@ def _analysis_schema_status(document) -> tuple[str, str]:
         return "superseded", "superseded: cached analysis is marked superseded and must not be treated as current"
     if analysis.get("legacy") is True or analysis.get("deprecated") is True or any(marker in joined for marker in ("legacy", "deprecated", "pre-7", "pre_7")):
         return "legacy_schema", "legacy_schema: cached analysis uses a legacy/deprecated schema"
+    schema_version = analysis.get("schema_version") or analysis.get("analysis_schema_version") or analysis.get("schema")
+    if schema_version is not None and str(schema_version).strip():
+        try:
+            from ..portfolio.contracts import _classify_schema  # pylint: disable=import-outside-toplevel
+
+            version_status, version_reason = _classify_schema(str(schema_version))
+            if version_status == "legacy":
+                return "legacy_schema", f"legacy_schema: {version_reason}"
+            if version_status == "incompatible":
+                return "incompatible_schema", f"incompatible_schema: {version_reason}"
+        except ImportError:
+            pass
     identity = analysis.get("identity") if isinstance(analysis.get("identity"), dict) else {}
     market = analysis.get("market") if isinstance(analysis.get("market"), dict) else {}
     profile = analysis.get("profile") if isinstance(analysis.get("profile"), dict) else {}
@@ -541,10 +550,6 @@ def _analysis_lookup_keys(document: dict, path: Path) -> set[tuple[str, str]]:
         symbol = _normalise_symbol(value)
         if symbol:
             keys.add(("symbol", symbol))
-            if "." in _text(value):
-                base = _normalise_symbol(_text(value).split(".", 1)[0])
-                if base:
-                    keys.add(("symbol", base))
 
     def add_name(value) -> None:
         name = _normalise_name(value)
@@ -640,10 +645,6 @@ def _issuer_lookup_keys(issuer: dict) -> list[tuple[str, str]]:
         symbol = _normalise_symbol(value)
         if symbol:
             keys.append(("symbol", symbol))
-        if "." in _text(value):
-            base = _normalise_symbol(_text(value).split(".", 1)[0])
-            if base:
-                keys.append(("symbol", base))
 
     for value in (issuer.get("ticker"), issuer.get("symbol"), issuer.get("issuer_id")):
         add_symbol(value)

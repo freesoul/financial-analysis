@@ -142,11 +142,14 @@ def build_security_covariance(
     # corporate action (split/merger) or a bad tick, which produces an absurd sample variance and
     # would swamp portfolio risk. Such securities (and those with implausible variance) are dropped
     # from the estimated matrix and reported as missing so they receive a conservative proxy instead.
-    rejected_integrity = _integrity_rejections(est_order, panel.get("returns") or {}, stabilized)
-    # The engine's stabilized covariance is already annualized (its risk_contributions report an
-    # annualized portfolio volatility); keep the units and just cast to float.
-    sample_cov = [[float(v) for v in row] for row in (stabilized.get("sample_covariance") or [])]
-    stabilized_cov = [[float(v) for v in row] for row in (stabilized.get("stabilized_covariance") or [])]
+    # The shared risk engine returns covariance in PERIODIC (monthly) units and separately reports
+    # portfolio_volatility_periodic / portfolio_volatility_annualized. Every consumer of the
+    # security covariance (counterfactual portfolio volatility, optimizer, risk contributions) works
+    # in annual units alongside annual expected returns, so annualize once at this boundary:
+    # periodic variance * periods_per_year (periods_per_year == 12 for monthly observations).
+    sample_cov = [[float(v) * periods_per_year for v in row] for row in (stabilized.get("sample_covariance") or [])]
+    stabilized_cov = [[float(v) * periods_per_year for v in row] for row in (stabilized.get("stabilized_covariance") or [])]
+    rejected_integrity = _integrity_rejections(est_order, panel.get("returns") or {}, {"stabilized_covariance": stabilized_cov})
     if rejected_integrity:
         keep = [i for i, aid in enumerate(est_order) if aid not in rejected_integrity]
         est_order = [est_order[i] for i in keep]
@@ -168,6 +171,8 @@ def build_security_covariance(
             "missing_assets": missing,
             "n_observations": analysis.get("n_obs"),
             "shrinkage": stabilized.get("shrinkage_intensity"),
+            "annualized": True,
+            "periods_per_year": periods_per_year,
             "engine_status": analysis.get("status"),
             "note": "No security-level covariance could be estimated; optimisation must fall back to proxies documented by the caller.",
         }
@@ -373,7 +378,7 @@ def stress_covariance(covariance_model: dict, *, floor_correlation: float = 0.75
                 stressed[i][j] = max(matrix[i][i], 1e-12)
             else:
                 rho = matrix[i][j] / (vols[i] * vols[j]) if vols[i] > 0 and vols[j] > 0 else 0.0
-                new_rho = max(rho, floor_correlation) if rho >= 0 else rho  # only raise positive correlation
+                new_rho = max(rho, floor_correlation)  # raise every off-diagonal correlation to the floor
                 if new_rho > rho + 1e-9:
                     changed += 1
                 stressed[i][j] = new_rho * vols[i] * vols[j]

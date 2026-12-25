@@ -865,7 +865,7 @@ def scenario_return(inputs: dict, horizon: int, convergence_fraction: float) -> 
             "buyback_factor": buyback_factor,
             "price_total": price_total,
             "distribution_total": dist_return,
-            "total_is_conditional": not dist_info.get("available"),
+            "total_is_conditional": (not dist_info.get("available")) or (not dist_info.get("explicit", False)),
         }
         return total, detail
 
