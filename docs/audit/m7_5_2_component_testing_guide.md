@@ -62,3 +62,24 @@ uv run python docs/audit/m7_5_2_build_audit.py
 - Non-SEC annual Inline XBRL extraction currently yields annual + comparative periods; interim/half-year TTM for non-SEC issuers still requires an interim report source.
 - Legacy statements-only packages can be explicitly partial (e.g. missing revenue observations); completeness never treats package presence as completeness.
 - Unterminated/only-PDF issuer reports are classified unsupported format; do not add ticker-specific branches.
+
+
+## Milestone 7.5.2B additions (financial reconciliation and capital claims)
+
+New isolated stages (frozen evidence, offline recompute):
+
+```bash
+python scripts/dev.py run-stage --stage financial-reconciliation --ticker MSFT --evidence .cache/reports/research/msft.json --offline --mode recompute
+python scripts/dev.py run-stage --stage capital-claims --ticker NVDA --evidence .cache/reports/research/nvda.json --offline --mode recompute
+python scripts/dev.py run-stage --stage equity-bridge --ticker ADBE --evidence .cache/reports/research/ADBE_72g.json --offline --mode recompute
+python scripts/dev.py run-stage --stage reit-financials --ticker O --evidence .cache/invest/analyze/o/analysis.json --offline --mode recompute
+
+scripts/run-tests.sh uv run python -m unittest tests.analysis.test_m7_5_2b_reconciliation_claims
+INVEST_OFFLINE=1 uv run python docs/audit/m7_5_2b_financial_accuracy.py
+INVEST_OFFLINE=1 uv run python docs/audit/m7_5_2b_build_coverage.py
+```
+
+The stages share production functions in `invest.analysis.financial_reconciliation` and
+`invest.analysis.specialized_financials`; reconciliation grades A-E are non-circular, total liabilities are never
+substituted for financial debt, and claims preserve evidence/materiality/economic treatment. See
+`docs/audit/m7_5_2b_component_testing.md` and `m7_5_2b_acceptance.md`.

@@ -1,0 +1,217 @@
+{
+  "schema": "m7_5_2b_component_testing_results_v1",
+  "generated_at": "2026-12-25T19:24:57.668036+00:00",
+  "results": [
+    {
+      "name": "financial_reconciliation_msft",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage financial-reconciliation --ticker MSFT --evidence .cache/reports/research/msft.json --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.308,
+      "result": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "financial_reconciliation",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.241,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_cost_eur": 0.0,
+        "validation_status": "pass",
+        "actual": {
+          "balance_sheet_grade": "A",
+          "liability": {
+            "value_m": 315989.0,
+            "status": "directly_verified",
+            "grade": "A",
+            "basis": "direct_reported_liabilities",
+            "reconciliation_status": "reconciled",
+            "components": null,
+            "derived_from_identity": false
+          },
+          "independent_reconciliation_ready": true
+        },
+        "expected": {
+          "balance_sheet_grade": "A",
+          "independent_reconciliation_ready": true,
+          "liability_status": "directly_verified"
+        }
+      }
+    },
+    {
+      "name": "capital_claims_nvda",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage capital-claims --ticker NVDA --evidence .cache/reports/research/nvda.json --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.274,
+      "result": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "capital_claims",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.2087,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_cost_eur": 0.0,
+        "validation_status": "pass",
+        "actual": {
+          "business_model": "industrial",
+          "claims": {
+            "financial_debt": "directly_verified",
+            "minority_interest": "explicitly_zero",
+            "preferred_stock": "explicitly_zero",
+            "lease_liabilities": "directly_verified",
+            "short_term_investments": "directly_verified"
+          },
+          "unresolved_priority_claims": [],
+          "equity_bridge_ready": true
+        },
+        "expected": {
+          "minority_interest": "explicitly_zero/economically_inapplicable",
+          "preferred_stock": "explicitly_zero",
+          "financial_debt": "directly_verified",
+          "short_term_investments": "directly_verified"
+        }
+      }
+    },
+    {
+      "name": "equity_bridge_adbe",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage equity-bridge --ticker ADBE --evidence .cache/reports/research/ADBE_72g.json --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.273,
+      "result": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "equity_bridge",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.2072,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_cost_eur": 0.0,
+        "validation_status": "warning",
+        "actual": {
+          "ready": true,
+          "components": {
+            "book_parent_equity_m": 11623.0,
+            "financial_debt_deduction_m": 6210.0,
+            "cash_and_investments_addition_m": 6595.0
+          },
+          "missing_claims": [],
+          "conservative_common_equity_m": 11623.0
+        },
+        "expected": {
+          "ready": true,
+          "missing_claims": [],
+          "no_double_count": true
+        }
+      }
+    },
+    {
+      "name": "reit_financials_o",
+      "command": "INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage --stage reit-financials --ticker O --evidence .cache/invest/analyze/o/analysis.json --offline --mode recompute",
+      "returncode": 0,
+      "wall_seconds": 0.262,
+      "result": null,
+      "stderr_tail": null,
+      "measured": {
+        "stage": "reit_financials",
+        "execution_mode": "recompute",
+        "elapsed_seconds": 0.1967,
+        "api_calls": 0,
+        "external_calls": 0,
+        "ai_calls": 0,
+        "ai_cost_eur": 0.0,
+        "validation_status": "pass",
+        "actual": {
+          "ffo_available_to_common_m": 3860.3,
+          "affo_available_to_common_m": 3885.9,
+          "ffo_per_share": 4.25,
+          "affo_per_share": 4.28,
+          "ffo_reconciliation": {
+            "components_m": {
+              "net_income_available_to_common_m": 1058.59,
+              "depreciation_amortization_real_estate_m": 2524.2,
+              "depreciation_ffe_m": 2.622,
+              "real_estate_impairment_m": 434.497,
+              "gain_on_real_estate_sales_m": 177.64,
+              "proportionate_unconsolidated_adjustments_m": 33.345,
+              "ffo_adjustments_nci_m": 10.047
+            },
+            "computed_ffo_m": 3860.323,
+            "reported_ffo_m": 3860.3,
+            "residual_m": 0.023,
+            "tolerance_m": 19.302,
+            "status": "reconciled",
+            "basis": "reported FFO = net income available to common + real-estate D&A - FF&E depreciation + real-estate impairments - real-estate gains + unconsolidated adjustments - NCI adjustments",
+            "scale_factor_applied": 1000.0,
+            "note": "No balancing plug; residual reported with tolerance based on reported scale."
+          }
+        },
+        "expected": {
+          "ffo": 3860.3,
+          "affo": 3885.9,
+          "reconciliation_status": "reconciled"
+        }
+      }
+    },
+    {
+      "name": "mandatory_24_reconciliation_claim_cases",
+      "command": "scripts/run-tests.sh uv run python -m unittest tests.analysis.test_m7_5_2b_reconciliation_claims",
+      "returncode": 0,
+      "wall_seconds": 0.075,
+      "result": "",
+      "stderr_tail": "........................\n----------------------------------------------------------------------\nRan 24 tests in 0.010s\n\nOK"
+    },
+    {
+      "name": "independent_real_financial_accuracy",
+      "command": "INVEST_OFFLINE=1 uv run python docs/audit/m7_5_2b_financial_accuracy.py",
+      "returncode": 0,
+      "wall_seconds": 9.087,
+      "result": {
+        "cases": [
+          [
+            "Alphabet Inc. (GOOG)",
+            true
+          ],
+          [
+            "BNP Paribas SA (bank)",
+            true
+          ],
+          [
+            "Rolls-Royce Holdings plc",
+            true
+          ],
+          [
+            "ASML Holding NV",
+            true
+          ],
+          [
+            "Amazon.com Inc.",
+            true
+          ],
+          [
+            "Realty Income Corporation (REIT)",
+            true
+          ]
+        ],
+        "all_cases_match": true,
+        "runtime": 8.979
+      },
+      "stderr_tail": null
+    },
+    {
+      "name": "existing_component_regression",
+      "command": "scripts/run-tests.sh uv run python -m unittest tests.statements.test_m7_5_2_inline_statements tests.analysis.test_m7_5_2_translation tests.dev.test_stages",
+      "returncode": 0,
+      "wall_seconds": 2.007,
+      "result": "",
+      "stderr_tail": ".............................\n----------------------------------------------------------------------\nRan 29 tests in 1.909s\n\nOK"
+    }
+  ],
+  "all_commands_succeeded": true,
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "offline_external_calls": 0,
+  "notes": "All component commands target frozen recorded financial evidence; offline runs made zero external calls. Each isolated stage recomputation was well below 5 seconds."
+}

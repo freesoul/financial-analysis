@@ -1,0 +1,216 @@
+{
+  "schema": "m7_5_2b_financial_accuracy_v1",
+  "method": "Independent primary-document inspection (raw cached companyfacts/filing text regex/JSON in this script) compared with production recovered outputs; production calculation is not used as ground truth.",
+  "cases": [
+    {
+      "issuer": "Alphabet Inc. (GOOG)",
+      "category": "US technology + material noncontrolling interests",
+      "period_end": "2025-12-31",
+      "currency": "USD",
+      "independent_primary": {
+        "total_assets": 595281.0,
+        "total_liabilities": 180016.0,
+        "stockholders_equity": 415265.0,
+        "preferred_stock_shares_outstanding": 0.0,
+        "preferred_stock_shares_issued": 0.0,
+        "total_debt": 48543.0,
+        "minority_interest": 3400.0
+      },
+      "production": {
+        "total_assets": 595281.0,
+        "total_liabilities": 180016.0,
+        "stockholders_equity": 415265.0,
+        "minority_interest": 3400.0,
+        "preferred_stock": 0.0,
+        "total_debt": 49085.0
+      },
+      "reconciliation": {
+        "grade": "A",
+        "basis": "direct_reported_liabilities",
+        "independent_verified": true
+      },
+      "claims": {
+        "minority_interest": "directly_verified",
+        "preferred_stock": "explicitly_zero"
+      },
+      "common_equity_bridge": {
+        "book_parent_equity_m": 415265.0,
+        "minority_deducted_once_m": 3400.0,
+        "conservative_common_equity_m": 411865.0,
+        "independent_parent_common_equity_m": 411865.0
+      },
+      "match": true
+    },
+    {
+      "issuer": "BNP Paribas SA (bank)",
+      "category": "foreign IFRS bank",
+      "period_end": "2025-12-31",
+      "currency": "EUR",
+      "independent_primary": {
+        "total_assets": 2792981.0,
+        "liabilities": 2660808.0,
+        "equity": 132173.0,
+        "customer_deposits": 1075564.0,
+        "loans_and_advances_to_customers": 897358.0
+      },
+      "production": {
+        "assets": 2792981.0,
+        "liabilities": 2660808.0,
+        "equity": 132173.0,
+        "customer_deposits": 1075564.0,
+        "loans_and_advances_to_customers": 897358.0
+      },
+      "reconciliation": {
+        "grade": "A",
+        "independent_verified": true
+      },
+      "specialized_ready": true,
+      "preferred_claim": "economically_inapplicable",
+      "match": true
+    },
+    {
+      "issuer": "Rolls-Royce Holdings plc",
+      "category": "capital-intensive manufacturer (UK IFRS)",
+      "period_end": "2025-12-31",
+      "currency": "GBP",
+      "independent_primary": {
+        "assets": 38115.0,
+        "liabilities": 35362.0,
+        "equity": 2753.0,
+        "revenue": 21207.0,
+        "operating_income": 4468.0,
+        "net_income": 5836.0,
+        "operating_cash_flow": 4565.0,
+        "capex": 621.0
+      },
+      "production": {
+        "assets": 38115.0,
+        "liabilities": 35362.0,
+        "equity": 2753.0,
+        "revenue": 21207.0,
+        "operating_income": 4468.0,
+        "net_income": 5836.0,
+        "operating_cash_flow": 4565.0,
+        "capex": 621.0
+      },
+      "reconciliation": {
+        "grade": "A",
+        "independent_verified": true
+      },
+      "depreciation_amortization": {
+        "production": 737.0,
+        "independent_disclosed_components": {
+          "intangible": 241.0,
+          "ppe": 338.0,
+          "right_of_use": 158.0,
+          "sum": 737.0
+        }
+      },
+      "match": true
+    },
+    {
+      "issuer": "ASML Holding NV",
+      "category": "cross-listed foreign IFRS issuer (ordinary shares)",
+      "period_end": "2025-12-31",
+      "currency": "EUR",
+      "independent_primary": {
+        "total_assets": 50566.6,
+        "total_liabilities": 30954.4,
+        "equity": 19612.2,
+        "cash_and_equivalents": 12916.0
+      },
+      "production": {
+        "total_assets": 50566.6,
+        "total_liabilities": 30954.4,
+        "stockholders_equity": 19612.2,
+        "cash_and_equivalents": 12916.0
+      },
+      "reconciliation": {
+        "grade": "A",
+        "independent_verified": true
+      },
+      "instrument": {
+        "production_identity_treatment": "depositary_receipt"
+      },
+      "preferred_claim": "economically_inapplicable",
+      "match": true
+    },
+    {
+      "issuer": "Amazon.com Inc.",
+      "category": "explicitly unissued preferred shares + identity-only liabilities presentation",
+      "period_end": "2025-12-31",
+      "currency": "USD",
+      "independent_primary": {
+        "preferred_stock_claim": 0.0,
+        "preferred_disclosure": "annual report disclosure: preferred shares issued/outstanding are zero",
+        "liabilities_reported_total": false
+      },
+      "production": {
+        "preferred_stock": 0.0,
+        "preferred_claim_status": "explicitly_zero",
+        "reconciliation_grade": "D",
+        "conventional_fcff_ready": true,
+        "verified_financial_debt": true,
+        "equity_bridge_ready": true
+      },
+      "method_sufficiency_note": "Balance-sheet total-liabilities line is not reported; identity-only grade D is preserved, but all valuation-relevant debt/cash/claim inputs are independently verified so method-specific FCFF readiness is true (presentation convention is not a universal valuation blocker).",
+      "match": true
+    },
+    {
+      "issuer": "Realty Income Corporation (REIT)",
+      "category": "REIT primary-source FFO/AFFO extraction and reconciliation",
+      "period_end": "2025-12-31",
+      "currency": "USD",
+      "independent_primary": {
+        "reported_ffo_available_to_common_m": 3860.3,
+        "reported_ffo_per_share": 4.25,
+        "reported_affo_available_to_common_m": 3885.9,
+        "reported_affo_per_share": 4.28,
+        "reconciliation_components_m": {
+          "net_income_available_to_common": 1058.59,
+          "real_estate_depreciation_amortization": 2524.2,
+          "ffe_depreciation": -2.622,
+          "real_estate_impairment": 434.497,
+          "gain_on_real_estate_sales": -177.64,
+          "proportionate_unconsolidated_adjustments": 33.345,
+          "nci_adjustments": -10.047
+        },
+        "reconstructed_ffo_m": 3860.323,
+        "diluted_shares_from_per_share_m": 908.334
+      },
+      "production": {
+        "ffo_available_to_common_m": 3860.3,
+        "affo_available_to_common_m": 3885.9,
+        "ffo_per_share": 4.25,
+        "affo_per_share": 4.28,
+        "ffo_reconciliation": {
+          "components_m": {
+            "net_income_available_to_common_m": 1058.59,
+            "depreciation_amortization_real_estate_m": 2524.2,
+            "depreciation_ffe_m": 2.622,
+            "real_estate_impairment_m": 434.497,
+            "gain_on_real_estate_sales_m": 177.64,
+            "proportionate_unconsolidated_adjustments_m": 33.345,
+            "ffo_adjustments_nci_m": 10.047
+          },
+          "computed_ffo_m": 3860.323,
+          "reported_ffo_m": 3860.3,
+          "residual_m": 0.023,
+          "tolerance_m": 19.302,
+          "status": "reconciled",
+          "basis": "reported FFO = net income available to common + real-estate D&A - FF&E depreciation + real-estate impairments - real-estate gains + unconsolidated adjustments - NCI adjustments",
+          "scale_factor_applied": 1000.0,
+          "note": "No balancing plug; residual reported with tolerance based on reported scale."
+        },
+        "specialized_methodology_ready": true
+      },
+      "source": ".cache/invest/analyze/o/79b04e41361bbc34dcb03e1ee2a27ff441f30b2055b2d56084dc56c8561dcbd5.body",
+      "match": true
+    }
+  ],
+  "all_cases_match": true,
+  "runtime_seconds": 8.979,
+  "external_calls": 0,
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0
+}

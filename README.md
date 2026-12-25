@@ -104,7 +104,7 @@ Documentation: `docs/02_development_plan/milestone_7.5.2.md`, `docs/audit/m7_5_2
 `m7_5_2_financial_coverage.md`, `m7_5_2_acquisition_root_causes.md`, `m7_5_2_financial_accuracy.md`,
 `m7_5_2_component_testing.md`, `m7_5_2_component_testing_guide.md` and `m7_5_2_publishable_provenance.json`.
 
-## Requirements
+insert## Requirements
 
 - Python **3.11+**
 - **No runtime dependencies** — standard library only.

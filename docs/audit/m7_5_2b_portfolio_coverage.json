@@ -1,0 +1,264 @@
+{
+  "schema": "m7_5_2b_portfolio_readiness_v1",
+  "report_path": ".cache/rebuild/portfolio/m7_5_2b_after/portfolio-analyze.json",
+  "report_as_of": "2026-12-25",
+  "research_eligible_issuers": 47,
+  "research_eligible_nav_denominator": "research_eligible_nav",
+  "before_7_5_2": {
+    "reconciliation_grade_counts": {
+      "reconciled_with_derived_liabilities": 25,
+      "not_checked": 4,
+      "material_difference": 11,
+      "independent_identities": 4
+    },
+    "capability_readiness": {
+      "basic_fundamental_research_readiness": {
+        "ready_issuers": 41,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 87.23,
+        "ready_nav_pct_of_research_eligible_nav": 88.57
+      },
+      "financial_statement_reconciliation": {
+        "ready_issuers": 4,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 8.51,
+        "ready_nav_pct_of_research_eligible_nav": 1.49
+      },
+      "historical_cash_flow_analysis_readiness": {
+        "ready_issuers": 39,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 82.98,
+        "ready_nav_pct_of_research_eligible_nav": 87.58
+      },
+      "conventional_fcff_valuation_readiness": {
+        "ready_issuers": 0,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 0.0,
+        "ready_nav_pct_of_research_eligible_nav": 0.0,
+        "applicable_issuers": 38,
+        "applicable_issuer_pct_of_research_eligible": 80.85,
+        "ready_issuer_pct_of_applicable": 0.0,
+        "applicable_nav_pct_of_research_eligible_nav": 88.17,
+        "ready_nav_pct_of_applicable_nav": 0.0,
+        "not_applicable_issuers": 9,
+        "missing_reason_counts": {
+          "basic_fundamental_research": 3,
+          "financial_statement_reconciliation": 36,
+          "historical_cash_flow_analysis": 5,
+          "priority_claim:lease_liabilities": 2,
+          "priority_claim:minority_interest": 24,
+          "priority_claim:preferred_stock": 20,
+          "verified_financial_debt": 4
+        }
+      },
+      "specialized_methodology_readiness": {
+        "ready_issuers": 1,
+        "total_research_eligible_issuers": 47,
+        "ready_issuer_pct_of_research_eligible": 2.13,
+        "ready_nav_pct_of_research_eligible_nav": 0.82,
+        "applicable_issuers": 6,
+        "applicable_issuer_pct_of_research_eligible": 12.77,
+        "ready_issuer_pct_of_applicable": 16.67,
+        "applicable_nav_pct_of_research_eligible_nav": 6.36,
+        "ready_nav_pct_of_applicable_nav": 12.92,
+        "not_applicable_issuers": 41,
+        "missing_reason_counts": {
+          "customer_deposits": 1,
+          "debt_securities": 1,
+          "ffo": 4,
+          "financial_statement_reconciliation": 4,
+          "interest_income": 1,
+          "loans_and_advances_to_customers": 1
+        }
+      }
+    },
+    "strict_usable_issuers": 41,
+    "strict_partial_issuers": 3,
+    "strict_missing_issuers": 3
+  },
+  "after_7_5_2b": {
+    "matched_packages": 44,
+    "missing_compatible_analysis": 3,
+    "reconciliation_grades": {
+      "A": 37,
+      "D": 5,
+      "E": 2
+    },
+    "reconciliation_grade_nav_pct": {
+      "A": 81.11,
+      "B": 0.0,
+      "C": 0.0,
+      "D": 10.78,
+      "E": 2.64
+    },
+    "business_models": {
+      "industrial": 38,
+      "reit": 4,
+      "bank": 2
+    },
+    "business_model_nav_pct": {
+      "industrial": 88.17,
+      "reit": 3.95,
+      "bank": 2.42
+    },
+    "claims_resolved_issuers": {
+      "minority_interest": 31,
+      "preferred_stock": 36,
+      "lease_liabilities": 39,
+      "financial_debt": 37,
+      "short_term_investments": 22
+    },
+    "claims_resolved_nav_pct": {
+      "minority_interest": 80.79,
+      "preferred_stock": 88.73,
+      "lease_liabilities": 88.89,
+      "financial_debt": 82.45,
+      "short_term_investments": 69.92
+    },
+    "claims_unresolved_issuers": {
+      "short_term_investments": 22,
+      "minority_interest": 13,
+      "financial_debt": 7,
+      "preferred_stock": 8,
+      "lease_liabilities": 5
+    },
+    "claims_unresolved_nav_pct": {
+      "short_term_investments": 24.61,
+      "minority_interest": 13.75,
+      "financial_debt": 12.09,
+      "preferred_stock": 5.8,
+      "lease_liabilities": 5.65
+    },
+    "capability_readiness": {
+      "basic_fundamental_research_readiness": {
+        "label": "Basic fundamental research readiness",
+        "ready_issuers": 41,
+        "ready_nav_pct_of_research_eligible_nav": 88.57,
+        "ready_issuer_pct_of_research_eligible": 87.23
+      },
+      "financial_statement_reconciliation": {
+        "label": "Financial statement reconciliation (independent balance-sheet)",
+        "ready_issuers": 37,
+        "ready_nav_pct_of_research_eligible_nav": 81.11,
+        "ready_issuer_pct_of_research_eligible": 78.72,
+        "grade_A_issuers": 37,
+        "grade_A_nav_pct": 81.11,
+        "grade_B_issuers": 0,
+        "grade_B_nav_pct": 0.0,
+        "grade_C_issuers": 0,
+        "grade_C_nav_pct": 0.0,
+        "grade_D_issuers": 5,
+        "grade_D_nav_pct": 10.78,
+        "grade_E_issuers": 2,
+        "grade_E_nav_pct": 2.64
+      },
+      "historical_cash_flow_analysis_readiness": {
+        "label": "Historical cash-flow analysis readiness",
+        "ready_issuers": 39,
+        "ready_nav_pct_of_research_eligible_nav": 87.58,
+        "ready_issuer_pct_of_research_eligible": 82.98
+      },
+      "enterprise_valuation_readiness": {
+        "label": "Enterprise valuation readiness",
+        "ready_issuers": 30,
+        "ready_nav_pct_of_research_eligible_nav": 74.92,
+        "ready_issuer_pct_of_research_eligible": 63.83
+      },
+      "common_equity_bridge_readiness": {
+        "label": "Common-equity bridge readiness",
+        "ready_issuers": 14,
+        "ready_nav_pct_of_research_eligible_nav": 55.5,
+        "ready_issuer_pct_of_research_eligible": 29.79
+      },
+      "conventional_fcff_valuation_readiness": {
+        "label": "Conventional FCFF valuation readiness",
+        "ready_issuers": 14,
+        "ready_nav_pct_of_research_eligible_nav": 55.5,
+        "ready_issuer_pct_of_research_eligible": 29.79,
+        "applicable_issuers": 38,
+        "applicable_nav_pct_of_research_eligible_nav": 88.17,
+        "ready_issuer_pct_of_applicable": 36.84,
+        "ready_nav_pct_of_applicable_nav": 62.94
+      },
+      "specialized_methodology_readiness": {
+        "label": "Specialized methodology readiness",
+        "ready_issuers": 3,
+        "ready_nav_pct_of_research_eligible_nav": 1.64,
+        "ready_issuer_pct_of_research_eligible": 6.38,
+        "applicable_issuers": 6,
+        "applicable_nav_pct_of_research_eligible_nav": 6.36,
+        "ready_issuer_pct_of_applicable": 50.0,
+        "ready_nav_pct_of_applicable_nav": 25.71
+      }
+    },
+    "publishable_valuations": 10,
+    "publishable_nav_pct": 46.26,
+    "expected_return_available": 10,
+    "allocation_eligible": 0,
+    "recovered_observation_count": 469,
+    "recovered_liability_observation_count": 109,
+    "recovered_claim_evidence_count": 54,
+    "reit_ffo_affo_issuer_count": 2,
+    "blocker_counts": {
+      "claim:short_term_investments:missing_and_unresolved": 22,
+      "fcff:verified_cash_and_investments": 17,
+      "missing_compatible_analysis": 3,
+      "reconciliation_grade:D": 5,
+      "claim:minority_interest:missing_and_unresolved": 13,
+      "claim:financial_debt:missing_and_unresolved": 7,
+      "enterprise:verified_financial_debt": 7,
+      "fcff:priority_claim:minority_interest": 12,
+      "fcff:verified_financial_debt": 5,
+      "enterprise:basic_fundamental_research": 3,
+      "enterprise:historical_cash_flow_analysis": 5,
+      "fcff:basic_fundamental_research": 3,
+      "fcff:historical_cash_flow_analysis": 5,
+      "specialized:ffo": 2,
+      "claim:preferred_stock:missing_and_unresolved": 8,
+      "fcff:priority_claim:preferred_stock": 7,
+      "claim:lease_liabilities:missing_and_unresolved": 5,
+      "fcff:priority_claim:lease_liabilities": 3,
+      "reconciliation_grade:E": 2,
+      "specialized:customer_deposits": 1,
+      "specialized:debt_securities": 1,
+      "specialized:financial_statement_reconciliation": 1,
+      "specialized:interest_income": 1,
+      "specialized:loans_and_advances_to_customers": 1
+    },
+    "blocker_nav_pct": {
+      "claim:short_term_investments:missing_and_unresolved": 24.61,
+      "fcff:verified_cash_and_investments": 20.64,
+      "missing_compatible_analysis": 5.46,
+      "reconciliation_grade:D": 10.78,
+      "claim:minority_interest:missing_and_unresolved": 13.75,
+      "claim:financial_debt:missing_and_unresolved": 12.09,
+      "enterprise:verified_financial_debt": 12.09,
+      "fcff:priority_claim:minority_interest": 12.15,
+      "fcff:verified_financial_debt": 9.76,
+      "enterprise:basic_fundamental_research": 5.97,
+      "enterprise:historical_cash_flow_analysis": 6.95,
+      "fcff:basic_fundamental_research": 5.97,
+      "fcff:historical_cash_flow_analysis": 6.95,
+      "specialized:ffo": 3.13,
+      "claim:preferred_stock:missing_and_unresolved": 5.8,
+      "fcff:priority_claim:preferred_stock": 5.38,
+      "claim:lease_liabilities:missing_and_unresolved": 5.65,
+      "fcff:priority_claim:lease_liabilities": 3.23,
+      "reconciliation_grade:E": 2.64,
+      "specialized:customer_deposits": 1.6,
+      "specialized:debt_securities": 1.6,
+      "specialized:financial_statement_reconciliation": 1.6,
+      "specialized:interest_income": 1.6,
+      "specialized:loans_and_advances_to_customers": 1.6
+    }
+  },
+  "attribute_notes": {
+    "newly_acquired_public_documents": "SEC companyfacts/submissions cached for legacy matched issuers plus 10-K text used for preferred/NCI claim evidence and REIT FFO/AFFO; no new company research.",
+    "recovered_existing_observations": "469 previously absent observations recovered from public facts/text; 109 liability observations; 54 filing-text claim evidence items.",
+    "improved_normalization_extraction": "cross-statement reconciliation hierarchy, current+noncurrent liability reconstruction, preferred shares issued/outstanding zero, equity-subtotal NCI, cash/investments overlap, REIT FFO/AFFO parser.",
+    "correct_economic_applicability": "operating lease treatment, authorized-unissued preferred, short-term investments included in other current assets, bank/REIT model requirements.",
+    "corrected_readiness_logic": "method-specific enterprise/common-equity sufficiency separated from independent balance-sheet reconciliation; conventional FCFF no longer universally requires a total-liabilities presentation line when valuation inputs are verified."
+  },
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0
+}
