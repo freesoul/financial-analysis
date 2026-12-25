@@ -48,12 +48,20 @@ from .guidance import (
     management_quality_from_ledger,
     summary_for_research,
 )
-from .news import assess_news_evidence
+from .news import assess_events_with_evidence, assess_news_evidence
 from .operating_drivers import apply_driver_forecast, extract_operating_drivers, propose_driver_forecast
 from .peers import discover_peers
 from .reliability import _compute_claim_bounds, _confidence_and_uncertainty, assess_cost_of_capital_valuation_reliability
 from .research import build_company_research
-from .research_loop import collect_research_gaps, research_policy_for_depth, run_research_loop
+from .research_loop import (
+    collect_research_gaps,
+    make_geopolitical_adapter,
+    make_guidance_adapter,
+    make_operating_drivers_adapter,
+    make_segment_adapter,
+    research_policy_for_depth,
+    run_research_loop,
+)
 from .stability import _metrics_from_run, run_forecast_stability
 
 DEPTH_HORIZONS = {"quick": 5, "standard": 7, "deep": 10}
@@ -466,19 +474,26 @@ def _segment_decision(classification, profile: dict) -> dict:
 
     hints = getattr(classification, "segment_hints", []) or []
     sourced = profile.get("segment_financials") or {}
+    normalized_sourced = {re.sub(r"[^a-z0-9]+", " ", str(key).lower()).strip(): value for key, value in sourced.items() if isinstance(value, dict)}
     segments = []
     for hint in hints:
         name = str((hint or {}).get("name") or "").strip()
         if not name:
             continue
-        fin = sourced.get(name) or {}
+        fin = sourced.get(name)
+        if not isinstance(fin, dict):
+            fin = normalized_sourced.get(re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()) or {}
         segments.append(Segment(name=name, business_model=str((hint or {}).get("business_model") or "unknown"), revenue=fin.get("revenue"), ebitda=fin.get("ebitda")))
     plan = SegmentPlan(
         primary_archetype=str(profile.get("archetype") or "operating company"),
         secondary_archetypes=[h.get("business_model") for h in hints if isinstance(h, dict) and h.get("business_model")],
         segments=segments,
     )
-    consolidated = {"revenue": (profile.get("actuals") or {}).get("revenue")}
+    consolidated = {
+        "revenue": profile.get("segment_consolidated_revenue")
+        if profile.get("segment_consolidated_revenue") is not None
+        else (profile.get("actuals") or {}).get("revenue")
+    }
     return assess_segmentation(plan, consolidated)
 
 
@@ -560,6 +575,11 @@ def _dependency_summary(dependencies: dict) -> dict:
                 "quantified": row.get("quantified"),
                 "direction_status": row.get("direction_status"),
                 "lifecycle": row.get("lifecycle"),
+                "blocked_reason": row.get("blocked_reason") or (row.get("lifecycle") or {}).get("blocked_reason"),
+                "blocked_detail": row.get("blocked_detail") or (row.get("lifecycle") or {}).get("blocked_detail"),
+                "next_evidence": row.get("next_evidence") or (row.get("lifecycle") or {}).get("next_evidence"),
+                "scenario_activated": row.get("scenario_activated"),
+                "material_inactive": row.get("material_inactive"),
                 "uncertainty": row.get("uncertainty"),
                 "evidence_ids": row.get("evidence_ids"),
                 "scenario_contributions": row.get("scenario_contributions"),
@@ -577,6 +597,13 @@ def _dependency_summary(dependencies: dict) -> dict:
         "dependencies_affecting_valuation": coverage.get("dependencies_affecting_valuation"),
         "compiled_active_quantitative_affecting_financial_statements": coverage.get("compiled_active_quantitative_affecting_financial_statements"),
         "compiled_active_quantitative_affecting_valuation": coverage.get("compiled_active_quantitative_affecting_valuation"),
+        "scenario_activated_dependencies": coverage.get("scenario_activated_dependencies"),
+        "scenario_activated_quantitative_dependencies": coverage.get("scenario_activated_quantitative_dependencies"),
+        "edges_by_blocked_reason": coverage.get("edges_by_blocked_reason"),
+        "material_inactive_dependencies": coverage.get("material_inactive_dependencies"),
+        "material_inactive_blocked_edges": coverage.get("material_inactive_blocked_edges"),
+        "isolated_sensitivity_coverage": coverage.get("isolated_sensitivity_coverage"),
+        "basis_alias_resolutions": coverage.get("basis_alias_resolutions"),
         "graph_reconciliation": dependencies.get("graph_reconciliation"),
         "research_rounds": len(coverage.get("research_rounds", [])),
         "stopping_reasons": coverage.get("stopping_reasons"),
@@ -589,6 +616,117 @@ def _geo_period(financial_package: dict) -> str | None:
     """Derive an FYxxxx reporting period label from the annual filing date, if present."""
     report_date = str((financial_package.get("company_inputs", {}).get("annual_filing") or {}).get("report_date") or "")
     return f"FY{report_date[:4]}" if len(report_date) >= 4 else None
+
+
+def _select_inline_group(groups: list, kind: str) -> dict | None:
+    """Pick the best reconciled dimensional group for a kind from inline-XBRL output."""
+    candidates = []
+    for group in groups or []:
+        if not isinstance(group, dict) or group.get("kind") != kind:
+            continue
+        members = [m for m in group.get("members") or [] if isinstance(m, dict) and not m.get("possible_subtotal") and m.get("value_m") is not None]
+        if not members:
+            continue
+        reconciled = (group.get("reconciliation") or {}).get("status") == "reconciled"
+        axis = str(group.get("axis") or "").lower()
+        if kind == "geography":
+            axis_pref = 3 if "geograph" in axis else (1 if "statement" in axis else 0)
+        elif "businesssegment" in axis:
+            axis_pref = 4
+        elif "segment" in axis:
+            axis_pref = 3
+        elif "productorservice" in axis:
+            axis_pref = 2
+        elif "statement" in axis:
+            axis_pref = 1
+        else:
+            axis_pref = 0
+        candidates.append(((1 if reconciled else 0, len(members), axis_pref), group, members))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return {"group": candidates[0][1], "members": candidates[0][2]}
+
+
+def _inline_segment_financials(financial_package: dict) -> dict:
+    """Name -> revenue map (valuation currency millions) from inline-XBRL segment facts."""
+    selected = _select_inline_group(financial_package.get("segment_financials") or [], "segment")
+    if not selected:
+        return {}
+    rate = float(financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
+    group = selected["group"]
+    out: dict = {}
+    for member in selected["members"]:
+        name = str(member.get("member_name") or member.get("member") or "").strip()
+        if not name or name in out:
+            continue
+        value_m = float(member["value_m"]) / rate
+        out[name] = {
+            "revenue": value_m,
+            "source": "inline_xbrl_10k",
+            "period_end": group.get("period_end"),
+            "concept": group.get("concept"),
+            "axis": group.get("axis"),
+            "reconciliation": group.get("reconciliation"),
+        }
+    return out
+
+
+def _inline_geography_rows(financial_package: dict) -> list[dict]:
+    """Structured geography revenue rows (reporting currency millions) from inline XBRL."""
+    selected = _select_inline_group(financial_package.get("geography_revenue") or [], "geography")
+    if not selected:
+        return []
+    group = selected["group"]
+    period = f"FY{str(group.get('period_end'))[:4]}" if group.get("period_end") else _geo_period(financial_package)
+    rows = []
+    for member in selected["members"]:
+        name = str(member.get("member_name") or member.get("member") or "").strip()
+        if not name:
+            continue
+        rows.append(
+            {
+                "name": name,
+                "geography": name,
+                "revenue": float(member.get("value_m")),
+                "metric": "revenue",
+                "period": period or (str(group.get("period_end") or "")[:10] or None),
+                "source": "inline_xbrl_geography",
+                "concept": member.get("concept") or group.get("concept"),
+                "source_url": group.get("source_url"),
+                "available_at": group.get("available_at"),
+                "evidence_ids": [],
+            }
+        )
+    return rows
+
+
+def _news_primary_evidence(evidence: list[dict]) -> list[dict]:
+    """Accessible evidence records eligible to corroborate news discovery leads."""
+    excluded = {"news_headline", "news_excerpt"}
+    rows = []
+    for record in evidence or []:
+        if not isinstance(record, dict) or record.get("kind") in excluded:
+            continue
+        if not (record.get("text") or record.get("excerpt")):
+            continue
+        rows.append(record)
+    return rows
+
+
+def _guidance_metrics_series(history_rows: list[dict]) -> dict:
+    """Build the metric period series expected by guidance extraction from annual history."""
+    series: dict = {}
+    for row in history_rows or []:
+        period_end = str(row.get("period_end") or "")
+        metrics = row.get("metrics") or {}
+        if not period_end:
+            continue
+        for metric in ("revenue", "gross_profit", "cogs", "operating_income", "net_income", "operating_cash_flow", "capex", "diluted_shares", "shares_outstanding"):
+            value = metrics.get(metric)
+            if isinstance(value, (int, float)):
+                series.setdefault(metric, []).append((period_end, float(value)))
+    return series
 
 
 def _news_items_from_evidence(evidence: list[dict], company_id: str) -> list[dict]:
@@ -605,7 +743,11 @@ def _news_items_from_evidence(evidence: list[dict], company_id: str) -> list[dic
                 "text": record.get("text"),
                 "url": record.get("url"),
                 "publisher": record.get("publisher") or (record.get("metadata") or {}).get("publisher"),
-                "published": (record.get("metadata") or {}).get("published") or record.get("published"),
+                "published": (record.get("metadata") or {}).get("published")
+                or record.get("published")
+                or record.get("published_at")
+                or (record.get("metadata") or {}).get("published_at")
+                or record.get("available_at"),
                 "kind": kind,
                 "evidence_id": record.get("evidence_id"),
                 "company_id": record.get("company_id") or company_id,
@@ -684,54 +826,166 @@ def _acquire_news_rss(*, http, identity: dict, market: dict, evidence: list[dict
     return result
 
 
-def _run_r9_research_loop(*, depth: str, state: dict, as_of, acquisition=None, http=None, identity=None, market=None, financial_package=None, geo_segments=None, conditions=None) -> dict:
-    """Execute bounded live news and deterministic re-extraction adapters."""
+def _run_r9_research_loop(
+    *,
+    depth: str,
+    state: dict,
+    as_of,
+    acquisition=None,
+    http=None,
+    identity=None,
+    market=None,
+    financial_package=None,
+    geo_segments=None,
+    conditions=None,
+    profile=None,
+    classification=None,
+    history_rows=None,
+) -> dict:
+    """Execute bounded evidence-gathering adapters (news, SEC guidance, deterministic re-extraction)."""
     policy = research_policy_for_depth(depth)
     acquisition = acquisition if acquisition is not None else state
-    identity, market, financial_package = identity or {}, market or {}, financial_package or {}
+    identity = identity or {}
+    market = market or {}
+    financial_package = financial_package or {}
     evidence = acquisition.setdefault("evidence", [])
     attempted_news = False
+    sec_bounds = {"quick": (4, 3), "standard": (8, 6), "deep": (12, 10)}
+    max_docs, max_rels = sec_bounds.get(depth, (6, 4))
+    owner = identity.get("company_id") or state.get("company_id")
+    cik = identity.get("cik")
+    sec_guidance_adapter = (
+        make_guidance_adapter(
+            cik=cik,
+            http_client=http,
+            evidence_source=evidence,
+            financial_package=financial_package,
+            metrics_series=_guidance_metrics_series(history_rows or []),
+            currency=financial_package.get("reporting_currency"),
+            subject_id=owner,
+            max_documents=max_docs,
+            max_releases=max_rels,
+        )
+        if cik and http is not None
+        else None
+    )
 
     def news_adapter(_gap, _state, budget):
         nonlocal attempted_news
         if attempted_news:
-            return {"error": "news_rss already attempted", "requests": 0}
+            return {"error": "news_rss already attempted", "requests": 0, "cost_eur": 0.0}
         attempted_news = True
         result = _acquire_news_rss(http=http, identity=identity, market=market, evidence=evidence, as_of=as_of, depth=depth, budget=budget)
-        assessment = assess_news_evidence(items=_news_items_from_evidence([*evidence, *result["evidence"]], identity.get("company_id")), identity=identity, as_of=as_of)
+        all_evidence = [*evidence, *result["evidence"]]
+        assessment = assess_news_evidence(
+            items=_news_items_from_evidence(all_evidence, identity.get("company_id")),
+            identity=identity,
+            as_of=as_of,
+            primary_evidence=_news_primary_evidence(evidence),
+        )
         if result["error"]:
             assessment["limitations"].append(result["error"])
         events = [event for event in assessment["events"] if event.get("verdict") not in {"irrelevant", "stale"}]
         result.update({"resolved": bool(events), "state_updates": {"news": {**assessment, "items": events}}})
         return result
 
-    def guidance_adapter(_gap, _state, _budget):
+    def guidance_adapter(gap, st, budget):
+        sec_result = None
+        if sec_guidance_adapter is not None:
+            sec_result = sec_guidance_adapter(gap, st, budget)
+            if sec_result.get("resolved") or sec_result.get("evidence") or sec_result.get("state_updates"):
+                return sec_result
         guidance = build_structured_guidance(
-            {"evidence": evidence, "financial_package": financial_package}, as_of=as_of.isoformat(), currency=financial_package.get("reporting_currency"), subject_id=(identity or {}).get("company_id")
+            {"evidence": evidence, "financial_package": financial_package},
+            as_of=as_of.isoformat() if hasattr(as_of, "isoformat") else str(as_of),
+            currency=financial_package.get("reporting_currency"),
+            subject_id=owner,
         )
-        return {"state_updates": {"guidance": guidance}, "resolved": bool(guidance.get("available")), "requests": 0, "cost_eur": 0.0}
+        result = {"state_updates": {"guidance": guidance}, "resolved": bool(guidance.get("available")), "requests": 0, "cost_eur": 0.0}
+        if isinstance(sec_result, dict):
+            result["requests"] = int(sec_result.get("requests") or 0)
+            if sec_result.get("provenance"):
+                result["provenance"] = sec_result["provenance"]
+            if not result["resolved"] and sec_result.get("error"):
+                result["error"] = sec_result["error"]
+                result["limitation_kind"] = sec_result.get("limitation_kind") or "source_unavailable"
+                result["suggested_next_source"] = sec_result.get("suggested_next_source")
+        return result
 
     def classification_adapter(_gap, _state, _budget):
         candidate = classify_company(None, evidence, market).to_dict()
         # A deterministic candidate cannot adjudicate a previously conflicting classification on its own.
         return {"state_updates": {"classification_candidate": candidate}, "resolved": False, "requests": 0, "cost_eur": 0.0}
 
-    def geo_adapter(gap, _state, _budget):
+    def segment_extract(ev, st, _budget):
+        segmentation = st.get("segmentation") or state.get("segmentation") or {}
+        resolved = bool(segmentation) and segmentation.get("reason") not in {"insufficient_segment_evidence", "insufficient_segment_data"}
+        payload = {"segmentation": segmentation, "resolved": resolved, "requests": 0, "cost_eur": 0.0}
+        if not resolved:
+            payload["limitation_kind"] = "known_disclosure_limitation"
+        return payload
+
+    def driver_extract(ev, st, _budget):
+        classification_payload = st.get("classification") or (classification.to_dict() if classification is not None else {})
+        drivers = extract_operating_drivers(
+            classification=classification_payload,
+            segment_financials=(profile or {}).get("segment_financials") or {},
+            evidence=ev,
+            as_of=as_of,
+            subject_id=owner,
+        )
+        return {"operating_drivers": drivers, "requests": 0, "cost_eur": 0.0}
+
+    def geo_assess(ev, st, _budget):
         assessment = investigate_geopolitical_exposure(
-            identity=identity, classification=state.get("classification") or {}, segments=geo_segments or {}, evidence=evidence, conditions=conditions or {}, as_of=as_of
+            identity=identity,
+            classification=st.get("classification") or {},
+            segments=geo_segments or {},
+            evidence=ev,
+            conditions=conditions or {},
+            as_of=as_of,
         )
         risks = (assessment.get("narrative_links") or {}).get("risk_evidence") or []
-        updates = {"geopolitical": {"assessment": assessment, "risk_evidence": risks}}
-        return {"state_updates": updates, "resolved": gap.stage == "geopolitical" and bool(risks), "requests": 0, "cost_eur": 0.0}
+        return {"geopolitical": {"assessment": assessment, "risk_evidence": risks}, "requests": 0, "cost_eur": 0.0}
+
+    def corroboration_adapter(_gap, st, _budget):
+        news = st.get("news") if isinstance(st.get("news"), dict) else {}
+        events = news.get("events") or news.get("items") or []
+        if not events:
+            return {"error": "source_unavailable:no_events_to_corroborate", "limitation_kind": "source_unavailable", "requests": 0, "cost_eur": 0.0}
+        primary = _news_primary_evidence(evidence)
+        upgraded = assess_events_with_evidence(events=events, identity=identity, as_of=as_of, primary_evidence=primary)
+        updated_events = upgraded.get("events") or []
+        items = [event for event in updated_events if event.get("verdict") not in {"irrelevant", "stale"}]
+        verified = any(event.get("verdict") in {"verified_event", "single_source"} for event in updated_events)
+        updates = {
+            "news": {**news, "events": updated_events, "items": items, "summary": upgraded.get("summary"), "limitations": upgraded.get("limitations")},
+            "corroboration": upgraded,
+        }
+        return {"state_updates": updates, "resolved": verified, "corroborated": verified, "requests": 0, "cost_eur": 0.0}
 
     def dependency_adapter(_gap, _state, budget):
-        return {"requests": 0, "cost_eur": 0.0, "error": f"dependency acquisition deferred: no additional AI rounds; remaining budget {budget}"}
+        return {
+            "requests": 0,
+            "cost_eur": 0.0,
+            "error": f"dependency acquisition deferred: no additional AI rounds; remaining budget {budget}",
+            "limitation_kind": "deferred_no_callback",
+            "suggested_next_source": "dependency_acquisition",
+        }
 
-    adapters = {"news": news_adapter, "guidance": guidance_adapter, "classification": classification_adapter, "geopolitical": geo_adapter, "segments": geo_adapter, "dependencies": dependency_adapter}
+    adapters = {
+        "news": news_adapter,
+        "corroboration": corroboration_adapter,
+        "guidance": guidance_adapter,
+        "classification": classification_adapter,
+        "operating_drivers": make_operating_drivers_adapter(extract_drivers=driver_extract, evidence_source=evidence),
+        "segments": make_segment_adapter(extract_segments=segment_extract, evidence_source=evidence),
+        "geopolitical": make_geopolitical_adapter(assess=geo_assess, evidence_source=evidence),
+        "dependencies": dependency_adapter,
+    }
     artifact = run_research_loop(state=state, acquisition=acquisition, policy=policy, adapters=adapters, as_of=as_of)
     artifact["gaps_collected"] = [gap.to_dict() for gap in collect_research_gaps(state, as_of=as_of)]
     return artifact
-
 
 def _scenario_schedule_provider(profile: dict, dependencies: dict):
     schedules = dependencies.get("scenario_schedules_reporting_currency", {})
@@ -1044,6 +1298,40 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             financial_package["company_inputs"].get("actuals") or {},
         )
         interventions.append(f"horizon_from_business_economics:{horizon}y (independent of research depth)")
+    # 2b. Sourced segment revenue and geography from inline XBRL, before peers/classification so
+    # economic peer discovery and classification consume real reported segment structure.
+    _inline_segment_map = _inline_segment_financials(financial_package)
+    _inline_seg_selected = _select_inline_group(financial_package.get("segment_financials") or [], "segment")
+    _inline_seg_reconciled = bool(
+        _inline_seg_selected and ((_inline_seg_selected["group"].get("reconciliation") or {}).get("status") == "reconciled")
+    )
+    if _inline_segment_map and not _inline_seg_reconciled:
+        interventions.append("inline_xbrl_segments_unreconciled:not_used_for_sotp")
+        _inline_segment_map = {}
+    _inline_geo_rows = _inline_geography_rows(financial_package)
+    _inline_geo_selected = _select_inline_group(financial_package.get("geography_revenue") or [], "geography")
+    _inline_geo_reconciled = bool(
+        _inline_geo_selected and ((_inline_geo_selected["group"].get("reconciliation") or {}).get("status") == "reconciled")
+    )
+    if _inline_geo_rows and not _inline_geo_reconciled:
+        interventions.append("inline_xbrl_geography_unreconciled:not_used_for_exposure_shares")
+        _inline_geo_rows = []
+    elif _inline_geo_rows:
+        interventions.append(f"inline_xbrl_geography:{len(_inline_geo_rows)} geographies")
+    if _inline_segment_map:
+        market["segment_financials"] = {name: {"revenue": row.get("revenue")} for name, row in _inline_segment_map.items()}
+        interventions.append(f"inline_xbrl_segments:{len(_inline_segment_map)} segments")
+    _fp_actuals = financial_package["company_inputs"]["actuals"]
+    _fp_revenue = float(_fp_actuals.get("revenue") or 0.0)
+    _peer_operating_margin = (float(_fp_actuals.get("operating_income")) / _fp_revenue) if _fp_revenue and _fp_actuals.get("operating_income") is not None else None
+    if _fp_actuals.get("gross_profit") is not None and _fp_revenue:
+        _peer_gross_margin = float(_fp_actuals.get("gross_profit")) / _fp_revenue
+    elif _fp_actuals.get("cogs") is not None and _fp_revenue:
+        _peer_gross_margin = (_fp_revenue - float(_fp_actuals.get("cogs"))) / _fp_revenue
+    else:
+        _peer_gross_margin = None
+    _peer_fcf_margin = ((float(_fp_actuals.get("operating_cash_flow")) - float(_fp_actuals.get("capex") or 0.0)) / _fp_revenue) if _fp_revenue and _fp_actuals.get("operating_cash_flow") is not None else None
+
     # 3. Automatic peer discovery (independent of multiples).
     sec = SecEdgarClient(http)
     submissions, _ = sec.fetch_submissions(identity["cik"])
@@ -1066,6 +1354,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             if financial_package["company_inputs"]["actuals"].get("revenue")
             else None
         ),
+        subject_operating_margin=_peer_operating_margin,
+        subject_gross_margin=_peer_gross_margin,
+        subject_fcf_margin=_peer_fcf_margin,
+        subject_segments=list(_inline_segment_map) if _inline_segment_map else None,
     )
     robust_beta = estimate_robust_beta(
         ticker,
@@ -1133,6 +1425,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
                 },
             }
         )
+    # 4c. Append normalized point-in-time inline-XBRL facts/evidence (accounting, segments, geography,
+    # operating KPIs) to the shared evidence store used by dependencies, classification, guidance and research.
+    _existing_evidence_ids = {str(row.get("evidence_id")) for row in acquisition.setdefault("evidence", []) if isinstance(row, dict)}
+    _xbrl_evidence_added = 0
+    for record in financial_package.get("xbrl_evidence") or []:
+        if not isinstance(record, dict):
+            continue
+        record_id = str(record.get("evidence_id") or "")
+        if not record_id or record_id in _existing_evidence_ids:
+            continue
+        acquisition["evidence"].append(record)
+        _existing_evidence_ids.add(record_id)
+        _xbrl_evidence_added += 1
+    if _xbrl_evidence_added:
+        interventions.append(f"inline_xbrl_evidence:{_xbrl_evidence_added} records")
+
     # 5. Recursive dependency research (M5.1 planner + deterministic estimator + shared scenarios).
     dependencies = run_generic_dependency_research(
         company_id=company_id,
@@ -1217,8 +1525,32 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         for row in (getattr(classification, "segment_classifications", []) or [])
         if isinstance(row, dict) and row.get("name") and row.get("revenue") is not None
     }
+    # Merge inline-XBRL segment revenue where classification has no sourced amount (or same name).
+    for _name, _entry in _inline_segment_map.items():
+        if _name not in _segment_financials:
+            _segment_financials[_name] = {"revenue": _entry.get("revenue"), "source": _entry.get("source"), "period_end": _entry.get("period_end")}
+        elif _segment_financials[_name].get("revenue") is None:
+            _segment_financials[_name]["revenue"] = _entry.get("revenue")
+            _segment_financials[_name].setdefault("source", _entry.get("source"))
     if _segment_financials:
         profile["segment_financials"] = _segment_financials
+    if _inline_segment_map:
+        _fx_rate = float(financial_package.get("fx_translation", {}).get("reporting_per_valuation") or 1.0)
+        _inline_ref = (_inline_seg_selected["group"].get("consolidated_revenue_m") if _inline_seg_selected else None)
+        if _inline_ref is not None:
+            profile["segment_consolidated_revenue"] = float(_inline_ref) / _fx_rate
+            profile["segment_financials_consolidated_source"] = "inline_xbrl_reported_consolidated_revenue"
+        else:
+            _inline_seg_total = sum(float(row.get("revenue") or 0.0) for row in _inline_segment_map.values())
+            if _inline_seg_total > 0:
+                profile["segment_consolidated_revenue"] = _inline_seg_total
+                profile["segment_financials_consolidated_source"] = "inline_xbrl_reconciled_member_sum"
+        _first_seg = next(iter(_inline_segment_map.values()))
+        profile["segment_financials_period_end"] = _first_seg.get("period_end")
+        _annual_report_date = str((financial_package.get("company_inputs", {}).get("annual_filing") or {}).get("report_date") or "")
+        profile["segment_financials_period_aligned"] = bool(_annual_report_date and str(_first_seg.get("period_end") or "")[:10] == _annual_report_date[:10])
+    profile["segment_financials_detail"] = financial_package.get("segment_financials") or []
+    profile["geography_revenue"] = financial_package.get("geography_revenue") or []
     segmentation = _segment_decision(classification, profile)
     profile["segmentation"] = segmentation
     if segmentation.get("approach") == "consolidated" and segmentation.get("reason") == "insufficient_segment_evidence":
@@ -1229,11 +1561,22 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         interventions.append(f"specialized_routing:{archetype}")
     # Acquire within the loop before company research consumes the evidence.
     loop_identity = {**identity, "company_id": company_id, "ticker": ticker}
+    _inline_geo_period = next((row.get("period") for row in _inline_geo_rows if row.get("period")), None)
+    _inline_geo_group = _inline_geo_selected["group"] if (_inline_geo_rows and _inline_geo_selected) else {}
+    _inline_geo_ref = _inline_geo_group.get("consolidated_revenue_m")
+    _inline_geo_revenue = (
+        float(_inline_geo_ref)
+        if _inline_geo_ref is not None
+        else sum(float(row.get("revenue") or 0.0) for row in _inline_geo_rows if row.get("metric") == "revenue")
+    )
+    _annual_report_date = str((financial_package.get("company_inputs", {}).get("annual_filing") or {}).get("report_date") or "")
+    _inline_geo_group_end = str(_inline_geo_group.get("period_end") or "")
     geo_segments = {
-        "segments": classification.to_dict().get("segment_classifications") or [],
-        "period": _geo_period(financial_package),
-        "consolidated_revenue": financial_package["company_inputs"]["actuals"].get("revenue"),
+        "segments": [*(classification.to_dict().get("segment_classifications") or []), *_inline_geo_rows],
+        "period": _inline_geo_period or _geo_period(financial_package),
+        "consolidated_revenue": _inline_geo_revenue if _inline_geo_rows and _inline_geo_revenue > 0 else financial_package["company_inputs"]["actuals"].get("revenue"),
         "total_assets": financial_package["company_inputs"]["actuals"].get("total_assets"),
+        "period_aligned_to_geography": bool(_inline_geo_rows and _annual_report_date and _inline_geo_group_end[:10] == _annual_report_date[:10]),
     }
     initial_geo = investigate_geopolitical_exposure(
         identity=loop_identity, classification=classification.to_dict(), segments=geo_segments, evidence=evidence, conditions=acquisition["conditions_report"], as_of=as_of
@@ -1274,7 +1617,11 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         financial_package=financial_package,
         geo_segments=geo_segments,
         conditions=acquisition["conditions_report"],
+        profile=profile,
+        classification=classification,
+        history_rows=history_rows,
     )
+    evidence = acquisition.get("evidence") or []
     evidence_by_id = {record["evidence_id"]: record for record in evidence}
     # 7. Company research using M4 roles and deterministic helpers.
     research = build_company_research(
@@ -1300,12 +1647,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
     geopolitical_exposure = investigate_geopolitical_exposure(
         identity={**identity, "company_id": company_id, "ticker": ticker},
         classification=classification.to_dict(),
-        segments={
-            "segments": classification.to_dict().get("segment_classifications") or [],
-            "period": _geo_period(financial_package),
-            "consolidated_revenue": financial_package["company_inputs"]["actuals"].get("revenue"),
-            "total_assets": financial_package["company_inputs"]["actuals"].get("total_assets"),
-        },
+        segments=geo_segments,
         evidence=evidence,
         conditions=acquisition["conditions_report"],
         as_of=as_of,
@@ -1316,6 +1658,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         items=_news_items_from_evidence(evidence, company_id),
         identity={**identity, "company_id": company_id, "ticker": ticker},
         as_of=as_of,
+        primary_evidence=_news_primary_evidence(evidence),
     )
     for limitation in (loop_state.get("news") or {}).get("limitations") or []:
         if limitation not in news_assessment["limitations"]:
@@ -1885,6 +2228,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "economic_validation": economic_validation,
             "adversarial_review": adversarial,
             "base_forecast": valuation.get("base_forecast"),
+            "operating_driver_forecast": driver_forecast,
+            "operating_driver_application": driver_apply_meta,
         },
         "valuation": valuation,
         "valuation_model": {
