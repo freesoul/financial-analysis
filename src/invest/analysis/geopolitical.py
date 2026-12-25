@@ -116,9 +116,12 @@ _GEOGRAPHY_ALIASES = {
     "u.s.a.": "United States",
     "u.s.a": "United States",
     "u.s.": "United States",
+    "u.s": "United States",
     "usa": "United States",
+    "america": "Americas",
     "united kingdom": "United Kingdom",
     "u.k.": "United Kingdom",
+    "u.k": "United Kingdom",
     "great britain": "United Kingdom",
     "britain": "United Kingdom",
     "greater china": "Greater China",
@@ -143,7 +146,6 @@ _GEOGRAPHY_ALIASES = {
     "australia": "Australia",
     "new zealand": "New Zealand",
     "oceania": "Oceania",
-    "north america": "North America",
     "north american": "North America",
     "south america": "South America",
     "south american": "South America",
@@ -282,6 +284,12 @@ _GEOGRAPHY_ALIASES = {
     "rest of asia": "Rest of Asia",
     "rest of europe": "Rest of Europe",
     "rest of americas": "Rest of Americas",
+    "other americas": "Rest of Americas",
+    "united states and canada": "North America",
+    "us and canada": "North America",
+    "u.s. and canada": "North America",
+    "north america": "North America",
+    "non-us americas": "Rest of Americas",
     "other countries": "Other countries",
     "other regions": "Other regions",
     "other geographies": "Other geographies",
@@ -517,6 +525,31 @@ def _canonical_geography(value) -> str | None:
     if text in _GEOGRAPHY_ALIASES:
         return _GEOGRAPHY_ALIASES[text]
     # A value such as "China and Europe" is not a single jurisdiction; callers split it first.
+    return None
+
+
+def _canonical_geography_loose(value) -> str | None:
+    """Canonicalise a label that is explicitly a geography (segment ``geography`` fields).
+
+    Handles filing-style labels such as ``US``, ``U.S``, ``United States (USD)`` or
+    ``Americas``. Only used where the payload itself declares the field a geography,
+    so a product segment name is never silently converted into a jurisdiction.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    exact = _canonical_geography(raw)
+    if exact:
+        return exact
+    without_parenthetical = re.sub(r"\([^)]*\)", " ", raw).strip()
+    exact = _canonical_geography(without_parenthetical)
+    if exact:
+        return exact
+    if without_parenthetical.upper() in _UPPER_GEOGRAPHY:
+        return _UPPER_GEOGRAPHY[without_parenthetical.upper()]
+    found = _geographies_in_text(without_parenthetical)
+    if len(found) == 1 and len(re.findall(r"[A-Za-z]+", without_parenthetical)) <= 4:
+        return found[0]
     return None
 
 
@@ -781,6 +814,207 @@ def _attribute_geography(text: str, anchor: dict, mentions: list[dict]) -> str |
     return chosen["geography"]
 
 
+_HEADER_SCALE_RE = re.compile(r"\(\s*in\s+(thousands?|millions?|billions?)\s*\)", re.IGNORECASE)
+_TABLE_AMOUNT_RE = re.compile(
+    r"(?P<currency>US\$|[$€£¥]|USD|EUR|GBP|JPY|CNY|CAD|AUD|CHF)?\s*(?P<amount>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?P<scale>trillion|billion|million|thousand|bn|mn)?\b",
+    re.IGNORECASE,
+)
+_TABLE_PERCENT_RE = re.compile(r"(?P<pct>\d{1,3}(?:\.\d+)?)\s*%")
+
+
+def _table_geography_at_start(chunk: str) -> tuple[str, int, int] | None:
+    stripped = chunk.lstrip(" \t-•*|")
+    offset = len(chunk) - len(stripped)
+    match = _UPPER_GEOGRAPHY_PATTERN.match(stripped)
+    if match:
+        canonical = _canonical_geography(match.group(0))
+        if canonical:
+            return canonical, offset, offset + match.end()
+    match = _GEOGRAPHY_PATTERN.match(stripped)
+    if match:
+        canonical = _canonical_geography(match.group(0))
+        if canonical:
+            return canonical, offset, offset + match.end()
+    the_match = re.match(r"(?:the\s+)", stripped, re.IGNORECASE)
+    if the_match:
+        rest = stripped[the_match.end() :]
+        match = _GEOGRAPHY_PATTERN.match(rest) or _UPPER_GEOGRAPHY_PATTERN.match(rest)
+        if match:
+            canonical = _canonical_geography(match.group(0))
+            if canonical:
+                return canonical, offset + the_match.end(), offset + the_match.end() + match.end()
+    # Flattened header-plus-row text: "Revenue (in millions) for FY2024: United States $5,000; ..."
+    for match in list(_GEOGRAPHY_PATTERN.finditer(stripped)) + list(_UPPER_GEOGRAPHY_PATTERN.finditer(stripped)):
+        prefix = stripped[: match.start()].rstrip()
+        if prefix.endswith((":", "-", "–")):  # noqa: RUF001 - en dash is a real filing separator
+            canonical = _canonical_geography(match.group(0))
+            if canonical:
+                return canonical, offset + match.start(), offset + match.end()
+    return None
+
+
+def _header_years(text: str) -> list[str]:
+    years: list[str] = []
+    for match in re.finditer(r"(?<!\d)(20\d{2})(?!\d)", text):
+        label = f"FY{match.group(1)}"
+        if label not in years:
+            years.append(label)
+    # Quarter/half column labels such as Q4 2024 take precedence when present.
+    labelled = []
+    for match in re.finditer(r"\b(?:Q[1-4]|H[12]|9M)\s*(?:FY\s*)?(20\d{2})\b", text, re.IGNORECASE):
+        label = _normalise_period(match.group(0))
+        if label and label not in labelled:
+            labelled.append(label)
+    return labelled or years
+
+
+def _table_split_candidates(text: str, record: dict, metadata: dict, evidence_id: str, refusals: list[dict]) -> list[dict]:
+    """Extract geography table rows (``United States $X`` / ``United States 45%``).
+
+    A row is accepted only with same-row/context anchors: a metric (row or header
+    within the preceding chunks), a reporting period (header year columns aligned by
+    position, a row year, or record metadata), and -- for amounts -- a currency/scale
+    anchor. Domicile rows are excluded. Missing anchors produce explicit refusals.
+    """
+    candidates: list[dict] = []
+    seen: set[tuple] = set()
+
+    def emit(geography, metric, value, basis, unit, denominator, period):
+        key = (geography, metric, round(float(value), 6), basis, period)
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append(
+            {
+                "geography": geography,
+                "metric": metric,
+                "value": float(value),
+                "value_basis": basis,
+                "unit": unit,
+                "denominator": denominator,
+                "reporting_period": period,
+                "evidence_ids": [evidence_id],
+            }
+        )
+
+    chunks = [chunk for chunk in re.split(r"\n+", str(text or "")) if chunk.strip()]
+    if len(chunks) <= 1:
+        chunks = [chunk for chunk in re.split(r";\s*", str(text or "")) if chunk.strip()]
+    metadata_metric = _canonical_metric(metadata.get("metric") or record.get("metric"))
+    metadata_period = _normalise_period(record.get("period") or record.get("period_end") or record.get("reporting_period") or metadata.get("period") or metadata.get("period_end") or metadata.get("reporting_period"))
+    metadata_currency = str(metadata.get("currency") or record.get("currency") or "").strip().upper() or None
+    for index, chunk in enumerate(chunks):
+        located = _table_geography_at_start(chunk)
+        if not located:
+            continue
+        geography, _start, geo_end = located
+        if _is_domicile_mention(chunk, _start):
+            continue
+        remainder = chunk[geo_end:]
+        if not re.search(r"\d", remainder):
+            continue
+        context = " ".join(chunks[max(0, index - 6) : index])
+        header_metric = _canonical_metric(chunk) or _canonical_metric(context) or metadata_metric
+        header_years = _header_years(context) or _header_years(chunk)
+        context_years_in_row = _header_years(remainder)
+        scale_match = _HEADER_SCALE_RE.search(context) or _HEADER_SCALE_RE.search(chunk)
+        header_scale_word = scale_match.group(1).lower().rstrip("s") if scale_match else None
+        percent_header = bool(re.search(r"%|percent", context, re.IGNORECASE) and re.search(r"revenue|sales|assets|operations", context, re.IGNORECASE))
+        # A flattened sentence ("North America 70% ... Europe 40%") is not a table row:
+        # tokens belong to the geography they follow. Only year-column tables (header
+        # years aligned one-to-one with row tokens) may carry multiple tokens per row.
+        preliminary_pcts = list(_TABLE_PERCENT_RE.finditer(remainder))
+        preliminary_amounts = list(_TABLE_AMOUNT_RE.finditer(remainder))
+        preliminary_count = len(preliminary_pcts) or len(preliminary_amounts)
+        if not (preliminary_count > 1 and len(_header_years(context)) == preliminary_count):
+            next_geo = None
+            for geo_match in list(_GEOGRAPHY_PATTERN.finditer(remainder)) + list(_UPPER_GEOGRAPHY_PATTERN.finditer(remainder)):
+                if geo_match.start() > 0 and _canonical_geography(geo_match.group(0)):
+                    next_geo = geo_match.start() if next_geo is None else min(next_geo, geo_match.start())
+            if next_geo is not None:
+                remainder = remainder[:next_geo]
+        pct_tokens = list(_TABLE_PERCENT_RE.finditer(remainder))
+        amount_tokens = [match for match in _TABLE_AMOUNT_RE.finditer(remainder) if not (match.group("pct") if "pct" in match.groupdict() else None)]
+        # Percent tokens are also number tokens for the amount regex; drop overlaps.
+        pct_spans = [(match.start("pct"), match.end()) for match in pct_tokens]
+        amount_tokens = [match for match in amount_tokens if not any(match.start("amount") <= start < match.end("amount") for start, _end in pct_spans)]
+        row_metric_word = _canonical_metric(remainder)
+        metric = row_metric_word or header_metric
+        is_percent_table = bool(pct_tokens) or (percent_header and not any(match.group("currency") or match.group("scale") for match in amount_tokens))
+        tokens = pct_tokens or amount_tokens
+        if not tokens:
+            continue
+        if not metric:
+            _add_refusal(
+                refusals,
+                "missing_metric_anchor",
+                scope=f"{geography}:table_row",
+                detail="A geography table row has no revenue/assets/operations metric anchor in the row or its header context; no split is computed.",
+                evidence_ids=[evidence_id],
+            )
+            continue
+        periods_for_token = []
+        for token_index, _token in enumerate(tokens):
+            if context_years_in_row and token_index < len(context_years_in_row):
+                periods_for_token.append(context_years_in_row[token_index])
+            elif len(header_years) == len(tokens):
+                periods_for_token.append(header_years[token_index])
+            elif len(header_years) == 1:
+                periods_for_token.append(header_years[0])
+            elif metadata_period:
+                periods_for_token.append(metadata_period)
+            else:
+                period_match = _period_near(chunk, geo_end, len(chunk), record, metadata)
+                periods_for_token.append(period_match)
+        for token, period in zip(tokens, periods_for_token, strict=False):
+            if not period:
+                _add_refusal(
+                    refusals,
+                    "missing_reporting_period",
+                    scope=f"{geography}:{metric}",
+                    detail="A geography table row has no reporting period (header year column, row year or metadata); no split is computed.",
+                    evidence_ids=[evidence_id],
+                )
+                continue
+            denominator = "total assets" if metric == "assets" else "operations" if metric == "operations" else "consolidated revenue"
+            if pct_tokens and token in pct_tokens:
+                share = float(token.group("pct")) / 100.0
+                if not (0.0 <= share <= 1.0):
+                    _add_refusal(refusals, "invalid_share", scope=f"{geography}:{metric}", detail=f"Table-row share {share:.4f} is outside 0%..100%.", evidence_ids=[evidence_id])
+                    continue
+                emit(geography, metric, share, "share", "share", denominator, period)
+                continue
+            if is_percent_table:
+                number = _to_float(str(token.group("amount") or "").replace(",", ""))
+                if number is None:
+                    continue
+                share = _normalise_share(number)
+                if share is None or not (0.0 <= share <= 1.0):
+                    _add_refusal(refusals, "invalid_share", scope=f"{geography}:{metric}", detail=f"Table-row percentage {number} is outside 0..100.", evidence_ids=[evidence_id])
+                    continue
+                emit(geography, metric, share, "share", "share", denominator, period)
+                continue
+            currency_raw = str(token.group("currency") or "").strip()
+            currency = _CURRENCY_CODES.get(currency_raw.upper()) or (currency_raw.upper() if currency_raw.upper() in _CURRENCY_CODES.values() else None) or metadata_currency
+            scale_word = str(token.group("scale") or "").lower() or header_scale_word
+            amount = _to_float(str(token.group("amount") or "").replace(",", ""))
+            if amount is None:
+                continue
+            if not currency and not scale_word:
+                _add_refusal(
+                    refusals,
+                    "missing_currency_anchor",
+                    scope=f"{geography}:{metric}",
+                    detail="A geography amount table row has no currency or scale anchor in the row/header; no amount split is computed.",
+                    evidence_ids=[evidence_id],
+                )
+                continue
+            value_millions = amount * _SCALE_TO_MILLIONS.get(scale_word, 1.0) if scale_word else amount / 1e6
+            unit = f"{currency}_millions" if currency else "millions"
+            emit(geography, metric, value_millions, "amount", unit, denominator, period)
+    return candidates
+
+
 def _splits_from_evidence(evidence: list[dict], refusals: list[dict]) -> list[dict]:
     candidates = []
     for record in evidence:
@@ -851,6 +1085,7 @@ def _splits_from_evidence(evidence: list[dict], refusals: list[dict]) -> list[di
                     "evidence_ids": [evidence_id],
                 }
             )
+        candidates.extend(_table_split_candidates(text, record, metadata, evidence_id, refusals))
     return candidates
 
 
@@ -958,7 +1193,12 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
     for name, entry, container in _segment_rows(segments):
         entry_period = _normalise_period(entry.get("period") or entry.get("period_end") or entry.get("reporting_period")) or container_period
         evidence_ids = sorted({*container_evidence, *_string_list(entry.get("evidence_ids") or entry.get("evidence_id"))})
-        geography = _canonical_geography(name) or _canonical_geography(entry.get("geography") or entry.get("region") or entry.get("name"))
+        explicit_geography = any(key in entry for key in ("geography", "region")) or (isinstance(segments, dict) and "geography" in segments)
+        geography = (
+            _canonical_geography_loose(entry.get("geography") or entry.get("region"))
+            if explicit_geography
+            else None
+        ) or _canonical_geography(name) or _canonical_geography(entry.get("geography") or entry.get("region") or entry.get("name")) or (_canonical_geography_loose(name) if explicit_geography else None)
         if not geography:
             exposure_map = entry.get("geographic_exposure")
             if isinstance(exposure_map, dict) and total_revenue and _to_float(entry.get("revenue")) is not None:
@@ -1031,6 +1271,67 @@ def _splits_from_segments(segments, refusals: list[dict]) -> list[dict]:
             assets = _to_float(entry.get("assets"))
             if assets is not None and total_assets and total_assets > 0:
                 share = assets / total_assets
+        if share is None:
+            # Period-keyed segment values, e.g. {"by_period": {"FY2024": 45, "FY2023": 40}}
+            # or a list of {"period": ..., "share"/"value": ...} rows. Each period is
+            # emitted separately and still requires a denominator for amounts.
+            period_rows: list[tuple[str, object]] = []
+            share_mapping = False
+            for key in ("by_period", "by_year", "period_values", "values_by_period", "shares_by_period", "revenue_by_period"):
+                mapping = entry.get(key)
+                if isinstance(mapping, dict):
+                    share_mapping = key == "shares_by_period"
+                    period_rows.extend((str(period_key), period_value) for period_key, period_value in sorted(mapping.items()))
+                    break
+            if not period_rows and isinstance(entry.get("values_by_period"), list):
+                period_rows = []
+            if not period_rows and isinstance(entry.get("period_values"), list):
+                period_rows = []
+            if not period_rows:
+                for item in entry.get("values") or []:
+                    if isinstance(item, dict) and (item.get("period") or item.get("reporting_period")):
+                        period_rows.append((str(item.get("period") or item.get("reporting_period")), item.get("share", item.get("value"))))
+            if period_rows:
+                denominator = "total assets" if metric == "assets" else "operations" if metric == "operations" else "consolidated revenue"
+                for raw_period, raw_value in period_rows:
+                    period_label = _normalise_period(raw_period)
+                    number = _to_float(raw_value.get("share", raw_value.get("value")) if isinstance(raw_value, dict) else raw_value)
+                    if not period_label or number is None:
+                        continue
+                    if isinstance(raw_value, dict) and raw_value.get("share") is not None:
+                        period_share = _normalise_share(raw_value.get("share"))
+                    elif share_mapping or number <= 1.0:
+                        period_share = _normalise_share(number)
+                    elif metric == "revenue" and total_revenue:
+                        period_share = number / total_revenue
+                    elif metric == "assets" and total_assets:
+                        period_share = number / total_assets
+                    elif number <= 100.0 and any(key in entry for key in ("by_period", "shares_by_period")):
+                        period_share = _normalise_share(number)
+                    else:
+                        _add_refusal(
+                            refusals,
+                            "denominator_not_stated",
+                            scope=f"{geography}:{metric}",
+                            detail="Period-keyed segment amount has no consolidated denominator; no share is computed.",
+                            evidence_ids=evidence_ids,
+                        )
+                        continue
+                    if period_share is None or not (0.0 <= period_share <= 1.0):
+                        continue
+                    candidates.append(
+                        {
+                            "geography": geography,
+                            "metric": metric,
+                            "value": period_share,
+                            "value_basis": "share",
+                            "unit": "share",
+                            "denominator": denominator,
+                            "reporting_period": period_label,
+                            "evidence_ids": evidence_ids,
+                        }
+                    )
+                continue
         if share is None:
             if metric == "revenue" and entry.get("revenue") is not None and not total_revenue:
                 _add_refusal(
@@ -1394,6 +1695,34 @@ def _affected_geographies(text: str) -> list[str]:
     return sorted(set(_geographies_in_text(text)))
 
 
+_LIFECYCLE_PATTERNS = (
+    ("enforcement", re.compile(r"\benforcement|enforced|fine[sd]? imposed|penalty imposed|sanctions imposed\b", re.IGNORECASE)),
+    ("legal_implementation", re.compile(r"\beffective|final rule|enacted|in force|signed into law|implemented|active\b", re.IGNORECASE)),
+    ("proposal", re.compile(r"\bpropos(?:e|es|ed|al)|draft rule|under consideration\b", re.IGNORECASE)),
+    ("announcement", re.compile(r"\bannounc\w*|published|issued\b", re.IGNORECASE)),
+)
+_OBSERVED_CONSEQUENCE_RE = re.compile(r"\bresulted in|led to|caused|observed|revenue fell|loss reported|impacted sales\b", re.IGNORECASE)
+_COUNTEREVIDENCE_RE = re.compile(r"\bno material impact|not material|denies|denied|does not affect|no exposure|unaffected\b", re.IGNORECASE)
+
+
+def _lifecycle_stage(text: str, status: str = "") -> str:
+    status_text = str(status or "").strip().lower()
+    if status_text in {"proposed", "proposal", "draft"}:
+        return "proposal"
+    if status_text in {"announced", "announcement"}:
+        return "announcement"
+    if status_text in {"effective", "active", "implemented", "in_force", "final"}:
+        return "legal_implementation"
+    if status_text in {"enforcement", "enforced"}:
+        return "enforcement"
+    if status_text in {"observed", "observed_consequence"}:
+        return "observed_consequence"
+    combined = str(text or "")
+    if _OBSERVED_CONSEQUENCE_RE.search(combined):
+        return "observed_consequence"
+    return next((name for name, pattern in _LIFECYCLE_PATTERNS if pattern.search(combined)), "unknown")
+
+
 def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusals: list[dict]) -> list[dict]:
     evidence_by_id = {str(record.get("evidence_id")): record for record in evidence if record.get("evidence_id")}
     rules = []
@@ -1474,12 +1803,23 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
                 source = str(record.get("source_url") or record.get("publisher") or record.get("provider") or "")
                 if source:
                     break
+        status_text = str(row.get("status") or row.get("lifecycle_stage") or "").strip()
+        effective_date = _as_date(row.get("effective_date")) or rule_date
+        publication_date = _as_date(row.get("publication_date")) or rule_date
+        end_date = _as_date(row.get("end_date") or row.get("expiry_date"))
+        duration_value = str(row.get("duration") or row.get("expected_duration") or "").strip() or None
         rules.append(
             {
                 "risk_types": risk_types,
                 "jurisdictions": tuple(jurisdictions),
                 "product_scope": product_scope,
                 "date": rule_date.isoformat(),
+                "effective_date": effective_date.isoformat() if effective_date else rule_date.isoformat(),
+                "publication_date": publication_date.isoformat() if publication_date else rule_date.isoformat(),
+                "end_date": end_date.isoformat() if end_date else None,
+                "duration": duration_value,
+                "status": status_text or None,
+                "lifecycle_stage": _lifecycle_stage(" ".join(part for part in (name, product_scope, str(row.get("description") or "")) if part), status_text),
                 "name": name or event_id or "external rule",
                 "event_id": event_id,
                 "source": source or "shared conditions",
@@ -1498,14 +1838,19 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
         if kind not in _EXTERNAL_RULE_KINDS:
             continue
         text = str(record.get("text") or "")
-        risk_types = _risk_types_from_text(text)
+        metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+        explicit_risk = _canonical_risk_type(metadata.get("risk_type") or metadata.get("type") or record.get("risk_type"))
+        risk_types = (explicit_risk,) if explicit_risk else _risk_types_from_text(text)
         if not risk_types:
             continue
-        action = bool(_ACTION_PATTERN.search(text) or _STRUCTURED_RULE_MARKER.search(text))
+        structured = bool(_STRUCTURED_RULE_MARKER.search(text)) or any(
+            key in metadata or key in record for key in ("risk_type", "jurisdiction", "jurisdictions", "effective_date", "event_id", "product_scope", "scope")
+        )
+        action = bool(_ACTION_PATTERN.search(text) or structured)
         official = bool(_OFFICIAL_BODY.search(text) or _GOVERNMENT_ACTOR.search(text) or re.search(r"\bofficial\b", text, re.IGNORECASE))
         if not action:
             continue
-        if kind == "news_headline" and not official:
+        if kind == "news_headline" and not official and not structured:
             continue
         rule_date = _date_from_evidence_record(record)
         if rule_date is None:
@@ -1526,7 +1871,7 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
                 evidence_ids=[evidence_id],
             )
             continue
-        jurisdictions = _affected_geographies(text)
+        jurisdictions = sorted(set(_geographies_in_text(str(metadata.get("jurisdiction") or metadata.get("jurisdictions") or metadata.get("geography") or "")))) or _affected_geographies(text)
         if not jurisdictions:
             _add_refusal(
                 refusals,
@@ -1536,14 +1881,24 @@ def _external_rules(conditions, evidence: list[dict], as_of: date | None, refusa
                 evidence_ids=[evidence_id],
             )
             continue
+        structured_scope = str(metadata.get("product_scope") or metadata.get("scope") or "").strip()
+        effective_date = _as_date(metadata.get("effective_date") or record.get("effective_date")) or rule_date
+        publication_date = _as_date(metadata.get("publication_date") or record.get("published_at") or record.get("published")) or rule_date
+        status_text = str(metadata.get("status") or metadata.get("lifecycle_stage") or record.get("status") or "").strip()
         rules.append(
             {
                 "risk_types": risk_types,
                 "jurisdictions": tuple(jurisdictions),
-                "product_scope": _product_scope_from_text(text),
+                "product_scope": structured_scope or _product_scope_from_text(text),
                 "date": rule_date.isoformat(),
+                "effective_date": effective_date.isoformat() if effective_date else rule_date.isoformat(),
+                "publication_date": publication_date.isoformat() if publication_date else rule_date.isoformat(),
+                "end_date": None,
+                "duration": str(metadata.get("duration") or metadata.get("expected_duration") or "").strip() or None,
+                "status": status_text or None,
+                "lifecycle_stage": _lifecycle_stage(text, status_text),
                 "name": str(record.get("publisher") or record.get("provider") or "external rule"),
-                "event_id": "",
+                "event_id": str(metadata.get("event_id") or ""),
                 "source": str(record.get("source_url") or record.get("publisher") or record.get("provider") or ""),
                 "evidence_ids": (evidence_id,),
                 "matched_evidence_ids": (evidence_id,),
@@ -1690,6 +2045,26 @@ def _share_for_jurisdiction(jurisdictions: list[dict], geography: str) -> dict |
     return None
 
 
+_RISK_MECHANISMS = {
+    "tariff": ["cross-border import cost / duty channel", "market access and pricing channel"],
+    "sanction": ["market access prohibition channel", "counterparty / asset restriction channel"],
+    "export_control": ["licensing / shipment restriction channel", "product market-access channel"],
+    "other": ["regulatory compliance cost channel", "market-access restriction channel"],
+}
+_RISK_VARIABLES = {
+    "tariff": ["revenue", "cost_of_revenue", "operating_margin"],
+    "sanction": ["revenue", "assets", "operating_margin"],
+    "export_control": ["revenue", "production_capacity", "operating_margin"],
+    "other": ["revenue", "operating_costs", "operating_margin"],
+}
+_RISK_MONITORING = {
+    "tariff": ["official tariff schedule or exemption update", "issuer filing product/geography disclosure"],
+    "sanction": ["official sanctions list update", "issuer filing exposure disclosure"],
+    "export_control": ["export licence decisions", "issuer filing shipment/product disclosure"],
+    "other": ["regulator decision or enforcement update", "issuer filing compliance disclosure"],
+}
+
+
 def _build_exposures(rules: list[dict], jurisdictions: list[dict], evidence: list[dict], identity: dict, classification: dict, segments, refusals: list[dict]) -> tuple[list[dict], list[dict]]:
     issuer_keys = _issuer_keys(identity)
     issuer_evidence = [record for record in evidence if _is_issuer_record(record, identity, issuer_keys)]
@@ -1755,6 +2130,55 @@ def _build_exposures(rules: list[dict], jurisdictions: list[dict], evidence: lis
                     limitations.append("Jurisdiction attribution comes from the rule; the issuer disclosure matches the product scope but does not name the jurisdiction.")
                 if link.get("kind") == "news_headline":
                     limitations.append("Issuer link is a news report, not an issuer filing; verify the product/market statement against a filing or release before weighting.")
+                combined_text = " ".join([str(rule.get("name") or ""), str(rule.get("product_scope") or ""), str(link.get("text") or "")])
+                # Restrictive/negative rule language takes precedence over generic opportunity words
+                # elsewhere in an issuer excerpt (e.g. "tariff ... benefit from exemption").
+                if re.search(r"\btariffs?|sanctions?|export controls?|\bban\b|restrict\w*|fine[sd]?|penalt\w*\b", combined_text, re.IGNORECASE):
+                    direction = "negative"
+                elif re.search(r"\bbenefit|opportunity|positive impact|increased demand\b", combined_text, re.IGNORECASE):
+                    direction = "positive"
+                else:
+                    direction = "unknown"
+                scope_tokens = _scope_tokens(rule.get("product_scope") or "")
+                risk_terms = {
+                    "tariff": {"tariff", "tariffs", "duty", "duties", "customs"},
+                    "sanction": {"sanction", "sanctions", "embargo"},
+                    "export_control": {"export", "control", "controls", "licence", "license", "shipment"},
+                    "other": {"regulation", "regulatory", "compliance"},
+                }.get(risk_type, set())
+                relevant_counterevidence_ids = sorted(
+                    str(record.get("evidence_id"))
+                    for record in issuer_evidence
+                    if record.get("evidence_id")
+                    and _COUNTEREVIDENCE_RE.search(str(record.get("text") or ""))
+                    and (
+                        jurisdiction.lower() in str(record.get("text") or "").lower()
+                        or bool(scope_tokens.intersection(_tokens(str(record.get("text") or ""))))
+                        or bool(risk_terms.intersection(_tokens(str(record.get("text") or ""))))
+                    )
+                )
+                lifecycle_stage = rule.get("lifecycle_stage") or _lifecycle_stage(combined_text, str(rule.get("status") or ""))
+                if lifecycle_stage == "unknown" and _OBSERVED_CONSEQUENCE_RE.search(str(link.get("text") or "")):
+                    lifecycle_stage = "observed_consequence"
+                elif lifecycle_stage == "unknown" and _lifecycle_stage(str(link.get("text") or "")) != "unknown":
+                    lifecycle_stage = _lifecycle_stage(str(link.get("text") or ""))
+                if share is None:
+                    materiality = {
+                        "level": "unknown",
+                        "basis": "jurisdiction share unknown or in the undisclosed remainder; not zero",
+                        "quantified_effect": None,
+                    }
+                else:
+                    share_value = float(share["share"])
+                    level = "high" if share_value >= 0.20 else "medium" if share_value >= 0.05 else "low"
+                    materiality = {
+                        "level": level,
+                        "basis": f"disclosed {share['metric']} share {share_value:.1%} for {jurisdiction} ({share['period']}); geography weight only, not a rule-impact estimate",
+                        "quantified_effect": None,
+                    }
+                status_lower = str(rule.get("status") or "").strip().lower()
+                reversibility = "rule_no_longer_active" if status_lower in {"expired", "ended", "repealed"} else "time_bound_by_rule_end_date" if rule.get("end_date") else "unknown"
+                limitations.append(f"Lifecycle stage is {lifecycle_stage}; announcement, proposal, legal implementation, enforcement and observed consequence are distinguished and never collapsed into a quantified effect.")
                 key = (jurisdiction, risk_type, product_market_operation, link["evidence_id"])
                 row = {
                     "jurisdiction": jurisdiction,
@@ -1764,11 +2188,50 @@ def _build_exposures(rules: list[dict], jurisdictions: list[dict], evidence: lis
                     "external_rule_evidence_ids": sorted(rule["evidence_ids"]),
                     "status": status,
                     "limitations": limitations,
+                    "rule": {
+                        "jurisdiction": jurisdiction,
+                        "risk_type": risk_type,
+                        "effective_date": rule.get("effective_date") or rule.get("date"),
+                        "publication_date": rule.get("publication_date") or rule.get("date"),
+                        "date": rule.get("date"),
+                        "scope": rule.get("product_scope") or None,
+                        "name": rule.get("name"),
+                        "event_id": rule.get("event_id") or None,
+                        "source": rule.get("source"),
+                        "status": rule.get("status"),
+                        "lifecycle_stage": lifecycle_stage,
+                    },
+                    "effective_date": rule.get("effective_date") or rule.get("date"),
+                    "scope": rule.get("product_scope") or None,
+                    "transmission_mechanism": list(_RISK_MECHANISMS.get(risk_type, _RISK_MECHANISMS["other"])),
+                    "affected_financial_variables": list(_RISK_VARIABLES.get(risk_type, _RISK_VARIABLES["other"])),
+                    "direction": direction,
+                    "materiality": materiality,
+                    "materiality_level": materiality["level"],
+                    "duration": rule.get("duration") or "unknown",
+                    "expected_duration": rule.get("duration") or "unknown",
+                    "end_date": rule.get("end_date"),
+                    "reversibility": reversibility,
+                    "counterevidence_evidence_ids": list(relevant_counterevidence_ids),
+                    "counterevidence_status": "found_in_supplied_evidence" if relevant_counterevidence_ids else "none_found_in_supplied_evidence",
+                    "monitoring_indicators": list(_RISK_MONITORING.get(risk_type, _RISK_MONITORING["other"])),
+                    "lifecycle_stage": lifecycle_stage,
+                    "valuation_effect": None,
+                    "quantified_valuation_effect": None,
                 }
                 if key in exposures_by_key:
                     existing = exposures_by_key[key]
                     existing["external_rule_evidence_ids"] = sorted({*existing["external_rule_evidence_ids"], *row["external_rule_evidence_ids"]})
-                    existing["status"] = "identified_with_disclosed_share" if "identified_with_disclosed_share" in {existing["status"], row["status"]} else existing["status"]
+                    upgraded = "identified_with_disclosed_share" in {existing["status"], row["status"]}
+                    existing["status"] = "identified_with_disclosed_share" if upgraded else existing["status"]
+                    if upgraded and row["status"] == "identified_with_disclosed_share":
+                        existing["materiality"] = row["materiality"]
+                        existing["materiality_level"] = row["materiality_level"]
+                    if existing.get("lifecycle_stage") == "unknown" and row.get("lifecycle_stage") != "unknown":
+                        existing["lifecycle_stage"] = row["lifecycle_stage"]
+                        existing["rule"] = row["rule"]
+                    existing["counterevidence_evidence_ids"] = sorted({*existing.get("counterevidence_evidence_ids", []), *row.get("counterevidence_evidence_ids", [])})
+                    existing["counterevidence_status"] = "found_in_supplied_evidence" if existing["counterevidence_evidence_ids"] else existing.get("counterevidence_status", "none_found_in_supplied_evidence")
                     existing["limitations"] = list(dict.fromkeys([*existing["limitations"], *row["limitations"]]))
                 else:
                     exposures_by_key[key] = row
@@ -1888,6 +2351,8 @@ def _limitations(jurisdictions: list[dict], coverage: dict, exposures: list[dict
         limitations.append("Asset geography is unknown; no quantitative asset-weighted geopolitical exposure is asserted.")
     if exposures:
         limitations.append("Identified exposures are qualitative; rule rates, thresholds, exemptions and pass-through are not quantified.")
+        limitations.append("No numeric valuation effect is forced from a rule or a geography share; direction/materiality/duration stay unknown unless the supplied evidence states them.")
+        limitations.append("Lifecycle stages distinguish announcement, proposal, legal implementation, enforcement and observed consequence; an announcement alone is not an implemented burden.")
     if any(rule.get("synthetic_evidence") for rule in rules):
         limitations.append(
             "Some external rule evidence ids are condition references because no matching evidence record id was supplied; they remain dated official-condition references, not issuer evidence."
