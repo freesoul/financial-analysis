@@ -2165,6 +2165,10 @@ def _run_ai_roles(
     evidence_by_id = {item["evidence_id"]: item for item in evidence}
     context = _ai_prompt_context(company, evidence, facts, metrics, conditions)
     context_json = json.dumps(context, ensure_ascii=False)[:14000]
+    # Prompt-cache friendly ordering: the large, shared context goes FIRST so that the seven role calls
+    # (identical SYSTEM_PROMPT + identical context prefix) reuse the provider prompt cache; only the short
+    # role instruction + schema tail differs. This is semantically identical to the old order.
+    shared_prefix = f"Evidence/facts/context (JSON):\n{context_json}\n\n"
     outputs = {}
     status = {
         "mode": "live" if ai_client is not None else "recorded_snapshot",
@@ -2180,52 +2184,68 @@ def _run_ai_roles(
         status["grounding"]["claims_checked"] += stats["claims_checked"]
         status["grounding"]["supported"] += stats["supported"]
 
-    for role in AI_ROLES:
-        if role in ai_snapshot:
+    def _cache_key(client: OpenAIClient) -> str:
+        return f"company_roles:{company['company_id']}"
+
+    previous_key = getattr(ai_client, "prompt_cache_key", None) if ai_client is not None else None
+    previous_stage = getattr(ai_client, "stage", None) if ai_client is not None else None
+    previous_ticker = getattr(ai_client, "ticker", None) if ai_client is not None else None
+    if ai_client is not None:
+        ai_client.prompt_cache_key = _cache_key(ai_client)
+        ai_client.stage = "company_research"
+        ai_client.ticker = company.get("company_id")
+    try:
+        for role in AI_ROLES:
+            if role in ai_snapshot:
+                try:
+                    validate_payload(f"{role}_snapshot", copy.deepcopy(ai_snapshot[role]))
+                    outputs[role] = copy.deepcopy(ai_snapshot[role])
+                except CitationError as exc:
+                    status["errors"].append(f"{role}: snapshot_validation_error: {exc}")
+                continue
+            if ai_client is None:
+                continue
+            schema = {
+                "role": role,
+                "company_id": company["company_id"],
+                "claims": [{"statement": "text", "evidence_ids": ["ID"], "category": "fact|estimate|assumption|hypothesis|unknown"}],
+                "key_findings": ["text"],
+                "unknowns": ["text"],
+                "driver_hypotheses": [{"driver": "text", "mechanism": "text", "evidence_ids": ["ID"], "category": "hypothesis"}],
+            }
+            user = f"{shared_prefix}Role: {role}. Company: {company['name']}. Produce a JSON object resembling {json.dumps(schema)}. Use only listed evidence IDs. Keep concise."
             try:
-                validate_payload(f"{role}_snapshot", copy.deepcopy(ai_snapshot[role]))
-                outputs[role] = copy.deepcopy(ai_snapshot[role])
+                payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
+                validate_payload(role, payload)
+                outputs[role] = payload
             except CitationError as exc:
-                status["errors"].append(f"{role}: snapshot_validation_error: {exc}")
-            continue
-        if ai_client is None:
-            continue
-        schema = {
-            "role": role,
-            "company_id": company["company_id"],
-            "claims": [{"statement": "text", "evidence_ids": ["ID"], "category": "fact|estimate|assumption|hypothesis|unknown"}],
-            "key_findings": ["text"],
-            "unknowns": ["text"],
-            "driver_hypotheses": [{"driver": "text", "mechanism": "text", "evidence_ids": ["ID"], "category": "hypothesis"}],
-        }
-        user = f"Role: {role}. Company: {company['name']}. Produce a JSON object resembling {json.dumps(schema)}. Use only listed evidence IDs. Keep concise. Evidence/facts/context:\n{context_json}"
-        try:
-            payload = ai_client.chat_json(role, SYSTEM_PROMPT, user, max_output_tokens=1800)
-            validate_payload(role, payload)
-            outputs[role] = payload
-        except CitationError as exc:
-            status["errors"].append(f"{role}: citation_or_grounding_error: {exc}")
-            # One repair attempt with explicit error feedback.
-            try:
-                repair = ai_client.chat_json(
-                    f"{role}_repair",
-                    SYSTEM_PROMPT,
-                    user + f"\nPrevious response failed citation/grounding validation: {exc}. Return corrected JSON using only supported claims.",
-                    max_output_tokens=1800,
-                )
-                validate_payload(f"{role}_repair", repair)
-                outputs[role] = repair
-            except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:
-                if isinstance(repair_exc, AuthenticationError):
+                status["errors"].append(f"{role}: citation_or_grounding_error: {exc}")
+                # One repair attempt with explicit error feedback.
+                try:
+                    repair = ai_client.chat_json(
+                        f"{role}_repair",
+                        SYSTEM_PROMPT,
+                        user + f"\nPrevious response failed citation/grounding validation: {exc}. Return corrected JSON using only supported claims.",
+                        max_output_tokens=1800,
+                    )
+                    validate_payload(f"{role}_repair", repair)
+                    outputs[role] = repair
+                except (AuthenticationError, BudgetExceededError, ProviderError, CitationError, ValueError, KeyError) as repair_exc:
+                    if isinstance(repair_exc, AuthenticationError):
+                        status["status"] = "unavailable_auth"
+                    else:
+                        status["errors"].append(f"{role}: repair_failed: {repair_exc}")
+            except (AuthenticationError, BudgetExceededError, ProviderError, ValueError, KeyError) as exc:
+                if isinstance(exc, AuthenticationError):
                     status["status"] = "unavailable_auth"
-                else:
-                    status["errors"].append(f"{role}: repair_failed: {repair_exc}")
-        except (AuthenticationError, BudgetExceededError, ProviderError, ValueError, KeyError) as exc:
-            if isinstance(exc, AuthenticationError):
-                status["status"] = "unavailable_auth"
-                status["errors"].append(f"{role}: authentication failed: {exc}")
-                break
-            status["errors"].append(f"{role}: {exc}")
+                    status["errors"].append(f"{role}: authentication failed: {exc}")
+                    break
+                status["errors"].append(f"{role}: {exc}")
+    finally:
+        if ai_client is not None:
+            ai_client.prompt_cache_key = previous_key
+            ai_client.stage = previous_stage
+            ai_client.ticker = previous_ticker
     if status["status"] == "unavailable_auth":
         status["fallback"] = "deterministic"
     if not outputs and status["status"] == "ok":

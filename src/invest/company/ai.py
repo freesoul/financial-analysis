@@ -356,8 +356,17 @@ class OpenAIClient:
                 min_interval_seconds=0,
             )
         self.http = http
-        root = usage_root if usage_root is not None else cache_dir
-        self.ledger = UsageLedger(root) if root is not None else None
+        # Usage ledger root: explicit > INVEST_AI_USAGE_ROOT env > the cache_dir (ephemeral if a temp dir).
+        ledger_root: Path | None = None
+        if usage_root is not None:
+            ledger_root = Path(usage_root)
+        else:
+            env_root = env("INVEST_AI_USAGE_ROOT")
+            if env_root:
+                ledger_root = Path(env_root)
+            elif cache_dir is not None:
+                ledger_root = Path(cache_dir)
+        self.ledger = UsageLedger(ledger_root) if ledger_root is not None else None
 
     def usage_summary(self) -> dict:
         """Return token usage, cache breakdown and estimated cost totals for this run."""
@@ -412,6 +421,7 @@ class OpenAIClient:
 
     def chat_json(self, role: str, system: str, user: str, *, max_output_tokens: int = 700, repair: bool = False, prompt_version: str | None = None) -> dict:
         """Call OpenAI and return parsed JSON; validates budget before requesting."""
+        repair = repair or role.endswith("_repair")
         if not self.api_key:
             raise AuthenticationError("OPENAI_API_KEY is not configured")
         if self.auth_failed:

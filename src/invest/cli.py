@@ -2032,7 +2032,8 @@ def _handle_analyze(args) -> None:
     ai_cache = base_cache / "_ai_cache"
     ai_cache.mkdir(parents=True, exist_ok=True)
     ai_http = CachedHttpClient(cache_dir=ai_cache, user_agent=sec_user_agent(), min_interval_seconds=0.0)
-    ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=args.budget_eur, http=ai_http, cache_dir=ai_cache)
+    usage_root = Path(_default_cache_dir()) / "ai"
+    ai_client = OpenAIClient(api_key=env("OPENAI_API_KEY"), budget_eur=args.budget_eur, http=ai_http, cache_dir=ai_cache, usage_root=usage_root)
     stability_tickers = [item.strip().upper() for item in (args.stability_tickers or "").split(",") if item.strip()]
     refresh_tickers = {item.strip().upper() for item in (getattr(args, "refresh_tickers", None) or "").split(",") if item.strip()}
     if args.stability_runs > 1 and not stability_tickers:

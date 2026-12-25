@@ -101,16 +101,16 @@ def main(argv=None) -> int:
     led.add_argument("--out-json", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    if args.command == "reconstruct":
-        report = reconstruct(args.cache_root, args.model)
-    else:
-        report = ledger_report(args.usage_root, args.period, args.by)
+    report = reconstruct(args.cache_root, args.model) if args.command == "reconstruct" else ledger_report(args.usage_root, args.period, args.by)
+    return _emit(report, getattr(args, "out_json", None))
 
+
+def _emit(report: dict, out_json: Path | None) -> int:
     text = json.dumps(report, indent=2)
-    if getattr(args, "out_json", None):
-        args.out_json.parent.mkdir(parents=True, exist_ok=True)
-        args.out_json.write_text(text + "\n", encoding="utf-8")
-        print(f"Wrote {args.out_json}")
+    if out_json:
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        out_json.write_text(text + "\n", encoding="utf-8")
+        print(f"Wrote {out_json}")
     else:
         print(text)
     return 0
