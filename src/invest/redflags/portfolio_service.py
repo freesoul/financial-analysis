@@ -569,16 +569,122 @@ def _analysis_schema_status(document) -> tuple[str, str]:
     return "incompatible_schema", f"incompatible_schema: cached analysis is missing required full-schema field(s): {', '.join(missing) or 'financial_package'}"
 
 
-def _revalidated_cached_analysis(analysis: dict) -> dict:
-    """Refresh deterministic eligibility of a cached full research document (Milestone 7.5.2 WP1/WP2)."""
-    if not (isinstance(analysis.get("profile"), dict) and isinstance(analysis.get("valuation"), dict) and isinstance(analysis.get("peers"), dict)):
+def _revalidated_cached_analysis(analysis: dict, cache_root: str | Path | None = None) -> dict:
+    """Refresh recovered financial evidence, completeness and deterministic eligibility for cached documents."""
+    if not isinstance(analysis, dict):
         return analysis
+    corrected = analysis
+    recovery: dict = {}
+    completeness: dict = {}
+    try:
+        from ..analysis.financial_reconciliation import recover_frozen_financial_evidence  # pylint: disable=import-outside-toplevel
+        from ..statements.inline_statements import assess_statement_completeness  # pylint: disable=import-outside-toplevel
+
+        corrected, recovery = recover_frozen_financial_evidence(
+            analysis,
+            cache_root=cache_root if cache_root is not None else Path(".cache/invest/analyze"),
+        )
+        package = corrected.get("financial_package") if isinstance(corrected.get("financial_package"), dict) else None
+        if package:
+            valuation = corrected.get("valuation") if isinstance(corrected.get("valuation"), dict) else None
+            completeness = assess_statement_completeness(package, valuation=valuation)
+            package["completeness"] = completeness
+            if recovery.get("executed"):
+                corrected["financial_evidence_recovery"] = {
+                    key: value
+                    for key, value in recovery.items()
+                    if key
+                    in {
+                        "executed",
+                        "sec_facts_recovered",
+                        "filing_text_claim_evidence",
+                        "filing_text_numeric_observations",
+                        "conflicts",
+                        "notes",
+                        "sec_cache_dir",
+                        "filing_body",
+                    }
+                }
+    except (KeyError, TypeError, ValueError):
+        corrected = analysis
+        recovery = {}
+        completeness = {}
+    if not (isinstance(corrected.get("profile"), dict) and isinstance(corrected.get("valuation"), dict) and isinstance(corrected.get("peers"), dict)):
+        return corrected
+    claims_rows = (completeness or {}).get("capital_claims") if isinstance(completeness, dict) else {}
+    if isinstance(claims_rows, dict) and claims_rows:
+        resolved_statuses = {
+            "directly_verified",
+            "independently_derived",
+            "explicitly_zero",
+            "economically_inapplicable",
+            "already_included_elsewhere",
+            "evidence_bounded_immaterial",
+        }
+        profile = corrected.setdefault("profile", {})
+        claims = profile.get("claims") if isinstance(profile.get("claims"), dict) else {}
+        profile["claims"] = claims
+        unresolved = [str(item) for item in (claims.get("unresolved_claims") or [])]
+        statuses = claims.get("claim_statuses") if isinstance(claims.get("claim_statuses"), dict) else {}
+        claims["claim_statuses"] = statuses
+        recovered_claims: dict = {}
+        remaining: list[str] = []
+        claim_aliases = {
+            "lease_claim": "lease_liabilities",
+            "lease_obligations": "lease_liabilities",
+            "total_debt": "financial_debt",
+            "debt": "financial_debt",
+            "other_long_term_liabilities": "other_claims",
+        }
+        for item in unresolved:
+            row = claims_rows.get(claim_aliases.get(item, item))
+            if isinstance(row, dict) and row.get("status") in resolved_statuses:
+                value = row.get("value_m")
+                if value is not None:
+                    claims[item] = value
+                statuses[item] = row.get("status")
+                recovered_claims[item] = {
+                    "status": row.get("status"),
+                    "value_m": value,
+                    "economic_treatment": row.get("economic_treatment"),
+                    "evidence_basis": row.get("evidence_basis"),
+                    "overlap_assessment": row.get("overlap_assessment"),
+                }
+            else:
+                remaining.append(item)
+        if recovered_claims:
+            claims["unresolved_claims"] = remaining
+            claims["bridge_conditional"] = bool(remaining)
+            claims["warnings"] = [str(w) for w in (claims.get("warnings") or []) if not any(item in w for item in recovered_claims)]
+            valuation = corrected.get("valuation") or {}
+            if isinstance(valuation, dict):
+                valuation_unresolved = [str(item) for item in (valuation.get("unresolved_claims") or []) if item not in recovered_claims]
+                valuation["unresolved_claims"] = valuation_unresolved
+                if isinstance(valuation.get("claims"), dict):
+                    for item, record in recovered_claims.items():
+                        if record.get("value_m") is not None:
+                            valuation["claims"][item] = record["value_m"]
+                valuation["claim_bridge_conditional"] = bool(valuation_unresolved)
+                if not valuation_unresolved:
+                    valuation["valuation_status"] = "complete_claims_observed"
+            base_equity = float((corrected.get("valuation") or {}).get("base_equity_value") or 0.0)
+            max_claim = max((abs(float(record.get("value_m") or 0.0)) for record in recovered_claims.values()), default=0.0)
+            corrected.setdefault("financial_evidence_recovery", {})["claim_recovery_assessment"] = {
+                "recovered_claims": recovered_claims,
+                "remaining_unresolved_claims": remaining,
+                "max_recovered_claim_m": max_claim,
+                "max_recovered_claim_pct_of_base_equity": round(100.0 * max_claim / abs(base_equity), 4) if base_equity else None,
+                "materiality_threshold": 0.15,
+                "material_by_legacy_threshold": bool(base_equity and max_claim > 0.15 * abs(base_equity)),
+                "valuation_recomputed": False,
+                "note": "Recovered claim values update eligibility/bridge disclosure; forecast-based valuation values are not recalculated.",
+            }
     try:
         from ..analysis.revalidation import revalidate_components  # pylint: disable=import-outside-toplevel
 
-        result = revalidate_components(analysis)
-        corrected = result["corrected_document"]
-        corrected["revalidation"] = {
+        result = revalidate_components(corrected)
+        final = result["corrected_document"]
+        final["revalidation"] = {
             "executed": True,
             "function": "invest.analysis.revalidation.revalidate_components",
             "stale_metric_count": result["provenance"].get("stale_metric_count"),
@@ -586,10 +692,14 @@ def _revalidated_cached_analysis(analysis: dict) -> dict:
             "publication_blockers": result.get("publication_blockers"),
             "allocation_blockers": result.get("allocation_blockers"),
             "point_estimate_publishable": result["eligibility"].get("point_estimate_publishable"),
+            "balance_sheet_reconciliation_grade": (completeness or {}).get("balance_sheet_reconciliation_grade"),
+            "enterprise_valuation_ready": (completeness or {}).get("enterprise_valuation_ready"),
+            "common_equity_bridge_ready": (completeness or {}).get("common_equity_bridge_ready"),
+            "conventional_fcff_valuation_ready": (completeness or {}).get("conventional_fcff_valuation_ready"),
         }
-        return corrected
+        return final
     except (KeyError, TypeError, ValueError):
-        return analysis
+        return corrected
 
 
 def _load_analysis_file(path: Path) -> dict | None:
@@ -870,7 +980,7 @@ class _AnalysisLibrary:
             raw = None
         analysis = _unwrap_analysis_document(raw) if isinstance(raw, dict) else None
         if analysis is not None and _analysis_schema_status(raw)[0] == "compatible":
-            analysis = _revalidated_cached_analysis(analysis)
+            analysis = _revalidated_cached_analysis(analysis, cache_root=self.cache_root)
         document_for_keys = analysis or (raw if isinstance(raw, dict) else {})
         status, reason = _analysis_schema_status(raw) if isinstance(raw, dict) else ("incompatible_schema", "incompatible_schema: unreadable cached analysis document")
         source_kind = "analyses_dir"

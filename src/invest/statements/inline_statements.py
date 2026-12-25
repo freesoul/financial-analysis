@@ -15,7 +15,7 @@ Design rules:
 - missing values stay missing (never zero), and completeness is assessed separately.
 """
 
-# pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-boolean-expressions,too-many-lines,unused-argument
+# pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-boolean-expressions,too-many-lines,unused-argument,broad-exception-caught,cyclic-import
 
 from __future__ import annotations
 
@@ -395,20 +395,24 @@ def extract_inline_statements(
         observation_detail[metric] = _compact_obs(chosen)
 
     # Derived observations only when accounting definitions are compatible and both inputs exist.
+    derived_metrics: dict[str, str] = {}
     if "gross_profit" not in actuals and actuals.get("revenue") is not None and actuals.get("cost_of_revenue") is not None:
         actuals["gross_profit"] = actuals["revenue"] - abs(actuals["cost_of_revenue"])
         periods["gross_profit"] = periods.get("revenue", "annual")
+        derived_metrics["gross_profit"] = "revenue - cost_of_revenue"
         observation_detail["gross_profit"] = {"derived": "revenue - cost_of_revenue", "value_m": actuals["gross_profit"]}
     if actuals.get("total_debt") is None:
         parts = [actuals.get(key) for key in ("current_debt_and_leases", "noncurrent_debt_and_leases") if actuals.get(key) is not None]
         if parts:
             actuals["total_debt"] = sum(parts)
             periods["total_debt"] = "instant"
+            derived_metrics["total_debt"] = "current_debt_and_leases + noncurrent_debt_and_leases"
             observation_detail["total_debt"] = {"derived": "current_debt_and_leases + noncurrent_debt_and_leases", "value_m": actuals["total_debt"]}
         elif actuals.get("debt_securities") is not None:
             bank_debt_parts = [actuals.get("debt_securities") or 0.0, actuals.get("subordinated_debt") or 0.0]
             actuals["total_debt"] = sum(bank_debt_parts)
             periods["total_debt"] = "instant"
+            derived_metrics["total_debt"] = "debt_securities + subordinated_debt (bank disclosure)"
             observation_detail["total_debt"] = {"derived": "debt_securities + subordinated_debt (bank disclosure)", "value_m": actuals["total_debt"]}
     if actuals.get("current_financial_debt") is None and actuals.get("current_debt_and_leases") is not None:
         actuals["current_financial_debt"] = actuals["current_debt_and_leases"]
@@ -426,6 +430,7 @@ def extract_inline_statements(
         if da_parts:
             actuals["depreciation_amortization"] = sum(float(value) for value in da_parts)
             periods["depreciation_amortization"] = "derived"
+            derived_metrics["depreciation_amortization"] = "sum of disclosed cash-flow depreciation/amortisation adjustments"
             observation_detail["depreciation_amortization"] = {
                 "derived": "sum of disclosed cash-flow depreciation/amortisation adjustments",
                 "components": [key for key in da_component_keys if actuals.get(key) is not None],
@@ -440,11 +445,15 @@ def extract_inline_statements(
             if 1.0 <= derived_shares <= 100_000.0:
                 actuals["diluted_shares"] = round(derived_shares, 4)
                 periods["diluted_shares"] = "derived"
+                derived_metrics["diluted_shares"] = "net_income_attributable / diluted_eps (disclosed profit and EPS)"
                 observation_detail["diluted_shares"] = {
                     "derived": "net_income_attributable / diluted_eps (disclosed profit and EPS)",
                     "value_m": actuals["diluted_shares"],
                     "basis": "derived_from_disclosed_profit_and_eps",
                 }
+
+    if derived_metrics:
+        actuals["derived_metrics"] = derived_metrics
 
     # Annual history: count distinct full-year period ends with at least revenue or assets.
     annual_ends = sorted({obs["period_end"] for obs in observations if obs["period_end"] and (int(obs.get("days") or 0) >= 330 or obs["kind"] == "instant")})
@@ -776,6 +785,7 @@ def assess_statement_completeness(
     *,
     business_model: str | None = None,
     sector: str | None = None,
+    valuation: dict | None = None,
 ) -> dict:
     """Distinguish statement presence, reconciliation and methodology-specific readiness.
 
@@ -852,83 +862,91 @@ def assess_statement_completeness(
     # It deliberately does not require complete cash-flow history, reconciliation, or financial debt.
     basic_ready = bool(income_cat["complete"] and balance_cat["complete"] and actuals.get("cash_and_equivalents") is not None and share_cat["complete"] and verified_currency_period)
 
-    reconciliation = quality.get("statement_reconciliation") or quality.get("annual_reconciliation") or quality.get("reconciliations") or {}
-    if isinstance(reconciliation, dict) and not reconciliation.get("checks"):
-        reconciliation = quality.get("statement_reconciliation") or {}
-    if not isinstance(reconciliation, dict) or not reconciliation.get("checks"):
-        reconciliation = reconcile_inline_statements(raw_actuals)
-    derived_inputs = bool(isinstance(reconciliation, dict) and any(row.get("metric") in {"liabilities", "total_liabilities"} for row in (reconciliation.get("derived_observations") or [])))
-    reconciled = bool(isinstance(reconciliation, dict) and reconciliation.get("status") == "reconciled" and not reconciliation.get("material_differences"))
-    independent_reconciliation_ready = bool(reconciled and not derived_inputs)
-    reconciliation_basis = (
-        "independent_identities"
-        if independent_reconciliation_ready
-        else ("reconciled_with_derived_liabilities" if reconciled else ("material_difference" if isinstance(reconciliation, dict) and reconciliation.get("material_differences") else "not_checked"))
-    )
+    # Shared non-circular reconciliation hierarchy (A direct, B component reconstruction,
+    # C corroborated derivation, D identity-only, E inconsistent/unresolved).
+    try:
+        from ..analysis.financial_reconciliation import (  # pylint: disable=import-outside-toplevel
+            assess_capital_claims,
+            reconcile_financial_statements,
+        )
+
+        recon_actuals = company_inputs.get("reconciliation_actuals") if isinstance(company_inputs.get("reconciliation_actuals"), dict) else raw_actuals
+        reconciliation_result = reconcile_financial_statements(recon_actuals, package=package)
+        claims_package = package if recon_actuals is raw_actuals else {**package, "company_inputs": {**company_inputs, "actuals": recon_actuals}}
+        claims_assessment = assess_capital_claims(
+            {"financial_package": claims_package, "identity": {}, "valuation": valuation or {}},
+            valuation=valuation,
+            reconciliation=reconciliation_result,
+        )
+    except Exception:  # pragma: no cover - defensive fallback for isolated legacy callers
+        reconciliation = quality.get("statement_reconciliation") or quality.get("annual_reconciliation") or {}
+        if not isinstance(reconciliation, dict) or not reconciliation.get("checks"):
+            reconciliation = reconcile_inline_statements(raw_actuals)
+        reconciliation_result = {
+            "balance_sheet_grade": "A" if reconciliation.get("status") == "reconciled" else "E",
+            "liability_reconciliation": {},
+            "checks": reconciliation.get("checks") or [],
+            "material_differences": reconciliation.get("material_differences") or [],
+            "status": reconciliation.get("status"),
+            "independent_reconciliation_ready": bool(reconciliation.get("status") == "reconciled" and not reconciliation.get("material_differences")),
+            "equity_basis": None,
+        }
+        claims_assessment = {"claims": {}, "unresolved_priority_claims": [], "equity_bridge": {"ready": False}, "materiality": {}}
+    reconciled = bool(reconciliation_result.get("status") == "reconciled" and not reconciliation_result.get("material_differences"))
+    independent_reconciliation_ready = bool(reconciliation_result.get("independent_reconciliation_ready"))
+    reconciliation_basis = str(reconciliation_result.get("liability_reconciliation", {}).get("basis") or reconciliation_result.get("status") or "not_checked")
+    balance_sheet_grade = reconciliation_result.get("balance_sheet_grade")
 
     history_period_count, cash_flow_history_periods = _history_period_stats(history, company_inputs)
     historical_cash_flow_ready = bool(basic_ready and cash_flow_cat["complete"] and cash_flow_history_periods >= 2)
 
-    # Verified financial debt must come from a debt observation/derived debt components, never
-    # from total liabilities. Track the basis explicitly.
-    observation_detail = company_inputs.get("observation_detail") if isinstance(company_inputs.get("observation_detail"), dict) else {}
-    debt_detail = observation_detail.get("total_debt") if isinstance(observation_detail.get("total_debt"), dict) else {}
-    if actuals.get("total_debt") is not None:
-        verified_financial_debt = True
-        financial_debt_basis = "derived_from_reported_debt_components" if debt_detail.get("derived") else "reported_total_debt"
-    else:
-        verified_financial_debt = False
-        financial_debt_basis = "missing_and_unresolved"
+    # Financial debt comes only from financial-debt observations/components, never total liabilities.
+    claim_rows = claims_assessment.get("claims") or {}
+    debt_claim = claim_rows.get("financial_debt") or {}
+    verified_financial_debt = bool(debt_claim.get("status") not in {None, "missing_and_unresolved", "conflicting"} and debt_claim.get("value_m") is not None)
+    financial_debt_basis = str(debt_claim.get("status") or ("verified" if actuals.get("total_debt") is not None else "missing_and_unresolved"))
     verified_cash = actuals.get("cash_and_equivalents") is not None
     verified_cash_and_debt = bool(verified_cash and verified_financial_debt)
-    cash_investments_basis = (
-        "reported_short_term_investments"
-        if actuals.get("short_term_investments") is not None
-        else ("reported_cash_and_investments" if actuals.get("cash_and_investments") is not None else "missing_and_unresolved")
+    cash_investments_basis = str(actuals.get("cash_and_investments_basis") or ("reported_short_term_investments" if actuals.get("short_term_investments") is not None else "missing_and_unresolved"))
+    cash_claim = claim_rows.get("cash_and_equivalents") or {}
+    short_inv_claim = claim_rows.get("short_term_investments") or {}
+    combined_claim = claim_rows.get("cash_and_investments") or {}
+    cash_resolved = cash_claim.get("status") not in {"missing_and_unresolved", "conflicting"} and cash_claim.get("value_m") is not None
+    investments_resolved = bool(
+        (short_inv_claim.get("status") not in {"missing_and_unresolved", "conflicting"} and short_inv_claim.get("value_m") is not None)
+        or combined_claim.get("status") in {"directly_verified", "independently_derived"}
     )
-    verified_cash_and_investments = bool(verified_cash and cash_invest_cat["complete"])
+    verified_cash_and_investments = bool(cash_resolved and investments_resolved)
 
-    # Priority claims for conventional FCFF: missing claims are reported as unresolved, not zero.
-    claim_statuses = actuals.get("claim_statuses") if isinstance(actuals.get("claim_statuses"), dict) else {}
-
-    def claim_state(keys: tuple[str, ...]) -> str:
-        for key in keys:
-            if actuals.get(key) is not None:
-                return "explicit_zero" if float(actuals[key]) == 0.0 else "verified"
-            status = str(claim_statuses.get(key) or "").casefold()
-            if status in {"reported_zero", "verified_zero", "explicit_zero", "not_applicable", "economically_inapplicable"}:
-                return status
-        return "missing_and_unresolved"
-
-    minority_state = claim_state(("minority_interest",))
-    preferred_state = claim_state(("preferred_stock", "preferred_equity"))
-    lease_state = claim_state(("lease_liabilities", "operating_lease_liabilities", "finance_lease_liabilities"))
-    priority_claims = {
-        "minority_interest": minority_state,
-        "preferred_stock": preferred_state,
-        "lease_liabilities": lease_state,
-        "financial_debt": "verified" if verified_financial_debt else "missing_and_unresolved",
-        "short_term_investments": "verified" if cash_invest_cat["complete"] else "missing_and_unresolved",
-    }
-    unresolved_priority_claims = [key for key in ("minority_interest", "preferred_stock", "lease_liabilities") if priority_claims[key] == "missing_and_unresolved"]
+    # Priority claims for common-equity bridge (business-model applicable; missing is never zero).
+    priority_claims = {key: str((claim_rows.get(key) or {}).get("status") or "missing_and_unresolved") for key in claims_assessment.get("priority_claims", [])}
+    priority_claims.update(
+        {
+            "financial_debt": str(debt_claim.get("status") or "missing_and_unresolved"),
+            "short_term_investments": str(short_inv_claim.get("status") or "missing_and_unresolved"),
+        }
+    )
+    unresolved_priority_claims = list(claims_assessment.get("unresolved_priority_claims") or [])
 
     fcff_applicable = bool(requirements["conventional_fcff_applicable"])
-    fcff_missing: list[str] = []
+    enterprise_missing: list[str] = []
     if not basic_ready:
-        fcff_missing.append("basic_fundamental_research")
-    if not independent_reconciliation_ready:
-        fcff_missing.append("financial_statement_reconciliation")
+        enterprise_missing.append("basic_fundamental_research")
     if not historical_cash_flow_ready:
-        fcff_missing.append("historical_cash_flow_analysis")
+        enterprise_missing.append("historical_cash_flow_analysis")
     if not verified_financial_debt:
-        fcff_missing.append("verified_financial_debt")
+        enterprise_missing.append("verified_financial_debt")
+    enterprise_valuation_ready = bool(fcff_applicable and not enterprise_missing)
+    bridge_missing = list(enterprise_missing)
     if not verified_cash_and_investments:
-        fcff_missing.append("verified_cash_and_investments")
+        bridge_missing.append("verified_cash_and_investments")
     if not share_cat["complete"]:
-        fcff_missing.append("share_basis")
+        bridge_missing.append("share_basis")
     for claim in unresolved_priority_claims:
-        fcff_missing.append(f"priority_claim:{claim}")
-    conventional_fcff_ready = bool(fcff_applicable and not fcff_missing)
+        bridge_missing.append(f"priority_claim:{claim}")
+    common_equity_bridge_ready = bool(fcff_applicable and not bridge_missing)
+    conventional_fcff_ready = bool(common_equity_bridge_ready)
+    fcff_missing = list(bridge_missing)
 
     specialized_groups = requirements["specialized"]
     specialized_applicable = bool(specialized_groups)
@@ -967,7 +985,13 @@ def assess_statement_completeness(
         "usable_for_fundamental_analysis": basic_ready,
         "basic_fundamental_research_ready": basic_ready,
         "financial_statements_reconciled": independent_reconciliation_ready,
+        "balance_sheet_reconciliation_grade": balance_sheet_grade,
+        "liability_reconciliation": reconciliation_result.get("liability_reconciliation"),
+        "reconciliation_checks": reconciliation_result.get("checks") or [],
         "historical_cash_flow_analysis_ready": historical_cash_flow_ready,
+        "enterprise_valuation_ready": enterprise_valuation_ready,
+        "enterprise_valuation_missing": sorted(set(enterprise_missing)),
+        "common_equity_bridge_ready": common_equity_bridge_ready,
         "conventional_fcff_valuation_ready": conventional_fcff_ready,
         "conventional_fcff_applicable": fcff_applicable,
         "conventional_fcff_missing": sorted(set(fcff_missing)),
@@ -976,12 +1000,22 @@ def assess_statement_completeness(
         "specialized_methodology_missing": sorted(set(specialized_missing)),
         "capabilities": {
             "basic_fundamental_research": {"ready": basic_ready},
-            "financial_statement_reconciliation": {"ready": independent_reconciliation_ready, "basis": reconciliation_basis},
+            "financial_statement_reconciliation": {"ready": independent_reconciliation_ready, "basis": reconciliation_basis, "grade": balance_sheet_grade},
             "historical_cash_flow_analysis": {
                 "ready": historical_cash_flow_ready,
                 "history_periods": history_period_count,
                 "cash_flow_history_periods": cash_flow_history_periods,
                 "missing": cash_flow_cat["missing"],
+            },
+            "enterprise_valuation": {
+                "applicable": fcff_applicable,
+                "ready": enterprise_valuation_ready,
+                "missing": sorted(set(enterprise_missing)),
+            },
+            "common_equity_bridge": {
+                "applicable": fcff_applicable,
+                "ready": common_equity_bridge_ready,
+                "missing": sorted(set(bridge_missing)),
             },
             "conventional_fcff_valuation": {
                 "applicable": fcff_applicable,
@@ -1011,6 +1045,9 @@ def assess_statement_completeness(
         "cash_and_investments_basis": cash_investments_basis,
         "priority_claims": priority_claims,
         "unresolved_priority_claims": unresolved_priority_claims,
+        "capital_claims": claim_rows,
+        "equity_bridge": claims_assessment.get("equity_bridge") or {},
+        "materiality": claims_assessment.get("materiality") or {},
         "income_statement_complete": income_cat["complete"],
         "balance_sheet_complete": balance_cat["complete"],
         "cash_flow_complete": cash_flow_cat["complete"],

@@ -37,6 +37,14 @@ STAGE_ALIASES = {
     "cash-flow": "cash_flow",
     "cashflow": "cash_flow",
     "statement_cash_flow": "cash_flow",
+    "financial-reconciliation": "financial_reconciliation",
+    "financial_reconciliation": "financial_reconciliation",
+    "capital-claims": "capital_claims",
+    "capital_claims": "capital_claims",
+    "equity-bridge": "equity_bridge",
+    "equity_bridge": "equity_bridge",
+    "reit-financials": "reit_financials",
+    "reit_financials": "reit_financials",
     "geography": "geography",
     "geographic_extraction": "geography",
     "geopolitics": "geography",
@@ -74,6 +82,10 @@ STAGE_FUNCTIONS = {
     "financials": "financial_package + statement completeness/reconciliation/debt/cash component reconstruction (analysis helpers)",
     "debt": "analysis.statement_components.reconstruct_debt + analysis.financials._apply_inline_xbrl_summary on frozen evidence",
     "cash_flow": "analysis.statement_components.reconstruct_cash + cash/investment reconciliation on frozen statements",
+    "financial_reconciliation": "analysis.financial_reconciliation.reconcile_financial_statements on recovered frozen evidence",
+    "capital_claims": "analysis.financial_reconciliation.assess_capital_claims on recovered frozen evidence",
+    "equity_bridge": "analysis.financial_reconciliation.assess_capital_claims equity bridge and materiality",
+    "reit_financials": "analysis.specialized_financials.extract_reit_ffo_affo / recovered specialized REIT evidence",
     "geography": "analysis.orchestrator._inline_geography_rows + analysis.geopolitical.investigate_geopolitical_exposure",
     "segments": "analysis.orchestrator._inline_segment_financials + frozen segment_financials summary",
     "operating_kpis": "analysis.operating_drivers.extract_operating_drivers",
@@ -515,6 +527,159 @@ def stage_cash_flow(document: dict) -> dict:
         "inputs": {"actual_fields": len(actuals), "claim_status_count": len(statuses), "mode": "recompute"},
         "outputs": outputs,
         "validation": _validation(checks),
+        "source_references": [],
+    }
+
+
+def _recovered_document(document: dict) -> dict:
+    from invest.analysis.financial_reconciliation import recover_frozen_financial_evidence
+
+    corrected, _recovery = recover_frozen_financial_evidence(document, cache_root=".cache/invest/analyze")
+    return corrected
+
+
+def stage_financial_reconciliation(document: dict) -> dict:
+    from invest.analysis.financial_reconciliation import reconcile_financial_statements
+
+    stage_mode = str(document.get("_dev_stage_mode") or "recompute").lower()
+    if stage_mode == "inspect":
+        return {
+            "inputs": {"mode": "inspect"},
+            "outputs": {
+                "frozen_liability_reconciliation": (document.get("financial_package") or {}).get("company_inputs", {}).get("actuals", {}).get("liability_reconciliation_basis"),
+                "recomputation": {"executed": False},
+            },
+            "validation": _validation([{"check": "inspection_only", "status": "warning", "detail": "INSPECT returns frozen liability basis without recomputation"}]),
+            "source_references": [],
+        }
+    recovered = _recovered_document(document)
+    fp = recovered.get("financial_package") or {}
+    inputs = fp.get("company_inputs") or {}
+    actuals = inputs.get("reconciliation_actuals") if isinstance(inputs.get("reconciliation_actuals"), dict) else (inputs.get("actuals") or {})
+    result = reconcile_financial_statements(actuals, package=fp)
+    checks = []
+    checks.append(
+        {
+            "check": "balance_sheet_reconciliation_grade",
+            "status": "pass" if result["balance_sheet_grade"] in {"A", "B", "C"} else "warning",
+            "detail": f"grade={result['balance_sheet_grade']} basis={(result.get('liability_reconciliation') or {}).get('basis')}",
+        }
+    )
+    checks.append(
+        {
+            "check": "no_material_balance_sheet_differences",
+            "status": "pass" if not result.get("material_differences") else "fail",
+            "detail": f"{len(result.get('material_differences') or [])} material balance-sheet differences",
+        }
+    )
+    return {
+        "inputs": {"actual_fields": len(actuals), "mode": "recompute"},
+        "outputs": {
+            "balance_sheet_grade": result["balance_sheet_grade"],
+            "liability_reconciliation": result.get("liability_reconciliation"),
+            "checks": result.get("checks"),
+            "material_differences": result.get("material_differences"),
+            "other_material_differences": result.get("other_material_differences"),
+            "independent_reconciliation_ready": result.get("independent_reconciliation_ready"),
+            "recomputation": {"executed": True, "function": "invest.analysis.financial_reconciliation.reconcile_financial_statements"},
+        },
+        "validation": _validation(checks),
+        "source_references": [],
+    }
+
+
+def stage_capital_claims(document: dict) -> dict:
+    from invest.analysis.financial_reconciliation import assess_capital_claims
+
+    stage_mode = str(document.get("_dev_stage_mode") or "recompute").lower()
+    if stage_mode == "inspect":
+        return {
+            "inputs": {"mode": "inspect"},
+            "outputs": {"claims": (document.get("financial_package") or {}).get("completeness", {}).get("capital_claims"), "recomputation": {"executed": False}},
+            "validation": _validation([{"check": "inspection_only", "status": "warning", "detail": "INSPECT returns frozen claims without recomputation"}]),
+            "source_references": [],
+        }
+    recovered = _recovered_document(document)
+    claims = assess_capital_claims(recovered, valuation=recovered.get("valuation"))
+    checks = [
+        {"check": "priority_claims_resolved", "status": "pass" if not claims.get("unresolved_priority_claims") else "warning", "detail": f"unresolved={claims.get('unresolved_priority_claims')}"},
+        {
+            "check": "financial_debt_not_total_liabilities",
+            "status": "pass" if claims.get("claims", {}).get("financial_debt", {}).get("status") != "missing_and_unresolved" else "warning",
+            "detail": f"status={claims.get('claims', {}).get('financial_debt', {}).get('status')}",
+        },
+    ]
+    return {
+        "inputs": {"mode": "recompute"},
+        "outputs": {
+            "business_model": claims.get("business_model"),
+            "claims": claims.get("claims"),
+            "unresolved_priority_claims": claims.get("unresolved_priority_claims"),
+            "equity_bridge": claims.get("equity_bridge"),
+            "materiality": claims.get("materiality"),
+            "recomputation": {"executed": True, "function": "invest.analysis.financial_reconciliation.assess_capital_claims"},
+        },
+        "validation": _validation(checks),
+        "source_references": [],
+    }
+
+
+def stage_equity_bridge(document: dict) -> dict:
+    claims = stage_capital_claims(document)
+    if claims["outputs"].get("recomputation", {}).get("executed") is False:
+        return claims
+    outputs = claims["outputs"]
+    bridge = outputs.get("equity_bridge") or {}
+    validation = _validation(
+        [
+            {"check": "equity_bridge_ready", "status": "pass" if bridge.get("ready") else "warning", "detail": f"missing={bridge.get('missing_claims')}"},
+            {"check": "double_count_controls", "status": "pass" if all((bridge.get("double_count_controls") or {}).values()) else "warning", "detail": str(bridge.get("double_count_controls"))},
+        ]
+    )
+    return {
+        "inputs": claims["inputs"],
+        "outputs": {
+            "equity_bridge": bridge,
+            "materiality": outputs.get("materiality"),
+            "recomputation": {"executed": True, "function": "invest.analysis.financial_reconciliation.assess_capital_claims equity_bridge"},
+        },
+        "validation": validation,
+        "source_references": [],
+    }
+
+
+def stage_reit_financials(document: dict) -> dict:
+    from invest.analysis.specialized_financials import extract_reit_ffo_affo
+
+    recovered = _recovered_document(document)
+    fp = recovered.get("financial_package") or {}
+    ready = (fp.get("specialized_financials") or {}).get("reit_ffo_affo")
+    if not ready:
+        # Recompute from frozen filing evidence if recovery cache is absent.
+        from invest.analysis.financial_reconciliation import _find_filing_body, _plain_document_text
+
+        filing = (fp.get("company_inputs") or {}).get("annual_filing") or {}
+        body = _find_filing_body(Path(".cache/invest/analyze"), str(filing.get("accession") or ""), str(filing.get("primary_document") or ""), filing.get("source_url"))
+        if body is None:
+            body = _find_filing_body(Path(".cache/invest/esef"), str(filing.get("accession") or ""), str(filing.get("primary_document") or ""), filing.get("source_url"))
+        ready = extract_reit_ffo_affo(_plain_document_text(body)) if body else {"found": False}
+    return {
+        "inputs": {"mode": "recompute"},
+        "outputs": {"reit_ffo_affo": ready, "recomputation": {"executed": True, "function": "invest.analysis.specialized_financials.extract_reit_ffo_affo"}},
+        "validation": _validation(
+            [
+                {
+                    "check": "ffo_affo_extracted",
+                    "status": "pass" if ready.get("found") else "warning",
+                    "detail": f"ffo={ready.get('ffo_available_to_common_m')} affo={ready.get('affo_available_to_common_m')}",
+                },
+                {
+                    "check": "ffo_reconciliation",
+                    "status": "pass" if (ready.get("ffo_reconciliation") or {}).get("status") in {"reconciled", "disclosed_only"} else "warning",
+                    "detail": str((ready.get("ffo_reconciliation") or {}).get("status")),
+                },
+            ]
+        ),
         "source_references": [],
     }
 
@@ -1583,6 +1748,10 @@ STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "financials": stage_financials,
     "debt": stage_debt,
     "cash_flow": stage_cash_flow,
+    "financial_reconciliation": stage_financial_reconciliation,
+    "capital_claims": stage_capital_claims,
+    "equity_bridge": stage_equity_bridge,
+    "reit_financials": stage_reit_financials,
     "geography": stage_geography,
     "segments": stage_segments,
     "operating_kpis": stage_operating_kpis,

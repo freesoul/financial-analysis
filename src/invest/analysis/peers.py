@@ -130,13 +130,10 @@ def assess_economic_similarity(*, subject: dict, candidate: dict) -> dict:
             archetype_match = 1.0 if subject_archetype == candidate_archetype else 0.0
     revenue_model_overlap = similarity.get("revenue_model_overlap")
     if revenue_model_overlap is None:
-        subject_models = set(similarity.get("subject_revenue_model_signals") or []) or set(
-            _revenue_model_signals(_signal_text(subject or {}, "description", "business_model", "revenue_model"))
-        )
+        subject_models = set(similarity.get("subject_revenue_model_signals") or []) or set(_revenue_model_signals(_signal_text(subject or {}, "description", "business_model", "revenue_model")))
         candidate_models = set(similarity.get("revenue_model_signals") or []) or set(
             _revenue_model_signals(
-                _signal_text(candidate or {}, "description", "business_model", "revenue_model")
-                or _signal_text(candidate.get("profile") or {}, "description", "business_model", "revenue_model")
+                _signal_text(candidate or {}, "description", "business_model", "revenue_model") or _signal_text(candidate.get("profile") or {}, "description", "business_model", "revenue_model")
             )
         )
         revenue_model_overlap = _overlap_ratio(subject_models, candidate_models)
@@ -506,16 +503,30 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
     if len(revenues) >= 2:
         years = max(1, int(revenues[-1][1][:4]) - int(revenues[0][1][:4]))
         cagr = (revenues[-1][0] / revenues[0][0]) ** (1.0 / years) - 1.0
-    revenue = float(actuals.get("revenue") or 0.0) * factor
-    operating = float(actuals.get("operating_income") or 0.0) * factor
-    net_income = float(actuals.get("net_income") or 0.0) * factor if actuals.get("net_income") is not None else None
-    da = float(actuals.get("depreciation_amortization") or 0.0) * factor
-    capex = float(actuals.get("capex") or 0.0) * factor if actuals.get("capex") is not None else None
-    cash = float(actuals.get("cash_and_investments", actuals.get("cash_and_equivalents", 0.0)) or 0.0) * factor
-    debt = float(actuals.get("total_debt") or 0.0) * factor
-    lease = float(actuals.get("lease_liabilities", actuals.get("finance_lease_liabilities", 0.0)) or 0.0) * factor
-    minority = float(actuals.get("minority_interest") or 0.0) * factor
-    preferred = float(actuals.get("preferred_stock") or 0.0) * factor
+
+    def _actual_m(name: str):
+        value = actuals.get(name)
+        return float(value) * factor if value is not None else None
+
+    revenue_value = _actual_m("revenue")
+    operating = _actual_m("operating_income")
+    net_income = _actual_m("net_income")
+    da = _actual_m("depreciation_amortization")
+    capex = _actual_m("capex")
+    cash = _actual_m("cash_and_investments")
+    if cash is None:
+        cash = _actual_m("cash_and_equivalents")
+    debt = _actual_m("total_debt")
+    lease = _actual_m("lease_liabilities")
+    if lease is None:
+        lease = _actual_m("finance_lease_liabilities")
+    if lease is None:
+        lease = _actual_m("operating_lease_liabilities")
+    minority = _actual_m("minority_interest")
+    preferred = _actual_m("preferred_stock")
+    revenue = float(revenue_value or 0.0)
+    operating = float(operating or 0.0)
+    da = float(da or 0.0)
     ebitda = operating + da
     market_cap = profile.get("market_cap")
     market_cap_m = float(market_cap) / 1_000_000.0 if market_cap is not None else None
@@ -538,8 +549,7 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
                     market_cap_source = f"{routed.get('provider') or 'routed'} price x SEC ordinary shares / ADS ratio ({ads_ratio:g} ordinary per ADS, {ads_ratio_source})"
                 else:
                     ads_limitations.append(
-                        "ads_ratio_unknown: no explicit ordinary-shares-per-ADS evidence supplied; "
-                        "price x ordinary-shares market cap refused rather than assuming a silent 1:1 ADS ratio"
+                        "ads_ratio_unknown: no explicit ordinary-shares-per-ADS evidence supplied; price x ordinary-shares market cap refused rather than assuming a silent 1:1 ADS ratio"
                     )
         except (ProviderError, ValidationError, ValueError, KeyError, OSError):
             market_cap_m = None
@@ -550,15 +560,11 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
         except ValidationError:
             market_cap_m = None
     ev = None
-    if market_cap_m is not None:
+    if market_cap_m is not None and all(value is not None for value in (debt, lease, minority, preferred, cash)):
         ev = market_cap_m + debt + lease + minority + preferred - cash
     # Extended comparable metrics where the annual filing actually supplies them.
     # Missing inputs stay None (never zero-filled): gross profit is not in the SEC
     # metric map, so gross margin is reported only when evidence supplies it.
-    def _actual_m(name):
-        value = actuals.get(name)
-        return float(value) * factor if value is not None else None
-
     operating_cf = _actual_m("operating_cash_flow")
     content_production = _actual_m("content_production")
     equity = _actual_m("stockholders_equity")
@@ -585,9 +591,9 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
     reinvestment_parts = [part for part in (capex, content_production) if part is not None]
     if reinvestment_parts and revenue:
         reinvestment = sum(reinvestment_parts) / revenue
-    net_debt = debt + lease - cash
+    net_debt = debt + lease - cash if all(value is not None for value in (debt, lease, cash)) else None
     invested_capital = None
-    if equity is not None:
+    if equity is not None and all(value is not None for value in (debt, lease, minority, preferred, cash)):
         invested_capital = debt + lease + minority + preferred + equity - cash
     tax_rate = actuals.get("cash_tax_rate")
     roic_equivalent = None
@@ -626,7 +632,7 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
         "market_cap_m": market_cap_m,
         "market_cap_source": market_cap_source,
         "beta": profile.get("beta"),
-        "debt_to_equity": ((debt + lease) / market_cap_m) if market_cap_m and market_cap_m > 0 else None,
+        "debt_to_equity": ((debt + lease) / market_cap_m) if market_cap_m and market_cap_m > 0 and debt is not None and lease is not None else None,
         "short_term_investments_m": float(actuals.get("short_term_investments") or 0.0) * factor if actuals.get("short_term_investments") is not None else None,
         "revenue_m": revenue,
         "operating_income_m": operating,
@@ -652,14 +658,16 @@ def _support_ratio(company: dict, *, valuation_currency: str, as_of: datetime, h
         "fcf_conversion_ebitda": fcf / ebitda if fcf is not None and ebitda else None,
         "reinvestment_pct_revenue": reinvestment,
         "net_debt_m": net_debt,
-        "net_debt_to_ebitda": net_debt / ebitda if ebitda and ebitda > 0 else None,
-        "debt_to_ebitda": (debt + lease) / ebitda if ebitda and ebitda > 0 else None,
+        "net_debt_to_ebitda": net_debt / ebitda if net_debt is not None and ebitda and ebitda > 0 else None,
+        "debt_to_ebitda": (debt + lease) / ebitda if ebitda and ebitda > 0 and debt is not None and lease is not None else None,
         "invested_capital_m": invested_capital,
         "roic_equivalent": roic_equivalent,
         "roic_basis": roic_basis,
         "ads_ratio_ordinary_per_ads": ads_ratio,
         "ads_ratio_source": ads_ratio_source,
-        "ads_ratio_status": "resolved_from_evidence" if ads_ratio is not None else ("not_needed_profile_market_cap" if market_cap_source == "profile_market_cap" else "unknown_refused_for_fallback_market_cap" if ads_limitations else "unknown"),
+        "ads_ratio_status": "resolved_from_evidence"
+        if ads_ratio is not None
+        else ("not_needed_profile_market_cap" if market_cap_source == "profile_market_cap" else "unknown_refused_for_fallback_market_cap" if ads_limitations else "unknown"),
         "limitations": limitations,
         "comparison_basis": {
             "period_end": annual.report_date.isoformat() if annual.report_date else None,
@@ -739,9 +747,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
         subject_segment_labels = list(dict.fromkeys([*subject_segment_labels, *_extra]))
     if subject_archetype and subject_archetype not in subject_segment_labels:
         subject_segment_labels.append(subject_archetype)
-    subject_revenue_models = _revenue_model_signals(
-        " ".join(str(subject_profile.get(key) or "") for key in ("description", "business_model", "revenue_model"))
-    )
+    subject_revenue_models = _revenue_model_signals(" ".join(str(subject_profile.get(key) or "") for key in ("description", "business_model", "revenue_model")))
     subject_operating_profile = {
         "operating_margin": subject_operating_margin,
         "gross_margin": subject_gross_margin,
@@ -868,9 +874,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             size_similarity = 1.0 - min(1.0, abs(math.log10(profile["_revenue_m"] / subject_revenue_m)) / 2.0)
         sic_exact = 1.0 if str(row.get("sic")) == subject_sic else 0.0
         peer_segment_labels = _segment_labels(profile)
-        peer_revenue_models = _revenue_model_signals(
-            " ".join(str(profile.get(key) or "") for key in ("description", "business_model", "revenue_model"))
-        )
+        peer_revenue_models = _revenue_model_signals(" ".join(str(profile.get(key) or "") for key in ("description", "business_model", "revenue_model")))
         segment_match = None
         if subject_segment_labels and peer_segment_labels:
             segment_match = 1.0 if {label.lower() for label in subject_segment_labels} & {label.lower() for label in peer_segment_labels} else 0.0
@@ -1090,15 +1094,12 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
     # cost-of-capital comparables = beta_eligible rows, even if profiles changed flags.
     classification["baskets"]["valuation_comparables"] = sorted(row["ticker"] for row in metrics_by_ticker.values() if row.get("peer_multiple_eligible"))
     classification["baskets"]["cost_of_capital_comparables"] = sorted(row["ticker"] for row in metrics_by_ticker.values() if row.get("beta_eligible"))
-    classification["baskets"]["direct_operating_competitors"] = sorted(
-        row["ticker"] for row in metrics_by_ticker.values() if (row.get("economic_similarity") or {}).get("verdict") == "pass"
-    )
+    classification["baskets"]["direct_operating_competitors"] = sorted(row["ticker"] for row in metrics_by_ticker.values() if (row.get("economic_similarity") or {}).get("verdict") == "pass")
     if not classification["baskets"].get("segment_specific"):
         classification["baskets"].pop("segment_specific", None)
     for basket_name, tickers in classification["baskets"].items():
         baskets[basket_name] = [
-            {"ticker": t, "cik": metrics_by_ticker[t].get("cik"), "name": metrics_by_ticker[t].get("name"), "similarity": metrics_by_ticker[t].get("similarity") or {}}
-            for t in tickers
+            {"ticker": t, "cik": metrics_by_ticker[t].get("cik"), "name": metrics_by_ticker[t].get("name"), "similarity": metrics_by_ticker[t].get("similarity") or {}} for t in tickers
         ]
     for ticker_id, rationale in classification["candidate_rationales"].items():
         row = metrics_by_ticker.get(ticker_id)
@@ -1118,6 +1119,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
         ]
         baskets["capital_intensity_similarity"] = [{"ticker": row["ticker"], "cik": row.get("cik"), "name": row.get("name"), "similarity": row.get("similarity") or {}} for row in capex_sorted]
     basket_metrics = {name: _basket_summary(items) for name, items in baskets.items()}
+
     # Competitive analysis stays useful when peer valuation is refused: direct
     # competitors / economic analogues still describe operating economics (growth,
     # margins, capital intensity, leverage) even with <3 multiple-eligible peers.
@@ -1165,11 +1167,7 @@ def discover_peers(  # pylint: disable=too-many-arguments,too-many-locals,too-ma
             if (direct_tickers or analogue_tickers)
             else "no direct operating competitors or economic analogues with surviving metrics"
         ),
-        "limitations": (
-            ["peer-multiple valuation refused (fewer than 3 credible pass peers); operating comparison does not imply valuation comparability"]
-            if valuation_refusal
-            else []
-        ),
+        "limitations": (["peer-multiple valuation refused (fewer than 3 credible pass peers); operating comparison does not imply valuation comparability"] if valuation_refusal else []),
     }
     return {
         "subject": {"ticker": ticker.upper(), "cik": cik, "name": company_name, "sic": subject_sic, "industry": subject_industry, "sector": subject_sector},

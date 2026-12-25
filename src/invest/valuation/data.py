@@ -162,6 +162,26 @@ METRIC_TAGS = {
         ("us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
         ("ifrs-full", "CashAndCashEquivalents"),
     ],
+    "restricted_cash": [
+        ("us-gaap", "RestrictedCashAndCashEquivalentsAtCarryingValue"),
+        ("us-gaap", "RestrictedCashCurrent"),
+        ("us-gaap", "RestrictedCashNoncurrent"),
+    ],
+    "investing_cash_flow": [
+        ("us-gaap", "NetCashProvidedByUsedInInvestingActivities"),
+        ("us-gaap", "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations"),
+        ("ifrs-full", "CashFlowsFromUsedInInvestingActivities"),
+    ],
+    "financing_cash_flow": [
+        ("us-gaap", "NetCashProvidedByUsedInFinancingActivities"),
+        ("us-gaap", "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations"),
+        ("ifrs-full", "CashFlowsFromUsedInFinancingActivities"),
+    ],
+    "fx_effect_on_cash": [
+        ("us-gaap", "EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"),
+        ("us-gaap", "EffectOfExchangeRateOnCashAndCashEquivalents"),
+        ("ifrs-full", "EffectOfExchangeRateChangesOnCashAndCashEquivalents"),
+    ],
     "short_term_investments": [
         ("us-gaap", "ShortTermInvestments"),
         ("us-gaap", "MarketableSecuritiesCurrent"),
@@ -203,6 +223,7 @@ METRIC_TAGS = {
     ],
     "minority_interest": [
         ("us-gaap", "MinorityInterest"),
+        ("us-gaap", "NoncontrollingInterestInVariableInterestEntity"),
         ("ifrs-full", "NoncontrollingInterests"),
     ],
     "total_assets": [
@@ -212,6 +233,38 @@ METRIC_TAGS = {
     "total_liabilities": [
         ("us-gaap", "Liabilities"),
         ("ifrs-full", "Liabilities"),
+    ],
+    "total_current_liabilities": [
+        ("us-gaap", "LiabilitiesCurrent"),
+        ("ifrs-full", "CurrentLiabilities"),
+    ],
+    "total_noncurrent_liabilities": [
+        ("us-gaap", "LiabilitiesNoncurrent"),
+        ("ifrs-full", "NoncurrentLiabilities"),
+    ],
+    "equity_including_nci": [
+        ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+        ("ifrs-full", "Equity"),
+    ],
+    "preferred_stock_shares_authorized": [
+        ("us-gaap", "PreferredStockSharesAuthorized"),
+    ],
+    "preferred_stock_shares_issued": [
+        ("us-gaap", "PreferredStockSharesIssued"),
+    ],
+    "preferred_stock_shares_outstanding": [
+        ("us-gaap", "PreferredStockSharesOutstanding"),
+    ],
+    "noncontrolling_interest_income": [
+        ("us-gaap", "NetIncomeLossAttributableToNoncontrollingInterest"),
+        ("ifrs-full", "ProfitLossAttributableToNoncontrollingInterests"),
+    ],
+    "redeemable_noncontrolling_interest": [
+        ("us-gaap", "RedeemableNoncontrollingInterestEquityCarryingAmount"),
+    ],
+    "temporary_equity": [
+        ("us-gaap", "TemporaryEquityCarryingAmountAttributableToParent"),
+        ("us-gaap", "TemporaryEquityCarryingAmount"),
     ],
     "interest_expense": [
         ("us-gaap", "InterestExpense"),
@@ -296,6 +349,7 @@ METRIC_TAGS = {
 CAPEX_COMPONENTS = ("capex", "capex_intangible")
 INSTANT_METRICS = {
     "cash_and_equivalents",
+    "restricted_cash",
     "short_term_investments",
     "total_debt",
     "short_term_debt",
@@ -306,6 +360,14 @@ INSTANT_METRICS = {
     "minority_interest",
     "total_assets",
     "total_liabilities",
+    "total_current_liabilities",
+    "total_noncurrent_liabilities",
+    "equity_including_nci",
+    "preferred_stock_shares_authorized",
+    "preferred_stock_shares_issued",
+    "preferred_stock_shares_outstanding",
+    "redeemable_noncontrolling_interest",
+    "temporary_equity",
     "receivables",
     "inventory",
     "payables",
@@ -329,6 +391,13 @@ INSTANT_METRICS = {
     "rpo",
 }
 COVER_METRICS = {"shares_outstanding"}
+SHARE_COUNT_METRICS = {
+    "shares_outstanding",
+    "diluted_shares",
+    "preferred_stock_shares_authorized",
+    "preferred_stock_shares_issued",
+    "preferred_stock_shares_outstanding",
+}
 COMPONENT_METRICS = {
     "capex",
     "capex_intangible",
@@ -517,7 +586,7 @@ def select_valuation_metrics(
     stale = {}
     for metric, candidates in METRIC_TAGS.items():
         kind = _metric_kind(metric)
-        unit = "shares" if metric in {"diluted_shares", "shares_outstanding"} else local_unit
+        unit = "shares" if metric in SHARE_COUNT_METRICS else local_unit
         selected = _select_metric(
             facts,
             candidates,
@@ -625,6 +694,8 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
     """Combine selected facts into valuation actuals, including capex, debt, leases and claim statuses."""
     metrics = {key: dict(value) for key, value in metrics.items()}
     _combine_debt(metrics)
+    direct_liabilities = "total_liabilities" in metrics
+    _combine_components(metrics, "total_liabilities", "total_current_liabilities", "total_noncurrent_liabilities", "LiabilitiesCurrent+LiabilitiesNoncurrent")
     _combine_components(metrics, "operating_lease_liabilities", "operating_lease_current", "operating_lease_noncurrent", "OperatingLeaseLiability")
     _combine_components(metrics, "finance_lease_liabilities", "finance_lease_current", "finance_lease_noncurrent", "FinanceLeaseLiability")
     _combine_components(metrics, "lease_liabilities", "lease_current", "lease_noncurrent", "LeaseLiabilities")
@@ -651,8 +722,16 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         actuals["capex"] = sum(row["value_m"] for row in capex_rows)
     uses_ifrs = any(row.get("taxonomy") == "ifrs-full" for row in metrics.values())
     actuals["reporting_standard"] = "IFRS" if uses_ifrs else "US_GAAP"
+    derived_metrics: dict[str, str] = {}
     if "cash_and_equivalents" in actuals:
-        actuals["cash_and_investments"] = actuals["cash_and_equivalents"] + actuals.get("short_term_investments", 0.0)
+        if actuals.get("short_term_investments") is not None:
+            actuals["cash_and_investments"] = actuals["cash_and_equivalents"] + actuals["short_term_investments"]
+            actuals["cash_and_investments_basis"] = "derived_cash_plus_reported_short_term_investments"
+            derived_metrics["cash_and_investments"] = "cash_and_equivalents + short_term_investments"
+        else:
+            actuals["cash_and_investments"] = actuals["cash_and_equivalents"]
+            actuals["cash_and_investments_basis"] = "cash_only_short_term_investments_unresolved"
+            derived_metrics["cash_and_investments"] = "cash_only_short_term_investments_unresolved"
     pretax = actuals.get("pretax_income")
     if pretax and pretax > 0:
         if "cash_taxes_paid" in actuals:
@@ -684,8 +763,87 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         includes_finance_lease = True
     actuals["debt_includes_finance_leases"] = includes_finance_lease
     actuals["lease_policy"] = "IFRS16_lease_liability_debt" if uses_ifrs else "US_GAAP_operating_expense_finance_lease_debt"
+    if direct_liabilities:
+        actuals["liability_reconciliation_basis"] = "direct_reported_liabilities"
+    elif "total_liabilities" in metrics:
+        actuals["liability_reconciliation_basis"] = "independent_component_reconstruction"
+        actuals["total_liabilities_components"] = {
+            "total_current_liabilities": actuals.get("total_current_liabilities"),
+            "total_noncurrent_liabilities": actuals.get("total_noncurrent_liabilities"),
+            "components": [
+                metrics.get("total_current_liabilities", {}).get("original_tag"),
+                metrics.get("total_noncurrent_liabilities", {}).get("original_tag"),
+            ],
+        }
+
+    claim_evidence = {}
+    # Minority interest: recover from independently reported total-equity and parent-equity subtotals.
+    if actuals.get("minority_interest") is None and actuals.get("equity_including_nci") is not None and actuals.get("stockholders_equity") is not None:
+        equity_source = str(metrics.get("stockholders_equity", {}).get("metric") or "")
+        total_incl_sources = {"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "Equity"}
+        if equity_source not in total_incl_sources:
+            difference = float(actuals["equity_including_nci"]) - float(actuals["stockholders_equity"])
+            tolerance = max(1.0, 0.001 * max(abs(float(actuals["equity_including_nci"])), abs(float(actuals["stockholders_equity"]))))
+            if abs(difference) <= tolerance:
+                actuals["minority_interest"] = 0.0
+                claim_evidence["minority_interest"] = {
+                    "status": "explicitly_zero",
+                    "value_m": 0.0,
+                    "basis": "reported parent equity equals reported total equity including noncontrolling interests",
+                    "components": [metrics.get("stockholders_equity", {}).get("original_tag"), metrics.get("equity_including_nci", {}).get("original_tag")],
+                }
+            elif difference > 0:
+                actuals["minority_interest"] = difference
+                claim_evidence["minority_interest"] = {
+                    "status": "independently_derived",
+                    "value_m": difference,
+                    "basis": "reported total equity including NCI minus reported parent equity",
+                    "components": [metrics.get("equity_including_nci", {}).get("original_tag"), metrics.get("stockholders_equity", {}).get("original_tag")],
+                }
+            else:
+                claim_evidence["minority_interest"] = {
+                    "status": "conflicting",
+                    "value_m": None,
+                    "basis": "reported total equity including NCI is below parent equity",
+                    "components": [metrics.get("equity_including_nci", {}).get("original_tag"), metrics.get("stockholders_equity", {}).get("original_tag")],
+                }
+    # Preferred stock: explicit unissued/outstanding zero from share-count facts.
+    if actuals.get("preferred_stock") is None:
+        outstanding_metric = metrics.get("preferred_stock_shares_outstanding") or metrics.get("preferred_stock_shares_issued")
+        authorized_metric = metrics.get("preferred_stock_shares_authorized")
+        if outstanding_metric is not None:
+            shares_value = float(outstanding_metric.get("value_m") or 0.0)
+            if shares_value == 0.0:
+                actuals["preferred_stock"] = 0.0
+                claim_evidence["preferred_stock"] = {
+                    "status": "explicitly_zero",
+                    "value_m": 0.0,
+                    "shares_outstanding": 0.0,
+                    "shares_authorized": float(authorized_metric.get("value_m")) if authorized_metric else None,
+                    "basis": "reported preferred shares issued/outstanding equal zero; authorized but unissued preferred shares create no financial obligation",
+                    "source_tag": outstanding_metric.get("original_tag"),
+                }
+            else:
+                claim_evidence["preferred_stock"] = {
+                    "status": "missing_and_unresolved",
+                    "value_m": None,
+                    "shares_outstanding": shares_value,
+                    "shares_authorized": float(authorized_metric.get("value_m")) if authorized_metric else None,
+                    "basis": "preferred shares are outstanding but no carrying value was extracted; economic claim unresolved",
+                    "source_tag": outstanding_metric.get("original_tag"),
+                }
+        elif authorized_metric is not None and float(authorized_metric.get("value_m") or 0.0) > 0:
+            claim_evidence["preferred_stock"] = {
+                "status": "missing_and_unresolved",
+                "value_m": None,
+                "shares_authorized": float(authorized_metric.get("value_m")),
+                "basis": "preferred shares are authorized but issued/outstanding status was not disclosed in selected facts",
+                "source_tag": authorized_metric.get("original_tag"),
+            }
 
     def _status(key: str) -> str:
+        if key in claim_evidence and claim_evidence[key].get("status"):
+            return str(claim_evidence[key]["status"])
         if key not in actuals or actuals.get(key) is None:
             return "missing_unresolved"
         return "verified" if float(actuals[key]) != 0 else "verified_zero"
@@ -702,6 +860,10 @@ def build_actuals_from_metrics(metrics: dict) -> dict:
         "nonoperating_assets": "unavailable_assumed_zero",
         "other_claims": "unavailable_assumed_zero",
     }
+    if claim_evidence:
+        actuals["claim_evidence"] = claim_evidence
+    if derived_metrics:
+        actuals.setdefault("derived_metrics", {}).update(derived_metrics)
     return actuals
 
 
@@ -836,7 +998,7 @@ def extract_annual_history(
         }:
             continue
         kind = _metric_kind(metric)
-        unit = "shares" if metric in {"diluted_shares", "shares_outstanding"} else local_unit
+        unit = "shares" if metric in SHARE_COUNT_METRICS else local_unit
         for candidate_index, (taxonomy, tag) in enumerate(candidates):
             for record in _raw_fact_records(facts, taxonomy, tag, unit):
                 eligible, _fresh = _eligible_record(record, forms=forms, as_of_date=as_of.date(), kind=kind, report_date=None)

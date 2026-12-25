@@ -439,7 +439,8 @@ class CapabilitySemanticsTests(unittest.TestCase):
         result = assess_statement_completeness(self._base_package(actuals, reconciliation=reconciliation))
         self.assertTrue(result["basic_fundamental_research_ready"])
         self.assertFalse(result["financial_statements_reconciled"])
-        self.assertEqual(result["reconciliation_basis"], "reconciled_with_derived_liabilities")
+        self.assertEqual(result["reconciliation_basis"], "identity_only_derivation")
+        self.assertEqual(result["balance_sheet_reconciliation_grade"], "D")
         self.assertFalse(result["usable_for_fundamental_analysis"] is None)
 
 
