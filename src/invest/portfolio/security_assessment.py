@@ -87,6 +87,132 @@ def _method_dispersion(valuation: dict) -> dict:
     )
 
 
+
+def _financial_performance_component(analysis: dict) -> dict:
+    """Distinguish financial statements evidence from valuation/research (Milestone 7.5 WP7).
+
+    Full research analyses carry ``research.financial_position.metrics``. Statements-only cached
+    documents carry ``financial_package.company_inputs`` (history/actuals/facts) without a research
+    block; those observations are surfaced as financial-statement evidence (not as valuation or
+    usable research) instead of appearing unavailable.
+    """
+    research_metrics = ((analysis.get("research") or {}).get("financial_position") or {}).get("metrics")
+    if research_metrics:
+        return _component(AVAILABLE, metrics=research_metrics, source="research.financial_position.metrics")
+    package = analysis.get("financial_package") or {}
+    inputs = package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {}
+    history = inputs.get("history") if isinstance(inputs.get("history"), list) else []
+    metrics: dict = {}
+    latest_period = None
+    period_count = 0
+    for row in history:
+        if not isinstance(row, dict):
+            continue
+        row_metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
+        numeric = {key: _num(value) for key, value in row_metrics.items() if _num(value) is not None}
+        if numeric:
+            period_count += 1
+            period = str(row.get("period_end") or "")
+            if latest_period is None or period >= latest_period:
+                latest_period = period or latest_period
+                metrics = numeric
+    actuals = inputs.get("actuals") if isinstance(inputs.get("actuals"), dict) else {}
+    facts = inputs.get("facts") if isinstance(inputs.get("facts"), dict) else {}
+    for source in (facts, actuals):
+        for key, value in source.items():
+            number = _num(value)
+            if number is not None and key not in metrics:
+                metrics[key] = number
+    if not metrics:
+        return _component(UNAVAILABLE, reason="no financial statement observations (research or financial_package)")
+    core = (
+        "revenue",
+        "operating_income",
+        "net_income",
+        "operating_cash_flow",
+        "capex",
+        "depreciation_amortization",
+        "cash_and_equivalents",
+        "diluted_shares",
+    )
+    missing_core = [key for key in core if metrics.get(key) is None]
+    state = AVAILABLE if period_count >= 2 and len(missing_core) <= 2 else PARTIAL
+    claim_statuses = (
+        (inputs.get("actuals") or {}).get("claim_statuses")
+        or (inputs.get("actuals") or {}).get("claim_statuses")
+        or (analysis.get("financial_data_quality") or {}).get("claim_statuses")
+        or {}
+    )
+    claim_buckets: dict[str, int] = {}
+    for status in (claim_statuses or {}).values():
+        key = str(status)
+        claim_buckets[key] = claim_buckets.get(key, 0) + 1
+    return _component(
+        state,
+        metrics=metrics,
+        source="financial_package.company_inputs.history",
+        periods_count=period_count,
+        latest_period_end=latest_period,
+        missing_core_metrics=missing_core,
+        claim_status_buckets=claim_buckets,
+        analysis_mode=analysis.get("mode"),
+        note="Financial statement observations recovered from cached financial_package; this is statement evidence only, not a completed forecast or valuation.",
+    )
+
+
+def _peers_component(analysis: dict) -> dict:
+    """Surface economic peer financial comparisons from existing research (Milestone 7.5 WP10).
+
+    Distinguishes useful operating/financial peer comparison (at least two peers with financial
+    observations) from relative-valuation adequacy (the existing basket minimum is preserved and
+    never lowered here).
+    """
+    peers = analysis.get("peers") if isinstance(analysis.get("peers"), dict) else {}
+    baskets = peers.get("baskets") if isinstance(peers.get("baskets"), dict) else {}
+    peer_metrics = peers.get("peer_metrics") if isinstance(peers.get("peer_metrics"), dict) else {}
+    if not baskets and not peer_metrics:
+        return _component(UNAVAILABLE, reason="no peer research surfaced")
+    basket_summary: dict[str, dict] = {}
+    comparable: set[str] = set()
+    for name, basket in baskets.items():
+        if not isinstance(basket, dict):
+            continue
+        rows = basket.get("peers") if isinstance(basket.get("peers"), list) else []
+        included = [row for row in rows if isinstance(row, dict) and row.get("included", True)]
+        useful = [
+            row
+            for row in included
+            if _num(row.get("revenue_m")) is not None and _num(row.get("operating_margin")) is not None
+        ]
+        for row in useful:
+            ticker = str(row.get("ticker") or "").strip().upper()
+            if ticker:
+                comparable.add(ticker)
+        basket_summary[str(name)] = {
+            "included_peers": len(included),
+            "useful_financial_comparisons": len(useful),
+            "adequate_relative_valuation": bool(basket.get("adequate")),
+            "refusal_reason": basket.get("refusal_reason"),
+        }
+    adequate_baskets = [name for name, row in basket_summary.items() if row.get("adequate_relative_valuation")]
+    state = AVAILABLE if len(comparable) >= 2 else (PARTIAL if comparable or peer_metrics or baskets else UNAVAILABLE)
+    return _component(
+        state,
+        discovery_method=peers.get("discovery_method"),
+        candidate_count=peers.get("candidate_count"),
+        comparable_peers=len(comparable),
+        comparable_peer_tickers=sorted(comparable),
+        economic_financial_comparison_available=bool(len(comparable) >= 2),
+        adequate_relative_valuation_baskets=adequate_baskets,
+        relative_valuation_adequate=bool(adequate_baskets),
+        baskets=basket_summary,
+        note=(
+            "Economic peer comparison may be useful with two credible peers carrying financial observations; "
+            "relative-valuation adequacy retains its existing basket minimum and is reported separately."
+        ),
+    )
+
+
 def _management_component(analysis: dict, redflag_item: dict | None) -> dict:
     research = analysis.get("research") or {}
     mgmt = research.get("management_and_governance") or {}
@@ -357,10 +483,8 @@ def build_security_assessment(
             market_implied=(valuation.get("market_implied_expectations") or {}),
             break_even=(valuation.get("break_even") or {}),
         ),
-        "financial_performance": _component(
-            AVAILABLE if ((analysis.get("research") or {}).get("financial_position") or {}).get("metrics") else UNAVAILABLE,
-            metrics=(((analysis.get("research") or {}).get("financial_position")) or {}).get("metrics"),
-        ),
+        "financial_performance": _financial_performance_component(analysis),
+        "peer_availability": _peers_component(analysis),
         "forward_financials": _component(
             AVAILABLE if ((valuation.get("base_forecast") or {}).get("rows")) else UNAVAILABLE,
             revenue_growth_cagr=scenarios.get("revenue_growth_forecast_cagr"),

@@ -343,6 +343,125 @@ class DenominatorAndAccountingTests(unittest.TestCase):
         self.assertEqual(len(warnings), 1)
 
 
+class ResearchEvidenceRecoveryTests(unittest.TestCase):
+    """WP7/WP10: recover statement evidence from statements-only cache and surface peer comparisons."""
+
+    def _statements_only_analysis(self) -> dict:
+        return {
+            "mode": "statements_only",
+            "as_of": "2025-12-31T00:00:00Z",
+            "market": {"price": 100.0, "price_currency": "USD"},
+            "financial_package": {
+                "company_inputs": {
+                    "history": [
+                        {
+                            "period_end": "2023-12-31",
+                            "metrics": {
+                                "revenue": 90.0,
+                                "operating_income": 18.0,
+                                "net_income": 13.0,
+                                "operating_cash_flow": 16.0,
+                                "capex": 4.0,
+                                "depreciation_amortization": 3.0,
+                                "cash_and_equivalents": 25.0,
+                            },
+                        },
+                        {
+                            "period_end": "2024-12-31",
+                            "metrics": {
+                                "revenue": 100.0,
+                                "operating_income": 20.0,
+                                "net_income": 15.0,
+                                "operating_cash_flow": 18.0,
+                                "capex": 5.0,
+                                "depreciation_amortization": 4.0,
+                                "cash_and_equivalents": 30.0,
+                            },
+                        },
+                    ],
+                    "actuals": {
+                        "diluted_shares": 10.0,
+                        "claim_statuses": {"cash_and_equivalents": "verified", "preferred_stock": "missing_unresolved"},
+                    },
+                    "facts": {},
+                }
+            },
+            "financial_data_quality": {"claim_statuses": {"cash_and_equivalents": "verified", "preferred_stock": "missing_unresolved"}},
+        }
+
+    def test_statements_only_cache_recovers_financial_statement_evidence_without_valuation(self):
+        analysis = self._statements_only_analysis()
+        assessment = build_security_assessment(_issuer("S"), analysis, None, [_position("S")])
+        financial = assessment["components"]["financial_performance"]
+        self.assertEqual(financial["state"], "available")
+        self.assertEqual(financial["source"], "financial_package.company_inputs.history")
+        self.assertEqual(financial["periods_count"], 2)
+        self.assertEqual(financial["latest_period_end"], "2024-12-31")
+        self.assertAlmostEqual(financial["metrics"]["revenue"], 100.0)
+        self.assertAlmostEqual(financial["metrics"]["diluted_shares"], 10.0)
+        self.assertEqual(financial["claim_status_buckets"]["verified"], 1)
+        self.assertEqual(financial["claim_status_buckets"]["missing_unresolved"], 1)
+        # Statement recovery never fabricates a valuation or expected return.
+        self.assertFalse(assessment["expected_return_bounded"]["available"])
+        self.assertFalse(assessment["eligibility"]["point_estimate_publishable"])
+        self.assertIsNone(assessment["diagnostic_expected_return"])
+
+        base = {
+            "holdings": {
+                "issuer:S": {
+                    "issuer_id": "S",
+                    "symbol": "S",
+                    "asset_class": "equity",
+                    "research_eligible": True,
+                    "value_base": 1000.0,
+                }
+            },
+            "nav": 1000.0,
+            "current_weights": {"issuer:S": 1.0},
+            "cash_weight": 0.0,
+            "investable_asset_ids": ["issuer:S"],
+        }
+        report = coverage_report([assessment], base=base, eligible_nav=1000.0, positions=[])
+        row = next(r for r in report["per_issuer_funnel"] if r.get("ticker") == "S")
+        self.assertEqual(row["stages"]["financial_statement_availability"], "available")
+        self.assertEqual(row["stages"]["research_availability"], "partial")
+        self.assertEqual(row["stages"]["publishable_valuation"], "unavailable")
+
+    def test_peer_financial_comparison_surfaced_separately_from_relative_valuation_adequacy(self):
+        analysis = {
+            "peers": {
+                "discovery_method": "SIC",
+                "candidate_count": 2,
+                "baskets": {
+                    "business_similarity": {
+                        "adequate": False,
+                        "refusal_reason": "fewer_than_three_usable_peers",
+                        "peers": [
+                            {"ticker": "P1", "included": True, "revenue_m": 100.0, "operating_margin": 0.20},
+                            {"ticker": "P2", "included": True, "revenue_m": 200.0, "operating_margin": 0.30},
+                        ],
+                    }
+                },
+            }
+        }
+        assessment = build_security_assessment(_issuer("S"), analysis, None, [_position("S")])
+        peers = assessment["components"]["peer_availability"]
+        self.assertEqual(peers["state"], "available")
+        self.assertEqual(peers["comparable_peers"], 2)
+        self.assertTrue(peers["economic_financial_comparison_available"])
+        self.assertFalse(peers["relative_valuation_adequate"])
+        self.assertEqual(peers["adequate_relative_valuation_baskets"], [])
+        self.assertEqual(peers["baskets"]["business_similarity"]["useful_financial_comparisons"], 2)
+
+        single_peer = copy.deepcopy(analysis)
+        single_peer["peers"]["baskets"]["business_similarity"]["peers"] = [
+            {"ticker": "P1", "included": True, "revenue_m": 100.0, "operating_margin": 0.20}
+        ]
+        partial = build_security_assessment(_issuer("S"), single_peer, None, [_position("S")])["components"]["peer_availability"]
+        self.assertEqual(partial["state"], "partial")
+        self.assertFalse(partial["economic_financial_comparison_available"])
+
+
 class RiskDecisionAuditTests(unittest.TestCase):
     """WP3: integrated per-security risk/decision auditability."""
 
