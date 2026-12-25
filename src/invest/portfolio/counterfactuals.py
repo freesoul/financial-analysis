@@ -721,6 +721,9 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
     any_feasible = any(bool(sc.get("feasibility", True)) for sc in scenarios.values())
     base_compatible = base_scenario.get("return_bases_compatible")
     withhold_on_bases = bool(_pol("withhold_on_incompatible_bases", True))
+    min_company = float(_pol("min_company_specific_weight_for_optimality_claim", 0.5))
+    base_company_fraction = _company_specific_fraction(base_scenario)
+    insufficient_research = base_company_fraction is not None and base_company_fraction < min_company
     rows = {}
     for mode, scenario in scenarios.items():
         wealth = _selection_wealth(scenario)
@@ -773,6 +776,13 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
         if not row["feasible"]:
             rejections[mode] = "infeasible (hard constraint)"
             continue
+        if insufficient_research:
+            rejections[mode] = (
+                "withheld: company-specific research covers only "
+                f"{base_company_fraction:.1%} of weighted expected return "
+                f"(minimum {min_company:.0%}); active trades on unresolved/generic estimates need explicit user review"
+            )
+            continue
         if withhold_on_bases and base_compatible is False:
             compat_reason = ((base_scenario.get("basis_compatibility") or {}).get("reason")) or "current portfolio mixes incompatible return bases"
             rejections[mode] = f"withheld: incompatible return bases ({compat_reason})"
@@ -819,6 +829,24 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
                 "candidates": reasons,
                 "rejections": rejections,
             }
+        if insufficient_research:
+            compat_reason = ((base_scenario.get("basis_compatibility") or {}).get("reason")) if base_compatible is False else None
+            reason_text = (
+                "active recommendation withheld: company-specific financial research covers only "
+                f"{base_company_fraction:.1%} of weighted expected return (minimum {min_company:.0%}); retaining "
+                "current holdings is NOT a proven-optimal portfolio and active trades on generic/unresolved "
+                "estimates require explicit user review"
+            )
+            if compat_reason:
+                reason_text += f". Additionally, material weights mix incompatible expected-return bases ({compat_reason}); no distributions are fabricated to force compatibility"
+            return {
+                "selection": "do_nothing",
+                "status": "withheld_insufficient_research",
+                "reason_code": "insufficient_company_specific_research",
+                "reason": reason_text,
+                "candidates": reasons,
+                "rejections": rejections,
+            }
         if withhold_on_bases and base_compatible is False:
             compat_reason = ((base_scenario.get("basis_compatibility") or {}).get("reason")) or "material weights mix incompatible return bases"
             return {
@@ -834,8 +862,7 @@ def _recommend(scenarios: dict, *, policy: dict, nav: float) -> dict:
                 "rejections": rejections,
             }
         active_modes = [mode for mode in rows if mode not in NO_ACTION_ALTERNATIVES]
-        company_fraction = (rows.get("do_nothing") or {}).get("company_specific_weight_fraction")
-        min_company = float(_pol("min_company_specific_weight_for_optimality_claim", 0.5))
+        company_fraction = base_company_fraction
         implemented_rows = [
             rows[mode]
             for mode in active_modes

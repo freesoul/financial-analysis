@@ -514,7 +514,7 @@ class ProvenanceTests(unittest.TestCase):
         cf = _compare(base, computed, cur, cur, {"issuer:A": _generic(), "issuer:B": _generic()})
         rec = cf["recommendation"]
         self.assertEqual(rec["selection"], "do_nothing")
-        self.assertEqual(rec["status"], "feasible_do_nothing")
+        self.assertEqual(rec["status"], "withheld_insufficient_research")
         self.assertEqual(rec["reason_code"], "insufficient_company_specific_research")
         self.assertIn("NOT a proven-optimal", rec["reason"])
         self.assertAlmostEqual(cf["expected_return_provenance"]["generic_fallback_weight_fraction"], 1.0, places=9)
