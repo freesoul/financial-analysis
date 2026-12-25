@@ -90,7 +90,6 @@ def cmd_capture_prompts(args) -> int:
         cache_dir=args.cache_dir,
         as_of=args.as_of,
         depth=args.depth,
-        budget_eur=0.0,
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +162,7 @@ def cmd_offline_replay(args) -> int:
         "--research-depth",
         args.depth,
         "--budget",
-        "0.0",
+        "5.0",
         "--format",
         "json",
         "--output",

@@ -2210,7 +2210,10 @@ def _run_ai_roles(
             try:
                 if isinstance(ai_client, OpenAIClient):
 
-                    def check(payload: dict) -> None:
+                    def check(payload: dict, _ref_map=ref_map) -> None:
+                        # Resolve short evidence references (E1..) back to canonical ids BEFORE validating;
+                        # the result cache stores the resolved (canonical) payload.
+                        resolve_evidence_refs(payload, _ref_map)
                         validate_citations(payload, allowed)
                         validate_claim_grounding(payload, evidence_by_id)
 

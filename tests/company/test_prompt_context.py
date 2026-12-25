@@ -197,3 +197,42 @@ class DedupeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompactRoleIntegrationTests(unittest.TestCase):
+    """End-to-end through _run_ai_roles with a real OpenAIClient + stub transport (no network)."""
+
+    def test_role_responses_citing_refs_validate_and_are_resolved_to_canonical_ids(self):
+        import json as _json
+
+        from invest.company.ai import OpenAIClient
+        from invest.company.analysis import _run_ai_roles
+        from invest.data.http import CachedHttpClient
+        from invest.data.policies import ProviderPolicy
+
+        class _Transport:
+            def request(self, method, url, headers, body, timeout):
+                payload = {
+                    "role": "business_model",
+                    "company_id": "tst",
+                    "claims": [{"statement": "Revenue grew 12% to $5.0B", "evidence_ids": ["E1"], "category": "fact"}],
+                    "key_findings": ["Revenue grew 12%"],
+                    "unknowns": [],
+                    "driver_hypotheses": [],
+                }
+                body = {"choices": [{"message": {"content": _json.dumps(payload)}}], "usage": {"prompt_tokens": 100, "completion_tokens": 50}}
+                return 200, "application/json", _json.dumps(body).encode(), {}
+
+        http = CachedHttpClient(transport=_Transport(), policies={"openai": ProviderPolicy(provider="openai", display_name="OpenAI")}, min_interval_seconds=0)
+        client = OpenAIClient(api_key="test", http=http, budget_eur=5.0)
+        company = {"company_id": "tst", "name": "Testco", "region": "US", "sector_id": "Technology", "guidance": [], "segments": [], "_peer_candidate_context": []}
+        evidence = [
+            {"evidence_id": "EV1", "kind": "filing_excerpt", "text": "Revenue grew 12% to $5.0B.", "locator": "10-K filed 2026-01-01 accession 0001 chars 1-50", "source_url": "https://example.test/f"}
+        ]
+        outputs, status = _run_ai_roles(client, company, evidence, {"revenue": 5000.0}, {"net_margin": 0.25}, {}, {})
+        self.assertEqual(status["errors"], [])
+        self.assertTrue(outputs)
+        for role, payload in outputs.items():
+            self.assertEqual(payload["claims"][0]["evidence_ids"], ["EV1"], role)
+        # Every call succeeded on the first attempt (no repair calls).
+        self.assertFalse(any(call.role.endswith("_repair") for call in client.calls))

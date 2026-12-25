@@ -125,3 +125,8 @@ answers a specific question offline evidence cannot, and never repeat paid work 
 - **Commands** live in `scripts/dev.py` (`test`, `report`, `revalue`, `redflags`, `offline-replay`, `timings`,
   `ai-cache-check`). The parallel test runner gives each worker a private `INVEST_CACHE_DIR`, so warm caches are
   never mutated by tests.
+
+- **Single-role evaluation:** `python scripts/dev.py capture-prompts TICKER --cache-dir .cache/invest/dev/analyze --out .cache/invest/dev/prompts/ticker.prompts.json`
+  records every prompt from an offline replay; `python scripts/dev.py eval-role <role> --prompt-file <artifact>`
+  (or `--report <frozen-report.json>`) inspects/estimates a single role, validates a recorded response
+  (`--recorded`) offline, and runs ONE live call only when `--live` is passed explicitly.

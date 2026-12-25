@@ -1,0 +1,158 @@
+{
+  "milestone": "7.3.5 final pass \u2014 controlled cost/quality comparison (identical frozen evidence)",
+  "as_of": "2026-12-20T00:00:00Z",
+  "comparison_basis": "old = pre-compaction 7.3.5 (verbose context truncated at 14k) recorded run; new = compact context + validated-evidence-ref flow (new record, repair calls excluded as an artifact of the pre-fix validation-order bug)",
+  "companies": {
+    "ADBE": {
+      "old": {
+        "calls": 14,
+        "billed_calls": 13,
+        "billed_input_tokens": 53696,
+        "billed_cached_input_tokens": 18401,
+        "billed_output_tokens": 15057,
+        "estimated_cost_eur": 0.10414,
+        "all_input_tokens": 58276,
+        "all_output_tokens": 16891
+      },
+      "new": {
+        "calls": 13,
+        "billed_calls": 9,
+        "billed_input_tokens": 50408,
+        "billed_cached_input_tokens": 0,
+        "billed_output_tokens": 8437,
+        "estimated_cost_eur": 0.08648,
+        "all_input_tokens": 74152,
+        "all_output_tokens": 16650
+      },
+      "quality_old": {
+        "status": "complete",
+        "ai_roles_status": "ok",
+        "ai_role_errors": 0,
+        "claims_checked": 25,
+        "claims_supported": 25,
+        "synthesis_claims": 3,
+        "red_flag_findings": 39,
+        "management_guidance_available": false,
+        "dependencies_present": true,
+        "base_value_per_share": 318.852919772817,
+        "classification_source": "offline_heuristic",
+        "classification_archetype": "operating company"
+      },
+      "quality_new": {
+        "status": "complete",
+        "ai_roles_status": "ok",
+        "ai_role_errors": 0,
+        "claims_checked": 32,
+        "claims_supported": 32,
+        "synthesis_claims": 5,
+        "red_flag_findings": 39,
+        "management_guidance_available": false,
+        "dependencies_present": true,
+        "base_value_per_share": 318.852919772817,
+        "classification_source": "ai",
+        "classification_archetype": "Subscription and cloud software provider"
+      },
+      "delta_pct": {
+        "billed_cost": 17.0,
+        "billed_input_tokens": 6.1,
+        "billed_output_tokens": 44.0,
+        "billed_calls": 30.8
+      },
+      "offline_replay": {
+        "external_calls": 0,
+        "cost_eur": 0.0,
+        "duration_seconds": 1.909
+      }
+    },
+    "NFLX": {
+      "old": {
+        "calls": 16,
+        "billed_calls": 14,
+        "billed_input_tokens": 57569,
+        "billed_cached_input_tokens": 0,
+        "billed_output_tokens": 17578,
+        "estimated_cost_eur": 0.13585,
+        "all_input_tokens": 72472,
+        "all_output_tokens": 23452
+      },
+      "new": {
+        "calls": 15,
+        "billed_calls": 9,
+        "billed_input_tokens": 51694,
+        "billed_cached_input_tokens": 0,
+        "billed_output_tokens": 8495,
+        "estimated_cost_eur": 0.08795,
+        "all_input_tokens": 90354,
+        "all_output_tokens": 24025
+      },
+      "quality_old": {
+        "status": "complete",
+        "ai_roles_status": "ok",
+        "ai_role_errors": 0,
+        "claims_checked": 23,
+        "claims_supported": 23,
+        "synthesis_claims": 3,
+        "red_flag_findings": 35,
+        "management_guidance_available": true,
+        "dependencies_present": true,
+        "base_value_per_share": 35.119888890551074,
+        "classification_source": "offline_heuristic",
+        "classification_archetype": "operating company"
+      },
+      "quality_new": {
+        "status": "complete",
+        "ai_roles_status": "ok",
+        "ai_role_errors": 0,
+        "claims_checked": 30,
+        "claims_supported": 30,
+        "synthesis_claims": 3,
+        "red_flag_findings": 35,
+        "management_guidance_available": true,
+        "dependencies_present": true,
+        "base_value_per_share": 35.119888890551074,
+        "classification_source": "ai",
+        "classification_archetype": "Subscription video streaming and content production"
+      },
+      "delta_pct": {
+        "billed_cost": 35.3,
+        "billed_input_tokens": 10.2,
+        "billed_output_tokens": 51.7,
+        "billed_calls": 35.7
+      },
+      "offline_replay": {
+        "external_calls": 0,
+        "cost_eur": 0.0,
+        "duration_seconds": 1.753
+      }
+    }
+  },
+  "prompt_context_measurement": "docs/audit/m7_3_5_prompt_context_measurement.json",
+  "waste_identified_eur": {
+    "repair_calls_from_validation_order_bug": 0.06409,
+    "classification_empty_content_billed_earlier": 0.0192,
+    "note": "fixed; classification repair verified live at EUR0.0073"
+  },
+  "budget_reconciliation_eur": {
+    "original_7_3_5_acceptance": 0.2832,
+    "dev_workflow_addendum": 0.24,
+    "final_pass": 0.2459,
+    "ledger_total_since_0838": 0.5855,
+    "cumulative_7_3_5_estimate": 0.869,
+    "cap": 5.0,
+    "this_pass_allowance": 1.0,
+    "this_pass_spend": 0.2459
+  },
+  "classification_root_cause": {
+    "cause": "max_output_tokens=1400 fully consumed by reasoning tokens -> empty message content -> json.loads(\"\") error -> deterministic baseline fallback",
+    "paid_tokens_consumed": true,
+    "redundant_with": "deterministic baseline classification (AI output was never usable before the fix)",
+    "fix": "reasoning_effort=low + max_output_tokens=2600; EmptyAIResponseError; honest ai_classification_unavailable warning; single usage record",
+    "live_verification": {
+      "valid_json": true,
+      "output_tokens": 934,
+      "reasoning_tokens": 37,
+      "input_tokens": 3182,
+      "cost_eur": 0.007334
+    }
+  }
+}

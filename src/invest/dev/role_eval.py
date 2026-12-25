@@ -17,6 +17,7 @@ This utility never represents a fixture injection as proof that a changed prompt
 
 from __future__ import annotations
 
+# Deferred imports keep invest.dev light and avoid import cycles; pylint: disable=import-outside-toplevel
 import contextlib
 import json
 import os
@@ -31,7 +32,7 @@ from ..config import env as config_env
 from ..config import load_dotenv
 from ..data.http import CachedHttpClient
 from ..data.policies import DEFAULT_PROVIDER_POLICIES
-from ..errors import AuthenticationError, ProviderError
+from ..errors import AuthenticationError, ProviderError, ValidationError
 
 COMPANY_ROLES = (
     "business_model",
@@ -92,12 +93,12 @@ def validate_recorded_response(role: str, user: str, payload: dict) -> dict:
     from ..company.ai import validate_citations
 
     evidence_ids = extract_evidence_ids(user)
-    result: dict = {"valid": True, "errors": [], "evidence_ids_referenced": 0}
+    result: dict = {"role": role, "valid": True, "errors": [], "evidence_ids_referenced": len(evidence_ids)}
     if not evidence_ids:
         return result
     try:
         validate_citations(payload, set(evidence_ids))
-    except Exception as exc:  # surface the validation error text for the developer
+    except (ValidationError, ValueError, TypeError, KeyError, AttributeError) as exc:
         result["valid"] = False
         result["errors"].append(f"{type(exc).__name__}: {exc}")
     return result
@@ -183,7 +184,7 @@ def capture_prompts_in_process(
     cache_dir: Path | str,
     as_of: str,
     depth: str,
-    budget_eur: float = 0.0,
+    budget_eur: float = 5.0,
     output: Path | str | None = None,
 ) -> dict:
     """Run the offline pipeline in-process and capture every assembled prompt for the roles.
