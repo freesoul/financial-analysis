@@ -3281,8 +3281,10 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
 
 
 def _peer_stage_kwargs(document: dict) -> dict:
-    config = document.get("peer_config") if isinstance(document.get("peer_config"), dict) else {}
-    cache_dir = document.get("_peer_cache_dir") or config.get("cache_dir")
+    config = dict(document.get("peer_config") if isinstance(document.get("peer_config"), dict) else {})
+    cache_dir = document.get("_peer_cache_dir") or config.get("cache_dir") or Path(".cache/invest/peer_financials")
+    config.setdefault("offline", True)
+    config.setdefault("acquire_missing", False)
     return {"config": config, "cache_dir": cache_dir}
 
 
@@ -3313,13 +3315,15 @@ def stage_peer_business_verification(document: dict) -> dict:
 def stage_peer_similarity(document: dict) -> dict:
     from invest.analysis.peer_intelligence import stage_peer_similarity as _impl
 
-    return _impl(document, config=_peer_stage_kwargs(document)["config"])
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
 
 
 def stage_peer_baskets(document: dict) -> dict:
     from invest.analysis.peer_intelligence import stage_peer_baskets as _impl
 
-    return _impl(document, config=_peer_stage_kwargs(document)["config"])
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
 
 
 def stage_peer_financial_acquisition(document: dict) -> dict:
@@ -3357,6 +3361,7 @@ def stage_peer_forecast_challenge(document: dict) -> dict:
     return _impl(
         document,
         config=kwargs["config"],
+        cache_dir=kwargs["cache_dir"],
         allow_revision=bool(kwargs["config"].get("allow_revision")),
         revision_basis_evidence_ids=kwargs["config"].get("revision_basis_evidence_ids"),
     )
@@ -3372,7 +3377,8 @@ def stage_peer_relative_valuation(document: dict) -> dict:
 def stage_peer_beta(document: dict) -> dict:
     from invest.analysis.peer_intelligence import stage_peer_beta as _impl
 
-    return _impl(document, config=_peer_stage_kwargs(document)["config"])
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
 
 
 def stage_peer_integration(document: dict) -> dict:

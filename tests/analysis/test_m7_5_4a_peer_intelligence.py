@@ -1,4 +1,5 @@
 """Milestone 7.5.4A peer intelligence, normalization and robustness tests."""
+# pylint: disable=wrong-import-position
 
 from __future__ import annotations
 
@@ -115,6 +116,8 @@ def _row(period, **metrics):
 
 
 class PeerDiscoveryAndBasketTests(unittest.TestCase):
+    """Candidate discovery, identity, similarity and purpose-separated basket tests."""
+
     def test_luxury_manufacturer_can_have_distinct_luxury_and_manufacturing_peers(self):
         subject = _subject_profile()
         luxury = _candidate(
@@ -291,6 +294,8 @@ class PeerDiscoveryAndBasketTests(unittest.TestCase):
 
 
 class PeerFinancialNormalizationAndMetricsTests(unittest.TestCase):
+    """Peer financial normalization, comparability and metric tests."""
+
     def test_negative_earnings_invalidate_pe_only(self):
         package = _package([_row("2024-12-31", net_income=80.0), _row("2025-12-31", net_income=-20.0)])
         normalized = normalize_peer_financials(package, subject_currency="USD")
@@ -420,6 +425,8 @@ class PeerFinancialNormalizationAndMetricsTests(unittest.TestCase):
 
 
 class RobustRelativeValuationAndBetaTests(unittest.TestCase):
+    """Robust relative valuation, beta review and contributor-integrity tests."""
+
     def test_removing_most_influential_peer_exposes_sensitivity_and_leave_one_out(self):
         stats = robust_statistics([10.0, 11.0, 100.0])
         self.assertIsNotNone(stats["leave_one_out_median_range"])
@@ -494,13 +501,51 @@ class RobustRelativeValuationAndBetaTests(unittest.TestCase):
         self.assertNotEqual(with_evidence["revised_forecast"]["revenue_growth"][0], frozen["revenue_growth"][0])
 
     def test_incompatible_peer_operating_evidence_and_concentration_are_disclosed(self):
-        subject = {"revenue_m": 100.0, "ebit_m": 20.0, "ebitda_m": 25.0, "reported_values": {"diluted_shares": 10.0}}
+        subject = {"revenue_m": 100.0, "ebit_m": 20.0, "ebitda_m": 25.0, "reported_values": {"diluted_shares": 10.0}, "latest_period_end": "2025-12-31", "presentation_currency": "USD"}
         peers = [
-            {"ticker": "P1", "peer_multiple_eligible": True, "ev_ebit": 10.0, "accounting_comparability": "partially_comparable"},
-            {"ticker": "P2", "peer_multiple_eligible": True, "ev_ebit": 12.0, "accounting_comparability": "partially_comparable"},
-            {"ticker": "P3", "peer_multiple_eligible": True, "ev_ebit": 100.0, "accounting_comparability": "partially_comparable"},
+            {
+                "ticker": "P1",
+                "peer_multiple_eligible": True,
+                "enterprise_value_verified": True,
+                "enterprise_value_m": 200.0,
+                "operating_income_m": 20.0,
+                "period_end": "2025-12-31",
+                "valuation_currency": "USD",
+                "accounting_comparability": "partially_comparable",
+            },
+            {
+                "ticker": "P2",
+                "peer_multiple_eligible": True,
+                "enterprise_value_verified": True,
+                "enterprise_value_m": 240.0,
+                "operating_income_m": 20.0,
+                "period_end": "2025-12-31",
+                "valuation_currency": "USD",
+                "accounting_comparability": "partially_comparable",
+            },
+            {
+                "ticker": "P3",
+                "peer_multiple_eligible": True,
+                "enterprise_value_verified": True,
+                "enterprise_value_m": 2000.0,
+                "operating_income_m": 20.0,
+                "period_end": "2025-12-31",
+                "valuation_currency": "USD",
+                "accounting_comparability": "partially_comparable",
+            },
         ]
-        result = robust_relative_valuation(subject, peers)
+        bridge = {
+            "financial_debt": 0.0,
+            "cash_and_equivalents": 0.0,
+            "short_term_investments": 0.0,
+            "minority_interest": 0.0,
+            "preferred_equity": 0.0,
+            "lease_liabilities": 0.0,
+            "non_operating_investments": 0.0,
+            "diluted_shares": 10.0,
+            "valuation_currency": "USD",
+        }
+        result = robust_relative_valuation(subject, peers, subject_bridge=bridge)
         self.assertTrue(result["available"])
         comparison = compare_peer_performance({"operating_margin": 0.2}, {row["ticker"]: row for row in peers})
         self.assertTrue(comparison["available"])
@@ -510,6 +555,8 @@ class RobustRelativeValuationAndBetaTests(unittest.TestCase):
 
 
 class EconomicProfileAndOfflineTests(unittest.TestCase):
+    """Economic profile provenance, offline isolation and pipeline consistency tests."""
+
     def test_profile_separates_facts_calculations_ai_hypotheses_and_unknowns(self):
         document = {
             "ticker": "TEST",
@@ -590,7 +637,6 @@ class EconomicProfileAndOfflineTests(unittest.TestCase):
             },
             "evidence": [],
         }
-        run_stage("peer_integration", ticker="TEST", evidence=None, offline=True, mode="recompute") if False else None
         # Direct function vs stage wrapper path share the same production pipeline.
         direct = run_peer_intelligence(document, config={"offline": True})
         self.assertEqual(direct["summary"]["external_calls"], 0)

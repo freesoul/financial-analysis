@@ -473,7 +473,14 @@ def cmd_acquire_peers(args) -> int:
     _path, document, _digest = load_evidence(ticker, args.evidence)
     limit = max(1, int(args.limit))
     cache_dir = Path(args.cache_dir) if args.cache_dir else Path(".cache/invest/peer_financials")
-    config = {"max_candidates": limit, "financial_level": int(args.level), "offline": not args.live}
+    config = {
+        "max_candidates": limit,
+        "financial_level": int(args.level),
+        "offline": not args.live,
+        "acquire_missing": bool(args.live),
+        "business_acquisition_limit": limit if args.live else 0,
+        "financial_acquisition_limit": limit,
+    }
     result = run_peer_intelligence(
         document,
         config=config,

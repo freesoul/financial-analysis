@@ -1,9 +1,11 @@
 """Phase A (M7.5.4A) production orchestration and forecast-review propagation tests."""
+# pylint: disable=missing-class-docstring,missing-function-docstring,unsubscriptable-object,wrong-import-position,too-few-public-methods,protected-access,useless-return
 
 from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 import tempfile
 import types
@@ -83,7 +85,16 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.doc = _load_adbe_document()
 
-    def _run_production(self, cache_root: Path, *, evidence: list[dict], ticker: str = "ADBE") -> dict:
+    def _run_production(
+        self,
+        cache_root: Path,
+        *,
+        evidence: list[dict],
+        ticker: str = "ADBE",
+        offline: bool = True,
+        peers_override: dict | None = None,
+        extra_patches: list | None = None,
+    ) -> dict:
         doc = copy.deepcopy(self.doc)
         identity = copy.deepcopy(doc["identity"])
         identity["ticker"] = ticker
@@ -137,7 +148,7 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
                 lambda document, **_k: ({"financial_package": document["financial_package"]}, document["financial_package"].get("financial_evidence_assessment") or {}),
             ),
             patch.object(orchestrator, "SecEdgarClient", FakeSec),
-            patch.object(orchestrator, "discover_peers", lambda **_k: copy.deepcopy(doc["peers"])),
+            patch.object(orchestrator, "discover_peers", lambda **_k: copy.deepcopy(peers_override if peers_override is not None else doc["peers"])),
             patch.object(orchestrator, "estimate_robust_beta", lambda *_a, **_k: robust_beta),
             patch.object(orchestrator, "run_initial_acquisition", lambda **_k: acquisition),
             patch.object(orchestrator, "extract_disclosed_sensitivities", lambda *_a, **_k: copy.deepcopy(doc.get("disclosed_sensitivities") or {"sensitivities": []})),
@@ -154,18 +165,21 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
             patch.object(orchestrator, "fetch_external_analyst_checks", lambda *_a, **_k: {}),
             patch("invest.redflags.governance_fetch.acquire_governance", lambda *_a, **_k: governance_acquisition),
         ]
+        patches.extend(extra_patches or [])
         for patcher in patches:
             patcher.start()
         try:
-            return analyze_ticker(
-                ticker,
-                as_of=datetime(2026, 12, 20, tzinfo=UTC),
-                cache_dir=cache_root,
-                ai_client=_FakeAI(),
-                fixtures=ROOT / "fixtures" / "real",
-                refresh=False,
-                horizon=3,
-            )
+            offline_env = {"INVEST_OFFLINE": "1" if offline else "0", "INVEST_PEER_CACHE_DIR": str(cache_root / "peer_financials")}
+            with patch.dict(os.environ, offline_env):
+                return analyze_ticker(
+                    ticker,
+                    as_of=datetime(2026, 12, 20, tzinfo=UTC),
+                    cache_dir=cache_root,
+                    ai_client=_FakeAI(),
+                    fixtures=ROOT / "fixtures" / "real",
+                    refresh=False,
+                    horizon=3,
+                )
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
@@ -363,6 +377,94 @@ class ProductionOrchestrationPhaseATests(unittest.TestCase):
         self.assertEqual(production_peer["summary"]["beta_review_available"], direct["summary"]["beta_review_available"])
         self.assertEqual(production_peer["forecast_challenge"]["outcome"], direct["forecast_challenge"]["outcome"])
         self.assertEqual(production_peer["forecast_challenge"]["frozen_standalone_forecast_hash"], direct["forecast_challenge"]["frozen_standalone_forecast_hash"])
+
+    def test_online_production_initiates_missing_peer_acquisition_while_offline_does_not(self):
+        evidence = copy.deepcopy(self.doc.get("evidence") or [])
+        peers_override = copy.deepcopy(self.doc.get("peers") or {})
+        metrics = peers_override.setdefault("peer_metrics", {})
+        metrics["ZZTEST"] = {
+            "ticker": "ZZTEST",
+            "name": "ZZ Test Software Inc.",
+            "cik": "999123456",
+            "currency": "USD",
+            "revenue_m": 500.0,
+            "operating_margin": 0.20,
+            "revenue_cagr": 0.10,
+            "market_cap_m": 5000.0,
+            "price_currency": "USD",
+            "valuation_currency": "USD",
+            "identity_verified": True,
+            "metrics_available": True,
+            "similarity": {"description_token_overlap": 0.25, "industry_match": 1.0, "sector_match": 1.0, "sic_exact": 1.0, "size_similarity": 0.9},
+        }
+        acquisitions = []
+
+        class FakeFmp:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def profile(self, symbol):
+                if symbol == "ZZTEST":
+                    return {
+                        "provider": "FMP profile",
+                        "symbol": "ZZTEST",
+                        "company_name": "ZZ Test Software Inc.",
+                        "description": "ZZ Test Software Inc. provides subscription creative design software and cloud document collaboration tools to enterprise and creative customers.",
+                        "industry": "Software - Application",
+                        "sector": "Technology",
+                        "country": "US",
+                        "exchange": "NASDAQ",
+                        "source_url": "https://provider.example/profile?symbol=ZZTEST&apikey=REDACTED",
+                        "retrieved_at": "2026-12-26T16:00:00Z",
+                        "sha256": "synthetic",
+                    }
+                return None
+
+            def search_symbol(self, _query, **_kwargs):
+                return {"results": []}
+
+        class FakeFinnhub:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def profile2(self, _symbol):
+                raise RuntimeError("no finnhub profile in deterministic test")
+
+        def fake_acquire_financials(query, **_kwargs):
+            acquisitions.append(query)
+            return None
+
+        extra = [
+            patch("invest.data.providers.FmpClient", FakeFmp),
+            patch("invest.data.providers.FinnhubClient", FakeFinnhub),
+            patch("invest.analysis.financial_acquisition.acquire_financials", fake_acquire_financials),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_synthetic_operating_releases(root)
+            produced = self._run_production(root, evidence=evidence, peers_override=peers_override, offline=False, extra_patches=extra)
+        peer_result = produced.get("peer_economic_intelligence") or {}
+        row = next((item for item in peer_result.get("peer_candidates") or [] if item.get("ticker") == "ZZTEST"), None)
+        self.assertIsNotNone(row)
+        self.assertTrue(row.get("description"))
+        self.assertTrue(row.get("business_description_evidence_available"))
+        self.assertGreater(peer_result["summary"]["business_descriptions_acquired"], 0)
+        zz_row = next((item for item in peer_result.get("peer_candidates") or [] if item.get("ticker") == "ZZTEST"), {})
+        self.assertTrue((zz_row.get("description_source") or {}).get("provider") == "FMP profile")
+        self.assertGreater(len(acquisitions), 0)
+        self.assertEqual(peer_result["summary"]["ai_calls"], 0)
+        # Offline mode does not acquire descriptions or launch financial acquisition.
+        acquisitions.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_synthetic_operating_releases(root)
+            offline_produced = self._run_production(root, evidence=evidence, peers_override=peers_override, offline=True, extra_patches=extra)
+        offline_peer = offline_produced.get("peer_economic_intelligence") or {}
+        offline_row = next((item for item in offline_peer.get("peer_candidates") or [] if item.get("ticker") == "ZZTEST"), None)
+        self.assertIsNotNone(offline_row)
+        self.assertFalse(offline_row.get("description"))
+        self.assertEqual(acquisitions, [])
+        self.assertEqual(offline_peer["summary"]["external_calls"], 0)
 
 
 class ForecastReviewEligibilityPropagationTests(unittest.TestCase):

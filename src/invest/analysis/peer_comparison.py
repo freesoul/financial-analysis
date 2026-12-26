@@ -1,4 +1,5 @@
 """Comparative business intelligence, forecast challenges, robust relative valuation and beta review."""
+# pylint: disable=too-many-lines
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import statistics
 
 from ..errors import ModelValidationError
 from ..valuation.cost_of_capital import bottom_up_beta
+from .financial_reconciliation import UNRESOLVED_CLAIM_STATUSES
 
 PREFERRED_MULTIPLES = {
     "software": ["ev_ebit", "ev_ebitda", "ev_revenue", "price_fcf"],
@@ -76,6 +78,26 @@ def robust_statistics(values: list[float]) -> dict:
         "small_sample": n < 5,
         "relies_on_single_peer": n == 1,
     }
+
+
+def _eligible_peer_rows(rows: list[dict], basket: str, metric: str | None = None) -> list[dict]:
+    """Defensive basket/metric eligibility filter for direct component callers."""
+    eligible = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        baskets = row.get("baskets")
+        if baskets is not None and basket not in (baskets or []):
+            continue
+        if row.get(f"{basket}_eligible") is False:
+            continue
+        metric_map = row.get("metric_eligibility") if isinstance(row.get("metric_eligibility"), dict) else {}
+        if metric is not None and metric_map.get(metric) is False:
+            continue
+        if row.get("comparability_status") in {"incompatible", "insufficient_evidence"} and metric is None:
+            continue
+        eligible.append(row)
+    return eligible
 
 
 def _median(values):
@@ -152,11 +174,14 @@ def _subject_value(subject_metrics: dict, metric: str):
     return float(value) if isinstance(value, (int, float)) and math.isfinite(float(value)) else None
 
 
-def compare_peer_performance(subject_metrics: dict, peer_metrics_by_ticker: dict, *, subject_profile: dict | None = None, peer_evidence: list[dict] | None = None) -> dict:
+def compare_peer_performance(  # pylint: disable=too-many-branches
+    subject_metrics: dict, peer_metrics_by_ticker: dict, *, subject_profile: dict | None = None, peer_evidence: list[dict] | None = None
+) -> dict:
     """Evidence-grounded relative performance answers without causal overreach."""
     del peer_evidence  # reserved for explicit evidence overrides; no unsupported evidence is fabricated
     peer_metrics_by_ticker = peer_metrics_by_ticker or {}
     rows = [row for row in peer_metrics_by_ticker.values() if isinstance(row, dict)]
+    rows = _eligible_peer_rows(rows, "economic_comparables")
     archetypes = [str(a) for a in ((subject_profile or {}).get("archetypes") or [])]
     if "bank" in archetypes:
         metrics_to_compare = [
@@ -200,8 +225,16 @@ def compare_peer_performance(subject_metrics: dict, peer_metrics_by_ticker: dict
     answers = []
     for metric, question, better_direction in metrics_to_compare:
         subject_value = _subject_value(subject_metrics, metric)
-        peer_values = [value for value in (_peer_metric_value(row, metric) for row in rows) if value is not None]
+        metric_rows = _eligible_peer_rows(rows, "economic_comparables", metric)
+        value_pairs = []
+        for row in metric_rows:
+            value = _peer_metric_value(row, metric)
+            if value is not None:
+                value_pairs.append((row.get("ticker") or row.get("canonical_issuer_key") or f"peer_{len(value_pairs)}", value))
+        peer_values = [value for _ticker, value in value_pairs]
         stats = robust_statistics(peer_values)
+        stats["contributors"] = [ticker for ticker, _value in value_pairs]
+        stats["sample_size_reconciles"] = stats["n"] == len(stats["contributors"])
         if subject_value is None or stats["n"] == 0:
             comparisons[metric] = {"subject": subject_value, "peer_statistics": stats, "relative_difference": None, "status": "insufficient_evidence"}
             answers.append(
@@ -343,7 +376,7 @@ def _nearest_strength(context_value, independent_value, guidance_value):
     return "supports_third_scenario"
 
 
-def challenge_independent_forecast(
+def challenge_independent_forecast(  # pylint: disable=too-many-branches
     independent_forecast: dict,
     *,
     subject_metrics: dict,
@@ -361,16 +394,31 @@ def challenge_independent_forecast(
     frozen_hash = hashlib.sha256(json.dumps(frozen, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     peer_metrics_by_ticker = peer_metrics_by_ticker or {}
     rows = [row for row in peer_metrics_by_ticker.values() if isinstance(row, dict)]
+    rows = _eligible_peer_rows(rows, "economic_comparables")
     forecast_growth = (frozen.get("revenue_growth") or [None])[0]
     forecast_margin = (frozen.get("operating_margin") or [None])[0]
-    peer_growth_values = [_peer_metric_value(row, "revenue_cagr") for row in rows if _peer_metric_value(row, "revenue_cagr") is not None]
-    peer_margin_values = [_peer_metric_value(row, "operating_margin") for row in rows if _peer_metric_value(row, "operating_margin") is not None]
-    peer_capex_values = [_peer_metric_value(row, "capex_pct_revenue") for row in rows if _peer_metric_value(row, "capex_pct_revenue") is not None]
+    peer_growth_pairs = [
+        (row.get("ticker") or row.get("canonical_issuer_key"), value)
+        for row in _eligible_peer_rows(rows, "economic_comparables", "revenue_cagr")
+        if (value := _peer_metric_value(row, "revenue_cagr")) is not None
+    ]
+    peer_margin_pairs = [
+        (row.get("ticker") or row.get("canonical_issuer_key"), value)
+        for row in _eligible_peer_rows(rows, "economic_comparables", "operating_margin")
+        if (value := _peer_metric_value(row, "operating_margin")) is not None
+    ]
+    peer_capex_pairs = [
+        (row.get("ticker") or row.get("canonical_issuer_key"), value)
+        for row in _eligible_peer_rows(rows, "economic_comparables", "capex_pct_revenue")
+        if (value := _peer_metric_value(row, "capex_pct_revenue")) is not None
+    ]
     peer_stats = {
-        "revenue_growth": robust_statistics(peer_growth_values),
-        "operating_margin": robust_statistics(peer_margin_values),
-        "capex_pct_revenue": robust_statistics(peer_capex_values),
+        "revenue_growth": {**robust_statistics([value for _t, value in peer_growth_pairs]), "contributors": [t for t, _v in peer_growth_pairs]},
+        "operating_margin": {**robust_statistics([value for _t, value in peer_margin_pairs]), "contributors": [t for t, _v in peer_margin_pairs]},
+        "capex_pct_revenue": {**robust_statistics([value for _t, value in peer_capex_pairs]), "contributors": [t for t, _v in peer_capex_pairs]},
     }
+    for stats in peer_stats.values():
+        stats["sample_size_reconciles"] = stats.get("n") == len(stats.get("contributors") or [])
     exceptional = []
     for label, forecast_value, stats, direction in (
         ("revenue_growth", forecast_growth, peer_stats["revenue_growth"], "above"),
@@ -434,7 +482,8 @@ def challenge_independent_forecast(
             elif arr_growth >= guidance_implied_growth + 0.05 and arr_growth >= (forecast_growth or 0) - 0.02:
                 conclusion = "supports_independent_forecast"
     elif rows and peer_stats["revenue_growth"]["median"] is not None and forecast_growth is not None:
-        conclusion = "corroborated_by_peer_history" if abs(forecast_growth - peer_stats["revenue_growth"]["median"]) <= max(0.03, peer_stats["revenue_growth"]["iqr"] or 0.0) else "inconclusive"
+        threshold = min(0.06, max(0.03, 0.5 * (peer_stats["revenue_growth"]["iqr"] or 0.0)))
+        conclusion = "corroborated_by_peer_history" if abs(forecast_growth - peer_stats["revenue_growth"]["median"]) <= threshold else "inconclusive"
     revision = None
     evidence_for_revision = list(revision_basis_evidence_ids or [])
     revised = None
@@ -460,6 +509,31 @@ def challenge_independent_forecast(
                 }
     if revision is None:
         revision = {"applied": False, "reason": "no explicit deterministic peer-supported revision requested/justified; frozen standalone forecast preserved"}
+    growth_stats = peer_stats.get("revenue_growth") or {}
+    if forecast_growth is None or not growth_stats.get("n"):
+        challenge_classification = "insufficient_evidence"
+        challenge_evidence_sufficiency = "insufficient_evidence"
+    else:
+        threshold = min(0.06, max(0.03, 0.5 * (growth_stats.get("iqr") or 0.0)))
+        difference = abs(float(forecast_growth) - float(growth_stats.get("median")))
+        if difference <= threshold:
+            challenge_classification = "corroborated"
+            challenge_evidence_sufficiency = "sufficient_within_peer_dispersion"
+        elif conclusion == "supports_management_guidance":
+            challenge_classification = "challenged"
+            challenge_evidence_sufficiency = "peer_evidence_supports_management_against_independent_forecast"
+        elif conclusion == "supports_independent_forecast":
+            challenge_classification = "unresolved"
+            challenge_evidence_sufficiency = "peer_evidence_supports_independent_vs_guidance_but_forecast_remains_outside_peer_history"
+        elif conclusion == "corroborated_by_peer_history":
+            challenge_classification = "corroborated"
+            challenge_evidence_sufficiency = "peer_history_corroborated"
+        else:
+            challenge_classification = "challenged"
+            challenge_evidence_sufficiency = "forecast_outside_peer_history_threshold"
+    if not rows:
+        challenge_classification = "insufficient_evidence"
+        challenge_evidence_sufficiency = "no_eligible_economic_peer_contributors"
     return {
         "schema": "peer_forecast_challenge_v1",
         "available": bool(frozen.get("available", True)),
@@ -475,6 +549,9 @@ def challenge_independent_forecast(
         "peer_evidence": defenses,
         "peer_evidence_supports": conclusion,
         "outcome": conclusion,
+        "challenge_classification": challenge_classification,
+        "challenge_evidence_sufficiency": challenge_evidence_sufficiency,
+        "material_challenge": challenge_classification in {"challenged", "unresolved"} and bool(growth_stats.get("n")),
         "unsupported_extrapolation": [item for item in exceptional if not item.get("explanation_found")],
         "alternative_scenarios": [{"scenario": "peer-median-operating-convergence", "growth_year1": peer_stats["revenue_growth"]["median"], "management_guidance_growth": guidance_implied_growth}]
         if rows
@@ -491,37 +568,398 @@ def challenge_independent_forecast(
     }
 
 
-def _subject_bridge_inputs(subject_metrics: dict, subject_bridge: dict | None):
-    bridge = subject_bridge or {}
-    reported = subject_metrics.get("reported_values") if isinstance(subject_metrics, dict) else {}
-    reported = reported or {}
-    bridge = {
-        "net_debt": bridge.get("net_debt", (reported.get("financial_debt") or 0.0) - (reported.get("cash_and_equivalents") or 0.0)),
-        "minority_interest": bridge.get("minority_interest", 0.0),
-        "preferred_equity": bridge.get("preferred_equity", 0.0),
-        "non_operating_investments": bridge.get("non_operating_investments", 0.0),
-        "diluted_shares": bridge.get("diluted_shares", reported.get("diluted_shares")),
+def _timestamp_diff_days(left: object, right: object) -> int | None:
+    from datetime import date  # pylint: disable=import-outside-toplevel
+
+    def parse(value):
+        text = str(value or "")[:10]
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            return None
+
+    a, b = parse(left), parse(right)
+    if a is None or b is None:
+        return None
+    return abs((a - b).days)
+
+
+def _claim_value_status(claims: dict, key: str, *, required: bool = True) -> tuple[float | None, str, bool]:
+    """Return (value, status, resolved) without turning unresolved evidence into zero."""
+    claim = claims.get(key) if isinstance(claims.get(key), dict) else None
+    if claim is None:
+        return (None, "missing_and_unresolved", False) if required else (0.0, "economically_inapplicable", True)
+    status = str(claim.get("status") or "missing_and_unresolved")
+    value = claim.get("value_m")
+    if status in UNRESOLVED_CLAIM_STATUSES or status in {"missing", "unresolved", "unavailable"}:
+        return None, status, False
+    if status in {
+        "explicitly_zero",
+        "verified_zero",
+        "economically_inapplicable",
+        "already_included_elsewhere",
+        "evidence_bounded_immaterial",
+        "independently_corroborated_absence",
+        "no_disclosure_detected",
+        "incomplete_document_extraction",
+    }:
+        # Zero/inapplicable/absence statuses are valid explicit evidence states only when the
+        # authoritative claim assessment classified them as resolved; no numeric zero inference.
+        if status in UNRESOLVED_CLAIM_STATUSES:
+            return None, status, False
+        return 0.0, status, True
+    if isinstance(value, (int, float)) and math.isfinite(float(value)):
+        return float(value), status, True
+    return None, "missing_value_for_status:" + status, False
+
+
+def _explicit_component(raw: object, _key: str) -> tuple[float | None, str, bool]:  # pylint: disable=too-many-return-statements
+    if raw is None:
+        return None, "missing_and_unresolved", False
+    if isinstance(raw, dict):
+        status = str(raw.get("status") or "caller_supplied")
+        value = raw.get("value", raw.get("value_m"))
+        if status in UNRESOLVED_CLAIM_STATUSES or status in {"missing", "unresolved", "conflicting", "stale"}:
+            return None, status, False
+        if status in {"explicitly_zero", "verified_zero", "economically_inapplicable", "already_included_elsewhere", "independently_corroborated_absence", "evidence_bounded_immaterial"}:
+            return 0.0, status, True
+        if isinstance(value, (int, float)) and math.isfinite(float(value)):
+            return float(value), status, True
+        return None, "missing_value", False
+    if isinstance(raw, (int, float)) and math.isfinite(float(raw)):
+        return float(raw), "directly_verified", True
+    return None, "missing_and_unresolved", False
+
+
+def _subject_equity_bridge(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-return-statements
+    subject_metrics: dict, *, capital_claims: dict | None = None, subject_bridge: dict | None = None
+) -> dict:
+    """Build a verified EV-to-common-equity bridge; missing claims never become zeros.
+
+    ``capital_claims`` is the authoritative output of
+    ``invest.analysis.financial_reconciliation.assess_capital_claims``. ``subject_bridge`` is an
+    explicit component contract for isolated callers/tests and may also supply share/ADS metadata.
+    """
+    subject_metrics = subject_metrics if isinstance(subject_metrics, dict) else {}
+    reported = subject_metrics.get("reported_values") if isinstance(subject_metrics.get("reported_values"), dict) else {}
+    explicit = subject_bridge if isinstance(subject_bridge, dict) else {}
+    claims = (capital_claims or {}).get("claims") if isinstance(capital_claims, dict) and isinstance(capital_claims.get("claims"), dict) else {}
+    missing: list[str] = []
+    statuses: dict[str, str] = {}
+    components: dict[str, float] = {}
+    source = "incomplete"
+    bridge_currency = None
+    explicit.get("valuation_currency")
+
+    ordinary_shares = explicit.get("ordinary_shares")
+    if ordinary_shares is None:
+        share_classes = explicit.get("share_classes")
+        if isinstance(share_classes, list) and share_classes:
+            try:
+                ordinary_shares = sum(float(item.get("shares") or 0.0) * float(item.get("conversion_to_ordinary", 1.0)) for item in share_classes if isinstance(item, dict))
+            except (TypeError, ValueError):
+                ordinary_shares = None
+    if ordinary_shares is None:
+        ordinary_shares = explicit.get("diluted_shares")
+    if ordinary_shares is None:
+        ordinary_shares = reported.get("diluted_shares")
+    if ordinary_shares is None:
+        ordinary_shares = reported.get("shares_outstanding")
+    ads_ratio = explicit.get("ads_ratio") or explicit.get("ads_ratio_ordinary_per_ads") or subject_metrics.get("ads_ratio_ordinary_per_ads")
+    share_basis = str(explicit.get("share_basis") or "ordinary").lower()
+    shares_ready = isinstance(ordinary_shares, (int, float)) and ordinary_shares > 0
+    if not shares_ready:
+        missing.append("shares")
+        statuses["shares"] = "missing_and_unresolved"
+
+    if claims:
+        source = "authoritative_capital_claims"
+        bridge_obj = capital_claims.get("equity_bridge") if isinstance(capital_claims.get("equity_bridge"), dict) else {}
+        debt_val, debt_status, debt_ok = _claim_value_status(claims, "financial_debt")
+        statuses["financial_debt"] = debt_status
+        if debt_ok and debt_val is not None:
+            components["financial_debt_deduction"] = debt_val
+        else:
+            missing.append("financial_debt")
+        if "cash_and_investments" in claims:
+            cash_val, cash_status, cash_ok = _claim_value_status(claims, "cash_and_investments")
+            statuses["cash_and_investments"] = cash_status
+            if not cash_ok or cash_val is None:
+                missing.append("cash_and_investments")
+            else:
+                components["cash_and_investments_addition"] = cash_val
+        else:
+            cash_val, cash_status, cash_ok = _claim_value_status(claims, "cash_and_equivalents")
+            statuses["cash_and_equivalents"] = cash_status
+            if not cash_ok or cash_val is None:
+                missing.append("cash_and_equivalents")
+            else:
+                components["cash_addition"] = cash_val
+            st_val, st_status, st_ok = _claim_value_status(claims, "short_term_investments", required="short_term_investments" in claims)
+            statuses["short_term_investments"] = st_status
+            if not st_ok or st_val is None:
+                missing.append("short_term_investments")
+            else:
+                components["short_term_investments_addition"] = st_val
+        for claim_key, component_key in (("minority_interest", "minority_interest_deduction"), ("preferred_stock", "preferred_equity_deduction")):
+            claim = claims.get(claim_key) if isinstance(claims.get(claim_key), dict) else None
+            if claim is None:
+                missing.append(claim_key)
+                statuses[claim_key] = "missing_and_unresolved"
+                continue
+            status = str(claim.get("status") or "missing_and_unresolved")
+            val, status, ok = _claim_value_status(claims, claim_key)
+            statuses[claim_key] = status
+            if not ok or val is None or status in UNRESOLVED_CLAIM_STATUSES:
+                # Deductions are required when applicable; explicit inapplicable/zero is valid.
+                if status in {"economically_inapplicable", "explicitly_zero", "verified_zero", "already_included_elsewhere", "independently_corroborated_absence", "evidence_bounded_immaterial"}:
+                    components[component_key] = 0.0
+                else:
+                    missing.append(claim_key)
+            else:
+                components[component_key] = val
+        lease_claim = claims.get("lease_liabilities") if isinstance(claims.get("lease_liabilities"), dict) else None
+        if lease_claim is not None:
+            lease_status = str(lease_claim.get("status") or "missing_and_unresolved")
+            lease_treatment = str(lease_claim.get("economic_treatment") or "")
+            lease_overlap = str(lease_claim.get("overlap_assessment") or "")
+            statuses["lease_liabilities"] = lease_status
+            if "operating_expense_not_ev_claim" in lease_treatment or "already_included_in_financial_debt" in lease_treatment or lease_overlap == "lease_liabilities_included_in_debt":
+                components["lease_liability_deduction"] = 0.0
+            elif lease_status in UNRESOLVED_CLAIM_STATUSES:
+                if lease_claim.get("applicable", True):
+                    missing.append("lease_liabilities")
+            else:
+                val, _status, ok = _claim_value_status(claims, "lease_liabilities")
+                if not ok or val is None:
+                    missing.append("lease_liabilities")
+                else:
+                    components["lease_liability_deduction"] = val
+        for extra in ("pension_deficit", "asset_retirement_obligation", "deferred_acquisition_payments"):
+            if extra in claims:
+                val, status, ok = _claim_value_status(claims, extra)
+                statuses[extra] = status
+                if not ok or val is None:
+                    missing.append(extra)
+                else:
+                    components.setdefault("other_deductions", 0.0)
+                    components["other_deductions"] += val
+        if explicit.get("non_operating_investments") is not None:
+            nonop_val, nonop_status, nonop_ok = _explicit_component(explicit.get("non_operating_investments"), "non_operating_investments")
+            statuses["non_operating_investments"] = nonop_status
+            if nonop_ok and nonop_val is not None:
+                components["non_operating_investments_addition"] = nonop_val
+            else:
+                missing.append("non_operating_investments")
+        bridge_currency = (claims.get("financial_debt") or {}).get("currency")
+        # The authoritative bridge's own readiness is required even if individual components were inspectable.
+        if bridge_obj.get("ready") is False and not missing:
+            missing.append("authoritative_equity_bridge_not_ready")
+        explicit = {**explicit}
+    else:
+        # Explicit component contract (isolated callers). Every material claim component must be supplied
+        # with a resolved status; omission is unresolved, never zero.
+        source = "explicit_component_bridge"
+        debt_val, debt_status, debt_ok = _explicit_component(explicit.get("financial_debt", explicit.get("debt")), "financial_debt")
+        statuses["financial_debt"] = debt_status
+        if debt_ok and debt_val is not None:
+            components["financial_debt_deduction"] = debt_val
+        else:
+            missing.append("financial_debt")
+        if "cash_and_investments" in explicit:
+            cash_val, cash_status, cash_ok = _explicit_component(explicit.get("cash_and_investments"), "cash_and_investments")
+            statuses["cash_and_investments"] = cash_status
+            if cash_ok and cash_val is not None:
+                components["cash_and_investments_addition"] = cash_val
+            else:
+                missing.append("cash_and_investments")
+        else:
+            cash_val, cash_status, cash_ok = _explicit_component(explicit.get("cash_and_equivalents", explicit.get("cash")), "cash_and_equivalents")
+            statuses["cash_and_equivalents"] = cash_status
+            if cash_ok and cash_val is not None:
+                components["cash_addition"] = cash_val
+            else:
+                missing.append("cash_and_equivalents")
+            st_val, st_status, st_ok = _explicit_component(explicit.get("short_term_investments"), "short_term_investments")
+            statuses["short_term_investments"] = st_status
+            if st_ok and st_val is not None:
+                components["short_term_investments_addition"] = st_val
+            else:
+                missing.append("short_term_investments")
+        for field, component in (("minority_interest", "minority_interest_deduction"), ("preferred_equity", "preferred_equity_deduction")):
+            raw = explicit.get(field)
+            if raw is None and field == "preferred_equity":
+                raw = explicit.get("preferred_stock")
+            val, status, ok = _explicit_component(raw, field)
+            statuses[field] = status
+            if ok and val is not None:
+                components[component] = val
+            else:
+                missing.append(field)
+        if explicit.get("debt_includes_leases") is True or explicit.get("lease_treatment") in {"included_in_debt", "operating_expense_not_ev_claim"}:
+            components["lease_liability_deduction"] = 0.0
+            statuses["lease_liabilities"] = "already_included_elsewhere"
+        else:
+            val, status, ok = _explicit_component(explicit.get("lease_liabilities", explicit.get("lease_liability_deduction_m")), "lease_liabilities")
+            statuses["lease_liabilities"] = status
+            if ok and val is not None:
+                components["lease_liability_deduction"] = val
+            else:
+                missing.append("lease_liabilities")
+        nonop = explicit.get("non_operating_investments", explicit.get("non_operating_investments_addition_m"))
+        if nonop is not None:
+            val, status, ok = _explicit_component(nonop, "non_operating_investments")
+            statuses["non_operating_investments"] = status
+            if ok and val is not None:
+                components["non_operating_investments_addition"] = val
+            else:
+                missing.append("non_operating_investments")
+        for extra in ("pension_deficit", "asset_retirement_obligation", "deferred_acquisition_payments"):
+            if explicit.get(extra) is not None:
+                val, status, ok = _explicit_component(explicit.get(extra), extra)
+                statuses[extra] = status
+                if ok and val is not None:
+                    components.setdefault("other_deductions", 0.0)
+                    components["other_deductions"] += val
+                else:
+                    missing.append(extra)
+        bridge_currency = explicit.get("currency")
+
+    # Currency check for the EV bridge: flows/balances and subject denominators must be in comparable units.
+    subject_currency = str(explicit.get("valuation_currency") or subject_metrics.get("presentation_currency") or subject_metrics.get("currency") or "").upper() or None
+    bridge_currency = str(bridge_currency or subject_currency or "").upper() or None
+    currency_compatible = True
+    fx = explicit.get("bridge_to_valuation_rate")
+    if bridge_currency and subject_currency and bridge_currency != subject_currency:
+        if isinstance(fx, (int, float)) and fx > 0:
+            components = {key: (value * float(fx) if key != "shares" else value) for key, value in components.items()}
+        else:
+            currency_compatible = False
+            missing.append("currency_translation")
+    # Short-term investment status is only required when it could be material; the authoritative
+    # claim assessment marks explicit applicability/absence. For explicit bridges we already required it.
+    if not shares_ready:
+        pass
+    ready = bool(not missing and shares_ready and currency_compatible)
+    denominator_shares = ordinary_shares
+    ads_ratio_value = float(ads_ratio) if isinstance(ads_ratio, (int, float)) and ads_ratio > 0 else None
+    if share_basis == "ads" and ads_ratio_value is not None:
+        denominator_shares = float(ordinary_shares) / ads_ratio_value if shares_ready else None
+    elif share_basis == "ads" and ads_ratio_value is None:
+        ready = False
+        missing.append("ads_ratio")
+        denominator_shares = None
+    return {
+        "ready": ready,
+        "source": source,
+        "missing_claims": sorted(set(missing)),
+        "claim_statuses": statuses,
+        "components": components,
+        "ordinary_shares": float(ordinary_shares) if shares_ready else None,
+        "denominator_shares": float(denominator_shares) if denominator_shares else None,
+        "ads_ratio_ordinary_per_ads": ads_ratio_value,
+        "share_basis": share_basis,
+        "shares_ready": shares_ready,
+        "currency": bridge_currency,
+        "currency_compatible": currency_compatible,
+        "bridge_currency": bridge_currency,
+        "valuation_currency": subject_currency,
+        "status": "verified" if ready else "incomplete",
+        "equity_formula": "equity = enterprise_value - financial_debt - minority_interest - preferred_equity - lease_liabilities - other_deductions + cash_and_investments + non_operating_investments",
     }
-    return bridge
 
 
-def robust_relative_valuation(  # pylint: disable=too-many-branches
-    # pylint: disable=too-many-branches
+def _peer_capital_structure(  # pylint: disable=too-many-return-statements,too-many-branches
+    peer: dict, metric: str, *, subject_period_end: str | None = None, subject_currency: str | None = None
+) -> tuple[float | None, str]:
+    """Return a verified peer multiple computed from validated fields, never trusting uncontracted EV."""
+    peer = peer if isinstance(peer, dict) else {}
+    period_compatible = peer.get("period_compatible") is not False
+    if subject_period_end and peer.get("period_end"):
+        drift = _timestamp_diff_days(subject_period_end, peer.get("period_end"))
+        if drift is not None and drift > 370:
+            return None, "incompatible_period"
+    peer_currency = str(peer.get("valuation_currency") or peer.get("presentation_currency") or peer.get("currency") or "").upper()
+    if subject_currency and peer_currency and peer_currency != str(subject_currency).upper():
+        return None, "incompatible_currency"
+    if metric in {"pe", "price_fcf", "price_affo", "price_ffo", "fcf_yield", "earnings_yield"}:
+        market_cap = peer.get("market_cap_m", peer.get("market_cap"))
+        market_cap = float(market_cap) if isinstance(market_cap, (int, float)) else None
+        if market_cap is None or market_cap <= 0:
+            return None, "missing_or_invalid_market_cap"
+        if metric == "pe":
+            den = peer.get("net_income_m")
+        elif metric in {"price_fcf", "fcf_yield"}:
+            den = peer.get("fcf_m", peer.get("free_cash_flow"))
+        elif metric == "earnings_yield":
+            den = peer.get("net_income_m")
+        elif metric == "price_affo":
+            den = peer.get("affo_m", peer.get("affo"))
+        else:
+            den = peer.get("ffo_m", peer.get("ffo"))
+        if not isinstance(den, (int, float)) or not math.isfinite(float(den)) or float(den) <= 0:
+            return None, "invalid_or_missing_equity_denominator"
+        if metric in {"fcf_yield", "earnings_yield"}:
+            return float(den) / market_cap, "validated_equity_yield"
+        return market_cap / float(den), "validated_equity_multiple"
+    # EV multiples require a verified enterprise value and compatible capital structure.
+    if not period_compatible:
+        return None, "incompatible_period"
+    if peer.get("enterprise_value_verified") is True:
+        ev = peer.get("enterprise_value_m")
+        if not isinstance(ev, (int, float)) or ev <= 0:
+            return None, "invalid_verified_ev"
+        validation = "explicit_verified_ev"
+    elif peer.get("capital_bridge_ready") is True and isinstance(peer.get("enterprise_value_m"), (int, float)) and peer["enterprise_value_m"] > 0:
+        ev = float(peer["enterprise_value_m"])
+        validation = "explicit_capital_bridge_ready_ev"
+    else:
+        # Legacy peer rows are validated field-by-field. Missing/non-applicable claims are not zero.
+        required = ("market_cap_m", "debt_m", "cash_m", "leases_m", "minority_m", "preferred_m", "short_term_investments_m")
+        if any(peer.get(key) is None for key in required):
+            return None, "unverified_peer_capital_structure_missing_" + "|".join(key for key in required if peer.get(key) is None)
+        stale_text = " ".join(str(item) for item in (peer.get("limitations") or []) if str(item).startswith("stale_peer_metrics"))
+        if any(token in stale_text for token in ("total_debt", "financial_debt", "short_term_investments", "preferred_stock", "minority_interest", "finance_lease", "operating_lease", "leases")):
+            return None, "unverified_peer_capital_structure_stale_claim"
+        leases = float(peer["leases_m"])
+        if leases > 0 and not (peer.get("debt_includes_finance_leases") is True or peer.get("lease_treatment") in {"included_in_debt", "operating_expense_not_ev_claim"}):
+            return None, "unverified_peer_lease_treatment"
+        ev = float(peer["market_cap_m"]) + float(peer["debt_m"]) + leases + float(peer["minority_m"]) + float(peer["preferred_m"]) - float(peer["cash_m"]) - float(peer["short_term_investments_m"])
+        if ev <= 0:
+            return None, "non_positive_peer_enterprise_value"
+        validation = "reconstructed_from_verified_peer_bridge_fields"
+    den_key = {"ev_ebit": ("operating_income_m", "ebit_m"), "ev_ebitda": ("ebitda_m",), "ev_revenue": ("revenue_m",)}.get(metric, (metric,))
+    den = None
+    for key in den_key:
+        value = peer.get(key)
+        if isinstance(value, (int, float)) and math.isfinite(float(value)):
+            den = float(value)
+            break
+    if den is None or den <= 0:
+        return None, "invalid_or_missing_peer_denominator"
+    return ev / den, validation
+
+
+def robust_relative_valuation(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements
     subject_metrics: dict,
     eligible_peer_metrics: list[dict],
     *,
     subject_bridge: dict | None = None,
+    capital_claims: dict | None = None,
     preferred_multiples: list[str] | None = None,
     minimum_peers: int = MINIMUM_CREDIBLE_PEERS,
     economic_profile: dict | None = None,
 ) -> dict:
-    """Robust relative valuation with minimum credible peers, valid denominators and explicit refusals."""
+    """Robust relative valuation with verified capital bridge, contributors and explicit refusals."""
     archetypes = (economic_profile or {}).get("archetypes") or ["diversified"]
     methods = preferred_multiples or PREFERRED_MULTIPLES.get(archetypes[0], PREFERRED_MULTIPLES["diversified"])
     peers = [row for row in eligible_peer_metrics or [] if isinstance(row, dict)]
+    peers = _eligible_peer_rows(peers, "relative_valuation_comparables")
     credible_peers = [row for row in peers if row.get("peer_multiple_eligible", True) and not row.get("valuation_ineligible")]
-    bridge = _subject_bridge_inputs(subject_metrics, subject_bridge)
-    shares = bridge.get("diluted_shares")
+    bridge = _subject_equity_bridge(subject_metrics, capital_claims=capital_claims, subject_bridge=subject_bridge)
+    subject_period_end = subject_metrics.get("latest_period_end") if isinstance(subject_metrics, dict) else None
+    subject_currency = bridge.get("valuation_currency") or (subject_metrics.get("presentation_currency") if isinstance(subject_metrics, dict) else None)
+    shares = bridge.get("denominator_shares")
     denominator_map = {
         "ev_ebit": ("ebit_m", "operating_income"),
         "ev_ebitda": ("ebitda_m", "ebitda"),
@@ -536,79 +974,96 @@ def robust_relative_valuation(  # pylint: disable=too-many-branches
     method_results = {}
     reason_codes = []
     for metric in methods:
-        peer_values = [_peer_metric_value(row, metric) for row in credible_peers]
-        peer_pairs = [
-            (row.get("ticker") or row.get("canonical_issuer_key") or f"peer_{i}", value)
-            for i, (row, value) in enumerate(zip(credible_peers, peer_values, strict=False))
-            if value is not None and (metric == "ev_revenue" or value > 0)
-        ]
-        stats = robust_statistics([value for _ticker, value in peer_pairs])
+        peer_pairs = []
+        rejected_peers = []
+        for index, row in enumerate(credible_peers):
+            ticker = row.get("ticker") or row.get("canonical_issuer_key") or f"peer_{index}"
+            value, validation = _peer_capital_structure(row, metric, subject_period_end=subject_period_end, subject_currency=subject_currency)
+            if value is None:
+                rejected_peers.append({"ticker": ticker, "reason": validation})
+            else:
+                peer_pairs.append((ticker, value, row))
+        stats = robust_statistics([value for _ticker, value, _row in peer_pairs])
+        contributor_tickers = [ticker for ticker, _value, _row in peer_pairs]
+        stats["contributors"] = contributor_tickers
+        stats["rejected_peers"] = rejected_peers
+        stats["sample_size_reconciles"] = stats["n"] == len(contributor_tickers)
+        base_result = {
+            "peer_multiple_available": stats["n"] > 0,
+            "statistics": stats,
+            "contributors": contributor_tickers,
+            "rejected_peers": rejected_peers,
+            "minimum_required": minimum_peers,
+            "minimum_credible_peers": minimum_peers,
+        }
         if stats["n"] < minimum_peers:
-            method_results[metric] = {"status": "insufficient_credible_peers", "sample_size": stats["n"], "minimum_required": minimum_peers, "statistics": stats}
+            method_results[metric] = {
+                **base_result,
+                "status": "insufficient_credible_peers" if stats["n"] == 0 else "insufficient_credible_peers_per_multiple",
+                "sample_size": stats["n"],
+                "subject_denominator_available": _subject_value(subject_metrics, denominator_map.get(metric, (None, metric))[1]) is not None,
+                "enterprise_value_estimate_available": False,
+                "common_equity_bridge_ready": bridge.get("ready"),
+                "per_share_estimate_available": False,
+                "publication_eligible": False,
+                "investment_decision_eligible": False,
+                "reason_codes": ["insufficient_credible_peers_per_multiple", *(["peer_capital_structure_unverified"] if rejected_peers and stats["n"] < minimum_peers else [])],
+            }
             reason_codes.append("insufficient_credible_peers_per_multiple:" + metric)
             continue
-        implied = None
-        derivation = None
         denominator_key, reported_key = denominator_map.get(metric, (None, metric))
-        if metric in {"fcf_yield", "earnings_yield"}:
-            # Yield-based output is a yield/rate rather than a per-share value; report median yield as sensitivity only.
-            method_results[metric] = {
-                "status": "yield_reference_only",
-                "statistics": stats,
-                "method": "median peer yield; not converted to a per-share target",
-                "small_sample": stats["n"] < 5,
-                "concentration": stats["leverage"] if "leverage" in stats else stats.get("leave_one_out_sensitivity"),
-            }
-            continue
         subject_denominator = _subject_value(subject_metrics, denominator_key) if denominator_key else _subject_value(subject_metrics, reported_key)
         if subject_denominator is None:
             subject_denominator = _subject_value(subject_metrics, reported_key)
         if subject_denominator is None:
-            method_results[metric] = {"status": "insufficient_subject_denominator", "statistics": stats, "reason": f"subject denominator {reported_key} unavailable"}
+            method_results[metric] = {
+                **base_result,
+                "status": "insufficient_subject_denominator",
+                "sample_size": stats["n"],
+                "subject_denominator_available": False,
+                "enterprise_value_estimate_available": False,
+                "common_equity_bridge_ready": bridge.get("ready"),
+                "per_share_estimate_available": False,
+                "publication_eligible": False,
+                "investment_decision_eligible": False,
+                "reason": f"subject denominator {reported_key} unavailable",
+            }
             reason_codes.append("subject_denominator_unavailable:" + metric)
             continue
-        if metric in {"ev_ebit", "ev_ebitda", "ev_revenue"}:
-            if subject_denominator is not None and subject_denominator <= 0:
-                method_results[metric] = {"status": "invalid_negative_denominator", "statistics": stats, "reason": "negative or zero subject denominator; multiple not meaningful"}
-                reason_codes.append("negative_subject_denominator:" + metric)
-                continue
-            implied_ev = stats["median"] * subject_denominator
-            if shares and shares > 0:
-                equity_value = (
-                    implied_ev
-                    - float(bridge.get("net_debt") or 0.0)
-                    - float(bridge.get("minority_interest") or 0.0)
-                    - float(bridge.get("preferred_equity") or 0.0)
-                    + float(bridge.get("non_operating_investments") or 0.0)
-                )
-                implied = equity_value / shares
-                derivation = (
-                    f"implied EV = median({metric}) {stats['median']} x subject denominator {subject_denominator}; "
-                    "equity = EV - net debt - minority - preferred + non-operating investments; "
-                    f"per share / diluted shares {shares}"
-                )
-            else:
-                method_results[metric] = {"status": "insufficient_capital_bridge", "statistics": stats, "reason": "diluted shares/capital bridge unavailable"}
-                reason_codes.append("capital_bridge_unavailable:" + metric)
-                continue
-        else:
-            if subject_denominator <= 0:
-                method_results[metric] = {
-                    "status": "invalid_negative_denominator",
-                    "statistics": stats,
-                    "reason": "negative/zero denominator invalidates this multiple without invalidating unrelated metrics",
-                }
-                reason_codes.append("negative_subject_denominator:" + metric)
-                continue
-            if not shares or shares <= 0:
-                method_results[metric] = {"status": "insufficient_capital_bridge", "statistics": stats, "reason": "diluted shares unavailable"}
-                reason_codes.append("capital_bridge_unavailable:" + metric)
-                continue
-            implied = stats["median"] * subject_denominator / shares
-            derivation = f"implied equity = median({metric}) {stats['median']} x subject denominator {subject_denominator}; per share / diluted shares {shares}"
-        # Fundamental context is disclosed as sensitivity, not a mechanical median point estimate.
-        peer_growth = robust_statistics([value for value in (_peer_metric_value(row, "revenue_cagr") for row in credible_peers) if value is not None])
-        peer_margin = robust_statistics([value for value in (_peer_metric_value(row, "operating_margin") for row in credible_peers) if value is not None])
+        if metric in {"fcf_yield", "earnings_yield"}:
+            method_results[metric] = {
+                **base_result,
+                "status": "yield_reference_only",
+                "sample_size": stats["n"],
+                "subject_denominator_available": True,
+                "enterprise_value_estimate_available": False,
+                "common_equity_bridge_ready": bridge.get("ready"),
+                "per_share_estimate_available": False,
+                "publication_eligible": False,
+                "investment_decision_eligible": False,
+                "method": "median eligible peer yield; not converted to a per-share target",
+                "small_sample": stats["n"] < 5,
+                "concentration": stats.get("leave_one_out_sensitivity"),
+            }
+            continue
+        if subject_denominator <= 0:
+            method_results[metric] = {
+                **base_result,
+                "status": "invalid_negative_denominator",
+                "sample_size": stats["n"],
+                "subject_denominator_available": True,
+                "enterprise_value_estimate_available": False,
+                "common_equity_bridge_ready": bridge.get("ready"),
+                "per_share_estimate_available": False,
+                "publication_eligible": False,
+                "investment_decision_eligible": False,
+                "reason": "negative or zero subject denominator; multiple not meaningful without invalidating unrelated metrics",
+            }
+            reason_codes.append("negative_subject_denominator:" + metric)
+            continue
+        # Contributor-consistent fundamental context (not all credible peers).
+        peer_growth = robust_statistics([value for value in (_peer_metric_value(row, "revenue_cagr") for _ticker, _v, row in peer_pairs) if value is not None])
+        peer_margin = robust_statistics([value for value in (_peer_metric_value(row, "operating_margin") for _ticker, _v, row in peer_pairs) if value is not None])
         subject_growth = _subject_value(subject_metrics, "revenue_cagr")
         subject_margin = _subject_value(subject_metrics, "operating_margin")
         context_adjustments = {}
@@ -616,34 +1071,173 @@ def robust_relative_valuation(  # pylint: disable=too-many-branches
             context_adjustments["growth_adjustment_factor"] = round(1.0 + 0.25 * max(-1.0, min(1.0, (subject_growth - peer_growth["median"]) / 0.10)), 4)
         if peer_margin["median"] is not None and subject_margin is not None:
             context_adjustments["margin_adjustment_factor"] = round(1.0 + 0.15 * max(-1.0, min(1.0, (subject_margin - peer_margin["median"]) / 0.10)), 4)
+        if metric in {"ev_ebit", "ev_ebitda", "ev_revenue"}:
+            implied_ev = stats["median"] * subject_denominator
+            ev_available = True
+            bridge_ready = bool(bridge.get("ready"))
+            if not bridge_ready:
+                method_results[metric] = {
+                    **base_result,
+                    "status": "multiple_available_equity_bridge_incomplete",
+                    "sample_size": stats["n"],
+                    "median_multiple": stats["median"],
+                    "subject_denominator": subject_denominator,
+                    "implied_enterprise_value_m": implied_ev,
+                    "subject_denominator_available": True,
+                    "enterprise_value_estimate_available": True,
+                    "common_equity_bridge_ready": False,
+                    "per_share_estimate_available": False,
+                    "publication_eligible": False,
+                    "investment_decision_eligible": False,
+                    "implied_value_per_share": None,
+                    "per_ordinary_share": None,
+                    "per_ads_value": None,
+                    "bridge_missing_claims": bridge.get("missing_claims"),
+                    "bridge_status": bridge.get("status"),
+                    "fundamental_context": context_adjustments,
+                    "reason": "peer multiple and implied enterprise value are valid, but authoritative common-equity bridge is incomplete; per-share value withheld and no zero defaults used",
+                }
+                reason_codes.append("common_equity_bridge_incomplete:" + metric)
+                continue
+            if not shares:
+                method_results[metric] = {
+                    **base_result,
+                    "status": "multiple_available_equity_bridge_incomplete",
+                    "sample_size": stats["n"],
+                    "median_multiple": stats["median"],
+                    "subject_denominator": subject_denominator,
+                    "implied_enterprise_value_m": implied_ev,
+                    "subject_denominator_available": True,
+                    "enterprise_value_estimate_available": True,
+                    "common_equity_bridge_ready": False,
+                    "per_share_estimate_available": False,
+                    "publication_eligible": False,
+                    "investment_decision_eligible": False,
+                    "implied_value_per_share": None,
+                    "per_ordinary_share": None,
+                    "per_ads_value": None,
+                    "bridge_missing_claims": ["shares"],
+                    "reason": "capital bridge components verified but applicable share count/basis unavailable",
+                }
+                reason_codes.append("capital_bridge_unavailable:" + metric)
+                continue
+            components = bridge.get("components") or {}
+            equity_value = (
+                implied_ev
+                - components.get("financial_debt_deduction", 0.0)
+                - components.get("minority_interest_deduction", 0.0)
+                - components.get("preferred_equity_deduction", 0.0)
+                - components.get("lease_liability_deduction", 0.0)
+                - components.get("other_deductions", 0.0)
+                + components.get("cash_and_investments_addition", 0.0)
+                + components.get("cash_addition", 0.0)
+                + components.get("short_term_investments_addition", 0.0)
+                + components.get("non_operating_investments_addition", 0.0)
+            )
+            implied = equity_value / shares
+            derivation = (
+                f"implied EV = median({metric}) {stats['median']} x subject denominator {subject_denominator}; "
+                f"common equity = EV - verified claims + verified cash/investments ({bridge.get('source')}); "
+                f"per {bridge.get('share_basis')} share = equity / {shares}"
+            )
+            per_share_available = True
+            ev_bridge_ready = True
+            extra_bridge = {
+                "implied_equity_value_m": equity_value,
+                "enterprise_value_bridge_ready": True,
+                "bridge_components": components,
+            }
+        else:
+            if not shares:
+                method_results[metric] = {
+                    **base_result,
+                    "status": "insufficient_share_basis",
+                    "sample_size": stats["n"],
+                    "subject_denominator_available": True,
+                    "enterprise_value_estimate_available": False,
+                    "common_equity_bridge_ready": bridge.get("ready"),
+                    "per_share_estimate_available": False,
+                    "publication_eligible": False,
+                    "investment_decision_eligible": False,
+                    "reason": "applicable ordinary/ADS share basis unavailable",
+                }
+                reason_codes.append("equity_share_basis_unavailable:" + metric)
+                continue
+            implied_equity = stats["median"] * subject_denominator
+            implied = implied_equity / shares
+            derivation = f"implied equity = median({metric}) {stats['median']} x subject equity denominator {subject_denominator}; per {bridge.get('share_basis')} share = equity / {shares}"
+            per_share_available = True
+            ev_available = False
+            ev_bridge_ready = bridge.get("ready")
+            extra_bridge = {
+                "implied_equity_value_m": implied_equity,
+                "enterprise_value_bridge_ready": "not_required_for_equity_multiple",
+                "equity_method_independent_of_ev_bridge": True,
+            }
+        per_ads = None
+        per_ordinary = None
+        ads_ratio = bridge.get("ads_ratio_ordinary_per_ads")
+        if implied is not None:
+            if bridge.get("share_basis") == "ads" and ads_ratio:
+                per_ads = implied
+                per_ordinary = implied / ads_ratio
+            else:
+                per_ordinary = implied
+                if ads_ratio:
+                    per_ads = implied * ads_ratio
+        small_sample = stats["n"] < 5
         method_results[metric] = {
+            **base_result,
+            **extra_bridge,
             "status": "available",
-            "statistics": stats,
-            "small_sample": stats["n"] < 5,
-            "moderately_or_highly_concentrated": bool(stats["leave_one_out_sensitivity"] is not None and stats["leave_one_out_sensitivity"] > 0.25),
             "sample_size": stats["n"],
             "median_multiple": stats["median"],
+            "subject_denominator": subject_denominator,
+            "subject_denominator_available": True,
+            "enterprise_value_estimate_available": ev_available,
+            "common_equity_bridge_ready": ev_bridge_ready,
+            "per_share_estimate_available": per_share_available,
+            "publication_eligible": per_share_available,
+            "investment_decision_eligible": bool(per_share_available and not small_sample and stats["n"] >= minimum_peers and (stats.get("leave_one_out_sensitivity") or 0) <= 0.5),
             "implied_value_per_share": implied,
+            "per_ordinary_share": per_ordinary,
+            "per_ads_value": per_ads,
+            "share_basis": bridge.get("share_basis"),
+            "ads_ratio_ordinary_per_ads": ads_ratio,
+            "small_sample": small_sample,
+            "moderately_or_highly_concentrated": bool(stats.get("leave_one_out_sensitivity") is not None and stats["leave_one_out_sensitivity"] > 0.25),
             "derivation": derivation,
             "fundamental_context": context_adjustments,
-            "sensitivity_range": [
-                stats["iqr"] * subject_denominator / shares if metric in {"ev_ebit", "ev_ebitda", "ev_revenue"} and shares else None,
-                None,
-            ][0]
-            if stats["iqr"] is not None and shares and subject_denominator
-            else None,
+            "sensitivity_range": (stats["iqr"] * subject_denominator / shares if stats["iqr"] is not None and shares else None),
+            "bridge_ready_for_per_share": ev_bridge_ready if ev_available else bridge.get("ready"),
+            "reason_codes": [],
         }
     available_methods = {name: row["implied_value_per_share"] for name, row in method_results.items() if row.get("status") == "available" and row.get("implied_value_per_share") is not None}
+    ev_multiples_available_without_bridge = {
+        name: {
+            "median_multiple": row.get("median_multiple"),
+            "implied_enterprise_value_m": row.get("implied_enterprise_value_m"),
+            "contributors": row.get("contributors"),
+            "bridge_missing_claims": row.get("bridge_missing_claims"),
+        }
+        for name, row in method_results.items()
+        if row.get("status") == "multiple_available_equity_bridge_incomplete"
+    }
     refused = not available_methods
     if refused:
-        refusal_reason = "insufficient_credible_peers" if len(credible_peers) < minimum_peers else "no_valid_multiples_for_subject_archetype"
+        if any(row.get("peer_multiple_available") for row in method_results.values()):
+            refusal_reason = "authoritative_common_equity_bridge_incomplete_or_no_equity_method"
+        elif len(credible_peers) < minimum_peers:
+            refusal_reason = "insufficient_credible_peers"
+        else:
+            refusal_reason = "no_valid_multiples_for_subject_archetype"
         if not credible_peers:
             refusal_reason = "no_qualified_relative_valuation_peers"
     else:
         refusal_reason = None
     values = list(available_methods.values())
     return {
-        "schema": "robust_relative_valuation_v1",
+        "schema": "robust_relative_valuation_v2",
         "available": not refused,
         "refused": refused,
         "refusal_reason": refusal_reason,
@@ -655,27 +1249,39 @@ def robust_relative_valuation(  # pylint: disable=too-many-branches
         "preferred_multiples": methods,
         "methods": method_results,
         "available_methods": available_methods,
+        "ev_multiples_available_without_equity_bridge": ev_multiples_available_without_bridge,
         "indicative_value_range": [min(values), max(values)] if values else None,
-        "valuation_reference": "no single mechanically averaged point estimate across incompatible methods; inspect method range and fundamentals",
+        "valuation_reference": "no single mechanically averaged point estimate across incompatible methods; inspect method range, contributors and bridge readiness",
         "small_sample_warning": len(credible_peers) < 5,
         "concentration_disclosure": {
             "peer_count": len(credible_peers),
             "method_leave_one_out_sensitivity": {name: (row.get("statistics") or {}).get("leave_one_out_sensitivity") for name, row in method_results.items()},
+            "method_contributors": {name: row.get("contributors") or [] for name, row in method_results.items()},
         },
-        "reconciliation_to_common_equity": "EV multiples are reconciled to common equity through the verified capital bridge; P/E and P/FCF are already equity-value multiples",
+        "subject_equity_bridge": bridge,
+        "peer_side_verification_policy": (
+            "EV multiples require verified peer enterprise value and capital structure; "
+            "legacy rows with missing/stale claim fields or unresolved lease treatment are rejected; "
+            "equity multiples use validated common-equity denominators independently"
+        ),
+        "reconciliation_to_common_equity": "EV multiples use the authoritative capital bridge when ready; equity multiples (P/E, P/AFFO, P/FFO, P/FCF) do not require an industrial EV bridge",
         "standalone_intrinsic_valuation_affected": False,
         "peer_market_estimates_used_as_claim_bounds": False,
+        "publication_eligible": bool(not refused and any(row.get("publication_eligible") for row in method_results.values())),
+        "investment_decision_eligible": bool(not refused and any(row.get("investment_decision_eligible") for row in method_results.values())),
         "limitations": [
             "industry median multiples are not mechanically applied; fundamental context and leave-one-out sensitivity are disclosed",
             "small peer samples remain visibly weak even when above the minimum credible-peer count",
             "no regressions are fitted on insufficient samples; negative/zero denominators invalidate only affected multiples",
             "peer relative valuation is kept separate from standalone intrinsic valuation, reverse DCF and analyst expectations",
+            "missing/unresolved capital claims are never converted into zeros; per-share EV estimates are withheld when the subject equity bridge is incomplete",
+            "peer EV multiples with unverifiable/stale capital structures are excluded rather than silently defaulted",
         ],
         "preserved_financial_comparison": bool(subject_metrics),
     }
 
 
-def review_beta_and_cost_of_capital(  # pylint: disable=too-many-branches
+def review_beta_and_cost_of_capital(  # pylint: disable=too-many-branches,too-many-locals,too-many-statements
     *,
     own_beta_detail: dict | None,
     peer_betas: list[dict] | None,
@@ -683,119 +1289,263 @@ def review_beta_and_cost_of_capital(  # pylint: disable=too-many-branches
     archetypes: list[str] | None = None,
     existing_reliability_weighted_beta: float | None = None,
 ) -> dict:
-    """Peer beta/cost-of-capital review using the existing beta/bottom-up implementation."""
+    """Review peer beta evidence without defaulting reliability/leverage or auto-changing WACC."""
     inputs = cost_of_capital_inputs or {}
     own = own_beta_detail or {}
-    own_beta = (
-        own.get("selected_own_beta") if isinstance(own.get("selected_own_beta"), (int, float)) else own.get("beta") if isinstance(own.get("beta"), (int, float)) else existing_reliability_weighted_beta
-    )
+    beta_reliability = inputs.get("beta_reliability") if isinstance(inputs.get("beta_reliability"), dict) else {}
+    own_base_beta = own.get("selected_own_beta") if isinstance(own.get("selected_own_beta"), (int, float)) else own.get("beta") if isinstance(own.get("beta"), (int, float)) else None
+    if own_base_beta is None:
+        own_base_beta = beta_reliability.get("raw_company_beta") if isinstance(beta_reliability.get("raw_company_beta"), (int, float)) else None
+    existing_estimate = existing_reliability_weighted_beta if isinstance(existing_reliability_weighted_beta, (int, float)) else None
+    if existing_estimate is None and isinstance(beta_reliability.get("selected_company_beta"), (int, float)):
+        existing_estimate = float(beta_reliability["selected_company_beta"])
+    if existing_estimate is None and isinstance(own.get("selected_company_beta"), (int, float)):
+        existing_estimate = float(own["selected_company_beta"])
+    if existing_estimate is None:
+        existing_estimate = own_base_beta
+    own_beta = own_base_beta if isinstance(own_base_beta, (int, float)) else existing_estimate
     archetypes = archetypes or ["diversified"]
     financial_issuer = any(a in {"bank", "insurer", "insurance", "capital_markets"} for a in archetypes)
     accepted, rejected = [], []
     for peer in peer_betas or []:
         if not isinstance(peer, dict):
             continue
-        reason = None
+        ticker = peer.get("ticker") or peer.get("peer_id") or peer.get("peer")
+        detail = peer.get("beta_detail") if isinstance(peer.get("beta_detail"), dict) else {}
         beta = peer.get("beta") if isinstance(peer.get("beta"), (int, float)) else peer.get("levered_beta")
-        if not isinstance(beta, (int, float)) or not math.isfinite(float(beta)):
-            reason = "missing_beta"
-        elif peer.get("beta_reliable") is False or peer.get("reliable") is False:
-            reason = "unreliable_regression"
-        elif peer.get("currency_mismatch"):
-            reason = "currency_inconsistent_returns"
-        elif peer.get("benchmark_mismatch"):
-            reason = "market_benchmark_mismatch"
-        elif peer.get("corporate_action_unadjusted"):
-            reason = "corporate_action_unadjusted"
-        elif peer.get("selection_basis") == "valuation_similarity_only":
+        if beta is None and isinstance(detail.get("beta"), (int, float)):
+            beta = detail["beta"]
+        status = str(peer.get("status") or detail.get("status") or "").lower()
+        observations = peer.get("observations") if peer.get("observations") is not None else detail.get("observations")
+        correlation = peer.get("correlation") if isinstance(peer.get("correlation"), (int, float)) else detail.get("correlation")
+        window = peer.get("window") or detail.get("window")
+        source = str(peer.get("source") or detail.get("source") or "")
+        reason = None
+        # Economic eligibility must be explicit; available numeric beta is not proof of eligibility.
+        economic_eligible = (
+            peer.get("cost_of_capital_eligible") is True
+            or peer.get("eligible_economic") is True
+            or str(peer.get("selection_basis") or "") in {"business_risk_similarity", "cost_of_capital_peer_basket", "business_risk", "return_comovement"}
+        )
+        identity_verified = peer.get("identity_verified") is True or peer.get("identity_status") == "verified"
+        if peer.get("cost_of_capital_eligible") is False:
+            reason = "not_cost_of_capital_eligible"
+        elif not economic_eligible:
+            reason = "missing_cost_of_capital_economic_eligibility"
+        elif str(peer.get("selection_basis") or "") == "valuation_similarity_only":
             reason = "valuation_similarity_alone_not_business_risk"
+        elif not identity_verified:
+            reason = "unverified_issuer_identity"
+        elif not isinstance(beta, (int, float)) or not math.isfinite(float(beta)):
+            reason = "missing_beta"
+        elif peer.get("beta_reliable") is False or peer.get("reliable") is False or peer.get("regression_reliable") is False:
+            reason = "unreliable_regression"
+        elif status and status not in {"ok", "available", "verified", "passed"}:
+            reason = f"regression_status:{status}"
+        elif not status and observations is None:
+            reason = "missing_regression_evidence_status"
+        elif not isinstance(observations, (int, float)) or float(observations) < 36:
+            reason = "inadequate_observation_history"
+        elif not isinstance(correlation, (int, float)) or float(correlation) < 0.20:
+            reason = "low_regression_correlation_or_missing"
+        elif window is not None and "daily" in str(window).lower() and float(observations) < 126:
+            reason = "short_window"
+        elif peer.get("currency_mismatch") is True:
+            reason = "currency_inconsistent_returns"
+        elif peer.get("benchmark_mismatch") is True:
+            reason = "market_benchmark_mismatch"
+        elif peer.get("corporate_action_unadjusted") is True:
+            reason = "corporate_action_unadjusted"
+        elif "adjusted" not in source.lower() and "benchmark" not in source.lower() and "frozen" not in source.lower() and source:
+            # Sources without adjusted-close/benchmark provenance are not accepted as regression evidence.
+            reason = "unverified_corporate_action_or_benchmark_provenance"
         if reason:
-            rejected.append({"ticker": peer.get("ticker") or peer.get("peer_id"), "reason": reason})
+            rejected.append({"ticker": ticker, "reason": reason, "beta": beta if isinstance(beta, (int, float)) else None})
         else:
-            accepted.append(peer)
-    peer_raw_values = [float(peer.get("beta") if isinstance(peer.get("beta"), (int, float)) else peer.get("levered_beta")) for peer in accepted]
-    peer_median = statistics.median(peer_raw_values) if peer_raw_values else None
-    bottom_up = None
+            accepted.append({**peer, "_resolved_beta": float(beta), "_observations": observations, "_correlation": correlation, "_source": source})
+    raw_numeric = []
+    for peer in peer_betas or []:
+        if not isinstance(peer, dict):
+            continue
+        val = peer.get("beta") if isinstance(peer.get("beta"), (int, float)) else (peer.get("beta_detail") or {}).get("beta") if isinstance(peer.get("beta_detail"), dict) else None
+        if isinstance(val, (int, float)) and math.isfinite(float(val)):
+            raw_numeric.append(float(val))
+    raw_stats = robust_statistics(raw_numeric)
+    eligible_values = [peer["_resolved_beta"] for peer in accepted]
+    eligible_stats = robust_statistics(eligible_values)
+    raw_distribution = sorted(raw_numeric)
+    eligible_distribution = sorted(eligible_values)
+    peer_median = eligible_stats["median"]
     peer_derived = peer_median
-    if accepted and not financial_issuer:
+    bottom_up = None
+    leverage_sufficient = False
+    target_de = inputs.get("target_debt_to_equity")
+    if target_de is None and isinstance(inputs.get("capital_structure"), dict):
+        target_de = inputs["capital_structure"].get("target_debt_to_equity") or inputs["capital_structure"].get("debt_to_equity")
+    target_tax = inputs.get("tax_rate")
+    peer_levered_ready = bool(accepted) and all(isinstance(peer.get("debt_to_equity"), (int, float)) and float(peer["debt_to_equity"]) >= 0 for peer in accepted)
+    if accepted and not financial_issuer and peer_levered_ready and isinstance(target_de, (int, float)) and isinstance(target_tax, (int, float)):
         try:
             bottom_up = bottom_up_beta(
                 [
                     {
                         "peer_id": peer.get("ticker") or peer.get("peer_id"),
-                        "levered_beta": float(peer.get("beta") if isinstance(peer.get("beta"), (int, float)) else peer.get("levered_beta")),
-                        "tax_rate": peer.get("tax_rate", inputs.get("tax_rate", 0.21)),
-                        "debt_to_equity": peer.get("debt_to_equity", 0.0),
-                        "debt_beta": peer.get("debt_beta", inputs.get("debt_beta", 0.0)),
-                        "source": peer.get("source") or "peer_beta",
+                        "levered_beta": peer["_resolved_beta"],
+                        "tax_rate": peer.get("tax_rate", target_tax),
+                        "debt_to_equity": float(peer["debt_to_equity"]),
+                        "debt_beta": peer.get("debt_beta", 0.0),
+                        "source": peer.get("_source") or "peer_beta",
                     }
                     for peer in accepted
                 ],
-                target_tax_rate=float(inputs.get("tax_rate", 0.21)),
-                target_debt_to_equity=float(inputs.get("debt_to_equity", 0.0)),
-                debt_beta=float(inputs.get("debt_beta", 0.0)),
+                target_tax_rate=float(target_tax),
+                target_debt_to_equity=float(target_de),
+                debt_beta=0.0,
                 aggregate="median",
             )
             peer_derived = bottom_up.get("relevered_beta")
+            leverage_sufficient = True
         except (ModelValidationError, KeyError, ValueError):
             bottom_up = None
+            leverage_sufficient = False
+    elif financial_issuer:
+        # Industrial Hamada is not applied to banks/insurers; raw equity beta median remains the peer reference.
+        peer_derived = peer_median
+        leverage_sufficient = False
+    reliability = str(own.get("reliability") or beta_reliability.get("status") or "medium").lower()
+    own_weight = {"high": 0.80, "medium": 0.60, "low": 0.40}.get(reliability, 0.60)
+    peer_influence_applied = False
+    peer_weight = 0.0
+    peer_influence_reason = None
+    if len(accepted) < 3:
+        peer_influence_reason = "fewer_than_three_eligible_beta_peers; peer estimate is diagnostic only"
+        peer_derived = peer_median if eligible_values else None
+    elif not financial_issuer and not leverage_sufficient:
+        peer_influence_reason = "leverage_or_target_capital_structure_insufficient; no Hamada unlever/relever and no combined peer beta"
+        peer_derived = peer_median
+    elif peer_median is None:
+        peer_influence_reason = "no_eligible_peer_beta"
     else:
-        if financial_issuer:
-            # Industrial Hamada is not applied indiscriminately to banks/insurers; raw equity beta median retained.
-            peer_derived = peer_median
-    reliability = str(own.get("reliability") or "medium").lower()
-    own_weight = {"high": 0.65, "medium": 0.45, "low": 0.20}.get(reliability, 0.45)
-    peer_weight = 0.0 if peer_derived is None else (0.35 if len(accepted) >= 3 else 0.15)
-    existing_estimate = existing_reliability_weighted_beta if isinstance(existing_reliability_weighted_beta, (int, float)) else own_beta
-    if isinstance(own_beta, (int, float)) and peer_derived is not None and peer_weight > 0:
-        combined_beta = (own_beta * own_weight + float(peer_derived) * peer_weight) / (own_weight + peer_weight)
-    elif isinstance(existing_estimate, (int, float)):
-        combined_beta = float(existing_estimate)
+        dispersion = eligible_stats.get("dispersion")
+        if dispersion is None:
+            dispersion = (max(eligible_values) - min(eligible_values)) / abs(peer_median) if peer_median else None
+        dispersion_factor = max(0.25, 1.0 - min(1.0, float(dispersion or 0.0) / 1.5))
+        count_factor = min(1.0, (len(accepted) - 2) / 4.0)
+        quality_values = []
+        for peer in accepted:
+            corr = float(peer.get("_correlation") or 0.0)
+            corr_quality = max(0.0, min(1.0, (corr - 0.20) / 0.40))
+            sim_conf = str(peer.get("economic_similarity_confidence") or "medium").lower()
+            sim_quality = {"high": 1.0, "medium": 0.7, "low": 0.4}.get(sim_conf, 0.7)
+            quality_values.append(corr_quality * sim_quality)
+        quality = statistics.mean(quality_values) if quality_values else 0.0
+        peer_weight = 0.30 * count_factor * dispersion_factor * quality
+        if peer_weight >= 0.01 and isinstance(own_beta, (int, float)) and isinstance(peer_derived, (int, float)):
+            peer_influence_applied = True
+            peer_influence_reason = "eligible peer sample with count/dispersion/reliability/similarity weighting"
+        else:
+            peer_weight = 0.0
+            peer_influence_reason = "peer weight below minimum after count/dispersion/quality filters"
+    if peer_influence_applied and isinstance(own_beta, (int, float)) and isinstance(peer_derived, (int, float)):
+        total_weight = own_weight + peer_weight
+        proposed_beta = (own_beta * own_weight + peer_derived * peer_weight) / total_weight
+        normalized_peer_influence = peer_weight / total_weight
     else:
-        combined_beta = float(peer_derived) if peer_derived is not None else None
-    risk_free = float(inputs.get("risk_free_rate", 0.04))
-    erp = float(inputs.get("equity_risk_premium", 0.05))
-    pretax_debt = float(inputs.get("pre_tax_cost_of_debt", 0.05))
-    tax = float(inputs.get("tax_rate", 0.21))
-    equity_weight = float(inputs.get("equity_weight", 0.85))
-    debt_weight = float(inputs.get("debt_weight", 0.15))
-    wacc_before = risk_free + float(existing_estimate) * erp if isinstance(existing_estimate, (int, float)) else None
-    wacc_after = risk_free + float(combined_beta) * erp if isinstance(combined_beta, (int, float)) else None
-    if wacc_before is not None:
-        wacc_before = equity_weight * wacc_before + debt_weight * pretax_debt * (1.0 - tax)
-    if wacc_after is not None:
-        wacc_after = equity_weight * wacc_after + debt_weight * pretax_debt * (1.0 - tax)
+        proposed_beta = existing_estimate if isinstance(existing_estimate, (int, float)) else own_beta
+        normalized_peer_influence = 0.0
+    adopted_beta = existing_estimate if isinstance(existing_estimate, (int, float)) else own_beta
+    risk_free = inputs.get("risk_free_rate")
+    erp = inputs.get("equity_risk_premium")
+    pretax_debt = inputs.get("cost_of_debt")
+    if isinstance(pretax_debt, dict):
+        pretax_debt = pretax_debt.get("selected_pre_tax_cost_of_debt")
+    if pretax_debt is None:
+        pretax_debt = inputs.get("pre_tax_cost_of_debt")
+    tax = inputs.get("tax_rate")
+    capital_structure = inputs.get("capital_structure") if isinstance(inputs.get("capital_structure"), dict) else {}
+    equity_weight = capital_structure.get("equity_weight") if isinstance(capital_structure.get("equity_weight"), (int, float)) else inputs.get("equity_weight")
+    debt_weight = capital_structure.get("debt_weight") if isinstance(capital_structure.get("debt_weight"), (int, float)) else inputs.get("debt_weight")
+    # WACC review is computed only when the existing cost-of-capital inputs are complete; no invented weights.
+    wacc_inputs_ready = all(isinstance(value, (int, float)) for value in (risk_free, erp, tax, equity_weight, debt_weight))
+
+    def _wacc(beta_value):
+        if not wacc_inputs_ready or not isinstance(beta_value, (int, float)):
+            return None
+        cost_equity = float(risk_free) + float(beta_value) * float(erp)
+        debt_component = 0.0
+        if isinstance(pretax_debt, (int, float)):
+            debt_component = float(debt_weight) * float(pretax_debt) * (1.0 - float(tax))
+        return float(equity_weight) * cost_equity + debt_component
+
+    wacc_before = _wacc(existing_estimate if isinstance(existing_estimate, (int, float)) else own_beta)
+    wacc_proposed = _wacc(proposed_beta)
+    wacc_change = (wacc_proposed - wacc_before) if wacc_proposed is not None and wacc_before is not None else None
     warnings = []
-    if accepted and len(accepted) < 3:
+    if len(accepted) < 3:
         warnings.append("fewer_than_three_eligible_beta_peers")
-    if peer_raw_values and max(peer_raw_values) - min(peer_raw_values) > 0.8:
+    if raw_numeric and max(raw_numeric) - min(raw_numeric) > 0.8:
         warnings.append("wide_peer_beta_dispersion")
     if financial_issuer:
         warnings.append("industrial_hamada_not_applied_to_financial_issuer")
     if rejected:
         warnings.append("some_peer_betas_rejected")
+    if eligible_values and any(not isinstance(peer.get("debt_to_equity"), (int, float)) for peer in accepted):
+        warnings.append("peer_leverage_missing_no_hamada_adjustment")
+    if not peer_influence_applied:
+        warnings.append("peer_beta_diagnostic_only_not_combined")
     return {
-        "schema": "peer_beta_review_v1",
-        "available": combined_beta is not None,
+        "schema": "peer_beta_review_v2",
+        "available": isinstance(adopted_beta, (int, float)) or isinstance(peer_median, (int, float)),
         "own_historical_equity_beta": own_beta,
         "own_beta_reliability": reliability,
+        "own_beta_detail": {
+            "correlation": own.get("correlation") or beta_reliability.get("correlation"),
+            "observations": own.get("observations") or beta_reliability.get("observations"),
+            "source": own.get("source"),
+            "window": own.get("window"),
+        },
         "existing_reliability_weighted_beta": existing_estimate,
-        "peer_derived_business_risk_beta": peer_derived,
+        "existing_production_beta": existing_estimate,
+        "peer_raw_beta_distribution": {"values": raw_distribution, "statistics": raw_stats, "n": len(raw_numeric)},
+        "eligible_peer_beta_distribution": {"values": eligible_distribution, "statistics": eligible_stats, "n": len(eligible_values)},
         "peer_median_equity_beta": peer_median,
+        "peer_median_equity_beta_raw": raw_stats.get("median"),
+        "peer_derived_business_risk_beta": peer_derived,
+        "peer_leverage_sufficient_for_hamada": leverage_sufficient,
         "peer_bottom_up": bottom_up,
-        "combined_peer_reviewed_beta": combined_beta,
+        "proposed_peer_informed_beta": proposed_beta,
+        "combined_peer_reviewed_beta": proposed_beta,
+        "peer_influence_applied": peer_influence_applied,
+        "peer_influence_weight": normalized_peer_influence,
+        "own_weight": own_weight,
+        "peer_weight": peer_weight,
+        "peer_influence_reason": peer_influence_reason,
+        "adopted_beta": adopted_beta,
+        "adopted_beta_source": "existing_reliability_weighted_beta_unchanged" if isinstance(existing_estimate, (int, float)) else "own_historical_beta_unchanged",
+        "adoption_rationale": "Peer beta evidence is a diagnostic review input; it does not automatically modify the authoritative cost of capital.",
         "accepted_peers": [peer.get("ticker") or peer.get("peer_id") for peer in accepted],
         "rejected_peers": rejected,
-        "selection_policy": "beta peers selected for business risk / return co-movement; valuation similarity alone rejected; bank/insurer industrial Hamada not applied",
+        "contributors": [peer.get("ticker") or peer.get("peer_id") for peer in accepted],
+        "sample_size": len(accepted),
+        "sample_size_reconciles": len(accepted) == len([peer.get("ticker") or peer.get("peer_id") for peer in accepted]),
+        "selection_policy": (
+            "beta peers must be verified cost-of-capital/business-risk candidates with reliable regression evidence; valuation similarity alone rejected; bank/insurer industrial Hamada not applied"
+        ),
         "wacc_before_peer_review": wacc_before,
-        "wacc_after_peer_review": wacc_after,
-        "wacc_change": (wacc_after - wacc_before) if wacc_after is not None and wacc_before is not None else None,
-        "effect_on_intrinsic_valuation": "peer beta/WACC estimate is an analytical review input; no clamping toward preferred market outcome and no silent intrinsic valuation overwrite",
+        "wacc_after_peer_review": wacc_proposed,
+        "wacc_proposed_with_peer_review": wacc_proposed,
+        "wacc_change": wacc_change,
+        "wacc_change_is_diagnostic_not_applied": True,
+        "wacc_adopted": wacc_before,
+        "wacc_inputs_ready": wacc_inputs_ready,
+        "effect_on_intrinsic_valuation": "diagnostic only; no automatic cost-of-capital/intrinsic valuation overwrite and no clamping toward market outcomes",
         "financial_issuer": financial_issuer,
         "warnings": warnings,
         "limitations": [
-            "beta inputs require currency-consistent benchmark returns, reliable regression windows and corporate-action adjustment where applicable",
-            "peer-derived business-risk estimate is not a valuation-similarity proxy",
+            "available beta values without economic eligibility and reliable regression metadata are rejected",
+            "missing debt-to-equity is not defaulted to zero; unjustified Hamada unlever/relever is refused",
+            "peer beta weighting declines with peer count, dispersion, regression quality and economic similarity; small samples are diagnostic only",
             "unlevering/relevering applied only where economically justified; not to banks/insurers",
+            "peer-informed beta is never automatically adopted as authoritative cost of capital",
         ],
     }

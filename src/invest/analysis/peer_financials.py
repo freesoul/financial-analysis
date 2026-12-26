@@ -8,11 +8,13 @@ import copy
 import hashlib
 import json
 import math
+import os
 import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
 from .economic_profile import ARCHETYPE_TEMPLATES, build_economic_profile
+from .financial_reconciliation import assess_capital_claims
 from .peer_discovery import canonical_issuer_key, resolve_peer_identity
 
 CACHE_SCHEMA = "peer_financial_package_cache_v1"
@@ -177,22 +179,58 @@ def _history_rows(body: dict) -> list[dict]:
     if not rows and isinstance(body.get("financial_history"), list):
         rows = body["financial_history"]
     out = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else row
-        period = _as_date(row.get("period_end") or row.get("period") or row.get("date") or metrics.get("period_end"))
-        if not period:
-            continue
-        out.append(
-            {
-                "period_end": period,
-                "metrics": {k: _num(v) for k, v in metrics.items() if _num(v) is not None},
-                "source": row.get("source") or "reported_financial_package",
-                "filing_date": row.get("filing_date") or row.get("filed") or row.get("published_at") or row.get("available_at"),
-                "restatement_version": row.get("restatement_version") or row.get("version"),
-            }
-        )
+    # Some acquisition-only packages store metric-level rows (metric/value_m/period_end);
+    # pivot them to one row per period without losing publication timestamps.
+    if rows and all(isinstance(row, dict) and row.get("metric") and ("value_m" in row or "value" in row) for row in rows):
+        pivot: dict[str, dict] = {}
+        for row in rows:
+            period = _as_date(row.get("period_end") or row.get("period") or row.get("date"))
+            if not period:
+                continue
+            metrics = pivot.setdefault(period, {})
+            value = _num(row.get("value_m") if row.get("value_m") is not None else row.get("value"))
+            if value is not None:
+                metrics[str(row.get("metric"))] = value
+            if row.get("available_at") or row.get("filed") or row.get("filing_date"):
+                previous = pivot.get(period, {}).get("_filing_date")
+                current = row.get("filing_date") or row.get("filed") or row.get("available_at")
+                if not previous or str(current) > str(previous):
+                    metrics["_filing_date"] = current
+            if row.get("accounting_basis") and "_accounting_basis" not in metrics:
+                metrics["_accounting_basis"] = row.get("accounting_basis")
+        for period, metrics in pivot.items():
+            filing_date = metrics.pop("_filing_date", None)
+            accounting_basis = metrics.pop("_accounting_basis", None)
+            out.append(
+                {
+                    "period_end": period,
+                    "metrics": metrics,
+                    "source": "reported_financial_package_metric_history",
+                    "filing_date": filing_date,
+                    "accounting_basis": accounting_basis,
+                    "restatement_version": None,
+                }
+            )
+    else:
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else row
+            period = _as_date(row.get("period_end") or row.get("period") or row.get("date") or metrics.get("period_end"))
+            if not period:
+                continue
+            cleaned_metrics = {k: _num(v) for k, v in metrics.items() if _num(v) is not None}
+            if not cleaned_metrics or set(cleaned_metrics) <= {"shares_outstanding", "diluted_shares", "shares", "share_count"}:
+                continue
+            out.append(
+                {
+                    "period_end": period,
+                    "metrics": cleaned_metrics,
+                    "source": row.get("source") or "reported_financial_package",
+                    "filing_date": row.get("filing_date") or row.get("filed") or row.get("published_at") or row.get("available_at"),
+                    "restatement_version": row.get("restatement_version") or row.get("version"),
+                }
+            )
     out.sort(key=lambda item: item["period_end"])
     return out
 
@@ -240,6 +278,9 @@ def normalize_peer_financials(  # pylint: disable=too-many-branches,too-many-loc
         rows = filtered_rows
     reporting_currency = str(identity.get("reporting_currency") or (body.get("reporting_currency") or body.get("currency") or "")).upper() or None
     accounting_standard = str(identity.get("accounting_standard") or body.get("accounting_standard") or body.get("standard") or "").upper() or None
+    if accounting_standard is None:
+        raw_history = (body.get("company_inputs") or {}).get("history") or []
+        accounting_standard = next((str(row.get("accounting_basis")).upper() for row in raw_history if isinstance(row, dict) and row.get("accounting_basis")), None)
     adr_ratio = _num(identity.get("adr_ratio") or body.get("adr_ratio"))
     period_end_latest = rows[-1]["period_end"] if rows else None
     standard_compatibility = "directly_comparable"
@@ -932,7 +973,404 @@ def peer_financial_package_from_result(result: dict) -> dict:
     }
 
 
-def acquire_peer_financials(
+def _peer_profile_library_path(cache_dir: str | Path | None = None) -> Path:
+    root = Path(cache_dir or os.environ.get("INVEST_PEER_CACHE_DIR") or ".cache/invest/peer_financials")
+    return root / "profile_library.json"
+
+
+def load_peer_profile_library(cache_dir: str | Path | None = None) -> dict:
+    """Load persistent verified public peer business-profile evidence (not fixtures)."""
+    path = _peer_profile_library_path(cache_dir)
+    if not path.exists():
+        return {"schema": "peer_profile_library_v1", "profiles": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"schema": "peer_profile_library_v1", "profiles": {}}
+    if not isinstance(data, dict) or not isinstance(data.get("profiles"), dict):
+        return {"schema": "peer_profile_library_v1", "profiles": {}}
+    data["schema"] = "peer_profile_library_v1"
+    return data
+
+
+def save_peer_profile_library(library: dict, cache_dir: str | Path | None = None) -> Path:
+    """Persist append-only/versioned business-profile evidence for offline recomputation."""
+    path = _peer_profile_library_path(cache_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"schema": "peer_profile_library_v1", "profiles": library.get("profiles") or {}}
+    path.write_text(json.dumps(payload, indent=2, default=str, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def _library_entry_for(candidate: dict, library: dict) -> dict | None:
+    profiles = library.get("profiles") if isinstance(library, dict) else {}
+    if not isinstance(profiles, dict):
+        return None
+    identity = resolve_peer_identity(candidate)
+    keys = [identity.get("ticker"), identity.get("canonical_issuer_key"), identity.get("cik"), identity.get("isin"), identity.get("legal_name")]
+    candidates = [profiles[str(key)] for key in keys if key and str(key) in profiles]
+    for entry in profiles.values():
+        if not isinstance(entry, dict):
+            continue
+        if (identity.get("ticker") and str(entry.get("ticker") or "").upper() == str(identity.get("ticker")).upper()) or (
+            identity.get("cik") and str(entry.get("cik") or "").lstrip("0") == str(identity.get("cik")).lstrip("0")
+        ):
+            candidates.append(entry)
+    seen = set()
+    for entry in candidates:
+        if not isinstance(entry, dict) or id(entry) in seen:
+            continue
+        seen.add(id(entry))
+        matched, _reason = _profile_matches_candidate({**candidate, **identity}, {**entry, "company_name": entry.get("name") or entry.get("company_name")})
+        if matched:
+            return entry
+    return None
+
+
+def _name_tokens(value: object) -> set[str]:
+    text = re.sub(r"[^a-z0-9 ]+", " ", str(value or "").lower())
+    stop = {"inc", "corp", "corporation", "company", "ltd", "limited", "plc", "nv", "n v", "sa", "se", "ag", "holdings", "holding", "group", "the", "and", "of", "co"}
+    return {token for token in text.split() if len(token) >= 2 and token not in stop}
+
+
+def _profile_matches_candidate(candidate: dict, profile: dict) -> tuple[bool, str | None]:
+    candidate_name = candidate.get("legal_name") or candidate.get("name") or candidate.get("company_name")
+    profile_name = profile.get("company_name") or profile.get("name") or profile.get("legal_name")
+    if candidate_name and profile_name:
+        left, right = _name_tokens(candidate_name), _name_tokens(profile_name)
+        if left and right and not left & right:
+            return False, f"name_mismatch:{candidate_name}!={profile_name}"
+
+    def norm_country(value):
+        text = str(value or "").strip().lower()
+        mapping = {
+            "us": "united states",
+            "usa": "united states",
+            "united states of america": "united states",
+            "uk": "united kingdom",
+            "gb": "united kingdom",
+            "great britain": "united kingdom",
+            "de": "germany",
+            "fr": "france",
+            "it": "italy",
+            "ch": "switzerland",
+            "nl": "netherlands",
+            "es": "spain",
+            "se": "sweden",
+            "jp": "japan",
+            "ca": "canada",
+            "au": "australia",
+            "hk": "hong kong",
+            "cn": "china",
+            "tw": "taiwan",
+            "kr": "south korea",
+            "be": "belgium",
+            "at": "austria",
+            "dk": "denmark",
+            "no": "norway",
+            "fi": "finland",
+            "ie": "ireland",
+        }
+        return mapping.get(text, text)
+
+    cand_country = norm_country(candidate.get("domicile") or candidate.get("country") or candidate.get("country_of_domicile"))
+    prof_country = norm_country(profile.get("country"))
+    if cand_country and prof_country and cand_country != prof_country:
+        return False, f"country_mismatch:{cand_country}!={prof_country}"
+    # Listing venue may legitimately differ (local ordinary vs OTC ADR); issuer name/domicile are
+    # authoritative and any provider listing difference is recorded separately.
+    return True, None
+
+
+def _candidate_profile_symbols(candidate: dict, fmp_client, errors: list[str]) -> list[str]:
+    """Resolve candidate names/tickers to provider symbols through search (keeps match provenance)."""
+    name = str(candidate.get("legal_name") or candidate.get("name") or candidate.get("company_name") or "")
+    ticker = str(candidate.get("ticker") or candidate.get("symbol") or "")
+    targets = _name_tokens(name)
+    queries = []
+    for query in (name, ticker, next((token for token in name.split() if len(token) >= 3), "")):
+        cleaned = query.strip()
+        if cleaned and cleaned.lower() not in {item.lower() for item in queries}:
+            queries.append(cleaned)
+    scored = []
+    seen_symbols = set()
+    cand_exchange = str(candidate.get("exchange") or (candidate.get("listing") or {}).get("exchange") or "").lower()
+    for query in queries[:4]:
+        try:
+            search = fmp_client.search_symbol(query, limit=10)
+        except Exception as exc:  # pylint: disable=broad-except
+            errors.append(f"fmp_search:{query}:{type(exc).__name__}:{exc}")
+            continue
+        for result in search.get("results") or []:
+            symbol = str(result.get("symbol") or "").strip()
+            result_tokens = _name_tokens(result.get("name"))
+            if not symbol or symbol in seen_symbols or not (targets and result_tokens and targets & result_tokens):
+                continue
+            overlap = len(targets & result_tokens) / max(1, len(targets))
+            exchange_short = str(result.get("exchange_short") or "").lower()
+            exchange_match = 1 if cand_exchange and (cand_exchange in str(result.get("exchange") or "").lower() or cand_exchange[:4] in exchange_short) else 0
+            scored.append((overlap, exchange_match, symbol, result.get("name")))
+            seen_symbols.add(symbol)
+    scored.sort(key=lambda item: (item[0], item[1], len(str(item[3] or ""))), reverse=True)
+    return [item[2] for item in scored[:6]]
+
+
+def acquire_peer_business_description(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
+    candidate: dict,
+    *,
+    as_of: str,
+    http=None,
+    offline: bool = True,
+    cache_dir: str | Path | None = None,
+    fmp_client=None,
+    finnhub_client=None,
+) -> dict:
+    """Acquire missing public peer business description/classification evidence with provenance.
+
+    Uses persistent profile library first, then supported provider profile routes. Offline mode never
+    performs HTTP and leaves missing evidence visibly unavailable. No full research is launched.
+    """
+    identity = resolve_peer_identity(candidate)
+    ticker = identity.get("ticker")
+    key = identity.get("canonical_issuer_key") or canonical_issuer_key(identity)
+    library = load_peer_profile_library(cache_dir)
+    existing = _library_entry_for(candidate, library)
+    base = {
+        "schema": "peer_business_description_acquisition_v1",
+        "ticker": ticker,
+        "canonical_issuer_key": key,
+        "as_of": _as_date(as_of) or str(as_of)[:10],
+        "previously_missing": True,
+        "status": "unavailable_offline",
+        "provider": None,
+        "source_url": None,
+        "evidence_locator": None,
+        "http_calls": 0,
+        "description": None,
+        "industry": None,
+        "sector": None,
+        "country": None,
+        "exchange": None,
+        "website": None,
+        "cik": identity.get("cik"),
+        "isin": identity.get("isin"),
+        "market_cap": None,
+        "price": None,
+        "beta": None,
+        "currency": None,
+        "cache_reused": False,
+    }
+    if isinstance(candidate.get("description"), str) and len(candidate["description"].strip()) >= 60:
+        base.update({"status": "already_available", "previously_missing": False, "description": candidate["description"], "provider": "candidate_evidence"})
+        return base
+    if (
+        existing
+        and isinstance(existing.get("description"), str)
+        and len(existing["description"].strip()) >= 40
+        and _profile_matches_candidate(candidate, {**existing, "company_name": existing.get("name")})[0]
+    ):
+        base.update(
+            {
+                "status": "reused_profile_library",
+                "previously_missing": False,
+                "provider": existing.get("provider"),
+                "source_url": existing.get("source_url"),
+                "evidence_locator": existing.get("evidence_locator"),
+                "description": existing.get("description"),
+                "industry": existing.get("industry"),
+                "sector": existing.get("sector"),
+                "country": existing.get("country"),
+                "exchange": existing.get("exchange"),
+                "website": existing.get("website"),
+                "cik": existing.get("cik") or identity.get("cik"),
+                "isin": existing.get("isin") or identity.get("isin"),
+                "market_cap": existing.get("market_cap"),
+                "price": existing.get("price"),
+                "beta": existing.get("beta"),
+                "currency": existing.get("currency"),
+                "cache_reused": True,
+                "retrieved_at": existing.get("retrieved_at"),
+            }
+        )
+        return base
+    if offline:
+        base["limitations"] = ["offline mode: no external HTTP attempted; missing description remains visibly unavailable"]
+        return base
+    # Live provider acquisition attempts.
+    if http is None:
+        try:
+            from ..config import load_dotenv, sec_user_agent  # pylint: disable=import-outside-toplevel
+            from ..data.http import CachedHttpClient  # pylint: disable=import-outside-toplevel
+
+            load_dotenv()
+            cache_root = Path(cache_dir or ".cache/invest/peer_financials") / "http"
+            cache_root.mkdir(parents=True, exist_ok=True)
+            http = CachedHttpClient(cache_dir=cache_root, user_agent=sec_user_agent(), min_interval_seconds=0.15, timeout=60)
+        except Exception as exc:  # pylint: disable=broad-except
+            base.update({"status": "http_client_unavailable", "limitations": [f"{type(exc).__name__}: {exc}"]})
+            return base
+    calls_before = int(getattr(http, "external_calls", 0) or 0)
+    errors = []
+    profile = None
+    if ticker:
+        if fmp_client is None:
+            try:
+                from ..config import env  # pylint: disable=import-outside-toplevel
+                from ..data.providers import FmpClient  # pylint: disable=import-outside-toplevel
+
+                fmp_client = FmpClient(http, env("FMP_API_KEY"))
+            except Exception as exc:  # pylint: disable=broad-except
+                errors.append(f"fmp_client:{type(exc).__name__}:{exc}")
+        if fmp_client is not None:
+            try:
+                profile = fmp_client.profile(ticker)
+                provider = "FMP profile"
+                matched, reason = _profile_matches_candidate(candidate, profile)
+                if not matched:
+                    errors.append(f"fmp_profile_identity_mismatch:{reason}")
+                    profile = None
+            except Exception as exc:  # pylint: disable=broad-except
+                errors.append(f"fmp_profile:{type(exc).__name__}:{exc}")
+            # Resolve international/ambiguous tickers through the provider's symbol search,
+            # trying each name-matched listing until a supported profile is available.
+            if profile is None:
+                for resolved_symbol in _candidate_profile_symbols(candidate, fmp_client, errors):
+                    if resolved_symbol.upper() == str(ticker or "").upper():
+                        continue
+                    try:
+                        searched_profile = fmp_client.profile(resolved_symbol)
+                    except Exception as exc:  # pylint: disable=broad-except
+                        errors.append(f"fmp_search_profile:{resolved_symbol}:{type(exc).__name__}:{exc}")
+                        continue
+                    matched, reason = _profile_matches_candidate(candidate, searched_profile)
+                    if matched:
+                        profile = searched_profile
+                        provider = "FMP profile (search-resolved symbol)"
+                        ticker = resolved_symbol
+                        base["provider_exchange"] = searched_profile.get("exchange")
+                        base["listing_resolution"] = "provider_search_symbol_match"
+                        break
+                    errors.append(f"fmp_search_profile_identity_mismatch:{resolved_symbol}:{reason}")
+        if profile is None:
+            if finnhub_client is None:
+                try:
+                    from ..config import env  # pylint: disable=import-outside-toplevel
+                    from ..data.providers import FinnhubClient  # pylint: disable=import-outside-toplevel
+
+                    finnhub_client = FinnhubClient(http, env("FINNHUB_API_KEY"))
+                except Exception as exc:  # pylint: disable=broad-except
+                    errors.append(f"finnhub_client:{type(exc).__name__}:{exc}")
+            if finnhub_client is not None:
+                try:
+                    finnhub_profile = finnhub_client.profile2(ticker)
+                    matched, reason = _profile_matches_candidate(candidate, finnhub_profile)
+                    if not matched:
+                        errors.append(f"finnhub_profile_identity_mismatch:{reason}")
+                    else:
+                        profile = finnhub_profile
+                        provider = "Finnhub profile2"
+                except Exception as exc:  # pylint: disable=broad-except
+                    errors.append(f"finnhub_profile:{type(exc).__name__}:{exc}")
+    http_calls = max(0, int(getattr(http, "external_calls", 0) or 0) - calls_before)
+    base["http_calls"] = http_calls
+    if isinstance(profile, dict):
+        description = profile.get("description")
+        if provider == "Finnhub profile2" and not description:
+            # Finnhub profile2 has classification but no business description; use it for industry/country
+            # and record the missing-description cause rather than fabricating prose.
+            base["limitations"] = ["finnhub_profile_has_classification_but_no_business_description"]
+        fields = {
+            "ticker": ticker or profile.get("ticker") or profile.get("symbol"),
+            "name": profile.get("company_name") or profile.get("name"),
+            "description": description,
+            "industry": profile.get("industry"),
+            "sector": profile.get("sector"),
+            "country": profile.get("country"),
+            "exchange": profile.get("exchange"),
+            "website": profile.get("weburl") or profile.get("website"),
+            "cik": profile.get("cik") or identity.get("cik"),
+            "isin": profile.get("isin") or identity.get("isin"),
+            "market_cap": profile.get("market_cap") if isinstance(profile.get("market_cap"), (int, float)) else profile.get("market_capitalization_musd"),
+            "price": profile.get("price") if isinstance(profile.get("price"), (int, float)) else profile.get("current"),
+            "beta": profile.get("beta") if isinstance(profile.get("beta"), (int, float)) else None,
+            "currency": profile.get("currency"),
+            "provider": provider,
+            "source_url": profile.get("source_url"),
+            "retrieved_at": profile.get("retrieved_at"),
+            "analytical_cutoff": base["as_of"],
+            "evidence_locator": {"provider_endpoint": "profile", "symbol": ticker, "sha256": profile.get("sha256")},
+        }
+        base.update(fields)
+        if isinstance(description, str) and len(description.strip()) >= 40:
+            base.update({"status": "acquired", "evidence_locator": fields["evidence_locator"]})
+            library.setdefault("profiles", {})[key or str(ticker)] = {
+                **fields,
+                "canonical_issuer_key": key,
+                "cik": fields.get("cik"),
+                "isin": fields.get("isin"),
+                "retrieved_at": profile.get("retrieved_at"),
+            }
+            if ticker:
+                library["profiles"][str(ticker).upper()] = library["profiles"][key or str(ticker)]
+            save_peer_profile_library(library, cache_dir)
+        else:
+            base.update({"status": "classification_acquired_description_missing", "limitations": ["provider_returned_no_usable_business_description"]})
+    else:
+        base["limitations"] = ["provider_profile_unavailable:" + (errors[-1] if errors else "no_ticker")]
+        base["provider_errors"] = errors
+    return base
+
+
+def load_existing_analysis_package(candidate: dict, *, as_of: str, analyze_cache_root: str | Path = ".cache/invest/analyze") -> dict | None:
+    """Reuse a compatible frozen analysis financial package for the same canonical issuer."""
+    identity = resolve_peer_identity(candidate)
+    ticker = str(identity.get("ticker") or "").strip().lower()
+    if not ticker:
+        return None
+    root = Path(analyze_cache_root)
+    if not root.exists():
+        return None
+    stems = []
+    for value in (ticker, ticker.split(".")[0], ticker.replace(".", "-")):
+        if value and value not in stems:
+            stems.append(value)
+    for stem in stems:
+        path = root / stem / "analysis.json"
+        if not path.exists():
+            continue
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        doc = raw.get("results")[0] if isinstance(raw.get("results"), list) and raw.get("results") else raw
+        if not isinstance(doc, dict):
+            continue
+        doc_identity = doc.get("identity") if isinstance(doc.get("identity"), dict) else {}
+        name_match = bool(_name_tokens(identity.get("legal_name") or identity.get("name")) & _name_tokens(doc_identity.get("name") or doc_identity.get("company_name")))
+        ticker_match = str(doc_identity.get("ticker") or "").upper() == str(identity.get("ticker") or "").upper() or str(doc.get("ticker") or "").upper() == str(identity.get("ticker") or "").upper()
+        cik_match = bool(identity.get("cik") and doc_identity.get("cik") and str(identity["cik"]).lstrip("0") == str(doc_identity["cik"]).lstrip("0"))
+        if not (name_match or ticker_match or cik_match):
+            continue
+        doc_as_of = _as_date(doc.get("as_of"))
+        cutoff = _as_date(as_of)
+        if doc_as_of and cutoff and doc_as_of > cutoff:
+            continue  # point-in-time: do not transfer future-cutoff evidence into earlier analysis
+        package = doc.get("financial_package")
+        if not isinstance(package, dict):
+            continue
+        return {
+            "package": package,
+            "identity": doc_identity or identity,
+            "source": "existing_analysis_cache_reuse",
+            "source_path": str(path),
+            "source_as_of": doc_as_of,
+            "source_scope": "frozen_existing_analysis_package",
+            "compatible_cutoff": True,
+        }
+    return None
+
+
+def acquire_peer_financials(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
     candidate: dict,
     *,
     as_of: str | datetime,
@@ -998,7 +1436,24 @@ def acquire_peer_financials(
         package = None
         source = None
     if package is None:
-        if level >= 2 and acquire_fn is not None:
+        existing_analysis = load_existing_analysis_package(candidate, as_of=as_of_iso) if level >= 2 else None
+        if existing_analysis is not None:
+            package = copy.deepcopy(existing_analysis["package"])
+            source = existing_analysis["source"]
+            base.update(
+                {
+                    "status": "reused_existing_analysis_cache",
+                    "cache_status": "reused_existing_analysis_cache",
+                    "reused_from": {
+                        "source": existing_analysis["source"],
+                        "source_path": existing_analysis["source_path"],
+                        "source_as_of": existing_analysis["source_as_of"],
+                        "canonical_issuer_key": issuer_key,
+                    },
+                    "limitations": ["reused compatible financial package from existing analysis cache; normalized at requested cutoff"],
+                }
+            )
+        if package is None and level >= 2 and acquire_fn is not None:
             try:
                 acquired = acquire_fn(
                     {"ticker": identity.get("ticker"), "isin": identity.get("isin"), "cik": identity.get("cik"), "name": identity.get("legal_name") or identity.get("name")},
@@ -1030,6 +1485,41 @@ def acquire_peer_financials(
         market_data=candidate.get("market_data"),
         evidence_ids=candidate.get("discovery_evidence_ids"),
     )
+    capital_claims = {}
+    try:
+        capital_claims = assess_capital_claims({"identity": identity, "financial_package": package})
+    except Exception as exc:  # pylint: disable=broad-except
+        capital_claims = {"claims": {}, "equity_bridge": {"ready": False, "reason": f"claim_assessment_error:{type(exc).__name__}:{exc}"}, "unresolved_priority_claims": ["claim_assessment_error"]}
+    market_data = candidate.get("market_data") if isinstance(candidate.get("market_data"), dict) else {}
+    market_cap_m = market_data.get("market_cap")
+    if isinstance(market_cap_m, (int, float)) and market_cap_m > 1e9:
+        market_cap_m = float(market_cap_m) / 1_000_000.0
+    equity_bridge = capital_claims.get("equity_bridge") if isinstance(capital_claims.get("equity_bridge"), dict) else {}
+    components = equity_bridge.get("components") if isinstance(equity_bridge.get("components"), dict) else {}
+    enterprise_value_m = None
+    if isinstance(market_cap_m, (int, float)) and market_cap_m > 0 and equity_bridge.get("ready") is True:
+        enterprise_value_m = (
+            float(market_cap_m)
+            + float(components.get("financial_debt_deduction_m") or 0.0)
+            + float(components.get("minority_interest_deduction_m") or 0.0)
+            + float(components.get("preferred_stock_deduction_m") or 0.0)
+            + float(components.get("lease_liability_deduction_m") or 0.0)
+            - float(components.get("cash_and_investments_addition_m") or components.get("cash_addition_m") or 0.0)
+            - float(components.get("short_term_investments_addition_m") or 0.0)
+        )
+    if isinstance(metrics, dict):
+        metrics.update(
+            {
+                "market_cap_m": float(market_cap_m) if isinstance(market_cap_m, (int, float)) else None,
+                "enterprise_value_m": enterprise_value_m,
+                "enterprise_value_verified": bool(enterprise_value_m is not None and equity_bridge.get("ready") is True),
+                "capital_bridge_ready": bool(equity_bridge.get("ready") is True),
+                "capital_claims": capital_claims,
+                "valuation_currency": market_data.get("currency") or identity.get("valuation_currency") or identity.get("reporting_currency"),
+                "reporting_currency": normalized.get("reporting_currency"),
+                "period_end": normalized.get("latest_period_end"),
+            }
+        )
     if store is not None and source != "cross_company_cache_reuse":
         fingerprint = hashlib.sha256(json.dumps(package, sort_keys=True, default=str).encode("utf-8")).hexdigest()
         record = store.put(
@@ -1050,10 +1540,15 @@ def acquire_peer_financials(
         base["cache_status"] = "disabled"
     base.update(
         {
-            "status": "reused" if base.get("cache_status") == "reused_existing_version" and normalized.get("available") else "normalized" if normalized.get("available") else "qualitative_peer_only",
+            "status": "reused"
+            if base.get("cache_status") in {"reused_existing_version", "reused_existing_analysis_cache"} and normalized.get("available")
+            else "normalized"
+            if normalized.get("available")
+            else "qualitative_peer_only",
             "financial_package": package,
             "normalized": normalized,
             "metrics": metrics,
+            "capital_claims": capital_claims,
             "source": source,
             "limitations": sorted(set([*base.get("limitations", []), *normalized.get("limitations", [])])),
             "preserved_as_qualitative_peer": not normalized.get("available"),

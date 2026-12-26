@@ -139,7 +139,7 @@ def _matches_keywords(text: str, keywords: tuple[str, ...]) -> bool:
     return any(re.search(r"(?<![a-z0-9])" + re.escape(keyword.lower()) + r"(?![a-z0-9])", lowered) for keyword in keywords)
 
 
-def _archetypes(document: dict, text: str) -> list[str]:
+def _archetypes(document: dict, text: str) -> list[str]:  # pylint: disable=too-many-branches
     profile = document.get("profile") or {}
     explicit = []
     explicit_texts = []
@@ -179,6 +179,23 @@ def _archetypes(document: dict, text: str) -> list[str]:
         for name, keywords in _ARCHETYPE_KEYWORDS.items():
             if _matches_keywords(" ".join(segment_labels), keywords) and name not in explicit:
                 inferred.append(name)
+    # Deterministic archetype inference from canonical financial statement fields when
+    # classification/descriptions are absent (e.g. acquisition-only international documents).
+    actual_keys = set()
+    for source in ((profile.get("actuals") or {}), (((document.get("financial_package") or {}).get("company_inputs") or {}).get("actuals") or {})):
+        if isinstance(source, dict):
+            actual_keys.update(str(key).lower() for key in source)
+    if not explicit and not inferred:
+        if any(key in actual_keys for key in ("customer_deposits", "loans_and_advances_to_customers", "net_interest_margin", "cet1", "deposits")):
+            inferred.append("bank")
+        elif any(key in actual_keys for key in ("ffo", "affo", "same_store_noi", "occupancy")):
+            inferred.append("reit")
+        elif any(key in actual_keys for key in ("available_seat_miles", "load_factor", "passenger_yield", "rasm", "casm")):
+            inferred.append("airline")
+        elif any(key in actual_keys for key in ("arr", "rpo", "subscription_revenue")):
+            inferred.append("software")
+        elif any(key in actual_keys for key in ("production", "proved_reserves", "refining_throughput")):
+            inferred.append("integrated_energy")
     combined = []
     for name in [*explicit, *inferred]:
         if name not in combined:

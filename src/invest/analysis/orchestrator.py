@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 import tempfile
 import urllib.parse
@@ -20,7 +21,7 @@ from ..artifacts import iso_utc
 from ..cases.stock_valuation import GENERIC_SCENARIOS, _country_exposure, _fallback_assumptions
 from ..company.ai import OpenAIClient
 from ..config import env, fixtures_dir, load_dotenv, sec_user_agent
-from ..data.http import CachedHttpClient
+from ..data.http import CachedHttpClient, offline_mode_requested
 from ..data.market_reference import MarketReference
 from ..data.sec import SecEdgarClient
 from ..dependencies.cold_start import resolve_unseen_company
@@ -2285,7 +2286,31 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             "guidance_reconciliation": guidance_reconciliation,
             "cost_of_capital": cost_cap,
         }
-        peer_economic_intelligence = run_peer_intelligence(peer_document_view, config={"offline": True, "financial_level": 3})
+        peer_offline = offline_mode_requested()
+        depth_config = {
+            "quick": {"financial_level": 2, "max_candidates": 6, "business_acquisition_limit": 2, "financial_acquisition_limit": 6},
+            "standard": {"financial_level": 3, "max_candidates": 10, "business_acquisition_limit": 4, "financial_acquisition_limit": 4},
+            "deep": {"financial_level": 4, "max_candidates": 15, "business_acquisition_limit": 8, "financial_acquisition_limit": 6},
+        }[depth]
+        peer_config = {
+            **depth_config,
+            "offline": peer_offline,
+            "acquire_missing": not peer_offline,
+        }
+        peer_cache = Path(os.environ.get("INVEST_PEER_CACHE_DIR", ".cache/invest/peer_financials"))
+        peer_acquire_fn = None
+        if not peer_offline:
+            from .financial_acquisition import acquire_financials  # pylint: disable=import-outside-toplevel
+
+            peer_acquire_fn = acquire_financials
+        peer_ai_client = ai_client if (depth == "deep" and not peer_offline) else None
+        peer_economic_intelligence = run_peer_intelligence(
+            peer_document_view,
+            config=peer_config,
+            ai_client=peer_ai_client,
+            cache_dir=peer_cache,
+            acquire_fn=peer_acquire_fn,
+        )
         ai_validation["peer_forecast_challenge"] = peer_economic_intelligence.get("forecast_challenge")
     except Exception as exc:  # pylint: disable=broad-except
         peer_economic_intelligence = {"available": False, "error": f"{type(exc).__name__}: {exc}", "limitations": ["peer intelligence integration failed without altering the standalone analysis"]}

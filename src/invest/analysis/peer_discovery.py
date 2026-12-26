@@ -1,10 +1,12 @@
 """Economic peer discovery, identity/business verification, similarity and purpose-separated baskets.
 
+
 Builds on the existing ``analysis.peers`` discovery and similarity services. Candidate proposals
 from filings, existing evidence, providers and AI remain hypotheses until identity and business
 verification. Valuation multiples are never inputs to similarity or basket selection; eligibility
 is assessed independently for each analytical purpose.
 """
+# pylint: disable=too-many-lines
 
 from __future__ import annotations
 
@@ -53,12 +55,109 @@ DEFAULT_DIMENSION_WEIGHTS = {
     "commodity_exposure": 0.5,
     "risk_factor_overlap": 0.5,
     "industry_value_chain_support": 0.5,
+    "brand_pricing_power": 0.6,
+    "specific_product_overlap": 1.0,
 }
+_GENERIC_OVERLAP_TOKENS = {
+    "company",
+    "companies",
+    "business",
+    "businesses",
+    "products",
+    "product",
+    "services",
+    "service",
+    "market",
+    "markets",
+    "global",
+    "international",
+    "worldwide",
+    "leading",
+    "provider",
+    "providers",
+    "customer",
+    "customers",
+    "consumer",
+    "consumers",
+    "brand",
+    "brands",
+    "luxury",
+    "premium",
+    "performance",
+    "manufacturing",
+    "manufacturer",
+    "manufacturers",
+    "operating",
+    "operations",
+    "financial",
+    "commercial",
+    "portfolio",
+    "offering",
+    "offerings",
+    "solutions",
+    "platform",
+}
+_BRAND_TOKENS = {"luxury", "prestige", "prestigious", "exclusive", "scarcity", "heritage", "haute", "couture", "premium", "iconic"}
+_PRICE_TIERS = {
+    "ultra_luxury": ("ultra-luxury", "ultra luxury", "haute couture", "hypercar", "exclusive luxury"),
+    "luxury": ("luxury", "prestige", "prestigious", "exclusive", "premium"),
+    "performance": ("performance", "sports car", "racing", "supercar"),
+    "mass_market": ("mass-market", "mass market", "economy", "budget", "low-cost", "entry-level"),
+}
+_CUSTOMER_GROUPS = {
+    "affluent_discretionary": ("luxury", "affluent", "high-net-worth", "discretionary", "prestige"),
+    "enterprise_business": ("enterprise", "business customers", "corporate", "commercial customers", "smb"),
+    "mass_consumer": ("consumers", "retail customers", "mass market", "households"),
+    "government": ("government", "public sector", "municipal"),
+    "passenger_traveler": ("passenger", "travelers", "air travel"),
+    "industrial_customer": ("industrial customers", "manufacturers", "utilities", "semiconductor manufacturers"),
+}
+_PRODUCT_CATEGORIES = {
+    "automotive": ("automobile", "automobiles", "automotive", "car", "cars", "vehicle", "vehicles", "motorcycle", "motorcycles", "supercar", "sports car", "suv", "truck"),
+    "luxury_goods": (
+        "leather goods",
+        "handbags",
+        "handbag",
+        "fashion",
+        "apparel",
+        "jewelry",
+        "jewellery",
+        "watches",
+        "watchmaking",
+        "perfumery",
+        "perfume",
+        "silk",
+        "ready-to-wear",
+        "haute couture",
+        "wines",
+        "cosmetics",
+    ),
+    "software": ("software", "saas", "application", "applications", "cloud platform", "software platform"),
+    "streaming_video": ("streaming", "streaming service", "subscription video", "video content", "television series", "streaming entertainment"),
+    "semiconductor": ("semiconductor", "semiconductors", "wafer", "wafers", "lithography", "foundry", "chip", "chips"),
+    "airline": ("airline", "airlines", "air travel", "air transportation", "scheduled air", "air carrier", "network carrier", "low-cost carrier", "ultra low-cost", "passenger airline", "aircraft"),
+    "energy": ("oil", "natural gas", "crude oil", "refining", "refinery", "upstream", "downstream", "petroleum"),
+    "banking": ("bank", "banking", "deposits", "loans", "lending", "commercial bank"),
+    "reit": ("real estate investment trust", "reit", "net lease", "net-lease", "commercial properties", "commercial property"),
+}
+
+_CHARACTERISTIC_KEYWORDS = {
+    "recurring_revenue": ("subscription", "recurring", "renewal", "installed base", "long-term lease", "net lease", "rent"),
+    "advertising_exposure": ("advertising", "ad-supported"),
+    "commodity_exposure": ("commodity", "crude", "oil price", "natural gas", "fuel"),
+    "cyclicality": ("cyclical", "economic cycle", "semiconductor cycle", "macroeconomic"),
+    "brand_pricing_power": ("luxury", "prestige", "pricing power", "scarcity", "exclusive", "heritage", "brand"),
+    "regulatory_environment": ("regulated", "regulation", "regulatory", "compliance", "bank capital"),
+    "geographic_exposure": ("international", "global", "north america", "europe", "asia", "china"),
+    "capital_intensity": ("capital intensive", "manufacturing", "fabrication", "fleet", "property", "equipment", "capex"),
+    "content_investment": ("content", "film", "series", "production", "licensing"),
+}
+
 ARCHETYPE_DIMENSION_OVERRIDES = {
     "bank": {"revenue_model_similarity": 1.5, "regulatory_exposure": 1.2, "leverage": 0.8, "asset_capital_intensity": 0.0, "gross_margin": 0.0, "operating_margin": 0.6, "commodity_exposure": 0.0},
     "reit": {"asset_capital_intensity": 1.2, "leverage": 0.9, "recurring_revenue": 1.1, "gross_margin": 0.0, "commodity_exposure": 0.0},
     "bank_like": {"leverage": 0.4},
-    "luxury": {"product_overlap": 1.2, "customer_overlap": 1.0, "gross_margin": 1.0, "operating_margin": 0.7, "asset_capital_intensity": 0.6},
+    "luxury": {"product_overlap": 1.2, "customer_overlap": 1.0, "gross_margin": 1.0, "operating_margin": 0.7, "asset_capital_intensity": 0.6, "brand_pricing_power": 1.2},
     "airline": {"asset_capital_intensity": 1.2, "leverage": 0.9, "cyclicality": 0.8, "commodity_exposure": 0.8},
     "semiconductor_foundry": {"asset_capital_intensity": 1.4, "cyclicality": 0.8, "geographic_exposure": 0.6, "gross_margin": 0.9},
     "semiconductor_equipment": {"asset_capital_intensity": 0.9, "cyclicality": 0.8, "gross_margin": 0.8},
@@ -66,8 +165,8 @@ ARCHETYPE_DIMENSION_OVERRIDES = {
     "streaming": {"recurring_revenue": 1.1, "customer_overlap": 1.0, "revenue_model_similarity": 1.3, "asset_capital_intensity": 0.5},
 }
 SIMILARITY_THRESHOLDS = {
-    "direct_competitors": {"score": 0.25, "coverage": 0.30},
-    "economic_comparables": {"score": 0.28, "coverage": 0.30},
+    "direct_competitors": {"score": 0.05, "coverage": 0.10},
+    "economic_comparables": {"score": 0.25, "coverage": 0.25},
     "segment_peers": {"score": 0.0, "coverage": 0.0},
     "relative_valuation_comparables": {"score": 0.28, "coverage": 0.30},
     "cost_of_capital_peers": {"score": 0.25, "coverage": 0.25},
@@ -237,7 +336,7 @@ def propose_peer_candidates_ai(ai_client, *, company_id: str, economic_profile: 
             role=f"peer_discovery:{company_id}",
             system=system,
             user=user,
-            max_output_tokens=1400,
+            max_output_tokens=2600,
             stage=stage,
             ticker=company_id,
             prompt_version="peer_discovery_v1",
@@ -341,7 +440,9 @@ def verify_peer_business(candidate: dict) -> dict:
     profile = row.get("profile") if isinstance(row.get("profile"), dict) else {}
     business_text = " ".join([description, str(row.get("business_model") or ""), str(profile.get("description") or "")])
     sources = row.get("discovery_sources") or ([row.get("discovery_source")] if row.get("discovery_source") else [])
-    only_ai_or_disclosure = bool(sources) and all(source in {"ai_proposed_candidate_hypothesis", "issuer_filing_competitor_disclosure"} for source in sources)
+    description_source = row.get("description_source") if isinstance(row.get("description_source"), dict) else {}
+    independent_profile = bool(description_source.get("provider") and str(description_source.get("provider")).lower() not in {"candidate_evidence", "ai_proposed_candidate_hypothesis"})
+    only_ai_or_disclosure = bool(sources) and all(source in {"ai_proposed_candidate_hypothesis", "issuer_filing_competitor_disclosure"} for source in sources) and not independent_profile
     old_similarity = row.get("similarity") if isinstance(row.get("similarity"), dict) else {}
     old_description_evidence = isinstance(old_similarity.get("description_token_overlap"), (int, float)) and float(old_similarity.get("description_token_overlap") or 0.0) >= 0.04
     has_substance = (
@@ -411,7 +512,38 @@ def _configured_weights(archetypes: list[str], override: dict | None = None) -> 
     return weights
 
 
-def assess_peer_similarity(  # pylint: disable=too-many-statements
+def _specific_tokens(text: str) -> set[str]:
+    return {token for token in _tokens(text) if token not in _GENERIC_OVERLAP_TOKENS}
+
+
+def _specific_overlap_raw(subject_text: str, candidate_text: str) -> float | None:
+    left, right = _specific_tokens(subject_text), _specific_tokens(candidate_text)
+    if not left or not right:
+        return None
+    return _overlap_ratio(left, right)
+
+
+def _product_categories(text: str) -> set[str]:
+    lowered = str(text or "").lower()
+    return {name for name, needles in _PRODUCT_CATEGORIES.items() if any(needle in lowered for needle in needles)}
+
+
+def _price_tiers(text: str) -> set[str]:
+    lowered = str(text or "").lower()
+    return {name for name, needles in _PRICE_TIERS.items() if any(needle in lowered for needle in needles)}
+
+
+def _customer_groups_from_text(text: str) -> set[str]:
+    lowered = str(text or "").lower()
+    return {name for name, needles in _CUSTOMER_GROUPS.items() if any(needle in lowered for needle in needles)}
+
+
+def _infer_binary_characteristics(text: str) -> set[str]:
+    lowered = str(text or "").lower()
+    return {name for name, needles in _CHARACTERISTIC_KEYWORDS.items() if any(needle in lowered for needle in needles)}
+
+
+def assess_peer_similarity(  # pylint: disable=too-many-statements,too-many-locals
     subject: dict, candidate: dict, *, weights: dict | None = None, config: dict | None = None
 ) -> dict:
     """Business-model-aware similarity with explicit missing/internal differences and coverage.
@@ -454,7 +586,18 @@ def assess_peer_similarity(  # pylint: disable=too-many-statements
     )
     subject_customers = _profile_characteristic(subject, "customer_types") or subject.get("customers") or subject.get("end_markets")
     candidate_customers = candidate.get("customer_types") or candidate.get("customers") or _profile_characteristic(candidate_profile, "customer_types") or candidate.get("end_markets")
-    values["customer_overlap"] = _binary_similarity(subject_customers, candidate_customers)
+    customer_overlap = _binary_similarity(subject_customers, candidate_customers)
+    if customer_overlap is None:
+        customer_overlap = _overlap_ratio(_customer_groups_from_text(subject_text), _customer_groups_from_text(candidate_text))
+    values["customer_overlap"] = customer_overlap
+    subject_categories, candidate_categories = _product_categories(subject_text), _product_categories(candidate_text)
+    raw_specific_overlap = _specific_overlap_raw(subject_text, candidate_text)
+    if subject_categories and candidate_categories:
+        values["specific_product_overlap"] = 1.0 if subject_categories & candidate_categories else 0.0
+    else:
+        values["specific_product_overlap"] = raw_specific_overlap
+    subject_tiers, candidate_tiers = _price_tiers(subject_text), _price_tiers(candidate_text)
+    values["price_segment_overlap"] = (1.0 if subject_tiers & candidate_tiers else 0.0) if subject_tiers and candidate_tiers else (None if not subject_tiers else 0.0)
     subject_models = set(subject.get("revenue_model_signals") or _revenue_model_signals(subject_text))
     candidate_models = set(candidate.get("revenue_model_signals") or _revenue_model_signals(candidate_text))
     revenue_model_overlap = _overlap_ratio(subject_models, candidate_models) if subject_models and candidate_models else None
@@ -512,14 +655,21 @@ def assess_peer_similarity(  # pylint: disable=too-many-statements
             values[dimension] = None if dimension == "leverage" and "bank" in archetypes else _numeric_similarity(left, right, tolerance)
         else:
             values[dimension] = _numeric_similarity(left, right, tolerance)
+    subject_inferred = _infer_binary_characteristics(subject_text) | _infer_binary_characteristics(
+        " ".join(str(v.get("value")) for v in (subject.get("characteristics") or {}).values() if isinstance(v, dict) and v.get("value") not in (None, []))
+    )
+    candidate_inferred = _infer_binary_characteristics(candidate_text)
     for dimension, keys in (
         ("recurring_revenue", ("recurring_revenue",)),
         ("geographic_exposure", ("geographic_exposure",)),
         ("cyclicality", ("cyclicality",)),
-        ("regulatory_exposure", ("regulatory_environment",)),
+        ("regulatory_exposure", ("regulatory_exposure", "regulatory_environment")),
         ("commodity_exposure", ("commodity_exposure",)),
+        ("brand_pricing_power", ("brand_pricing_power",)),
     ):
-        values[dimension] = _binary_similarity(_profile_characteristic(subject, keys[0]) or subject.get(keys[0]), candidate.get(keys[0]) or _profile_characteristic(candidate_profile, keys[0]))
+        left = _profile_characteristic(subject, keys[0]) or subject.get(keys[0]) or (keys[1] if len(keys) > 1 and _profile_characteristic(subject, keys[1]) else None) or (keys[0] in subject_inferred)
+        right = candidate.get(keys[0]) or _profile_characteristic(candidate_profile, keys[0]) or (keys[0] in candidate_inferred)
+        values[dimension] = _binary_similarity(left, right)
     if isinstance(provided_similarity.get("size_similarity"), (int, float)):
         values["size_maturity"] = float(provided_similarity["size_similarity"])
     else:
@@ -565,7 +715,9 @@ def assess_peer_similarity(  # pylint: disable=too-many-statements
         "confidence": confidence,
         "evidence_quality": evidence_quality,
         "comparable_dimensions_observed": comparable_observed,
-        "dimensions": {dim: (round(float(value), 6) if value is not None else None) for dim, value in values.items()},
+        "dimensions": {dim: (round(float(value), 6) if isinstance(value, (int, float)) else value) for dim, value in values.items()},
+        "specific_product_categories": {"subject": sorted(subject_categories), "candidate": sorted(candidate_categories)},
+        "price_segments": {"subject": sorted(subject_tiers), "candidate": sorted(candidate_tiers)},
         "weights": {dim: effective_weights.get(dim, 0.0) for dim in values},
         "observed_dimensions": sorted(observed),
         "missing_dimensions": missing,
@@ -574,6 +726,11 @@ def assess_peer_similarity(  # pylint: disable=too-many-statements
         "material_differences": material_differences,
         "missing_evidence_penalised": True,
         "valuation_multiples_used": False,
+        "description_token_overlap": raw_description_overlap,
+        "industry_match": provided_similarity.get("industry_match"),
+        "sector_match": provided_similarity.get("sector_match"),
+        "sic_exact": provided_similarity.get("sic_exact"),
+        "size_similarity": provided_similarity.get("size_similarity"),
         "circular_valuation_selection_prohibited": True,
     }
 
@@ -631,7 +788,15 @@ def classify_peer_baskets_full(  # pylint: disable=too-many-statements
             float(dims.get("product_overlap") or 0.0),
             float(dims.get("revenue_model_similarity") or 0.0),
             float(dims.get("industry_value_chain_support") or 0.0),
+            float(dims.get("brand_pricing_power") or 0.0),
+            float(dims.get("specific_product_overlap") or 0.0),
         )
+        specific_product = float(dims.get("specific_product_overlap") or 0.0)
+        price_overlap = dims.get("price_segment_overlap")
+        explicit_direct = bool(row.get("direct_competitor_evidence") or row.get("direct_product_overlap") is True)
+        subject_price_segments = (similarity.get("price_segments") or {}).get("subject") or []
+        price_ok = row.get("price_segment_matches_subject") is True or ((bool(subject_price_segments) and price_overlap is not None and price_overlap >= 0.5) or not subject_price_segments)
+        direct_ok = identity_verified and business_verified and (explicit_direct or (specific_product >= 0.06 and price_ok)) and score >= thresholds["direct_competitors"]["score"]
         _record_basket_decision(
             accepted,
             rejected,
@@ -639,10 +804,13 @@ def classify_peer_baskets_full(  # pylint: disable=too-many-statements
             baskets,
             row,
             "direct_competitors",
-            identity_verified and business_verified and core_overlap >= 0.35 and score >= thresholds["direct_competitors"]["score"],
-            "verified direct product/customer/revenue-model overlap from independent business evidence"
-            if identity_verified and business_verified and core_overlap >= 0.35 and score >= thresholds["direct_competitors"]["score"]
-            else "requires verified issuer + independently verified business + direct product/revenue-model overlap; segment overlap alone is classified at segment level",
+            direct_ok,
+            "verified direct product/customer/price-segment overlap from independent business evidence"
+            if direct_ok
+            else (
+                "requires verified issuer + independently verified business + affirmative specific product AND relevant "
+                "price-segment/customer overlap; generic brand, manufacturing or broad consumer exposure is insufficient"
+            ),
         )
         econ_ok = (
             identity_verified
