@@ -166,10 +166,29 @@ def acquire_cached_operating_evidence(
     window_chars: int = 1300,
 ) -> dict:
     """Return evidence records mined from cached annual/interim filings for operating KPIs."""
-    cutoff = _date_prefix(as_of) or str(as_of)[:10]
+    from .cutoffs import resolve_analytical_cutoff
+
+    cutoff_resolution = resolve_analytical_cutoff(as_of=as_of)
+    if not cutoff_resolution.ok:
+        return {
+            "evidence": [],
+            "diagnostics": {
+                "cache_found": False,
+                "documents_used": 0,
+                "records": 0,
+                "cutoff_resolution": cutoff_resolution.as_dict(),
+            },
+            "limitations": [f"{cutoff_resolution.status}: no historical operating evidence is acquired without an explicit valid cutoff"],
+            "refusal": cutoff_resolution.refusal,
+        }
+    cutoff = cutoff_resolution.cutoff_date.isoformat()
     cache_root = Path(cache_dir)
     if not cache_root.exists():
-        return {"evidence": [], "diagnostics": {"cache_found": False, "documents_used": 0, "records": 0}, "limitations": ["per-ticker filing cache not present"]}
+        return {
+            "evidence": [],
+            "diagnostics": {"cache_found": False, "documents_used": 0, "records": 0, "cutoff_resolution": cutoff_resolution.as_dict()},
+            "limitations": ["per-ticker filing cache not present"],
+        }
     index = _cache_url_index(cache_root)
     identity = document.get("identity") or {}
     ticker_id = str(ticker or identity.get("ticker") or document.get("ticker") or "").lower()
@@ -248,6 +267,7 @@ def acquire_cached_operating_evidence(
             "documents_used": len(used_urls),
             "records": len(records),
             "as_of": cutoff,
+            "cutoff_resolution": cutoff_resolution.as_dict(),
         },
         "limitations": limitations,
     }

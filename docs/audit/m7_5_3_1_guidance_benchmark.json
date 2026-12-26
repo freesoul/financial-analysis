@@ -1,0 +1,3256 @@
+{
+  "schema": "m7_5_3_1_guidance_benchmark_v1",
+  "execution_mode": "VALIDATE on complete cached primary documents; 0 AI; 0 external calls",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "labels_file": "docs/audit/m7_5_3_1_full_document_guidance_labels.json",
+  "labels_frozen_before_evaluation": true,
+  "labels_origin": "Independently authored from complete primary documents; extractor output not used as ground truth.",
+  "aggregate": {
+    "documents": 6,
+    "issuers": 6,
+    "foreign_issuers": [
+      "ASML",
+      "SAP",
+      "TSM"
+    ],
+    "documents_without_guidance": [
+      "TSM"
+    ],
+    "expected_commitments": 44,
+    "predicted_commitments": 45,
+    "detection": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "true_positives": 44,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "duplicates": 1,
+      "precision_including_duplicates": 0.9778
+    },
+    "commitment_level": {
+      "precision": 0.9778,
+      "recall": 1.0,
+      "true_positives": 44,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "duplicates": 1,
+      "precision_excluding_duplicates": 1.0
+    },
+    "fully_correct": {
+      "precision": 0.9556,
+      "recall": 0.9773,
+      "true_positives": 43,
+      "false_negatives": 1
+    },
+    "numeric_accuracy": 0.9773,
+    "unit_accuracy": 1.0,
+    "currency_accuracy": 1.0,
+    "fiscal_period_accuracy": 1.0,
+    "accounting_basis_accuracy": 1.0,
+    "fx_basis_accuracy": 1.0,
+    "duplicate_predictions": 1,
+    "false_positives_per_document": [
+      {
+        "id": "FD-001",
+        "ticker": "ADBE",
+        "title": "Adobe Q4 FY2025 earnings release",
+        "expected": 19,
+        "predicted": 19,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 19
+      },
+      {
+        "id": "FD-002",
+        "ticker": "ASML",
+        "title": "ASML Q3 2026 results release",
+        "expected": 4,
+        "predicted": 4,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 4
+      },
+      {
+        "id": "FD-003",
+        "ticker": "SAP",
+        "title": "SAP Q3 2026 Quarterly Statement",
+        "expected": 5,
+        "predicted": 5,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 5
+      },
+      {
+        "id": "FD-004",
+        "ticker": "O",
+        "title": "Realty Income Q3 2026 earnings release",
+        "expected": 9,
+        "predicted": 9,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 9
+      },
+      {
+        "id": "FD-005",
+        "ticker": "DAL",
+        "title": "Delta Air Lines Q3 2026 earnings release",
+        "expected": 7,
+        "predicted": 8,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 1,
+        "fully_correct": 6
+      },
+      {
+        "id": "FD-006",
+        "ticker": "TSM",
+        "title": "TSMC September 2026 revenue report (no forward guidance)",
+        "expected": 0,
+        "predicted": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 0
+      }
+    ],
+    "false_negatives_total": 0
+  },
+  "documents": [
+    {
+      "id": "FD-001",
+      "ticker": "ADBE",
+      "issuer": "Adobe Inc.",
+      "title": "Adobe Q4 FY2025 earnings release",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796343/000079634325000135/adbeex991q425.htm",
+      "published": "2025-12-10",
+      "form": "8-K",
+      "disclosure_count": 1,
+      "disclosure_text_chars": 2225,
+      "metrics": {
+        "expected_commitment_count": 19,
+        "predicted_commitment_count": 19,
+        "detection": {
+          "true_positives": 19,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "commitment_level": {
+          "true_positives": 19,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "fully_correct": {
+          "true_positives": 19,
+          "false_negatives": 0
+        },
+        "numeric_accuracy": {
+          "correct": 19,
+          "denominator": 19
+        },
+        "currency_unit_accuracy": {
+          "unit_correct": 19,
+          "currency_correct": 19,
+          "denominator": 19
+        },
+        "fiscal_period_accuracy": {
+          "correct": 19,
+          "denominator": 19
+        },
+        "accounting_basis_accuracy": {
+          "correct": 19,
+          "denominator": 19
+        },
+        "fx_basis_accuracy": {
+          "correct": 19,
+          "denominator": 19
+        },
+        "false_positive_items": [],
+        "duplicate_prediction_items": [],
+        "false_negative_items": [],
+        "matched_items": [
+          {
+            "expected": {
+              "metric": "revenue",
+              "period": "FY2026",
+              "low": 25900.0,
+              "high": 26100.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "revenue",
+              "period": "FY2026",
+              "low": 25900.0,
+              "high": 26100.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Total revenue $25.90 billion to $26.10 billion.",
+              "commitment_id": "revenue:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "subscription_revenue",
+              "period": "FY2026",
+              "low": 7350.0,
+              "high": 7400.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "subscription_revenue",
+              "period": "FY2026",
+              "low": 7350.0,
+              "high": 7400.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Business Professionals & Consumers subscription revenue $7.35 billion to $7.40 billion.",
+              "commitment_id": "subscription_revenue:FY2026:business_professionals_consumers"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "subscription_revenue",
+              "period": "FY2026",
+              "low": 17750.0,
+              "high": 17900.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "subscription_revenue",
+              "period": "FY2026",
+              "low": 17750.0,
+              "high": 17900.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Creative & Marketing Professionals subscription revenue $17.75 billion to $17.90 billion.",
+              "commitment_id": "subscription_revenue:FY2026:creative_marketing_professionals"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "arr_growth",
+              "period": "FY2026",
+              "low": 0.102,
+              "high": 0.102,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "arr_growth",
+              "period": "FY2026",
+              "low": 0.102,
+              "high": 0.102,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "growth_reported",
+              "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Total Adobe ending ARR growth 10.2% year over year.",
+              "commitment_id": "arr_growth:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 17.9,
+              "high": 18.1,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 17.9,
+              "high": 18.1,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "GAAP: $17.90 to $18.10.",
+              "commitment_id": "eps:FY2026:reported"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 23.3,
+              "high": 23.5,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "non_gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 23.3,
+              "high": 23.5,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+              "commitment_id": "eps:FY2026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "revenue",
+              "period": "Q12026",
+              "low": 6250.0,
+              "high": 6300.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "revenue",
+              "period": "Q12026",
+              "low": 6250.0,
+              "high": 6300.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "The following table summarizes Adobe’s first quarter FY2026 targets 2 : Total revenue $6.25 billion to $6.30 billion.",
+              "commitment_id": "revenue:Q12026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "subscription_revenue",
+              "period": "Q12026",
+              "low": 1740.0,
+              "high": 1760.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "subscription_revenue",
+              "period": "Q12026",
+              "low": 1740.0,
+              "high": 1760.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "The following table summarizes Adobe’s first quarter FY2026 targets 2 : Business Professionals & Consumers subscription revenue $1.74 billion to $1.76 billion.",
+              "commitment_id": "subscription_revenue:Q12026:business_professionals_consumers"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "subscription_revenue",
+              "period": "Q12026",
+              "low": 4300.0,
+              "high": 4330.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "subscription_revenue",
+              "period": "Q12026",
+              "low": 4300.0,
+              "high": 4330.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "The following table summarizes Adobe’s first quarter FY2026 targets 2 : Creative & Marketing Professionals subscription revenue $4.30 billion to $4.33 billion.",
+              "commitment_id": "subscription_revenue:Q12026:creative_marketing_professionals"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "eps",
+              "period": "Q12026",
+              "low": 4.55,
+              "high": 4.6,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "Q12026",
+              "low": 4.55,
+              "high": 4.6,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "GAAP: $4.55 to $4.60.",
+              "commitment_id": "eps:Q12026:reported"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "eps",
+              "period": "Q12026",
+              "low": 5.85,
+              "high": 5.9,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "non_gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "Q12026",
+              "low": 5.85,
+              "high": 5.9,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+              "commitment_id": "eps:Q12026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "operating_margin",
+              "period": "FY2026",
+              "low": 0.45,
+              "high": 0.45,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "non_gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "operating_margin",
+              "period": "FY2026",
+              "low": 0.45,
+              "high": 0.45,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+              "commitment_id": "operating_margin:FY2026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "tax_rate",
+              "period": "FY2026",
+              "low": 0.205,
+              "high": 0.205,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "tax_rate",
+              "period": "FY2026",
+              "low": 0.205,
+              "high": 0.205,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+              "commitment_id": "tax_rate:FY2026:reported"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "tax_rate",
+              "period": "FY2026",
+              "low": 0.18,
+              "high": 0.18,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "non_gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "tax_rate",
+              "period": "FY2026",
+              "low": 0.18,
+              "high": 0.18,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+              "commitment_id": "tax_rate:FY2026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "diluted_share_count",
+              "period": "FY2026",
+              "low": 403.0,
+              "high": 403.0,
+              "unit": "m",
+              "currency": null,
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "diluted_share_count",
+              "period": "FY2026",
+              "low": 403.0,
+              "high": 403.0,
+              "unit": "m",
+              "currency": null,
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+              "commitment_id": "diluted_share_count:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "operating_margin",
+              "period": "Q12026",
+              "low": 0.47,
+              "high": 0.47,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "non_gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "operating_margin",
+              "period": "Q12026",
+              "low": 0.47,
+              "high": 0.47,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+              "commitment_id": "operating_margin:Q12026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "tax_rate",
+              "period": "Q12026",
+              "low": 0.215,
+              "high": 0.215,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "tax_rate",
+              "period": "Q12026",
+              "low": 0.215,
+              "high": 0.215,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+              "commitment_id": "tax_rate:Q12026:reported"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "tax_rate",
+              "period": "Q12026",
+              "low": 0.18,
+              "high": 0.18,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "non_gaap",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "tax_rate",
+              "period": "Q12026",
+              "low": 0.18,
+              "high": 0.18,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+              "commitment_id": "tax_rate:Q12026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "diluted_share_count",
+              "period": "Q12026",
+              "low": 411.0,
+              "high": 411.0,
+              "unit": "m",
+              "currency": null,
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "diluted_share_count",
+              "period": "Q12026",
+              "low": 411.00000000000006,
+              "high": 411.00000000000006,
+              "unit": "m",
+              "currency": null,
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+              "commitment_id": "diluted_share_count:Q12026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          }
+        ],
+        "duplicates_within_expected": 0
+      },
+      "predicted_commitments": [
+        {
+          "metric": "arr_growth",
+          "period": "FY2026",
+          "low": 0.102,
+          "high": 0.102,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "growth_reported",
+          "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Total Adobe ending ARR growth 10.2% year over year.",
+          "commitment_id": "arr_growth:FY2026"
+        },
+        {
+          "metric": "diluted_share_count",
+          "period": "FY2026",
+          "low": 403.0,
+          "high": 403.0,
+          "unit": "m",
+          "currency": null,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+          "commitment_id": "diluted_share_count:FY2026"
+        },
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 17.9,
+          "high": 18.1,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "GAAP: $17.90 to $18.10.",
+          "commitment_id": "eps:FY2026:reported"
+        },
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 23.3,
+          "high": 23.5,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+          "commitment_id": "eps:FY2026:non_gaap"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "FY2026",
+          "low": 0.45,
+          "high": 0.45,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+          "commitment_id": "operating_margin:FY2026:non_gaap"
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 25900.0,
+          "high": 26100.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Total revenue $25.90 billion to $26.10 billion.",
+          "commitment_id": "revenue:FY2026"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "FY2026",
+          "low": 7350.0,
+          "high": 7400.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Business Professionals & Consumers subscription revenue $7.35 billion to $7.40 billion.",
+          "commitment_id": "subscription_revenue:FY2026:business_professionals_consumers"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "FY2026",
+          "low": 17750.0,
+          "high": 17900.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "The following table summarizes Adobe’s FY2026 targets 1 : Creative & Marketing Professionals subscription revenue $17.75 billion to $17.90 billion.",
+          "commitment_id": "subscription_revenue:FY2026:creative_marketing_professionals"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 0.205,
+          "high": 0.205,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+          "commitment_id": "tax_rate:FY2026:reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 0.18,
+          "high": 0.18,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $23.30 to $23.50 1 Targets assume non-GAAP operating margin of ~45.0%, GAAP tax rate of ~20.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~403 million for FY2026..",
+          "commitment_id": "tax_rate:FY2026:non_gaap"
+        },
+        {
+          "metric": "diluted_share_count",
+          "period": "Q12026",
+          "low": 411.00000000000006,
+          "high": 411.00000000000006,
+          "unit": "m",
+          "currency": null,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+          "commitment_id": "diluted_share_count:Q12026"
+        },
+        {
+          "metric": "eps",
+          "period": "Q12026",
+          "low": 4.55,
+          "high": 4.6,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "GAAP: $4.55 to $4.60.",
+          "commitment_id": "eps:Q12026:reported"
+        },
+        {
+          "metric": "eps",
+          "period": "Q12026",
+          "low": 5.85,
+          "high": 5.9,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+          "commitment_id": "eps:Q12026:non_gaap"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "Q12026",
+          "low": 0.47,
+          "high": 0.47,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+          "commitment_id": "operating_margin:Q12026:non_gaap"
+        },
+        {
+          "metric": "revenue",
+          "period": "Q12026",
+          "low": 6250.0,
+          "high": 6300.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "The following table summarizes Adobe’s first quarter FY2026 targets 2 : Total revenue $6.25 billion to $6.30 billion.",
+          "commitment_id": "revenue:Q12026"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "Q12026",
+          "low": 1740.0,
+          "high": 1760.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "The following table summarizes Adobe’s first quarter FY2026 targets 2 : Business Professionals & Consumers subscription revenue $1.74 billion to $1.76 billion.",
+          "commitment_id": "subscription_revenue:Q12026:business_professionals_consumers"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "Q12026",
+          "low": 4300.0,
+          "high": 4330.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "The following table summarizes Adobe’s first quarter FY2026 targets 2 : Creative & Marketing Professionals subscription revenue $4.30 billion to $4.33 billion.",
+          "commitment_id": "subscription_revenue:Q12026:creative_marketing_professionals"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "Q12026",
+          "low": 0.215,
+          "high": 0.215,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+          "commitment_id": "tax_rate:Q12026:reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "Q12026",
+          "low": 0.18,
+          "high": 0.18,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Non-GAAP: $5.85 to $5.90 2 Targets assume non-GAAP operating margin of ~47.0%, GAAP tax rate of ~21.5%, non-GAAP tax rate of ~18.0% and diluted share count of ~411 million for first quarter FY2026..",
+          "commitment_id": "tax_rate:Q12026:non_gaap"
+        }
+      ],
+      "expected_commitments": [
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 25900.0,
+          "high": 26100.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "FY2026",
+          "low": 7350.0,
+          "high": 7400.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": "Business Professionals & Consumers",
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "FY2026",
+          "low": 17750.0,
+          "high": 17900.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": "Creative & Marketing Professionals",
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "arr_growth",
+          "period": "FY2026",
+          "low": 0.102,
+          "high": 0.102,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 17.9,
+          "high": 18.1,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 23.3,
+          "high": 23.5,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "revenue",
+          "period": "Q12026",
+          "low": 6250.0,
+          "high": 6300.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "Q12026",
+          "low": 1740.0,
+          "high": 1760.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": "Business Professionals & Consumers",
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "subscription_revenue",
+          "period": "Q12026",
+          "low": 4300.0,
+          "high": 4330.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": "Creative & Marketing Professionals",
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "eps",
+          "period": "Q12026",
+          "low": 4.55,
+          "high": 4.6,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "eps",
+          "period": "Q12026",
+          "low": 5.85,
+          "high": 5.9,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "FY2026",
+          "low": 0.45,
+          "high": 0.45,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 0.205,
+          "high": 0.205,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 0.18,
+          "high": 0.18,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "diluted_share_count",
+          "period": "FY2026",
+          "low": 403.0,
+          "high": 403.0,
+          "unit": "m",
+          "currency": null,
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "Q12026",
+          "low": 0.47,
+          "high": 0.47,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "Q12026",
+          "low": 0.215,
+          "high": 0.215,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "Q12026",
+          "low": 0.18,
+          "high": 0.18,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "non_gaap",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "diluted_share_count",
+          "period": "Q12026",
+          "low": 411.0,
+          "high": 411.0,
+          "unit": "m",
+          "currency": null,
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": true,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        }
+      ],
+      "derived_duplicate_expressions": [],
+      "meaningful_negatives": [
+        {
+          "kind": "historical_actual",
+          "example": "FY2025 revenue, operating income, EPS and cash flow actuals"
+        },
+        {
+          "kind": "conditional_scope_exclusion",
+          "example": "Targets exclude anticipated contributions from Semrush Holdings"
+        },
+        {
+          "kind": "macro_boilerplate",
+          "example": "Targets factor in current macroeconomic conditions"
+        }
+      ],
+      "known_ambiguity": "conditional management assumptions are labelled separately; prior-guidance columns, historical actuals and derived growth expressions are meaningful negatives/duplicates rather than additional unique commitments."
+    },
+    {
+      "id": "FD-002",
+      "ticker": "ASML",
+      "issuer": "ASML Holding N.V.",
+      "title": "ASML Q3 2026 results release",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/pressreleasefinancialresul.htm",
+      "published": "2026-10-14",
+      "form": "6-K",
+      "disclosure_count": 1,
+      "disclosure_text_chars": 784,
+      "metrics": {
+        "expected_commitment_count": 4,
+        "predicted_commitment_count": 4,
+        "detection": {
+          "true_positives": 4,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "commitment_level": {
+          "true_positives": 4,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "fully_correct": {
+          "true_positives": 4,
+          "false_negatives": 0
+        },
+        "numeric_accuracy": {
+          "correct": 4,
+          "denominator": 4
+        },
+        "currency_unit_accuracy": {
+          "unit_correct": 4,
+          "currency_correct": 4,
+          "denominator": 4
+        },
+        "fiscal_period_accuracy": {
+          "correct": 4,
+          "denominator": 4
+        },
+        "accounting_basis_accuracy": {
+          "correct": 4,
+          "denominator": 4
+        },
+        "fx_basis_accuracy": {
+          "correct": 4,
+          "denominator": 4
+        },
+        "false_positive_items": [],
+        "duplicate_prediction_items": [],
+        "false_negative_items": [],
+        "matched_items": [
+          {
+            "expected": {
+              "metric": "revenue",
+              "period": "Q42026",
+              "low": 14200.0,
+              "high": 15200.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "revenue",
+              "period": "Q42026",
+              "low": 14200.0,
+              "high": 15200.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%.",
+              "commitment_id": "revenue:Q42026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "gross_margin",
+              "period": "Q42026",
+              "low": 0.57,
+              "high": 0.57,
+              "unit": "pct",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "gross_margin",
+              "period": "Q42026",
+              "low": 0.57,
+              "high": 0.57,
+              "unit": "pct",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%.",
+              "commitment_id": "gross_margin:Q42026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "revenue",
+              "period": "FY2026",
+              "low": 44000.0,
+              "high": 45000.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "revenue",
+              "period": "FY2026",
+              "low": 44000.0,
+              "high": 45000.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%.",
+              "commitment_id": "revenue:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "gross_margin",
+              "period": "FY2026",
+              "low": 0.56,
+              "high": 0.56,
+              "unit": "pct",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "gross_margin",
+              "period": "FY2026",
+              "low": 0.56,
+              "high": 0.56,
+              "unit": "pct",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%.",
+              "commitment_id": "gross_margin:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          }
+        ],
+        "duplicates_within_expected": 0
+      },
+      "predicted_commitments": [
+        {
+          "metric": "gross_margin",
+          "period": "FY2026",
+          "low": 0.56,
+          "high": 0.56,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%.",
+          "commitment_id": "gross_margin:FY2026"
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 44000.0,
+          "high": 45000.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Full-year 2026 total net sales expected to be between €44 billion and €45 billion, with a gross margin around 56%.",
+          "commitment_id": "revenue:FY2026"
+        },
+        {
+          "metric": "gross_margin",
+          "period": "Q42026",
+          "low": 0.57,
+          "high": 0.57,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%.",
+          "commitment_id": "gross_margin:Q42026"
+        },
+        {
+          "metric": "revenue",
+          "period": "Q42026",
+          "low": 14200.0,
+          "high": 15200.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "ASML expects Q4 2026 total net sales between €14.2 billion and €15.2 billion, and a gross margin around 57%.",
+          "commitment_id": "revenue:Q42026"
+        }
+      ],
+      "expected_commitments": [
+        {
+          "metric": "revenue",
+          "period": "Q42026",
+          "low": 14200.0,
+          "high": 15200.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "gross_margin",
+          "period": "Q42026",
+          "low": 0.57,
+          "high": 0.57,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "revenue",
+          "period": "FY2026",
+          "low": 44000.0,
+          "high": 45000.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "gross_margin",
+          "period": "FY2026",
+          "low": 0.56,
+          "high": 0.56,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        }
+      ],
+      "derived_duplicate_expressions": [],
+      "meaningful_negatives": [
+        {
+          "kind": "historical_actual",
+          "example": "Q3 2026 net sales €11.7bn, gross margin 57.5%, net income €5.0bn"
+        },
+        {
+          "kind": "qualitative_outlook",
+          "example": "customers interested in 2029/2030 orders; planned supply for 2027/2028 will not fully meet demand"
+        },
+        {
+          "kind": "industry_commentary",
+          "example": "AI-related investment views and semiconductor demand commentary without numbers"
+        }
+      ],
+      "known_ambiguity": "conditional management assumptions are labelled separately; prior-guidance columns, historical actuals and derived growth expressions are meaningful negatives/duplicates rather than additional unique commitments."
+    },
+    {
+      "id": "FD-003",
+      "ticker": "SAP",
+      "issuer": "SAP SE",
+      "title": "SAP Q3 2026 Quarterly Statement",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1000184/000110465926118617/tm2628113d1_ex99-1.htm",
+      "published": "2026-10-26",
+      "form": "6-K",
+      "disclosure_count": 1,
+      "disclosure_text_chars": 962,
+      "metrics": {
+        "expected_commitment_count": 5,
+        "predicted_commitment_count": 5,
+        "detection": {
+          "true_positives": 5,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "commitment_level": {
+          "true_positives": 5,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "fully_correct": {
+          "true_positives": 5,
+          "false_negatives": 0
+        },
+        "numeric_accuracy": {
+          "correct": 5,
+          "denominator": 5
+        },
+        "currency_unit_accuracy": {
+          "unit_correct": 5,
+          "currency_correct": 5,
+          "denominator": 5
+        },
+        "fiscal_period_accuracy": {
+          "correct": 5,
+          "denominator": 5
+        },
+        "accounting_basis_accuracy": {
+          "correct": 5,
+          "denominator": 5
+        },
+        "fx_basis_accuracy": {
+          "correct": 5,
+          "denominator": 5
+        },
+        "false_positive_items": [],
+        "duplicate_prediction_items": [],
+        "false_negative_items": [],
+        "matched_items": [
+          {
+            "expected": {
+              "metric": "cloud_revenue",
+              "period": "FY2026",
+              "low": 25800.0,
+              "high": 26200.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "fx_neutral"
+            },
+            "predicted": {
+              "metric": "cloud_revenue",
+              "period": "FY2026",
+              "low": 25800.0,
+              "high": 26200.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "fx_neutral",
+              "change_type": "level",
+              "source_excerpt": "To generate cloud revenue towards the upper end of the outlook range of €25.8 – 26.2 billion at constant currencies (2025: €21.02 billion), up 23% to 25% at constant currencies..",
+              "commitment_id": "cloud_revenue:FY2026:fx_neutral"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "cloud_and_software_revenue",
+              "period": "FY2026",
+              "low": 36300.0,
+              "high": 36800.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "fx_neutral"
+            },
+            "predicted": {
+              "metric": "cloud_and_software_revenue",
+              "period": "FY2026",
+              "low": 36300.0,
+              "high": 36800.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "fx_neutral",
+              "change_type": "level",
+              "source_excerpt": "To generate cloud and software revenue towards the upper end of the outlook range of €36.3 – 36.8 billion at constant currencies (2025: €32.54 billion), up 12% to 13% at constant currencies..",
+              "commitment_id": "cloud_and_software_revenue:FY2026:fx_neutral"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "operating_income",
+              "period": "FY2026",
+              "low": 11800.0,
+              "high": 12200.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis": "non_ifrs",
+              "basis": "fx_neutral"
+            },
+            "predicted": {
+              "metric": "operating_income",
+              "period": "FY2026",
+              "low": 11800.0,
+              "high": 12200.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "fx_neutral",
+              "change_type": "level",
+              "source_excerpt": "€11.8 – 12.2 billion operating profit (non-IFRS) at constant currencies.",
+              "commitment_id": "operating_income:FY2026:non_gaap:fx_neutral"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "fcf",
+              "period": "FY2026",
+              "low": 10000.0,
+              "high": 10000.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "fcf",
+              "period": "FY2026",
+              "low": 10000.0,
+              "high": 10000.0,
+              "unit": "m",
+              "currency": "EUR",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Approximately €10 billion free cash flow at actual currencies (2025: €8.24 billion)..",
+              "commitment_id": "fcf:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "tax_rate",
+              "period": "FY2026",
+              "low": 0.29,
+              "high": 0.29,
+              "unit": "pct",
+              "currency": "EUR",
+              "accounting_basis": "non_ifrs",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "tax_rate",
+              "period": "FY2026",
+              "low": 0.29,
+              "high": 0.29,
+              "unit": "pct",
+              "currency": "EUR",
+              "accounting_basis_norm": "non_gaap",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "An effective tax rate (non-IFRS) of approximately 29% (2025: 30.5%) 2 ..",
+              "commitment_id": "tax_rate:FY2026:non_gaap"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          }
+        ],
+        "duplicates_within_expected": 0
+      },
+      "predicted_commitments": [
+        {
+          "metric": "cloud_and_software_revenue",
+          "period": "FY2026",
+          "low": 36300.0,
+          "high": 36800.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "fx_neutral",
+          "change_type": "level",
+          "source_excerpt": "To generate cloud and software revenue towards the upper end of the outlook range of €36.3 – 36.8 billion at constant currencies (2025: €32.54 billion), up 12% to 13% at constant currencies..",
+          "commitment_id": "cloud_and_software_revenue:FY2026:fx_neutral"
+        },
+        {
+          "metric": "cloud_revenue",
+          "period": "FY2026",
+          "low": 25800.0,
+          "high": 26200.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "fx_neutral",
+          "change_type": "level",
+          "source_excerpt": "To generate cloud revenue towards the upper end of the outlook range of €25.8 – 26.2 billion at constant currencies (2025: €21.02 billion), up 23% to 25% at constant currencies..",
+          "commitment_id": "cloud_revenue:FY2026:fx_neutral"
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 10000.0,
+          "high": 10000.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Approximately €10 billion free cash flow at actual currencies (2025: €8.24 billion)..",
+          "commitment_id": "fcf:FY2026"
+        },
+        {
+          "metric": "operating_income",
+          "period": "FY2026",
+          "low": 11800.0,
+          "high": 12200.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "fx_neutral",
+          "change_type": "level",
+          "source_excerpt": "€11.8 – 12.2 billion operating profit (non-IFRS) at constant currencies.",
+          "commitment_id": "operating_income:FY2026:non_gaap:fx_neutral"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 0.29,
+          "high": 0.29,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "An effective tax rate (non-IFRS) of approximately 29% (2025: 30.5%) 2 ..",
+          "commitment_id": "tax_rate:FY2026:non_gaap"
+        }
+      ],
+      "expected_commitments": [
+        {
+          "metric": "cloud_revenue",
+          "period": "FY2026",
+          "low": 25800.0,
+          "high": 26200.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "fx_neutral"
+        },
+        {
+          "metric": "cloud_and_software_revenue",
+          "period": "FY2026",
+          "low": 36300.0,
+          "high": 36800.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "fx_neutral"
+        },
+        {
+          "metric": "operating_income",
+          "period": "FY2026",
+          "low": 11800.0,
+          "high": 12200.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis": "non_ifrs",
+          "basis": "fx_neutral",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "fx_neutral"
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 10000.0,
+          "high": 10000.0,
+          "unit": "m",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "tax_rate",
+          "period": "FY2026",
+          "low": 0.29,
+          "high": 0.29,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis": "non_ifrs",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported"
+        }
+      ],
+      "derived_duplicate_expressions": [
+        {
+          "metric": "cloud_revenue_growth",
+          "period": "FY2026",
+          "low": 0.23,
+          "high": 0.25,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "fx_neutral"
+        },
+        {
+          "metric": "cloud_and_software_revenue_growth",
+          "period": "FY2026",
+          "low": 0.12,
+          "high": 0.13,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis": "reported",
+          "basis": "fx_neutral",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "fx_neutral"
+        },
+        {
+          "metric": "operating_income_growth",
+          "period": "FY2026",
+          "low": 0.13,
+          "high": 0.17,
+          "unit": "pct",
+          "currency": "EUR",
+          "accounting_basis": "non_ifrs",
+          "basis": "fx_neutral",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "fx_neutral"
+        }
+      ],
+      "meaningful_negatives": [
+        {
+          "kind": "historical_actual",
+          "example": "Q3 2026 IFRS/non-IFRS revenue, cloud revenue, operating profit, prior-year comparatives"
+        },
+        {
+          "kind": "guidance_reaffirmation_of_prior",
+          "example": "2025 comparative amounts in parentheses (€21.02bn, €32.54bn, €10.42bn, €8.24bn)"
+        },
+        {
+          "kind": "backlog_actual",
+          "example": "current cloud backlog +26% at constant currencies in Q3 2026"
+        }
+      ],
+      "known_ambiguity": "conditional management assumptions are labelled separately; prior-guidance columns, historical actuals and derived growth expressions are meaningful negatives/duplicates rather than additional unique commitments."
+    },
+    {
+      "id": "FD-004",
+      "ticker": "O",
+      "issuer": "Realty Income Corporation",
+      "title": "Realty Income Q3 2026 earnings release",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/726728/000072672826000056/o-991q32026.htm",
+      "published": "2026-11-02",
+      "form": "8-K",
+      "disclosure_count": 1,
+      "disclosure_text_chars": 2283,
+      "metrics": {
+        "expected_commitment_count": 9,
+        "predicted_commitment_count": 9,
+        "detection": {
+          "true_positives": 9,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "commitment_level": {
+          "true_positives": 9,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "fully_correct": {
+          "true_positives": 9,
+          "false_negatives": 0
+        },
+        "numeric_accuracy": {
+          "correct": 9,
+          "denominator": 9
+        },
+        "currency_unit_accuracy": {
+          "unit_correct": 9,
+          "currency_correct": 9,
+          "denominator": 9
+        },
+        "fiscal_period_accuracy": {
+          "correct": 9,
+          "denominator": 9
+        },
+        "accounting_basis_accuracy": {
+          "correct": 9,
+          "denominator": 9
+        },
+        "fx_basis_accuracy": {
+          "correct": 9,
+          "denominator": 9
+        },
+        "false_positive_items": [],
+        "duplicate_prediction_items": [],
+        "false_negative_items": [],
+        "matched_items": [
+          {
+            "expected": {
+              "metric": "net_income_per_share",
+              "period": "FY2026",
+              "low": 1.55,
+              "high": 1.56,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 1.55,
+              "high": 1.56,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Summarized below is a reconciliation of estimated net income per share to estimated AFFO per share for the full year guidance: 2026 Per Share Guidance Net income per share $1.55 - $1.56 $1.13.",
+              "commitment_id": "eps:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "affo_per_share",
+              "period": "FY2026",
+              "low": 4.45,
+              "high": 4.46,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "affo_per_share",
+              "period": "FY2026",
+              "low": 4.45,
+              "high": 4.46,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "“As a result, we are raising our 2026 AFFO per share guidance to $4.45–$4.46 while reaffirming our $10.0 billion investment volume target, which is supported by a well-funded balance sheet.”.",
+              "commitment_id": "affo_per_share:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "same_store_rent_growth",
+              "period": "FY2026",
+              "low": 0.011000000000000001,
+              "high": 0.013000000000000001,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "same_store_rent_growth",
+              "period": "FY2026",
+              "low": 0.011000000000000001,
+              "high": 0.013000000000000001,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "FY2026 guidance: Same store rent growth 1.1% - 1.3%.",
+              "commitment_id": "same_store_rent_growth:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "occupancy",
+              "period": "FY2026",
+              "low": 0.985,
+              "high": 0.985,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "occupancy",
+              "period": "FY2026",
+              "low": 0.985,
+              "high": 0.985,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "FY2026 guidance: Occupancy Above 98.5%.",
+              "commitment_id": "occupancy:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "cash_ga_to_gross_asset_value",
+              "period": "FY2026",
+              "low": 0.0021,
+              "high": 0.0022,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "cash_ga_to_gross_asset_value",
+              "period": "FY2026",
+              "low": 0.0021000000000000003,
+              "high": 0.0022,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "FY2026 guidance: Cash G&A expenses (% of total Gross Asset Value)(3)(4) 21 - 22 bps.",
+              "commitment_id": "cash_ga_to_gross_asset_value:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "property_expenses_to_revenue",
+              "period": "FY2026",
+              "low": 0.013000000000000001,
+              "high": 0.015,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "property_expenses_to_revenue",
+              "period": "FY2026",
+              "low": 0.013000000000000001,
+              "high": 0.015,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "FY2026 guidance: Property expenses (non-reimbursable) (% of total revenue)(5) 1.3% - 1.5%.",
+              "commitment_id": "property_expenses_to_revenue:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "income_tax_expense",
+              "period": "FY2026",
+              "low": 100.0,
+              "high": 110.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "income_tax_expense",
+              "period": "FY2026",
+              "low": 100.0,
+              "high": 110.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "FY2026 guidance: Income tax expenses $100 - $110 million.",
+              "commitment_id": "income_tax_expense:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "investment_volume",
+              "period": "FY2026",
+              "low": 10000.0,
+              "high": 10000.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "investment_volume",
+              "period": "FY2026",
+              "low": 10000.0,
+              "high": 10000.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "“As a result, we are raising our 2026 AFFO per share guidance to $4.45–$4.46 while reaffirming our $10.0 billion investment volume target, which is supported by a well-funded balance sheet.”.",
+              "commitment_id": "investment_volume:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "lease_termination_income",
+              "period": "FY2026",
+              "low": 45.0,
+              "high": 50.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "lease_termination_income",
+              "period": "FY2026",
+              "low": 45.0,
+              "high": 50.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "FY2026 guidance: Lease termination income $45 - $50 million.",
+              "commitment_id": "lease_termination_income:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          }
+        ],
+        "duplicates_within_expected": 0
+      },
+      "predicted_commitments": [
+        {
+          "metric": "affo_per_share",
+          "period": "FY2026",
+          "low": 4.45,
+          "high": 4.46,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "“As a result, we are raising our 2026 AFFO per share guidance to $4.45–$4.46 while reaffirming our $10.0 billion investment volume target, which is supported by a well-funded balance sheet.”.",
+          "commitment_id": "affo_per_share:FY2026"
+        },
+        {
+          "metric": "cash_ga_to_gross_asset_value",
+          "period": "FY2026",
+          "low": 0.0021000000000000003,
+          "high": 0.0022,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "FY2026 guidance: Cash G&A expenses (% of total Gross Asset Value)(3)(4) 21 - 22 bps.",
+          "commitment_id": "cash_ga_to_gross_asset_value:FY2026"
+        },
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 1.55,
+          "high": 1.56,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Summarized below is a reconciliation of estimated net income per share to estimated AFFO per share for the full year guidance: 2026 Per Share Guidance Net income per share $1.55 - $1.56 $1.13.",
+          "commitment_id": "eps:FY2026"
+        },
+        {
+          "metric": "income_tax_expense",
+          "period": "FY2026",
+          "low": 100.0,
+          "high": 110.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "FY2026 guidance: Income tax expenses $100 - $110 million.",
+          "commitment_id": "income_tax_expense:FY2026"
+        },
+        {
+          "metric": "investment_volume",
+          "period": "FY2026",
+          "low": 10000.0,
+          "high": 10000.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "“As a result, we are raising our 2026 AFFO per share guidance to $4.45–$4.46 while reaffirming our $10.0 billion investment volume target, which is supported by a well-funded balance sheet.”.",
+          "commitment_id": "investment_volume:FY2026"
+        },
+        {
+          "metric": "lease_termination_income",
+          "period": "FY2026",
+          "low": 45.0,
+          "high": 50.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "FY2026 guidance: Lease termination income $45 - $50 million.",
+          "commitment_id": "lease_termination_income:FY2026"
+        },
+        {
+          "metric": "occupancy",
+          "period": "FY2026",
+          "low": 0.985,
+          "high": 0.985,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "FY2026 guidance: Occupancy Above 98.5%.",
+          "commitment_id": "occupancy:FY2026"
+        },
+        {
+          "metric": "property_expenses_to_revenue",
+          "period": "FY2026",
+          "low": 0.013000000000000001,
+          "high": 0.015,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "FY2026 guidance: Property expenses (non-reimbursable) (% of total revenue)(5) 1.3% - 1.5%.",
+          "commitment_id": "property_expenses_to_revenue:FY2026"
+        },
+        {
+          "metric": "same_store_rent_growth",
+          "period": "FY2026",
+          "low": 0.011000000000000001,
+          "high": 0.013000000000000001,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "FY2026 guidance: Same store rent growth 1.1% - 1.3%.",
+          "commitment_id": "same_store_rent_growth:FY2026"
+        }
+      ],
+      "expected_commitments": [
+        {
+          "metric": "net_income_per_share",
+          "period": "FY2026",
+          "low": 1.55,
+          "high": 1.56,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "affo_per_share",
+          "period": "FY2026",
+          "low": 4.45,
+          "high": 4.46,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "same_store_rent_growth",
+          "period": "FY2026",
+          "low": 0.011000000000000001,
+          "high": 0.013000000000000001,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "occupancy",
+          "period": "FY2026",
+          "low": 0.985,
+          "high": 0.985,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "cash_ga_to_gross_asset_value",
+          "period": "FY2026",
+          "low": 0.0021,
+          "high": 0.0022,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "property_expenses_to_revenue",
+          "period": "FY2026",
+          "low": 0.013000000000000001,
+          "high": 0.015,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "income_tax_expense",
+          "period": "FY2026",
+          "low": 100.0,
+          "high": 110.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "investment_volume",
+          "period": "FY2026",
+          "low": 10000.0,
+          "high": 10000.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "lease_termination_income",
+          "period": "FY2026",
+          "low": 45.0,
+          "high": 50.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        }
+      ],
+      "derived_duplicate_expressions": [],
+      "meaningful_negatives": [
+        {
+          "kind": "historical_actual",
+          "example": "Q3/9M 2026 revenue, net income per share $0.43, AFFO per share $1.12, YTD actuals column"
+        },
+        {
+          "kind": "retrospective_prior_guidance",
+          "example": "Prior 2026 Guidance column issued August 5, 2026: net income/share $1.59-$1.60, AFFO/share $4.44-$4.45"
+        },
+        {
+          "kind": "qualitative_commentary",
+          "example": "CEO capital allocation/portfolio comments without numeric targets"
+        },
+        {
+          "kind": "as_of_actual",
+          "example": "portfolio occupancy 98.8%, properties 15,536, same-store revenue actual $1,162.0m / 1.1%"
+        }
+      ],
+      "known_ambiguity": "conditional management assumptions are labelled separately; prior-guidance columns, historical actuals and derived growth expressions are meaningful negatives/duplicates rather than additional unique commitments."
+    },
+    {
+      "id": "FD-005",
+      "ticker": "DAL",
+      "issuer": "Delta Air Lines, Inc.",
+      "title": "Delta Air Lines Q3 2026 earnings release",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/deltaairlinesannouncessept.htm",
+      "published": "2026-10-09",
+      "form": "8-K",
+      "disclosure_count": 1,
+      "disclosure_text_chars": 2033,
+      "metrics": {
+        "expected_commitment_count": 7,
+        "predicted_commitment_count": 8,
+        "detection": {
+          "true_positives": 7,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 1
+        },
+        "commitment_level": {
+          "true_positives": 7,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 1
+        },
+        "fully_correct": {
+          "true_positives": 6,
+          "false_negatives": 1
+        },
+        "numeric_accuracy": {
+          "correct": 6,
+          "denominator": 7
+        },
+        "currency_unit_accuracy": {
+          "unit_correct": 7,
+          "currency_correct": 7,
+          "denominator": 7
+        },
+        "fiscal_period_accuracy": {
+          "correct": 7,
+          "denominator": 7
+        },
+        "accounting_basis_accuracy": {
+          "correct": 7,
+          "denominator": 7
+        },
+        "fx_basis_accuracy": {
+          "correct": 7,
+          "denominator": 7
+        },
+        "false_positive_items": [],
+        "duplicate_prediction_items": [
+          {
+            "metric": "operating_margin",
+            "period": "Q42026",
+            "low": 0.111,
+            "high": 0.111,
+            "unit": "pct",
+            "currency": "USD",
+            "accounting_basis_norm": "non_gaap",
+            "basis_norm": "reported",
+            "change_type": "level",
+            "source_excerpt": "Operating margin, adjusted 9.4 % 11.1 %.",
+            "commitment_id": "operating_margin:Q42026:non_gaap"
+          }
+        ],
+        "false_negative_items": [],
+        "matched_items": [
+          {
+            "expected": {
+              "metric": "revenue_growth",
+              "period": "Q42026",
+              "low": 0.2,
+              "high": 0.2,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "revenue_growth",
+              "period": "Q42026",
+              "low": 0.2,
+              "high": 0.2,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "growth_reported",
+              "source_excerpt": "Expect continued momentum in December quarter with revenue expected to grow approximately 20 percent.",
+              "commitment_id": "revenue_growth:Q42026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "operating_margin",
+              "period": "Q42026",
+              "low": 0.07,
+              "high": 0.09,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "operating_margin",
+              "period": "Q42026",
+              "low": 0.111,
+              "high": 0.111,
+              "unit": "pct",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Financial Guidance 1 4Q26 Operating Margin 7% - 9% Free Cash Flow ($B) Approx.",
+              "commitment_id": "operating_margin:Q42026"
+            },
+            "numeric_correct": false,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": false
+          },
+          {
+            "expected": {
+              "metric": "eps",
+              "period": "Q42026",
+              "low": 1.15,
+              "high": 1.65,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "Q42026",
+              "low": 1.15,
+              "high": 1.65,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Q4 2026 guidance: Earnings Per Share $1.15 - $1.65",
+              "commitment_id": "eps:Q42026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 5.1,
+              "high": 5.6,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "eps",
+              "period": "FY2026",
+              "low": 5.1,
+              "high": 5.6,
+              "unit": "usd",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Outlook for full-year EPS of $5.10 to $5.60 and free cash flow of approximately $2.5 billion with a double-digit return on invested capital.",
+              "commitment_id": "eps:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "fcf",
+              "period": "FY2026",
+              "low": 2500.0,
+              "high": 2500.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "fcf",
+              "period": "FY2026",
+              "low": 2500.0,
+              "high": 2500.0,
+              "unit": "m",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "Outlook for full-year EPS of $5.10 to $5.60 and free cash flow of approximately $2.5 billion with a double-digit return on invested capital.",
+              "commitment_id": "fcf:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "gross_leverage",
+              "period": "FY2026",
+              "low": 2.2,
+              "high": 2.2,
+              "unit": "ratio",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "gross_leverage",
+              "period": "FY2026",
+              "low": 2.2,
+              "high": 2.2,
+              "unit": "ratio",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "For the full year, we expect to deliver free cash flow of approximately $2.5 billion and pay down more than $2 billion of debt, positioning us to end the year with gross leverage of approximately 2.2x,” Snell said..",
+              "commitment_id": "gross_leverage:FY2026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          },
+          {
+            "expected": {
+              "metric": "fuel_price",
+              "period": "Q42026",
+              "low": 4.25,
+              "high": 4.25,
+              "unit": "usd/gal",
+              "currency": "USD",
+              "accounting_basis": "reported",
+              "basis": "reported"
+            },
+            "predicted": {
+              "metric": "fuel_price",
+              "period": "Q42026",
+              "low": 4.25,
+              "high": 4.25,
+              "unit": "usd/gallon",
+              "currency": "USD",
+              "accounting_basis_norm": "reported",
+              "basis_norm": "reported",
+              "change_type": "level",
+              "source_excerpt": "In the December quarter, we expect earnings of $1.15 to $1.65 per share, based on a fuel price of approximately $4.25 per gallon..",
+              "commitment_id": "fuel_price:Q42026"
+            },
+            "numeric_correct": true,
+            "period_correct": true,
+            "unit_correct": true,
+            "currency_correct": true,
+            "accounting_basis_correct": true,
+            "basis_correct": true,
+            "fully_correct": true
+          }
+        ],
+        "duplicates_within_expected": 1
+      },
+      "predicted_commitments": [
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 5.1,
+          "high": 5.6,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Outlook for full-year EPS of $5.10 to $5.60 and free cash flow of approximately $2.5 billion with a double-digit return on invested capital.",
+          "commitment_id": "eps:FY2026"
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 2500.0,
+          "high": 2500.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Outlook for full-year EPS of $5.10 to $5.60 and free cash flow of approximately $2.5 billion with a double-digit return on invested capital.",
+          "commitment_id": "fcf:FY2026"
+        },
+        {
+          "metric": "gross_leverage",
+          "period": "FY2026",
+          "low": 2.2,
+          "high": 2.2,
+          "unit": "ratio",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "For the full year, we expect to deliver free cash flow of approximately $2.5 billion and pay down more than $2 billion of debt, positioning us to end the year with gross leverage of approximately 2.2x,” Snell said..",
+          "commitment_id": "gross_leverage:FY2026"
+        },
+        {
+          "metric": "eps",
+          "period": "Q42026",
+          "low": 1.15,
+          "high": 1.65,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Q4 2026 guidance: Earnings Per Share $1.15 - $1.65",
+          "commitment_id": "eps:Q42026"
+        },
+        {
+          "metric": "fuel_price",
+          "period": "Q42026",
+          "low": 4.25,
+          "high": 4.25,
+          "unit": "usd/gallon",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "In the December quarter, we expect earnings of $1.15 to $1.65 per share, based on a fuel price of approximately $4.25 per gallon..",
+          "commitment_id": "fuel_price:Q42026"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "Q42026",
+          "low": 0.111,
+          "high": 0.111,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Financial Guidance 1 4Q26 Operating Margin 7% - 9% Free Cash Flow ($B) Approx.",
+          "commitment_id": "operating_margin:Q42026"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "Q42026",
+          "low": 0.111,
+          "high": 0.111,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "non_gaap",
+          "basis_norm": "reported",
+          "change_type": "level",
+          "source_excerpt": "Operating margin, adjusted 9.4 % 11.1 %.",
+          "commitment_id": "operating_margin:Q42026:non_gaap"
+        },
+        {
+          "metric": "revenue_growth",
+          "period": "Q42026",
+          "low": 0.2,
+          "high": 0.2,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported",
+          "change_type": "growth_reported",
+          "source_excerpt": "Expect continued momentum in December quarter with revenue expected to grow approximately 20 percent.",
+          "commitment_id": "revenue_growth:Q42026"
+        }
+      ],
+      "expected_commitments": [
+        {
+          "metric": "revenue_growth",
+          "period": "Q42026",
+          "low": 0.2,
+          "high": 0.2,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "operating_margin",
+          "period": "Q42026",
+          "low": 0.07,
+          "high": 0.09,
+          "unit": "pct",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "eps",
+          "period": "Q42026",
+          "low": 1.15,
+          "high": 1.65,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "eps",
+          "period": "FY2026",
+          "low": 5.1,
+          "high": 5.6,
+          "unit": "usd",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "fcf",
+          "period": "FY2026",
+          "low": 2500.0,
+          "high": 2500.0,
+          "unit": "m",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "gross_leverage",
+          "period": "FY2026",
+          "low": 2.2,
+          "high": 2.2,
+          "unit": "ratio",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        },
+        {
+          "metric": "fuel_price",
+          "period": "Q42026",
+          "low": 4.25,
+          "high": 4.25,
+          "unit": "usd/gal",
+          "currency": "USD",
+          "accounting_basis": "reported",
+          "basis": "reported",
+          "segment": null,
+          "conditional": false,
+          "accounting_basis_norm": "reported",
+          "basis_norm": "reported"
+        }
+      ],
+      "derived_duplicate_expressions": [],
+      "meaningful_negatives": [
+        {
+          "kind": "historical_actual",
+          "example": "Q3 2026 revenue $17.6bn, operating margin 7.2%, GAAP EPS $1.15, operating cash flow $1.7bn"
+        },
+        {
+          "kind": "conditional_assumption_component",
+          "example": "December quarter guidance assumes fuel forward curve and includes refinery benefit ~$0.40/gallon"
+        },
+        {
+          "kind": "qualitative_commentary",
+          "example": "demand strength, seats growing less than 2%, unit revenue progression comments"
+        }
+      ],
+      "known_ambiguity": "conditional management assumptions are labelled separately; prior-guidance columns, historical actuals and derived growth expressions are meaningful negatives/duplicates rather than additional unique commitments."
+    },
+    {
+      "id": "FD-006",
+      "ticker": "TSM",
+      "issuer": "Taiwan Semiconductor Manufacturing Company Limited",
+      "title": "TSMC September 2026 revenue report (no forward guidance)",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1046179/000104617926000680/tsm-revenue20261008.htm",
+      "published": "2026-10-08",
+      "form": "6-K",
+      "disclosure_count": 0,
+      "disclosure_text_chars": 0,
+      "metrics": {
+        "expected_commitment_count": 0,
+        "predicted_commitment_count": 0,
+        "detection": {
+          "true_positives": 0,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "commitment_level": {
+          "true_positives": 0,
+          "false_negatives": 0,
+          "false_positives": 0,
+          "duplicates": 0
+        },
+        "fully_correct": {
+          "true_positives": 0,
+          "false_negatives": 0
+        },
+        "numeric_accuracy": {
+          "correct": 0,
+          "denominator": 0
+        },
+        "currency_unit_accuracy": {
+          "unit_correct": 0,
+          "currency_correct": 0,
+          "denominator": 0
+        },
+        "fiscal_period_accuracy": {
+          "correct": 0,
+          "denominator": 0
+        },
+        "accounting_basis_accuracy": {
+          "correct": 0,
+          "denominator": 0
+        },
+        "fx_basis_accuracy": {
+          "correct": 0,
+          "denominator": 0
+        },
+        "false_positive_items": [],
+        "duplicate_prediction_items": [],
+        "false_negative_items": [],
+        "matched_items": [],
+        "duplicates_within_expected": 0
+      },
+      "predicted_commitments": [],
+      "expected_commitments": [],
+      "derived_duplicate_expressions": [],
+      "meaningful_negatives": [
+        {
+          "kind": "historical_monthly_actual",
+          "example": "September 2026 net revenue and year-over-year/month-over-month growth actuals"
+        },
+        {
+          "kind": "historical_ytd_actual",
+          "example": "January-September 2026 cumulative revenue actuals"
+        }
+      ],
+      "known_ambiguity": "conditional management assumptions are labelled separately; prior-guidance columns, historical actuals and derived growth expressions are meaningful negatives/duplicates rather than additional unique commitments."
+    }
+  ]
+}
