@@ -1,403 +1,219 @@
-# invest — global investment research and valuation engine
+# invest
 
-`invest` is a Python package and CLI for **auditable, reproducible investment
-research**. It runs a full analytical workflow — from macroeconomic conditions
-down to individual stocks, and back up from a stock's economic dependencies to
-a valuation and into a whole-portfolio view — with every result tied back to its
-source and every saved report replayable from a frozen manifest.
+**Trace an economic event from the source document to a company's cash flows, then find out where the same risk appears across a portfolio.**
 
-The workflow the tool is built around:
+`invest` is a Python research engine and command-line toolkit for fundamental equity analysis, valuation and multi-asset portfolio decisions. Start with a company, a macroeconomic question or a set of holdings. Inspect the evidence, change an assumption and see which conclusions survive.
 
-1. **Top-down.** Read dated macroeconomic, volatility, event and sector-cycle
-   conditions, then narrow to sectors and individual companies.
-2. **Bottom-up.** Trace each company's economics through its dependency graph
-   (macro drivers, commodities, suppliers, customers, rates, FX, …) so a
-   valuation reflects real transmission, not just reported history.
-3. **Valuation.** Run versioned valuation models with explicit assumptions,
-   scenarios and sensitivities.
-4. **Red flags.** Layer governance, accounting-quality, capital-allocation,
-   guidance/history and thesis checks on top of the valuation.
-5. **Portfolio.** Aggregate holdings into risk, stress, performance,
-   look-through and strategic/tactical allocation views.
+[Try it offline](#try-it-offline) · [Research a company](#research-a-company) · [Analyze a portfolio](#analyze-a-portfolio) · [Inspect the evidence](#inspect-the-evidence) · [Develop offline](#develop-offline)
 
-The design principles enforced throughout the code:
+## One oil shock, two businesses
 
-- **Evidence first.** Each observation is stored once with its source,
-  availability time and digest; dated evidence and frozen reports are never
-  overwritten.
-- **Deterministic core, advisory AI.** Fundamental and valuation maths never
-  depend on AI. AI outputs are budget-capped, citation/grounding-validated and
-  used only to propose, never to fabricate, material inputs.
-- **Explicit units and status.** Currency, unit, period kind, tax basis and
-  claim status are preserved; missing material inputs cause a refusal rather
-  than a silent zero.
+Suppose Brent crude rises **$5 per barrel for one year**. How much does that matter to an oil producer and an airline?
 
+In a [recorded case study](docs/audit/m7_5_4b_1_case_studies.md), the engine applied the same shock to two companies, held terminal value fixed and recalculated each valuation.
 
-## Requirements
+| Company | How the shock reaches the business | Modeled annual effect | Change in intrinsic value per share |
+|---|---|---:|---:|
+| ExxonMobil | The company disclosed how upstream earnings respond to Brent, excluding derivatives. | +$3.50B after-tax earnings | **+$0.78** |
+| Delta Air Lines | A historical model translates Brent into jet fuel prices. Fuel consumption determines the expense. | +$859.6M fuel expense | **−$0.89** |
 
-- Python **3.11+**
-- **No runtime dependencies** — standard library only.
-- Dev tooling (optional): [`uv`](https://docs.astral.sh/uv/) with the `dev`
-  extra (`ruff`, `pylint`).
+The distinction matters. Exxon's estimate starts with a company disclosure. Delta's depends on how closely jet fuel follows crude. Remove that relationship and the engine withholds the numerical estimate for Delta. Extend the shock to five years and the modeled Delta impact grows to **−$3.71 per share**, even with the same terminal value.
 
-## Install
+These are conditional changes to frozen valuations. The scenario assigns no probability to the shock and makes no prediction about tomorrow's share prices.
+
+## Try it offline
+
+From the repository root, use Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). Installation may download development tools. The first example runs on bundled data without credentials, broker access or paid AI calls.
 
 ```bash
-# with uv (recommended for development)
 uv sync --extra dev
-
-# or plain pip / editable install
-python3 -m pip install -e .
+uv run invest offline-case --format text
 ```
 
-Add a `.env` next to the working directory (copy `.env.example`) for live
-providers and brokers. Common keys:
-
-| Key | Purpose |
-| --- | --- |
-| `SEC_USER_AGENT_CONTACT` | Real contact email required by the SEC EDGAR API |
-| `OPENFIGI_API_KEY`, `FRED_API_KEY`, `EODHD_API_KEY`, `MARKETSTACK_API_KEY`, `FINNHUB_API_KEY`, `FMP_API_KEY`, `ALPHA_VANTAGE_API_KEY` | Optional provider credentials |
-| `OPENAI_API_KEY` | Optional AI reasoning (budget-guarded, advisory only) |
-| `INVEST_REPORTING_CURRENCY` | Reporting/base currency (default `EUR`) |
-| `INVEST_MONTHLY_BUDGET_EUR`, `INVEST_AI_ALLOWANCE_EUR`, … | Global cost guardrails |
-| `IBKR_*`, `ETORO_*` | Read-only broker connectors (see below) |
-
-Every CLI command accepts `--cache-dir` (default `.cache/invest`, overridable with
-`INVEST_CACHE_DIR`). `.cache/` is git-ignored.
-
-## Data sources
-
-SEC EDGAR (10-K/10-Q/XBRL), GLEIF (LEI), OpenFIGI, ECB (FX), FRED/ALFRED,
-Marketstack, Finnhub, FMP and EODHD, plus ESEF and MOPS statement routes. Live
-access is opt-in and cost-guarded. Recorded provider snapshot fixtures ship in
-the repo so the same workflow can be reviewed and replayed without external
-calls.
-
-Broker support is **strictly read-only** — no trading or account-changing calls:
-
-- **IBKR** via the local Client Portal Gateway (opt-in, manual browser login
-  once per UTC day) or Flex Web Service reports.
-- **eToro** via a personal API key with read-only permissions.
-
-Private broker evidence is written outside the Git tree (`INVEST_PRIVATE_DATA_DIR`).
-
-## Workflow
-
-### 1. Top-down: conditions → companies
-
-Read dated macro/volatility/event/sector-cycle conditions, then evaluate
-companies and dependencies for a sector or name.
+Explore the individual models with recorded examples.
 
 ```bash
-python3 -m invest conditions-case --format text            # macro, volatility, events, sector cycles
-python3 -m invest identity --ticker AAPL                   # resolve issuer/security/listing
-python3 -m invest company-case --companies ferrari,salesforce --format json
+uv run invest conditions-case --format text
+uv run invest drivers-research --company xom,dal --format text
+uv run invest valuation-case --company ferrari --xlsx ferrari.xlsx
 ```
 
-### 2. Bottom-up: dependencies back to macro and commodities
+The example commands demonstrate specific stages. The linked oil study includes additional scenario assumptions and a separate reconstruction. For current research on a ticker, use `analyze`.
 
-Trace a company's economic drivers (macro factors, commodities, suppliers,
-customers, rates, FX), inspect shock transmission, and use recursive discovery
-to research dependencies from real evidence.
+## Research a company
+
+For live acquisition, copy [`.env.example`](.env.example) to `.env` if you do not already have one. Set `SEC_USER_AGENT_CONTACT` before SEC requests. Check provider configuration and estimate AI usage before starting a live run.
 
 ```bash
-python3 -m invest drivers-case --company dhl --format text     # dependency graph and factors
-python3 -m invest drivers-case --company tsmc --shock brent=+10  # apply a factor shock
-python3 -m invest drivers-research --company xom,dal --format text  # evidence-based research
+uv run invest providers status
+uv run invest ai estimate NFLX --research-depth deep
 ```
 
-### 3. Valuation
-
-Run the research + valuation pipeline for any SEC-supported ticker, or a
-standalone valuation case with scenarios, sensitivity and Excel export.
+The following example permits up to **€1 of additional AI usage** with a configured API key. Data providers have separate quotas and entitlements. Use `--offline` to prevent network access when replaying a populated cache.
 
 ```bash
-python3 -m invest analyze AAPL NVDA --research-depth standard --format text
-python3 -m invest valuation-stock --ticker AAPL,MSFT --format json
-python3 -m invest valuation-case --company ferrari --xlsx /tmp/valuation.xlsx
-python3 -m invest valuation-templates
+mkdir -p .cache/reports/research
+uv run invest analyze NFLX \
+  --research-depth deep \
+  --budget 1 \
+  --report .cache/reports/research/NFLX.md \
+  --output .cache/reports/research/NFLX.json
 ```
 
-### 4. Red flags, governance and theses
+Open the Markdown report for the investment case, counterarguments and limitations. Use the JSON to inspect evidence IDs, forecast paths, source dates, calculations and publication decisions. Check run errors and coverage first. A provider failure can leave a comparison with no completed company rows.
 
-Layer red-flag rules (accounting quality, capital allocation, business
-deterioration, governance, industry-specific diagnostics), governance and
-management-integrity extraction, a management promise / guidance ledger, and
-investment-thesis monitoring on top of the analysis.
+Pass several tickers to compare businesses. Choose `quick`, `standard` or `deep` to control research effort. The business and valuation method determine the forecast horizon.
 
 ```bash
-python3 -m invest red-flags AAPL --format text
-python3 -m invest management AAPL --no-governance --format text
-python3 -m invest capital-allocation AAPL --format text
-python3 -m invest guidance-history ASML --format markdown
-python3 -m invest thesis AAPL --thesis-file .cache/redflags/thesis.json --format text
+uv run invest analyze ADBE MSFT --research-depth standard --budget 1
 ```
 
-### 5. Portfolio
+### What the research examines
 
-Import broker statements or add manual assets, then run risk, stress,
-performance, look-through and allocation views. `portfolio` operates on either
-a JSON portfolio (`--portfolio <file>`) or the latest consolidated broker sync
-(`--latest`).
+| Question | What to inspect |
+|---|---|
+| What earns the money? | Segment revenue, geography, pricing, volumes, operating KPIs and the portion of revenue those drivers explain. |
+| Do the accounts reconcile? | Annual and interim statements, trailing periods, debt, leases, minority interests, preferred equity, share counts and currency conversion. |
+| What would the business do without management's guidance? | An independent operating forecast frozen before guidance enters the comparison. The report explains disagreement, incompatible periods and any adopted changes. |
+| Has management delivered? | Original promises, revisions, comparable actuals, capital allocation, dilution, insider activity and governance evidence where available. |
+| Which competitors make a fair comparison? | Economic peer groups with separate tests for operating metrics, beta estimation and valuation multiples. |
+| What could change the thesis? | Accounting anomalies, operational deterioration, corporate events, policy changes and evidence that supports or weakens a recorded belief. |
+| What does the price imply? | Intrinsic value scenarios, reverse DCF, discount-rate sensitivity, reinvestment needs and the assumptions required to justify the market price. |
+
+For a narrower review, run an individual command. These may acquire live evidence.
 
 ```bash
-# Import a statement (read-only) and inspect it
-python3 -m invest portfolio import --broker generic --file statement.csv --portfolio out.json
-python3 -m invest portfolio overview --portfolio out.json --format text
-python3 -m invest portfolio data-quality --portfolio out.json
-
-# Risk, stress and performance
-python3 -m invest portfolio risk --latest --format text
-python3 -m invest portfolio correlations --latest
-python3 -m invest portfolio stress --latest --scenario custom
-python3 -m invest portfolio factors --latest
-python3 -m invest portfolio liquidity --latest
-python3 -m invest portfolio performance --latest
-python3 -m invest portfolio risk-report --latest --report /tmp/risk.md --xlsx /tmp/risk.xlsx
-
-# NAV and look-through
-python3 -m invest portfolio nav-bridge --latest
-python3 -m invest portfolio lookthrough --latest
-python3 -m invest portfolio readiness --latest
-
-# Strategic / tactical allocation
-python3 -m invest portfolio policy --preset balanced
-python3 -m invest portfolio strategic-allocation --latest --preset balanced
-python3 -m invest portfolio tactical-allocation --latest
-python3 -m invest portfolio allocation-report --latest --report /tmp/allocation.md --xlsx /tmp/allocation.xlsx
-
-# Manual external assets (add --real to target the live portfolio) and broker refresh
-python3 -m invest portfolio asset add --kind gold --weight-grams 100 --spot-price-per-gram 60 --portfolio-id demo
-python3 -m invest portfolio asset list
-python3 -m invest portfolio refresh            # sync configured brokers, show consolidated view
-
-# Portfolio-wide red-flag / thesis roll-ups
-python3 -m invest portfolio red-flags --latest --format json
-python3 -m invest portfolio thesis-changes --latest --format markdown
-python3 -m invest portfolio management --latest --offline
-
-# International / non-SEC issuer identification and acquisition
-# Identifiers resolve via verified broker IDs -> OpenFIGI (ISIN/FIGI) -> SEC registry ->
-# free Finnhub global search -> FMP; a listing venue never implies the issuer's domicile.
-# Statements for non-SEC EU/UK issuers use ESEF (filings.xbrl.org) + GLEIF when reachable,
-# and fund/ETF holdings are acquired for economic look-through. Classified outcomes reserve
-# negative caching to temporary failures only, so a transient 429 cannot poison resolution.
-python3 -m invest portfolio guidance-history --latest
-
-# Milestone 7.3 — individual security optimization and actionable rebalancing (read-only)
-# Conditional expected returns (1/3/5/10y convergence scenarios), security-level optimization,
-# broker/tax-lot/cost-aware rebalancing and a decision report. Private reports (balances, tax lots)
-# are written under .cache/rebuild/portfolio/; only aggregated numbers reach the console. No orders
-# are placed. Missing evidence is "insufficient evidence", never a forced sale or fabricated buy.
-python3 -m invest portfolio security-assessment --market-data .cache/reports/market_data.json
-python3 -m invest portfolio opportunities-existing --format markdown
-python3 -m invest portfolio optimize --latest
-python3 -m invest portfolio rebalance --latest --what-if --jurisdiction LU
-python3 -m invest portfolio actions --latest --high-confidence-only
-python3 -m invest portfolio decision-report --latest --contributions-only --output-format markdown
+uv run invest red-flags AAPL --format text
+uv run invest guidance-history ASML --format markdown
+uv run invest capital-allocation AAPL --format text
+uv run invest valuation-templates
 ```
 
-Milestone 7.4 — unified read-only integrated analysis (private reports under `.cache/rebuild/portfolio/`):
-```bash
-python3 -m invest portfolio analyze --latest --offline --market-data .cache/reports/market_data.json \
-  --research-depth auto --budget 0 --format markdown
-python3 -m invest portfolio analyze --latest --offline --plan-only --format json --report /tmp/analyze.json
-python3 -m invest portfolio analyze --latest --offline --mode strategic_soft_preference \
-  --strategic-allocation strat.json --scenario equity_decline_20
-```
+### From macro conditions to company value
 
-Milestone 7.3.1 adds strategic-allocation modes and a cost/covariance override for experiments:
-```bash
-# Strategic allocation: implement a 7.2 equity target/band, or keep the current sleeve (default)
-python3 -m invest portfolio decision-report --latest --mode implement_strategic_allocation --strategic-allocation strat.json
-# Independent reconstruction + sanitized real-portfolio acceptance experiments
-python3 docs/audit/m7_3_1_reconstruction.py
-python3 docs/audit/m7_3_1_experiments.py
-```
+The engine tracks regional growth, inflation, employment, credit, rates, volatility and sector cycles. It distinguishes a sector's operating performance from its market return. A contraction can lower an airline's fuel bill even as it weakens passenger demand. The report separates the direction of each factor from the company's overall outcome.
 
-Note: broker synchronization is done through `brokers sync` or `portfolio refresh`
-(there is no `portfolio sync` subcommand).
+Research can follow a driver through several businesses or financial lines. Before calculation, the engine checks units, timing, overlapping effects and circular dependencies. A contract, hedge or delayed pass-through can change when a shock reaches earnings.
 
-### Supporting commands
+Each relationship carries an evidence basis.
+
+| Method | Basis | Example |
+|---|---|---|
+| A | Company disclosure | Earnings sensitivity per dollar of Brent |
+| B | Calculation from reported inputs | Fuel expense per cent per gallon from annual consumption |
+| C | Historical estimate | Relationship between crude and jet fuel prices |
+| D | Comparable-company evidence | A peer range with explicit comparability limits |
+| E | Analyst assumption | A stress test for a specified share of exposed revenue |
+| F | Qualitative only | A plausible channel with no defensible coefficient |
+
+A headline can initiate research. A regulation can establish that a rule exists. Applying it to a particular company also requires evidence about products, jurisdictions and effective dates. The [event studies](docs/audit/m7_5_4b_1_case_studies.md) show how the engine handles both supported effects and unresolved applicability.
+
+### How to read a valuation
+
+The engine supports discounted cash flow, bank equity models, REIT cash-flow and asset-value methods, and peer comparisons where comparable data exists. It freezes internal estimates before retrieving external analyst comparisons.
+
+Three decisions remain separate.
+
+1. **Can the model calculate a value?** A diagnostic calculation can help investigate an assumption even when evidence is incomplete.
+2. **Can the report publish it?** Missing senior claims, inconsistent accounting or unsupported economics can withhold the headline estimate.
+3. **Can the portfolio use it?** A published estimate can still require manual review. A price-only return must remain distinguishable from a shareholder total return.
+
+A missing disclosure stays unknown. A peer estimate can illustrate sensitivity without proving that a claim is immaterial. A red flag can trigger review without imposing an arbitrary valuation haircut.
+
+## Analyze a portfolio
+
+`invest` consolidates accounts, lots, cash, pending orders and manually recorded assets. It supports read-only Interactive Brokers and eToro connections as well as statement imports. **It does not place orders.**
+
+Start with a local statement in the supported generic CSV schema.
 
 ```bash
-python3 -m invest offline-case --format text   # self-contained demo case
-python3 -m invest coverage --live              # provider coverage scorecard
-python3 -m invest providers status
-python3 -m invest replay report.json           # replay a saved report from its frozen manifest
+mkdir -p .cache/portfolio
+uv run invest portfolio import --broker generic --file statement.csv \
+  --portfolio .cache/portfolio/example.json
+uv run invest portfolio overview --portfolio .cache/portfolio/example.json
 ```
 
-### AI usage, budget and cost efficiency (Milestone 7.3.5)
-
-AI expenditure and cache reuse are observable without any billable inference:
+For configured brokers, `portfolio refresh` retrieves account data and updates local snapshots. IBKR Gateway requires an authenticated session. The following commands use the latest consolidated snapshot.
 
 ```bash
-python3 -m invest ai usage                       # calls, tokens (incl. cached/reasoning), cost, retries
-python3 -m invest ai usage --period month --by role
-python3 -m invest ai usage --by stage            # per-analytical-stage cost attribution
-python3 -m invest ai budget                      # cap vs ledger spend and remaining
-python3 -m invest ai cache-stats                 # local HTTP cache hit rate + AI cache-source counts
-python3 -m invest ai estimate NFLX --research-depth deep   # dry-run EUR estimate (no inference)
-python3 -m invest ai diagnostics                 # ledger/model/budget config (privacy-safe)
-python3 -m invest ai benchmark --cache-root <response-cache>  # reconstruct cost offline
+uv run invest portfolio refresh
+uv run invest portfolio nav-bridge --latest
+uv run invest portfolio readiness --latest
+uv run invest portfolio analyze --latest --offline --plan-only --format json
 ```
 
-`analyze` gains `--estimate-only` (dry-run, constructs no AI client), `--no-ai-cache` (bypass the
-result cache; fresh provider calls), and `--max-ai-calls N` (hard call cap). Each analysis reports an
-`ai_efficiency` block (calls, calls-avoided-by-cache, cached/reasoning tokens, cost, local-cache savings,
-expensive stages, budget remaining). AI spend is tracked in a persistent, concurrency-safe ledger
-(`.cache/invest/ai/usage/ledger.jsonl`, override with `INVEST_AI_USAGE_ROOT`); entries contain only
-role/model/public ticker/tokens/cost — never prompts, evidence text, holdings or credentials. Provider
-prompt caching is exploited by keeping a stable prefix (the company-role shared context) and a stable
-`prompt_cache_key`, and a deterministic result cache keyed by analytical identity serves identical repeats at
-zero cost. `estimate`/`usage` never make billable calls.
-
-
-Most commands accept `--format text|json` (some add `markdown`/`mermaid`),
-`--output <file>` and `--as-of <ISO>` for point-in-time cutoffs. Run
-`invest <command> --help` for the full flag set (tolerances, covariance methods,
-horizon, presets, budgets, etc.).
-
-## Tests and checks
-
-Tests use the standard-library `unittest` and live under `tests/` (mirroring the
-package layout; ~900 tests).
-
-The suite runs each test module in its own interpreter across parallel workers,
-which brings the full run to roughly 5 seconds. Always go through the wrapper:
-it takes a shared advisory `flock` on `.testlock` so concurrent agents/worktrees
-never share backend state.
+Review the research plan and coverage gaps before running the integrated report. With cached evidence and a prepared market-data file, an offline run looks like this.
 
 ```bash
-# Full suite (fast, parallel, serialized under the lock)
-scripts/run-tests.sh                 # default: one worker per CPU (min 4)
-scripts/run-tests.sh -j 8            # explicit worker count
-scripts/run-tests.sh -k allocation   # only modules whose name contains "allocation"
-
-# Wrap any other check under the same lock
-scripts/run-tests.sh uv run ruff check
-scripts/run-tests.sh uv run ruff format --check
-scripts/run-tests.sh uv run pylint src tests
+mkdir -p .cache/rebuild/portfolio
+uv run invest portfolio analyze --latest --offline \
+  --market-data .cache/reports/market_data.json \
+  --research-depth auto --budget 0 --format markdown \
+  --report .cache/rebuild/portfolio/analysis.md
 ```
 
-Without `uv`/the wrapper, the equivalent serial run is:
+| Portfolio question | Available analysis |
+|---|---|
+| What do I own, and what can I deploy? | Broker reconciliation, independent prices, settled cash, restricted assets, FX and fund look-through without counting holdings twice. |
+| Where is the risk concentrated? | Component risk contributions, correlations, drawdowns, liquidity and exposure to shared economic drivers across issuers. |
+| What happens under stress? | Historical and hypothetical shocks, with immediate market losses, intrinsic-value changes and multi-period cash flows reported separately. |
+| How did the portfolio perform? | Time-weighted and money-weighted returns, cash flows, FX attribution and benchmarks when account history supports them. |
+| Would a different allocation help? | Strategic and tactical alternatives, simulated real wealth, drawdown distributions and sensitivity to assumptions. |
+| Could I implement the change? | Post-trade holdings, available funding by account, position restrictions, rounding, turnover, costs and tax-lot uncertainty. |
+
+**Two distinctions matter when reading the result.** A simulation using today's holdings is hypothetical performance. Actual investor returns require dated holdings and cash flows. Likewise, a decision withheld for insufficient research says the system cannot justify a change. It does not establish that the current portfolio is optimal.
+
+## Data, AI and privacy
+
+| Source | Role |
+|---|---|
+| SEC EDGAR, issuer filings and earnings releases | Statements, filing text, guidance, ownership and governance |
+| ESEF and other supported international reports | Financial statements where an issuer and filing can be verified |
+| FRED, ALFRED, ECB and EIA | Economic observations, historical vintages where available, foreign exchange and energy data |
+| OpenFIGI, GLEIF and market-data providers | Issuer and listing resolution, quotes, history and cross-checks |
+| Official releases and news feeds | Event verification and discovery leads, with different evidence requirements |
+
+International coverage varies by issuer. Some report locations require manual verification. Historical analysis is limited by the publication dates and vintages available for each input. See [source capabilities and entitlements](docs/audit/m7_5_4b_source_entitlements.md).
+
+AI can propose research questions, interpret excerpts and challenge forecasts. Deterministic code checks citations, validates numerical inputs and performs the financial calculations. A supported citation still leaves room for a mistaken economic interpretation.
+
+- Configure only the providers you need. `OPENAI_API_KEY` enables paid AI research. Inspect usage with `uv run invest ai usage --period month --by role`.
+- Ordinary analysis reuses a persistent cache. `--no-ai-cache` bypasses AI result reuse while preserving source evidence. `--refresh` can incur fresh provider and AI costs.
+- Keep credentials, broker exports, account identifiers, caches and private reports out of Git. Review exports before sharing them.
+- Use `--as-of` for a dated analysis. Use `--offline` for network isolation. A cached response still needs a valid publication date for historical use.
+
+## Inspect the evidence
+
+These records show how the project tests conclusions and corrects mistakes. Each describes a particular dataset and code revision.
+
+| Audit | What it demonstrates |
+|---|---|
+| [Event case studies](docs/audit/m7_5_4b_1_case_studies.md) | Opposing oil exposures, product-level regulatory scope and changes to an investment thesis |
+| [Forecast attribution](docs/audit/m7_5_3_1_valuation_decomposition.md) | How a margin annotation and a duplicated partial year distorted earlier valuations |
+| [Financial reconciliation](docs/audit/m7_5_2b_correctness_pass.md) | Why missing evidence for a capital claim cannot establish a zero balance |
+| [Portfolio integration](docs/audit/m7_4_acceptance.md) | How research coverage affects portfolio decisions |
+| [AI efficiency](docs/audit/m7_3_5_final_efficiency_acceptance.md) | Paired measurements of token usage, cost, grounded claims and replay time |
+
+The audits test extraction, calculations and decision rules. They do not establish predictive accuracy or excess investment returns.
+
+## Develop offline
+
+Use the smallest stage that exercises the change. With the relevant recorded inputs available, recompute a peer comparison or inspect a single event without launching company research.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -q
+INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage \
+  --ticker ADBE --stage peer_operating_comparison --mode recompute --offline
+
+INVEST_OFFLINE=1 uv run python scripts/dev.py run-stage \
+  --ticker ASML --stage event_verification --offline
 ```
 
-Static checks (with the `dev` extra): `ruff check .`, `ruff format --check .`,
-`pylint src tests`.
-
-## Project structure
-
-```text
-src/invest/
-  cli.py, config.py        CLI entry point, .env/config loading, errors, units
-  conditions/              dated macro/volatility/event/sector panels
-  dependencies/            shared economic factors and dependency graphs
-  market/                  identity registry/resolution, FX, corporate actions
-  statements/              ESEF and MOPS statement parsers
-  analysis/                unified research + valuation pipeline and its stages
-  valuation/               valuation templates, cost of capital, scenarios, XLSX
-  redflags/                red-flag rules, governance, guidance ledger, theses
-  portfolio/               accounting, risk/stress, allocation, NAV, reporting
-  company/                 company intelligence and the grounded AI client
-  data/                    evidence store, resilient HTTP, providers, SEC parser
-  brokers/                 read-only IBKR and eToro connectors, sync, consolidation
-  cases/, reporting/       report cases and text/JSON/Markdown renderers
-
-scripts/                   test runner and data-generation utilities
-tests/                     unittest suite (mirrors the package layout)
-fixtures/                  recorded and synthetic fixture data
-docs/                      narrative docs: docs/plans/ (prompts and general plans), docs/milestones/ (milestone specs and records), docs/audit/ (historical audit artifacts)
-```
-
-Recorded network responses live in `fixtures/real/` (with URLs, timestamps and
-digests); `fixtures/synthetic/` holds hand-checked numeric fixtures. `docs/audit/`
-and `fixtures/` contain large generated artifacts — query them explicitly rather
-than reading them wholesale.
-
-### Developing and validating efficiently (offline-first)
-
-Set `INVEST_OFFLINE=1` (or pass `analyze --offline`) to replay recorded provider and AI caches with zero
-external calls; any cache miss fails explicitly. Use `python scripts/dev.py test|report|revalue|redflags|timings`
-for fast targeted validation and `python scripts/dev.py offline-replay NFLX --cache-dir .cache/invest/dev/analyze`
-for a full offline pipeline replay. Never delete shared caches to simulate cold starts. See `AGENTS.md`
-("Development and validation workflow") and `docs/audit/m7_3_5_dev_workflow_acceptance.md`.
-
-### Economic peer intelligence (Milestone 7.5.4A)
-
-Offline-first peer analysis components are wired into `scripts/dev.py`. They never launch a full company
-analysis for peers and use no live AI in offline mode:
+A missing recording requires a separate acquisition step. Keep existing caches intact so before-and-after comparisons use the same evidence.
 
 ```bash
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage economic_profile --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_discovery --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_baskets --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_metrics --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_operating_comparison --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_forecast_challenge --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_relative_valuation --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_beta --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_integration --mode recompute --offline
-INVEST_OFFLINE=1 python scripts/dev.py acquire-peers --ticker ADBE --limit 8
+scripts/run-tests.sh -j 8
+scripts/run-tests.sh uv run ruff check .
+scripts/run-tests.sh uv run ruff format --check .
 ```
 
-`acquire-peers` is cache-only by default; `--live` permits public HTTP financial acquisition only (no research or
-AI). See `docs/audit/m7_5_4a_component_testing.md` for all stage/CLI examples, and
-`docs/audit/m7_5_4a_acceptance.md` for benchmark coverage, independent verification and limitations. Peer
-candidate suggestions from AI remain unverified hypotheses; numerical acquisition/normalization/scoring and
-valuation eligibility are deterministic and auditable. Peer relative valuation is separate from standalone DCF.
-
-## Event intelligence, source routing and portfolio event exposure (Milestone 7.5.4B)
-
-Source-routed news/event research with canonical events, append-only versions, point-in-time reconstruction,
-claim-dependent evidence quality, duration/scenario analysis, evidence-graded economic transmission and a
-deterministic private portfolio event briefing. No full-company analysis is launched and no paid AI is used by
-these commands unless explicitly requested:
-
-```bash
-# Acquisition is cache-only by default; --live permits bounded public HTTP only (no research or AI).
-python scripts/dev.py acquire-news --ticker ASML --source sec_edgar --source federal_register --source google_news_rss --probe
-python scripts/dev.py acquire-news --ticker ASML --cik 937966 --as-of 2026-12-25 --live
-python scripts/dev.py acquire-events --ticker ASML --offline
-
-# Isolated production components on frozen/cached evidence (16 stages, all offline 0 external/0 AI calls).
-python scripts/dev.py run-stage --stage news_discovery --ticker ASML
-python scripts/dev.py run-stage --stage event_deduplication --ticker ASML
-python scripts/dev.py run-stage --stage event_verification --ticker ASML
-python scripts/dev.py run-stage --stage event_duration --ticker ASML
-python scripts/dev.py run-stage --stage geopolitical_exposure --ticker ASML
-python scripts/dev.py run-stage --stage economic_transmission --ticker ASML
-python scripts/dev.py run-stage --stage event_financial_impact --ticker ASML
-python scripts/dev.py run-stage --stage event_valuation_impact --ticker ASML
-python scripts/dev.py run-stage --stage beneficiary_discovery --ticker ASML
-python scripts/dev.py run-stage --stage thesis_changes --ticker ASML
-python scripts/dev.py run-stage --stage event_cache_reuse --ticker ASML
-python scripts/dev.py run-stage --stage event_portfolio_exposure --evidence <portfolio_event_document.json>
-
-# Production CLI
-python -m invest news ASML --evidence .cache/reports/research/asml.json --offline --format json
-python -m invest events ASML --evidence .cache/reports/research/asml.json --offline --format json
-python -m invest portfolio news --portfolio <computed_portfolio.json> --events-file <portfolio_event_assessments.json> --offline
-python -m invest portfolio events --portfolio <computed_portfolio.json> --events-file <portfolio_event_assessments.json> --offline
-python -m invest portfolio thesis-changes --event-driven --portfolio <computed_portfolio.json> --events-file <portfolio_event_assessments.json> --offline
-```
-
-Discovery feeds (GDELT, Google News RSS, provider news metadata) are discovery-only and never establish a
-material quantitative claim on their own. Provider policies and newly added policies (GDELT, Federal Reserve,
-ECB, EIA) run through the existing `CachedHttpClient`; offline cache misses raise `OfflineViolation` explicitly.
-Optional credentials: `FRED_API_KEY`, `FINNHUB_API_KEY`, `FMP_API_KEY`, `ALPHA_VANTAGE_API_KEY`, `EODHD_API_KEY`,
-`EIA_API_KEY`, `EDINET_API_KEY`, `OPENDART_API_KEY` (missing credentials are reported per provider without
-invalidating others; `SEC_USER_AGENT_CONTACT` remains required for SEC requests).
-
-Forecast challenge methodology was corrected: historical peer divergence produces an investigative question, not a
-material contradiction; comparable forward peer evidence or traceable economic evidence is required for a material
-challenge. Optional inputs (`forecast_challenge_inputs` on config/document: `subject_growth_history`,
-`forward_peer_growth`, `comparability`, `competitive_evidence`) feed the corrected classification.
-
-See `docs/audit/m7_5_4b_acceptance.md`, `m7_5_4b_event_case_studies.md`, `m7_5_4b_economic_transmission.md`,
-`m7_5_4b_source_entitlements.md`, `m7_5_4b_component_testing.md`, `m7_5_4b_peer_forecast_reconciliation.md` and
-`m7_5_4b_portfolio_event_briefing.md` for acceptance evidence and limitations. New tests:
-`tests/analysis/test_m7_5_4b_*.py` (98 tests), free of external/AI calls.
+See the [component testing guide](docs/audit/m7_5_1_component_testing_guide.md), [development instructions](AGENTS.md) and [project history](PROGRESS.md). Use `uv run invest --help` or append `--help` to a subcommand for the full CLI reference.
