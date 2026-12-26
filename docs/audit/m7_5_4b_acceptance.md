@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 Status: **Accepted** (offline regression suite, isolated stages, bounded live public acquisition)
-PR: `PR_PLACEHOLDER` — commit `COMMIT_PLACEHOLDER`
+Delivery: pushed directly to `main` (no additional branch/PR per milestone workflow) — implementation commit `0978504`; audit artifacts commit `bbde561`
 
 ## 1. Objective and deliverables
 

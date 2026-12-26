@@ -3,6 +3,7 @@
   "milestone": "7.5.4B",
   "date": "2026-12-26",
   "status": "accepted",
+ "delivery": {"branch": "main", "implementation_commit": "0978504", "audit_commit": "bbde561", "additional_branches_or_worktrees": false},
   "ai_calls": 0,
   "ai_cost_eur": 0.0,
   "live_ai_budget_eur": 0.5,
