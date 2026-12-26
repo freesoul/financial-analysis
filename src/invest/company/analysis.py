@@ -119,6 +119,11 @@ TAG_KEYWORDS = {
         "e commerce",
         "ecommerce",
         "online store",
+        "net product sales",
+        "net service sales",
+        "third-party seller",
+        "seller fees",
+        "marketplace sales",
         "merchandising",
         "point of sale",
         "omni channel",
@@ -170,8 +175,8 @@ TAG_KEYWORDS = {
         "automobile",
         "automotive",
         "automaker",
-        "shipments",
         "sports car",
+        "supercar",
         "motor vehicle",
         "passenger car",
         "commercial vehicle",
@@ -857,19 +862,29 @@ _TAG_PATTERNS = {tag: tuple(re.compile(_keyword_pattern(keyword)) for keyword in
 _BOILERPLATE_REGEXES = tuple(re.compile(pattern) for pattern in _BOILERPLATE_PATTERNS)
 
 BUSINESS_MODEL_RULES = (
-    (frozenset({"luxury", "automotive"}), "luxury automotive manufacturer with brand-led pricing and controlled volumes"),
+    # Concrete own-activity mechanisms outrank a single automotive/luxury token: a shared
+    # tariff event or a customer-industry mention must never outrank semiconductor, software,
+    # media, internet or cloud evidence scoped to the issuer itself.
+    (frozenset({"semiconductor"}), "semiconductor and chip technology business"),
     (frozenset({"software", "subscription"}), "subscription enterprise cloud software platform"),
+    (frozenset({"software", "cloud"}), "cloud software platform provider"),
+    # Retail outranks media/internet below it: a retailer whose scoped evidence mentions a
+    # media/membership programme is a retail business, not a media business (software and
+    # semiconductor mechanisms above still outrank retail).
+    (frozenset({"retail"}), "retail and consumer distribution business"),
+    (frozenset({"media"}), "media and content business"),
+    (frozenset({"internet"}), "internet platform and online services business"),
+    (frozenset({"cloud"}), "cloud computing and infrastructure services business"),
+    (frozenset({"luxury", "automotive"}), "luxury automotive manufacturer with brand-led pricing and controlled volumes"),
     (frozenset({"luxury"}), "luxury brand and retail business"),
     (frozenset({"automotive"}), "automotive manufacturer"),
     (frozenset({"real_estate", "reit", "gaming", "hospitality"}), "gaming and hospitality real estate investment trust"),
     (frozenset({"real_estate", "reit"}), "real estate investment trust"),
-    (frozenset({"software", "cloud"}), "cloud software platform provider"),
     (frozenset({"technology", "conglomerate"}), "diversified technology conglomerate"),
     (frozenset({"pharmaceuticals", "biotechnology"}), "biopharmaceutical research and development company"),
     (frozenset({"banking", "financial_services"}), "banking and financial services group"),
     (frozenset({"reit"}), "real estate investment trust"),
     (frozenset({"real_estate"}), "real estate owner, developer or operator"),
-    (frozenset({"semiconductor"}), "semiconductor and chip technology business"),
     (frozenset({"pharmaceuticals"}), "pharmaceutical manufacturer"),
     (frozenset({"biotechnology"}), "biotechnology research and development company"),
     (frozenset({"medical_devices"}), "medical device manufacturer"),
@@ -887,16 +902,12 @@ BUSINESS_MODEL_RULES = (
     (frozenset({"transportation"}), "transportation and logistics business"),
     (frozenset({"hospitality"}), "hospitality, lodging and leisure business"),
     (frozenset({"software"}), "enterprise software provider"),
-    (frozenset({"cloud"}), "cloud computing and infrastructure services business"),
     (frozenset({"technology"}), "technology products and services business"),
-    (frozenset({"internet"}), "internet platform and online services business"),
     (frozenset({"ai"}), "artificial intelligence products and services business"),
     (frozenset({"electronics"}), "electronics and electronic components manufacturer"),
     (frozenset({"telecom"}), "telecommunications network operator"),
-    (frozenset({"media"}), "media and content business"),
     (frozenset({"gaming"}), "gaming and interactive entertainment business"),
     (frozenset({"fashion"}), "fashion and apparel brand business"),
-    (frozenset({"retail"}), "retail and consumer distribution business"),
     (frozenset({"consumer_goods"}), "consumer goods business"),
     (frozenset({"food_beverage"}), "food and beverage business"),
     (frozenset({"manufacturing"}), "industrial manufacturer"),
@@ -1020,6 +1031,150 @@ def _load_facts(company: dict, fixtures: Path) -> tuple[dict, dict, list[dict]]:
     return values, {"source": source}, fact_evidence
 
 
+# Evidence kinds that never describe the issuer's own business activity. Shared condition
+# events (e.g. a tariff event present in every issuer pack), peer metrics and macro series
+# are context for the analyst, not the issuer's business model.
+_NON_BUSINESS_KINDS = frozenset(
+    {
+        "shared_condition",
+        "shared_condition_event",
+        "peer_financial_metric",
+        "sec_company_fact",
+        "sec_company_fact_history",
+        "fred_series",
+    }
+)
+
+# --- Affirmative automotive evidence -------------------------------------------------
+# Bare vehicle words are context tokens, not a business model: "automobile and parts
+# tariffs", demand for vehicles, sales *to* automakers, or software/platforms *for*
+# vehicles describe exposure/customers, not vehicle manufacture. The automotive tag is
+# only granted when a sentence affirmatively ties a vehicle noun to the issuer's own
+# manufacture/sale/delivery activity (generic verbs/nouns only, never company-specific).
+_VEHICLE_NOUN_RE = re.compile(
+    r"\b(?:sports cars?|supercars?|passenger cars?|electric vehicles?|motor vehicles?|"
+    r"commercial vehicles?|automobiles?|vehicles?|cars?|suvs?|sedans?|motorcycles?)\b",
+    re.IGNORECASE,
+)
+_STRONG_VEHICLE_NOUN_RE = re.compile(
+    r"\b(?:sports cars?|supercars?|passenger cars?|electric vehicles?|motor vehicles?|commercial vehicles?)\b",
+    re.IGNORECASE,
+)
+_STRONG_AUTOMOTIVE_PHRASE_RE = re.compile(
+    r"\b(?:automotive manufacturer|automobile manufacturer|vehicle manufacturer|car manufacturer|"
+    r"motor vehicle manufacturer|truck manufacturer|automakers?)\b",
+    re.IGNORECASE,
+)
+# A vehicle word used as a modifier for another product/customer ("vehicle solutions",
+# "automotive platforms", "automobile manufacturers" as customers) is not manufacture.
+_VEHICLE_MODIFIER_TAIL_RE = re.compile(
+    r"^\s*(?:solutions?|platforms?|technolog\w+|systems?|software|applications?|cockpit|"
+    r"manufacturers?|companies|components?|chips?|semiconductors?|suppliers?|industry|market|demand|sales?)\b",
+    re.IGNORECASE,
+)
+_AUTOMOTIVE_EXPOSURE_PREFIX_RE = re.compile(
+    r"\b(?:tariffs?|duties|section\s*232|sanctions?|export\s+controls?|demand\s+(?:for|from)|"
+    r"exposure\s+to|exposed\s+to|sales?\s+to|shipments?\s+(?:to|of\s+\w+\s+to)|customers?\s+(?:in|of|for)|"
+    r"suppliers?\s+of|third[-\s]part\w*\s+suppl\w+|risk\s+factors?)\b[^.;]{0,50}$",
+    re.IGNORECASE,
+)
+_AUTOMOTIVE_DESTINATION_PREFIX_RE = re.compile(
+    r"\b(?:sell|sells|selling|sold|supply|supplies|supplying|manufactur\w*|produc\w*|deliver\w*|"
+    r"offer\w*|provid\w*|distribut\w*)\b[^.;]{0,60}\b(?:to|for|into|among)\b[^.;]{0,40}$",
+    re.IGNORECASE,
+)
+_AUTOMOTIVE_MANUFACTURE_PREFIX_RE = re.compile(
+    r"\b(?:manufactur\w*|produc\w*|assembl\w*|fabricat\w*|design\w*|develop\w*|build\w*|built)\b[^.;]{0,70}$",
+    re.IGNORECASE,
+)
+_AUTOMOTIVE_SALE_PREFIX_RE = re.compile(
+    r"\b(?:sell|sells|selling|sold|sale|sales|deliver\w*|suppl\w*|revenue\w*|net revenues?)\b[^.;]{0,80}$",
+    re.IGNORECASE,
+)
+_AUTOMOTIVE_OWN_PRODUCT_RE = re.compile(
+    r"\b(?:we|our|the company|its|brands?|products?|business|segments?|lineup|portfolio)\b",
+    re.IGNORECASE,
+)
+_AUTOMOTIVE_NON_AFFIRMATIVE_SENTENCE_RE = re.compile(
+    r"\b(?:tariffs?|duties|section\s*232|sanctions?|export\s+controls?|risk\s+factors?|"
+    r"demand\s+(?:for|from)|exposure\s+to|exposed\s+to)\b",
+    re.IGNORECASE,
+)
+
+
+def _automotive_sentence_is_affirmative(sentence: str) -> bool:
+    """True when one sentence affirmatively describes the issuer making/selling vehicles."""
+    if _STRONG_AUTOMOTIVE_PHRASE_RE.search(sentence):
+        # "automobile manufacturers" as customers/suppliers is exposure, not own activity.
+        for match in _STRONG_AUTOMOTIVE_PHRASE_RE.finditer(sentence):
+            prefix = re.split(r"[.;!?]", sentence[max(0, match.start() - 90) : match.start()])[-1]
+            if _AUTOMOTIVE_EXPOSURE_PREFIX_RE.search(prefix) or _AUTOMOTIVE_DESTINATION_PREFIX_RE.search(prefix):
+                continue
+            if re.search(r"\b(?:to|for)\s+(?:the\s+)?$", prefix, re.IGNORECASE):
+                continue
+            return True
+    non_affirmative_context = bool(_AUTOMOTIVE_NON_AFFIRMATIVE_SENTENCE_RE.search(sentence))
+    for match in _VEHICLE_NOUN_RE.finditer(sentence):
+        if _VEHICLE_MODIFIER_TAIL_RE.match(sentence[match.end() :]):
+            continue
+        prefix = re.split(r"[.;!?]", sentence[max(0, match.start() - 110) : match.start()])[-1]
+        if _AUTOMOTIVE_EXPOSURE_PREFIX_RE.search(prefix) or _AUTOMOTIVE_DESTINATION_PREFIX_RE.search(prefix):
+            continue
+        if _AUTOMOTIVE_MANUFACTURE_PREFIX_RE.search(prefix):
+            return True
+        if _AUTOMOTIVE_SALE_PREFIX_RE.search(prefix):
+            return True
+        tail = sentence[match.end() : match.end() + 60]
+        if re.match(r"\s*(?:are|is|were|was)?\s*(?:manufactured|produced|built|assembled|sold)\b", tail, re.IGNORECASE):
+            return True
+        if not non_affirmative_context and _STRONG_VEHICLE_NOUN_RE.fullmatch(match.group(0)) and _AUTOMOTIVE_OWN_PRODUCT_RE.search(sentence):
+            return True
+    return False
+
+
+def _automotive_affirmative_signal_count(text: str) -> int:
+    """Count distinct sentences with affirmative own-activity vehicle manufacture/sale evidence."""
+    lowered = str(text or "").lower()
+    for pattern in _BOILERPLATE_REGEXES:
+        lowered = pattern.sub(" ", lowered)
+    sentences = [part for part in re.split(r"(?<=[.!?])\s+", lowered) if part.strip()]
+    return sum(1 for sentence in sentences if _automotive_sentence_is_affirmative(sentence))
+
+
+_LUXURY_AFFIRMATIVE_RES = (
+    re.compile(
+        r"\b(?:luxury|ultra[- ]luxury|affordable[- ]luxury|haute couture|couture)\b[^.;]{0,80}"
+        r"\b(?:brand|brands|goods|products?|pricing|positioning|vehicles?|automotive|automobile|fashion|hotels?|watches?|jewel\w*|retail|market|segment|manufacturer|company|business|houses?)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:brand|brands|goods|products?|vehicles?|pricing|positioning)\b[^.;]{0,40}\b(?:luxury|ultra[- ]luxury|couture)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:prestige|high[- ]end)\b[^.;]{0,80}\b(?:brand|brands|pricing|positioning|products?|goods)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:scarcity|exclusivit\w*)\b[^.;]{0,80}\b(?:pricing|limited (?:production|edition)|controlled volumes|brand)\b",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _luxury_affirmative_signal_count(text: str) -> int:
+    """Count sentences with affirmative luxury positioning/pricing evidence.
+
+    Generic "premium", "brand" or distribution "exclusive" mentions (e.g. exclusive
+    bottling territories for a beverage staples issuer) are not luxury evidence: luxury
+    requires luxury/ultra-luxury/prestige positioning of the issuer's own branded
+    products, typically tied to pricing, scarcity or controlled volumes.
+    """
+    lowered = str(text or "").lower()
+    sentences = [part for part in re.split(r"(?<=[.!?])\s+", lowered) if part.strip()]
+    return sum(1 for sentence in sentences if any(pattern.search(sentence) for pattern in _LUXURY_AFFIRMATIVE_RES))
+
+
 def _tag_text(text: str) -> set[str]:
     """Extract business-model tags with phrase boundaries, ignoring legal boilerplate."""
     lowered = text.lower()
@@ -1029,17 +1184,77 @@ def _tag_text(text: str) -> set[str]:
     for tag, patterns in _TAG_PATTERNS.items():
         if any(pattern.search(lowered) for pattern in patterns):
             tags.add(tag)
+    # The automotive tag requires affirmative own-activity evidence; a bare vehicle word in
+    # a tariff, demand, exposure, customer or modifier context is not a business model.
+    if "automotive" in tags and _automotive_affirmative_signal_count(lowered) == 0:
+        tags.discard("automotive")
+    # Likewise, luxury requires affirmative luxury positioning/pricing evidence; generic
+    # premium/brand/exclusive-distribution mentions must not tag a staples issuer luxury.
+    if "luxury" in tags and _luxury_affirmative_signal_count(lowered) == 0:
+        tags.discard("luxury")
     return tags
 
 
-def _classify_business_model(tags: set[str] | frozenset[str]) -> str:
-    """Classify a tag set with an ordered, deterministically readable rule table."""
+def _classify_business_model(tags: set[str] | frozenset[str], automotive_signals: int | None = None) -> str:
+    """Classify a tag set with an ordered, deterministically readable rule table.
+
+    ``automotive_signals`` (affirmative sentence count in the classified corpus) gates the
+    automotive rules when supplied: the compound luxury-automotive label needs at least two
+    corroborating affirmative signals, and a bare automotive tag with no affirmative signal
+    never classifies as an automotive manufacturer. Callers that only have a legacy tag set
+    may omit it (legacy behaviour); scoped callers always pass it.
+    """
     for required_tags, classification in BUSINESS_MODEL_RULES:
         if required_tags <= tags:
+            if frozenset({"luxury", "automotive"}) <= tags and required_tags == frozenset({"luxury", "automotive"}) and automotive_signals is not None and automotive_signals < 2:
+                continue
+            if required_tags == frozenset({"automotive"}) and automotive_signals is not None and automotive_signals == 0:
+                continue
             return classification
     if not tags:
         return "unclassified business model (insufficient evidence)"
     return "diversified business with " + ", ".join(sorted(tags)) + " exposure"
+
+
+def _scoped_business_corpus(evidence: list[dict]) -> tuple[str, list[str]]:
+    """Return issuer own-business text/ids for classification, excluding non-business evidence.
+
+    Reuses the unified scoped helpers (revenue-recognition sentences + business-descriptive
+    excerpts) so shared condition events, peer/macro facts and industry boilerplate cannot
+    contaminate the legacy classification. Falls back to the issuer's own filing/guidance
+    records (still excluding non-business kinds) when no scoped excerpt is recognised.
+    """
+    own = [record for record in evidence if record.get("kind") not in _NON_BUSINESS_KINDS]
+    revenue_text = ""
+    scoped_texts: list[str] = []
+    scoped_ids: list[str] = []
+    try:
+        from ..analysis.classification import business_descriptive_evidence, revenue_model_text  # local: avoids import cycle
+
+        revenue_text = revenue_model_text(own)
+        for record in business_descriptive_evidence(own):
+            # Evidence-level scoping: a record selected as business-descriptive contributes its
+            # full issuer text (an overview sentence such as "the brand encompasses sports cars"
+            # is own-business evidence even when it is not a revenue-recognition sentence).
+            text = str(record.get("text") or "")
+            if text:
+                scoped_texts.append(text)
+                if record.get("evidence_id"):
+                    scoped_ids.append(str(record["evidence_id"]))
+    except Exception:  # pylint: disable=broad-exception-caught
+        revenue_text, scoped_texts, scoped_ids = "", [], []
+    # Union with the issuer's own filing/guidance records: a business-overview record whose
+    # sentences are not revenue-recognition sentences (e.g. "the brand encompasses sports
+    # cars") is still own-business evidence. Shared-condition, peer and macro records are
+    # already excluded above; the affirmative automotive guard handles tariff/risk sentences
+    # inside issuer filings.
+    filing_records = [record for record in own if record.get("kind") in {"filing_text", "filing_excerpt", "guidance_release", "earnings_release_excerpt"}]
+    corpus_parts = [revenue_text, *scoped_texts, *(str(r.get("text") or "") for r in filing_records)]
+    corpus = " ".join(part for part in corpus_parts if part).strip()
+    ids = list(dict.fromkeys([*scoped_ids, *(str(r["evidence_id"]) for r in filing_records if r.get("evidence_id"))]))
+    if corpus:
+        return corpus, ids
+    return " ".join(str(record.get("text") or "") for record in own), [str(r["evidence_id"]) for r in own if r.get("evidence_id")]
 
 
 def _claim(statement: str, evidence_ids: list[str], category: str, confidence: str = "medium") -> dict:
@@ -2318,11 +2533,16 @@ def _build_company_section(  # pylint: disable=too-many-locals,too-many-branches
     }
     ai_outputs, ai_status = _run_ai_roles(ai_client, company, evidence, facts, metrics, conditions_context, ai_snapshot)
     text_all = " ".join(item["text"] for item in evidence)
-    tags = _tag_text(text_all)
+    # Classification corpus is scoped to the issuer's own business evidence only: shared
+    # condition events (present in every issuer pack), peer/macro facts and other panels'
+    # boilerplate must not create business tags (the legacy all-evidence concatenation did).
+    scoped_corpus, _scoped_ids = _scoped_business_corpus(evidence)
+    tags = _tag_text(scoped_corpus)
+    automotive_signals = _automotive_affirmative_signal_count(scoped_corpus)
     business_excerpts = [item for item in company["_evidence"] if item["kind"] == "filing_text"]
     business_ids = [item["evidence_id"] for item in business_excerpts if "BUSINESS" in item["evidence_id"]] or [evidence_ids[0]]
     model_tags = sorted(tags)
-    business_model = _classify_business_model(tags)
+    business_model = _classify_business_model(tags, automotive_signals=automotive_signals)
     # Segment composition deterministic, with explicit basis, coverage and estimates.
     total_segment_revenue = sum(float(item["revenue"]) for item in company.get("segments", []))
     segment_costs = company.get("segment_cost_of_revenue", {})

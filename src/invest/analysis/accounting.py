@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import math
 
-from .classification import CANONICAL_BUSINESS_ARCHETYPES, canonical_business_archetype
+from .classification import CANONICAL_BUSINESS_ARCHETYPES, canonical_business_archetype, check_business_archetype_consistency
 
 # Canonical archetype -> accounting bridge. Only two bridges are defined; every other
 # canonical archetype uses the general bridge. Keeping this map keyed on the canonical
@@ -54,11 +54,19 @@ def _bridge_canonical_archetype(profile: dict, classification: dict, canonical_a
     stored = str(classification.get("canonical_archetype") or "").strip().lower()
     if stored in CANONICAL_BUSINESS_ARCHETYPES:
         return stored, classification.get("canonical_evidence") or {}
+    stored_evidence = classification.get("canonical_evidence") if isinstance(classification.get("canonical_evidence"), dict) else {}
+    evidence_archetype = str(stored_evidence.get("archetype") or "").strip().lower()
+    if evidence_archetype in CANONICAL_BUSINESS_ARCHETYPES:
+        return evidence_archetype, stored_evidence
     profile_classification = (profile or {}).get("classification")
     if isinstance(profile_classification, dict):
         profile_canonical = str(profile_classification.get("canonical_archetype") or "").strip().lower()
         if profile_canonical in CANONICAL_BUSINESS_ARCHETYPES and (profile_canonical != "other" or not classification):
             return profile_canonical, profile_classification.get("canonical_evidence") or {}
+        profile_evidence = profile_classification.get("canonical_evidence") if isinstance(profile_classification.get("canonical_evidence"), dict) else {}
+        profile_evidence_archetype = str(profile_evidence.get("archetype") or "").strip().lower()
+        if profile_evidence_archetype in CANONICAL_BUSINESS_ARCHETYPES and profile_evidence_archetype != "other":
+            return profile_evidence_archetype, profile_evidence
     label = str(classification.get("classification") or "")
     tags = classification.get("tags") or []
     text = " ".join(part for part in (label, " ".join(str(tag) for tag in tags), str((profile or {}).get("industry") or "")) if part)
@@ -69,6 +77,33 @@ def _bridge_canonical_archetype(profile: dict, classification: dict, canonical_a
         provider_description=str((profile or {}).get("description") or ""),
         business_text=text,
     )
+    # Canonical absent and the stored label/tags conflict with the derived archetype: the
+    # legacy label+tags are unreliable evidence for routing. Do not misroute the bridge
+    # (streaming/software) on them -- return unresolved "other" (general bridge) with the
+    # conflict recorded, leaving the caller to surface the limitation.
+    consistency = check_business_archetype_consistency(derived["archetype"], business_model=label)
+    if consistency["reasons"]:
+        conflicts = [
+            *list(derived.get("conflicts") or []),
+            {
+                "source": "stored_label_tags",
+                "detail": f"stored label '{label}' conflicts with derived canonical '{derived['archetype']}'; bridge routing unresolved",
+                "kept_archetype": "other",
+                "rejected_archetype": derived["archetype"],
+                "reasons": consistency["reasons"],
+            },
+        ]
+        unresolved_evidence = {
+            **derived,
+            "archetype": "other",
+            "conflicts": conflicts,
+            "unresolved": True,
+            "unresolved_reason": (
+                f"canonical archetype absent and stored label '{label}' conflicts with derived archetype "
+                f"'{derived['archetype']}'; accounting bridge routing unresolved rather than derived from legacy label+tags"
+            ),
+        }
+        return "other", unresolved_evidence
     return derived["archetype"], derived
 
 
@@ -520,6 +555,17 @@ def assess_accounting_bridge(profile: dict, classification: dict | None = None, 
             result["reconciled"] = True
         return result
 
+    if isinstance(canonical_evidence, dict) and canonical_evidence.get("unresolved"):
+        return {
+            "archetype": "general",
+            "canonical_archetype": canonical,
+            "content_investment_m": None,
+            "applies_to_forecast": False,
+            "limitation": str(canonical_evidence.get("unresolved_reason") or "canonical archetype unresolved"),
+            "reliability_cap": "partial",
+            "canonical_conflicts": canonical_evidence.get("conflicts") or [],
+            "detail": {"canonical_evidence": canonical_evidence},
+        }
     return {
         "archetype": "general",
         "canonical_archetype": canonical,

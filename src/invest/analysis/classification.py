@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 from ..company.ai import CitationError, validate_citations
-from ..company.analysis import _classify_business_model, _tag_text
+from ..company.analysis import _automotive_affirmative_signal_count, _classify_business_model, _tag_text
 from ..errors import AuthenticationError, ProviderError
 
 # Sections/headers that describe what the company *does* (as opposed to what could hurt it).
@@ -33,9 +33,10 @@ _BUSINESS_HEADER = re.compile(
 )
 # Sentences that describe the issuer's own activity (company as grammatical subject of selling/making).
 _BUSINESS_SENTENCE = re.compile(
-    r"\b(we|the company|the group|it)\b[^.]{0,160}\b("
+    r"\b(we|our|the company|the group|it)\b[^.]{0,160}\b("
     r"derive|derives|provide|provides|offer|offers|sell|sells|operate|operates|manufactur|generate|generates|"
     r"develop|develops|design|designs|licens|distribut|deliver|delivers|run|runs|make|makes|produce|produces|"
+    r"encompass|encompasses|comprised|comprises|consist|consists|specializ|"
     r"revenue|subscription|membership|advertis|stream|cloud|software|platform|service|product|"
     r"derived from|revenues are|revenue is"
     r")\b",
@@ -46,7 +47,14 @@ _NON_BUSINESS_KIND = {"shared_condition", "shared_condition_event", "peer_financ
 _NON_BUSINESS_SENTENCE = re.compile(
     r"(risk\s+factor|forward[- ]looking|safe\s+harbou?r|litigation|sanction|export\s+control|antitrust|"
     r"supplier|suppliers|third[- ]part(y|ies)\s+provid|competitors?\s+offer|may\s+(be\s+)?adversely|"
-    r"could\s+(be\s+)?adversely|our\s+competitors|industry\s+in\s+which)",
+    r"could\s+(be\s+)?adversely|our\s+competitors|industry\s+in\s+which|"
+    # Accounting-policy / internal-IT / compliance sentences describe how the issuer runs
+    # its own systems, never what it sells: internal-use software (FASB ASU), deploying
+    # software across its own operations, cybersecurity/privacy compliance, conditional
+    # "if we fail ..." risk sentences.
+    r"internal[- ]use\s+software|accounting\s+(?:standards?\s+codification|policy|policies)|"
+    r"\bASU\s+\d|FASB|cybersecurity|data\s+privacy|privacy\s+(?:compliance|laws?|regulation)|"
+    r"if\s+we\s+(?:fail|are\s+unable|do\s+not\s+comply)|deploy\w*[^.;]{0,80}\bsoftware\b)",
     re.IGNORECASE,
 )
 
@@ -95,14 +103,21 @@ def business_descriptive_evidence(evidence: list[dict]) -> list[dict]:
         business_sentences = [s for s in sentences if (_BUSINESS_SENTENCE.search(s) or _REVENUE_SENTENCE.search(s)) and not _NON_BUSINESS_SENTENCE.search(s)]
         has_header = bool(_BUSINESS_HEADER.search(text))
         if business_sentences or has_header:
-            excerpt = " ".join(business_sentences) if business_sentences else text
+            if business_sentences:
+                excerpt = " ".join(business_sentences)
+            else:
+                # Header-only record: prefer its non-risk/non-policy sentences over the
+                # whole record so accounting-policy and risk-factor fragments do not leak
+                # into the scoped business corpus.
+                non_risk = [s for s in sentences if not _NON_BUSINESS_SENTENCE.search(s)]
+                excerpt = " ".join(non_risk) if non_risk else text
             selected.append({**record, "classification_text": excerpt})
     return selected
 
 
 # A sentence that states *how revenue is earned* — the highest-precision business signal.
 _REVENUE_SENTENCE = re.compile(
-    r"\b(revenue|revenues|sales)\b[^.]{0,200}\b(deriv|primaril|generat|earn|come|consist|account|"
+    r"\b(revenue|revenues|sales)\b[^.]{0,200}\b(deriv|primaril|generat|earn|come|consist|account|driv|"
     r"subscription|membership|advertis|licen|product|service|fee|commission|royalt|rent)",
     re.IGNORECASE,
 )
@@ -160,6 +175,174 @@ def is_boilerplate_or_cover(text: str) -> bool:
     return len(sample) >= 40 and letters / len(sample) < 0.45
 
 
+_CANONICAL_LABEL_TAGS = {
+    "media_streaming": {"media"},
+    "semiconductor_foundry": {"semiconductor"},
+    "industrial_equipment": {"manufacturing"},
+    "consumer_staples": {"consumer_goods"},
+    "consumer_services_restaurant": {"food_beverage"},
+    "pharmaceuticals": {"pharmaceuticals"},
+    "bank": {"banking"},
+    "insurer": {"insurance"},
+    "reit": {"reit"},
+    "utility": {"utilities"},
+    "commodity_producer": {"oil_gas"},
+    "managed_care": {"healthcare"},
+    "airline": {"airlines"},
+    "railroad": {"transportation"},
+    "diversified": {"conglomerate"},
+}
+
+
+def _canonical_derived_label(canonical_archetype: str, tags=()) -> str:
+    """Return the deterministic display label for a canonical archetype (never a legacy label)."""
+    canonical = str(canonical_archetype or "").strip().lower()
+    if canonical == "consumer_staples":
+        return "branded consumer staples business"
+    if canonical == "consumer_services_restaurant":
+        return "restaurant and hospitality business"
+    if canonical == "software_saas":
+        tag_set = {str(tag) for tag in (tags or ())}
+        if "subscription" in tag_set:
+            return _classify_business_model(frozenset({"software", "subscription"}))
+        if "cloud" in tag_set:
+            return _classify_business_model(frozenset({"software", "cloud"}))
+        return _classify_business_model(frozenset({"software"}))
+    label_tags = _CANONICAL_LABEL_TAGS.get(canonical)
+    if label_tags:
+        return _classify_business_model(frozenset(label_tags))
+    return "unclassified business model (insufficient evidence)"
+
+
+_PRIMARY_REVENUE_CLAUSE_RE = re.compile(
+    r"(?:generates?\s+revenues?\s+primarily\s+from|revenues?\s+(?:are\s+)?primarily\s+derived\s+from|"
+    r"revenues?\s+primarily\s+from|revenue\s+is\s+generated\s+(?:by|from)|revenue\s+is\s+derived\s+from)\s+([^.;]+)",
+    re.IGNORECASE,
+)
+
+
+def _primary_advertising_revenue(revenue_text: str) -> bool:
+    """True when the primary revenue clause is advertising-funded (internet/media platform).
+
+    Generic mechanism only: "generates revenues primarily from advertising", "advertising
+    revenue is generated by ...". Secondary subscription/software clauses in the same
+    sentence (a cloud segment, premium tiers) do not override the primary mechanism.
+    """
+    for match in _PRIMARY_REVENUE_CLAUSE_RE.finditer(str(revenue_text or "")):
+        clause = match.group(0) + " " + match.group(1)
+        if re.search(r"\badvertising\b|\bad\s+products?\b", clause, re.IGNORECASE):
+            return True
+    return False
+
+
+def _downgrade_incompatible_label(label: str, canonical: dict, tags=()) -> tuple[str, dict | None]:
+    """Replace a label that conflicts with its canonical archetype; never keep it silently."""
+    archetype = str(canonical.get("archetype") or "other")
+    consistency = check_business_archetype_consistency(archetype, business_model=label)
+    if not consistency["reasons"]:
+        return label, None
+    # industrial_equipment is a generic routing archetype: a concrete incompatible label
+    # (media, restaurant, ...) is not evidence the issuer is an industrial manufacturer, so
+    # downgrade to explicitly uncertain rather than asserting the generic label.
+    downgraded = "unclassified business model (insufficient evidence)" if archetype == "industrial_equipment" else _canonical_derived_label(archetype, tags)
+    conflict = {
+        "source": "classification_label",
+        "detail": f"open-vocabulary label '{label}' is economically incompatible with canonical '{archetype}'; replaced with '{downgraded}'",
+        "kept_archetype": archetype,
+        "rejected_label": label,
+        "kept_label": downgraded,
+        "reasons": consistency["reasons"],
+    }
+    return downgraded, conflict
+
+
+def _apply_specialized_label_overrides(label: str, canonical: dict, *, revenue_text: str, business_text: str, description: str, corpus: str) -> tuple[str, list[dict]]:
+    """Apply generic specialized-label overrides; returns (label, recorded conflicts).
+
+    - Strong consumer-staples/restaurant canonicals define their branded/franchise label
+      over generic luxury/retail/brand-led labels.
+    - Diversified e-commerce/cloud revenue evidence with a media label (and no
+      media_streaming canonical) is retail/cloud distribution, not media.
+    - A semiconductor label under an industrial-equipment canonical with affirmative
+      semiconductor-equipment-supplier evidence is a capital-equipment supplier, not a
+      chip producer.
+    """
+    conflicts: list[dict] = []
+    archetype = str(canonical.get("archetype") or "other")
+    strength = (canonical.get("evidence") or {}).get("strength")
+    if archetype in {"consumer_staples", "consumer_services_restaurant"} and strength == "strong":
+        if archetype == "consumer_services_restaurant" and re.search(r"\bfranchis\w*\b", corpus, re.IGNORECASE):
+            derived = "restaurant and franchise business"
+        else:
+            derived = _canonical_derived_label(archetype, ())
+        if label != derived:
+            conflicts.append(
+                {
+                    "source": "classification_label",
+                    "detail": f"label '{label}' replaced with '{derived}' for strongly supported canonical '{archetype}'",
+                    "kept_archetype": archetype,
+                    "rejected_label": label,
+                    "kept_label": derived,
+                }
+            )
+            label = derived
+    # Commerce-plus-fintech: a diversified-financial/banking/payments label requires
+    # primary financial-intermediation evidence (net interest/underwriting/deposit/loan
+    # revenue). Incidental fintech/payments/financial-income mentions in a commerce
+    # issuer must not establish it: with marketplace/online-commerce evidence present use
+    # a qualified commerce-plus-fintech label; with none, downgrade to unclassified.
+    marketplace_count, _marketplace_excerpt = _ecommerce_marketplace_evidence(revenue_text, business_text, description, corpus)
+    _ecommerce_count_pre, _has_cloud_pre = _ecommerce_cloud_evidence(revenue_text, business_text)
+    _financial_label = label.lower().startswith(("diversified financial", "banking and financial", "banking and lending", "payments and transaction"))
+    if not _financial_primary_evidence(revenue_text, business_text, description) and (_financial_label or label == "unclassified business model (insufficient evidence)"):
+        derived = None
+        if marketplace_count >= 2:
+            derived = "online retail and financial services business" if _fintech_ancillary_evidence(revenue_text, business_text, description) else "retail and consumer distribution business"
+        elif marketplace_count >= 1 or _ecommerce_count_pre >= 1:
+            derived = "e-commerce and fintech services business" if _fintech_ancillary_evidence(revenue_text, business_text, description) else "retail and consumer distribution business"
+        elif _financial_label:
+            derived = "unclassified business model (insufficient evidence)"
+        if derived and derived != label:
+            conflicts.append(
+                {
+                    "source": "classification_label",
+                    "detail": f"financial-services label '{label}' replaced with '{derived}': no primary financial-intermediation evidence (marketplace sentences={marketplace_count}), canonical '{archetype}'",  # noqa: E501
+                    "kept_archetype": archetype,
+                    "rejected_label": label,
+                    "kept_label": derived,
+                }
+            )
+            label = derived
+    ecommerce_count, has_cloud = _ecommerce_cloud_evidence(revenue_text, business_text)
+    if (ecommerce_count >= 2 or marketplace_count >= 1) and archetype != "media_streaming" and label.lower().startswith("media"):
+        derived = "online retail and cloud services business" if has_cloud else "retail and consumer distribution business"
+        conflicts.append(
+            {
+                "source": "classification_label",
+                "detail": f"media label '{label}' replaced with '{derived}': diversified e-commerce/cloud revenue evidence, canonical '{archetype}'",
+                "kept_archetype": archetype,
+                "rejected_label": label,
+                "kept_label": derived,
+            }
+        )
+        label = derived
+    if archetype == "industrial_equipment" and label.lower().startswith("semiconductor"):
+        equipment_count, _ = _semiconductor_equipment_evidence(revenue_text, business_text, description)
+        if equipment_count >= 1:
+            derived = "semiconductor capital equipment supplier"
+            conflicts.append(
+                {
+                    "source": "classification_label",
+                    "detail": f"chip-producer label '{label}' replaced with '{derived}': affirmative semiconductor equipment-supplier evidence under industrial canonical",
+                    "kept_archetype": archetype,
+                    "rejected_label": label,
+                    "kept_label": derived,
+                }
+            )
+            label = derived
+    return label, conflicts
+
+
 def classify_business(
     evidence: list[dict],
     *,
@@ -202,25 +385,35 @@ def classify_business(
         corpus = scoped_text
         source = "scoped_deterministic"
     else:
-        # No scoped business evidence at all: fall back to the legacy corpus so a classification can
-        # still be produced offline, but mark it explicitly.
-        full_text = " ".join(str(record.get("text") or "") for record in evidence)
+        # No scoped business evidence at all: fall back to issuer evidence (still excluding
+        # shared-condition/peer/macro records) so a classification can still be produced
+        # offline, but mark it explicitly. The affirmative automotive guard in _tag_text
+        # prevents shared tariff events in the fallback corpus from tagging automotive.
+        fallback_records = [record for record in evidence if record.get("kind") not in _NON_BUSINESS_KIND]
+        full_text = " ".join(str(record.get("text") or "") for record in fallback_records)
         tags = _tag_text(full_text)
         canonical = canonical_business_archetype(
             tags=tags,
             revenue_model_text="",
+            business_text=full_text,
             industry=market_industry,
             ai_payload=ai_business_payload,
             provider_description=market_desc,
         )
+        label = _classify_business_model(tags, automotive_signals=_automotive_affirmative_signal_count(full_text))
+        label, conflict = _downgrade_incompatible_label(label, canonical, tags)
+        if conflict:
+            canonical["conflicts"].append(conflict)
+        label, override_conflicts = _apply_specialized_label_overrides(label, canonical, revenue_text="", business_text=full_text, description=market_desc, corpus=full_text)
+        canonical["conflicts"].extend(override_conflicts)
         return ClassificationResult(
-            classification=_classify_business_model(tags),
+            classification=label,
             tags=sorted(tags),
             source="offline_heuristic",
-            evidence_ids=sorted({str(r.get("evidence_id")) for r in evidence if r.get("evidence_id")})[:20],
+            evidence_ids=sorted({str(r.get("evidence_id")) for r in fallback_records if r.get("evidence_id")})[:20],
             business_excerpt_count=0,
             scoping_enabled=False,
-            note="no business-descriptive evidence found; classification used the full evidence corpus",
+            note="no business-descriptive evidence found; classification used issuer evidence excluding shared-condition/peer/macro records",
             canonical_archetype=canonical["archetype"],
             canonical_evidence=canonical,
         )
@@ -240,17 +433,32 @@ def classify_business(
         business_text=scoped_text,
         segments=profile.get("segment_financials"),
     )
-    classification_label = _classify_business_model(model_tags)
-    label_consistency = check_business_archetype_consistency(canonical["archetype"], business_model=classification_label)
-    if label_consistency["reasons"]:
-        canonical["conflicts"].append(
-            {
-                "source": "classification_label",
-                "detail": f"open-vocabulary label '{classification_label}' is economically incompatible with canonical '{canonical['archetype']}'",
-                "kept_archetype": canonical["archetype"],
-                "reasons": label_consistency["reasons"],
-            }
-        )
+    advertising_platform_count, _ = _advertising_platform_evidence(revenue_text, scoped_text, market_desc)
+    if _primary_advertising_revenue(revenue_text) or advertising_platform_count >= 2:
+        # Advertising-funded primary mechanism: an internet advertising/content platform
+        # label (compatible with software/media canonical routing where present), not a
+        # subscription-software label derived from secondary cloud/premium segments, and
+        # not a generic industrial label implied by advertising tools/systems sentences.
+        classification_label = "internet advertising and content platform business"
+    else:
+        classification_label = _classify_business_model(model_tags, automotive_signals=_automotive_affirmative_signal_count(corpus))
+    # Specialized-label overrides: strong staples/restaurant canonicals define their
+    # label; diversified e-commerce/cloud evidence overrides a media label; industrial
+    # canonical + semiconductor-equipment evidence is an equipment supplier, not a chip
+    # producer. Overrides are recorded as conflicts.
+    # Marketplace evidence for the commerce/fintech override is counted over the full
+    # issuer evidence (excluding shared/peer/macro kinds): a single online-commerce
+    # sentence that scoping kept out of the precision corpus still evidences commerce.
+    evidence_corpus = " ".join(part for part in (corpus, " ".join(str(r.get("text") or "") for r in evidence if r.get("kind") not in _NON_BUSINESS_KIND)) if part)
+    classification_label, override_conflicts = _apply_specialized_label_overrides(
+        classification_label, canonical, revenue_text=revenue_text, business_text=scoped_text, description=market_desc, corpus=evidence_corpus
+    )
+    canonical["conflicts"].extend(override_conflicts)
+    # An incompatible open-vocabulary label must not be kept silently: downgrade it to the
+    # canonical-derived label (or unclassified) and record the conflict.
+    classification_label, label_conflict = _downgrade_incompatible_label(classification_label, canonical, tags)
+    if label_conflict:
+        canonical["conflicts"].append(label_conflict)
     ai_used = bool(canonical["evidence"]["ai"]["used"])
     ai_conflict = any(conflict.get("source") == "ai_payload" for conflict in canonical["conflicts"])
     if source == "ai_evidence_grounded" and not ai_used:
@@ -841,10 +1049,7 @@ def _activity_evidence(text: str, *, noun_phrases: bool = False) -> dict:
         kept_foundry = [
             excerpt
             for excerpt in matches["semiconductor foundry"]
-            if not (
-                re.search(r"\b(?:equipment|materials|machinery|tools)\b", excerpt, re.IGNORECASE)
-                and not re.search(r"\b(?:foundry|wafer|fabrication)\b", excerpt, re.IGNORECASE)
-            )
+            if not (re.search(r"\b(?:equipment|materials|machinery|tools)\b", excerpt, re.IGNORECASE) and not re.search(r"\b(?:foundry|wafer|fabrication)\b", excerpt, re.IGNORECASE))
         ]
         if kept_foundry:
             matches["semiconductor foundry"] = kept_foundry
@@ -1042,6 +1247,12 @@ _PHARMA_INDUSTRY_RE = re.compile(r"\b(?:pharmaceuticals?|drug manufacturers?|bio
 _RESTAURANT_RE = re.compile(r"\b(?:restaurants?|fast[\s-]+food|quick[\s-]+service|food service|coffee shops?|company[\s-]+operated restaurants?|franchise(?:d)? restaurants?|dining)\b", re.IGNORECASE)
 _RESTAURANT_INDUSTRY_RE = re.compile(r"\b(?:restaurants?|fast food|food service|dining)\b", re.IGNORECASE)
 
+_REIT_HINT_RE = re.compile(
+    r"\b(?:real estate investment trust|equity REIT|REITs?)\b[^.;]{0,140}\b(?:rental|rents?|properties|real estate|net lease|leases?)\b"
+    r"|\b(?:rental income|rent revenue|net lease|rents? (?:its )?properties|real estate investment trust)\b",
+    re.IGNORECASE,
+)
+
 _CONSUMER_STAPLES_RE = re.compile(
     r"\b(?:consumer (?:packaged )?goods|packaged foods?|food and beverages?|beverages?|household products?|"
     r"personal care products?|grocery|supermarkets?|tobacco|snack foods?|dairy|branded (?:foods?|beverages?|consumer products?))\b",
@@ -1085,6 +1296,333 @@ def _pattern_excerpt(pattern: re.Pattern, text: str) -> str:
     return _excerpt(text, match.start(), match.end()) if match else text[:160].strip()
 
 
+# --- Affirmative own-business hardware/semiconductor evidence ---------------------------
+# A semiconductor noun only counts when a sentence ties it to the issuer's own products,
+# sales, revenue or reportable segments. Risk-factor sentences, supplier/customer mentions,
+# procurement of "capital equipment", and semiconductor *equipment* sold to chip makers are
+# exposure/context, not a semiconductor-products business.
+_SEMI_PRODUCT_RE = re.compile(
+    r"\b(?:gpus?|graphics processing units?|integrated circuits?|microchips?|dram|nand|hbm|"
+    r"flash memory|memory (?:products?|modules?|chips?|solutions?)|semiconductor (?:products?|devices?|components?|solutions?|memory|chips?)|processors?)\b",
+    re.IGNORECASE,
+)
+_SEMI_BARE_NOUN_RE = re.compile(r"\b(?:chips?|accelerators?|wafers?|ssd)\b", re.IGNORECASE)
+_SEMI_BARE_CONTEXT_RE = re.compile(
+    r"\b(?:semiconductor|integrated circuit|electronic|microchip|graphics|computing|data ?center|processor|memory|foundry|wafer fabrication|fab)\b",
+    re.IGNORECASE,
+)
+_SEMI_OWN_ACTIVITY_RE = re.compile(
+    r"\b(?:manufactur\w*|design\w*|develop\w*|produc\w*|sell|sells|selling|sales|suppl\w*|offer\w*|"
+    r"encompass\w*|includ\w*|compris\w*|provid\w*|revenue|specializ\w*|segments?|products?)\b",
+    re.IGNORECASE,
+)
+_SEMI_NON_AFFIRMATIVE_RE = re.compile(
+    r"\b(?:risk factors?|inability|unable to|may not be able|could adversely affect|supply chain|"
+    r"shortages?|demand (?:for|from)|capital equipment|construction projects|source (?:materials|supplies)|"
+    r"third[-\s]party suppl|sourcing)\b",
+    re.IGNORECASE,
+)
+_SEMI_EXPOSURE_TAIL_RE = re.compile(
+    r"^\s*(?:equipment|machinery|tools?|materials?|manufacturers?|companies|producers?|customers?|industry|market|demand|suppliers?)\b",
+    re.IGNORECASE,
+)
+
+
+def _semiconductor_own_activity_evidence(revenue: str, business: str, description: str) -> tuple[str, int, bool]:
+    """Return (excerpt, affirmative sentence count, has_revenue_or_business_sentence).
+
+    Counts distinct sentences affirmatively tying a semiconductor/memory product noun to
+    the issuer's own activity; equipment-supplier, customer and risk sentences are skipped.
+    """
+    found: list[str] = []
+    in_filing_text = False
+    for source_index, text in enumerate((revenue, business, description)):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in found:
+                continue
+            if _SEMI_NON_AFFIRMATIVE_RE.search(stripped):
+                continue
+            matches = list(_SEMI_PRODUCT_RE.finditer(stripped))
+            for bare in _SEMI_BARE_NOUN_RE.finditer(stripped):
+                word = bare.group(0).lower()
+                if word.startswith("accelerator") and not re.search(r"\b(?:gpu|compute|graphics|data ?center)\b", stripped, re.IGNORECASE):
+                    continue
+                if word.startswith("chip") and not _SEMI_BARE_CONTEXT_RE.search(stripped):
+                    continue
+                if word.startswith("wafer") and not re.search(r"\b(?:fabricat\w*|semiconductor|foundry|fab)\b", stripped, re.IGNORECASE):
+                    continue
+                matches.append(bare)
+            affirmative = False
+            for match in matches:
+                if _SEMI_EXPOSURE_TAIL_RE.match(stripped[match.end() :]):
+                    continue
+                prefix = stripped[max(0, match.start() - 40) : match.start()]
+                if re.search(r"\b(?:to|for|from|among)\s+(?:the\s+)?$", prefix, re.IGNORECASE):
+                    continue
+                if _SEMI_OWN_ACTIVITY_RE.search(stripped) or re.search(r"\b(?:our|its|their)\s*$", prefix, re.IGNORECASE):
+                    affirmative = True
+                    break
+            if affirmative:
+                found.append(stripped)
+                if source_index < 2:
+                    in_filing_text = True
+    excerpt = found[0][:240] if found else ""
+    return excerpt, len(found), in_filing_text
+
+
+_RESTAURANT_NOUN = r"(?:restaurants?|coffee shops?|fast[\s-]+food|food service|dining)"
+_RESTAURANT_OWN_OPERATE_RE = re.compile(
+    r"\b(?:operat\w*|franchis\w*|company[\s-]+operated|owns?|owned)\b[^.;]{0,70}\b" + _RESTAURANT_NOUN + r"\b",
+    re.IGNORECASE,
+)
+_RESTAURANT_OWN_SALES_RE = re.compile(
+    r"\brestaurants?\s+(?:sales|revenues?|locations|operations)\b|\b(?:our|its)\s+(?:company[\s-]+operated\s+)?" + _RESTAURANT_NOUN + r"\b",
+    re.IGNORECASE,
+)
+_RESTAURANT_CUSTOMER_CHANNEL_RE = re.compile(
+    r"\b(?:to|for|sell\w*|sold|supply\w*|suppl\w*|provid\w*|offer\w*|serv\w*|customers?|retailers?|clients?|compris\w*|including)\b[^.;]{0,60}\b" + _RESTAURANT_NOUN + r"\b",
+    re.IGNORECASE,
+)
+
+
+def _restaurant_own_activity_evidence(revenue: str, business: str, description: str) -> tuple[str, int, bool]:
+    """Return (excerpt, affirmative count, has_revenue_or_business_sentence) for restaurant operation.
+
+    Selling products *to* restaurants (a customer channel, e.g. fountain syrups sold to
+    retailers comprising restaurants) is not a restaurant business: affirmative evidence
+    requires the issuer operating/franchising restaurants, company-operated restaurant
+    sales/revenue, or its own restaurants as grammatical subject/object.
+    """
+    found: list[str] = []
+    in_filing_text = False
+    for source_index, text in enumerate((revenue, business, description)):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in found or not _RESTAURANT_RE.search(stripped):
+                continue
+            affirmative = bool(_RESTAURANT_OWN_OPERATE_RE.search(stripped) or (_RESTAURANT_OWN_SALES_RE.search(stripped) and not _RESTAURANT_CUSTOMER_CHANNEL_RE.search(stripped)))
+            if affirmative:
+                found.append(stripped)
+                if source_index < 2:
+                    in_filing_text = True
+    return (found[0][:240] if found else ""), len(found), in_filing_text
+
+
+_ADVERTISING_NOUN_RE = re.compile(r"\b(?:advertising|advertisements?|ad products?)\b", re.IGNORECASE)
+_ADVERTISING_ACTIVITY_RE = re.compile(
+    r"\b(?:revenue\w*|sell|sells|selling|generated|generat\w*|display\w*|provid\w*|offer\w*|attract\w*|deliver\w*)\b",
+    re.IGNORECASE,
+)
+_ADVERTISING_NON_AFFIRMATIVE_RE = re.compile(
+    r"\b(?:risk factors?|advertising (?:expenses?|costs?|spend|spending)|marketing (?:expenses?|spend)|inability|unable to)\b",
+    re.IGNORECASE,
+)
+
+
+_SOFTWARE_OPERATIONAL_RE = re.compile(
+    r"\b(?:internal[- ]use|deploy\w*|cybersecurity|cyber\s+security|accounting\s+(?:policy|standard|treatment)|"
+    r"\bASU\s+\d|\bFASB\b|risk\s+factors?|privacy\s+(?:compliance|laws?|regulation)|"
+    r"if\s+we\s+(?:fail|are\s+unable)|run\s+on\s+(?:our|the)|migrat\w*\s+(?:our|the)|implement\w*\s+(?:a\s+new|our\s+own|the\s+new))\b",
+    re.IGNORECASE,
+)
+_SOFTWARE_PROVIDER_CONTEXT_RE = re.compile(
+    # A verb/mechanism that places the software as the thing sold/offered/provided; a bare
+    # "customers" word (software that merely "supports customers") is accompaniment, not
+    # software-as-a-product revenue evidence.
+    r"\b(?:revenue\w*|subscriptions?|licen[cs]e\w*|recurring|sell|sells|selling|offer\w*|provid\w*|provider)\b",
+    re.IGNORECASE,
+)
+
+
+def _software_provider_evidence(revenue: str, business: str, description: str) -> tuple[int, str, bool]:
+    """Return (count, excerpt, in_filing_text) for software-as-a-product revenue evidence.
+
+    Strong software evidence must be software/subscription/license *provider* evidence:
+    a sentence tying software/SaaS/cloud products to revenue, subscriptions, licences,
+    selling or offering them to customers. Operational/IT and accounting-policy sentences
+    (deploying software across the issuer's own restaurants/stores, internal-use software
+    under ASU guidance, cybersecurity risk) are excluded -- every large issuer uses software
+    internally without being a software business.
+    """
+    found: list[str] = []
+    in_filing_text = False
+    for source_index, text in enumerate((revenue, business, description)):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in found:
+                continue
+            if _SOFTWARE_OPERATIONAL_RE.search(stripped) or _NON_BUSINESS_SENTENCE.search(stripped):
+                continue
+            if re.fullmatch(r"(?:software|saas|cloud software|enterprise software|software products?|software services?)", stripped, re.IGNORECASE):
+                # A bare segment/activity name ("Software") is name-label evidence, like the
+                # streaming fullmatch branch below; it carries no operational context.
+                found.append(stripped)
+                if source_index < 2:
+                    in_filing_text = True
+                continue
+            for match in _SOFTWARE_RE.finditer(stripped):
+                window = stripped[max(0, match.start() - 100) : match.end() + 100]
+                if _SOFTWARE_PROVIDER_CONTEXT_RE.search(window):
+                    found.append(stripped)
+                    if source_index < 2:
+                        in_filing_text = True
+                    break
+    return len(found), (found[0][:240] if found else ""), in_filing_text
+
+
+_ECOMMERCE_CLOUD_REVENUE_RE = re.compile(
+    r"\b(?:net\s+(?:product|service)\s+sales?|product\s+sales?\s+represent|service\s+sales?\s+(?:primarily\s+)?represent|"
+    r"third[-\s]party\s+seller|seller\s+fees?|online\s+stores?|physical\s+stores?|marketplace\s+sales?|"
+    r"fulfillment\s+(?:and\s+shipping\s+)?fees?|AWS\s+sales?|cloud\s+services?\s+sales?)\b",
+    re.IGNORECASE,
+)
+
+
+def _ecommerce_cloud_evidence(revenue: str, business: str) -> tuple[int, bool]:
+    """Count distinct e-commerce/product+service-sales revenue sentences; flag cloud presence.
+
+    Diversified e-commerce issuers describe net product sales, net service (seller/
+    marketplace/fulfillment) sales and cloud sales as revenue sources. A membership or
+    subscription item inside such a revenue list is a retail programme feature, not a
+    streaming-media primary mechanism.
+    """
+    found: list[str] = []
+    has_cloud = False
+    for text in (revenue, business):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in found:
+                continue
+            if _ECOMMERCE_CLOUD_REVENUE_RE.search(stripped):
+                found.append(stripped)
+                if re.search(r"\b(?:AWS|cloud\s+services?\s+sales?|cloud\s+computing)\b", stripped, re.IGNORECASE):
+                    has_cloud = True
+    return len(found), has_cloud
+
+
+_ECOMMERCE_MARKETPLACE_RE = re.compile(
+    r"\b(?:marketplace(?:\s+(?:fees?|platform|sales?|revenues?))?|online commerce|e[-\s]?commerce|"
+    r"gross merchandise(?:\s+volume)?|\bgmv\b|commerce revenues?|enables? commerce|buy and sell online)\b",
+    re.IGNORECASE,
+)
+_FINANCIAL_MECHANISM_RE = re.compile(
+    r"\b(?:net interest income|interest income from (?:loans?|credit|financ\w*)"
+    r"|loans?\s+(?:portfolio|receivables?)|credit\s+card\s+(?:portfolio|receivables?)"
+    r"|consumer\s+credit(?:\s+portfolio)?|underwriting\s+(?:income|revenue)"
+    r"|insurance\s+premiums?|accepts?\s+deposits|deposit-taking|policyholders?)\b",
+    re.IGNORECASE,
+)
+_FINANCIAL_NOISE_RE = re.compile(
+    r"non[-\s]?gaap|ebit\s+margin|reclassif|other\s+income\s*\(\s*expenses\s*\)|as\s+reported",
+    re.IGNORECASE,
+)
+
+
+def _sentence_count(pattern: re.Pattern, *texts: str) -> tuple[int, str]:
+    found: list[str] = []
+    for text in texts:
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if stripped and stripped not in found and pattern.search(stripped):
+                found.append(stripped)
+    return len(found), (found[0][:240] if found else "")
+
+
+def _ecommerce_marketplace_evidence(*texts: str) -> tuple[int, str]:
+    """Count distinct marketplace/online-commerce/GMV revenue sentences across texts."""
+    return _sentence_count(_ECOMMERCE_MARKETPLACE_RE, *texts)
+
+
+def _financial_primary_evidence(revenue: str, business: str, description: str) -> bool:
+    """True when financial intermediation is genuinely primary (not ancillary payments/credit).
+
+    Requires a primary-mechanism revenue sentence (derived/primarily/generates near net
+    interest income, underwriting, premiums or deposits; metric-definition sentences such
+    as "NIMAL represents the annualized ratio..." excluded) or at least three distinct
+    mechanism sentences.
+    """
+    mechanism_sentences: list[str] = []
+    for text in (revenue, business, description):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in mechanism_sentences or not _FINANCIAL_MECHANISM_RE.search(stripped):
+                continue
+            if _FINANCIAL_NOISE_RE.search(stripped):
+                continue
+            # Income-statement line fragments (many numbers/parentheses with no economic
+            # narrative) are not primary-mechanism evidence.
+            if len(re.findall(r"[-+]?\d[\d,.]*", stripped)) >= 4 and len(stripped) < 400:
+                continue
+            mechanism_sentences.append(stripped)
+            if re.search(r"represents the (?:annualized )?ratio", stripped, re.IGNORECASE):
+                continue
+            if re.search(
+                r"\b(?:derived|primarily|generates?|generate|revenues?)\b[^.;]{0,100}\b(?:net interest|interest income|underwriting|premiums?|deposits?|policyholders?)\b", stripped, re.IGNORECASE
+            ) or re.search(r"\b(?:net interest income|underwriting income|insurance premiums)\b[^.;]{0,100}\b(?:revenues?|derived|primarily)\b", stripped, re.IGNORECASE):
+                return True
+    return len(mechanism_sentences) >= 3
+
+
+def _fintech_ancillary_evidence(revenue: str, business: str, description: str) -> bool:
+    count, _ = _sentence_count(re.compile(r"\b(?:fintech|credit cards?|payments?|loans?|financial technology)\b", re.IGNORECASE), revenue, business, description)
+    return count >= 1
+
+
+_SEMI_EQUIPMENT_RE = re.compile(
+    r"\b(?:semiconductor|lithography)\b[^.;]{0,90}\b(?:equipment|systems?|machinery|tools?)\b"
+    r"|\b(?:equipment|systems?|machinery|tools?)\b[^.;]{0,60}\b(?:semiconductor|lithography)\b",
+    re.IGNORECASE,
+)
+
+
+def _semiconductor_equipment_evidence(revenue: str, business: str, description: str) -> tuple[int, str]:
+    """Count affirmative sentences about supplying semiconductor manufacturing equipment.
+
+    Equipment suppliers sell lithography/equipment systems *to* chip producers and are
+    industrial-equipment canonical, not semiconductor foundries. Customer-demand and
+    risk sentences are excluded.
+    """
+    found: list[str] = []
+    for text in (revenue, business, description):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in found:
+                continue
+            if _SEMI_NON_AFFIRMATIVE_RE.search(stripped):
+                continue
+            if _SEMI_EQUIPMENT_RE.search(stripped) and re.search(
+                r"\b(?:manufactur\w*|design\w*|develop\w*|sell|sells|selling|sales|suppl\w*|offer\w*|specializ\w*|provid\w*|system)\b",
+                stripped,
+                re.IGNORECASE,
+            ):
+                found.append(stripped)
+    return len(found), (found[0][:240] if found else "")
+
+
+def _advertising_platform_evidence(revenue: str, business: str, description: str) -> tuple[int, str]:
+    """Count distinct sentences affirmatively tying advertising to the issuer's own revenue/activity.
+
+    Advertising-funded platforms repeatedly describe generating/selling/displaying advertising
+    or providing paid advertising services to users/businesses. Cost/risk mentions and bare
+    list fragments without a collocated activity verb do not count.
+    """
+    found: list[str] = []
+    for text in (revenue, business, description):
+        for sentence in re.split(r"(?<=[.!?])\s+", str(text or "")):
+            stripped = sentence.strip()
+            if not stripped or stripped in found or len(stripped) > 400:
+                continue
+            if _ADVERTISING_NON_AFFIRMATIVE_RE.search(stripped):
+                continue
+            for noun in _ADVERTISING_NOUN_RE.finditer(stripped):
+                window = stripped[max(0, noun.start() - 100) : noun.end() + 100]
+                if _ADVERTISING_ACTIVITY_RE.search(window):
+                    found.append(stripped)
+                    break
+    return len(found), (found[0][:240] if found else "")
+
+
 def _canonical_signals(*, tags, revenue_model_text: str, provider_description: str, industry: str, business_text: str) -> dict[str, dict]:
     """Extract deterministic archetype signals with their evidence and strength."""
     tag_set = {str(tag).strip().lower() for tag in (tags or ()) if str(tag).strip()}
@@ -1108,51 +1646,178 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
     # subscriber mechanism, or a media label with no software signal present (e.g. a software company whose
     # creative "Digital Media" segment is software subscriptions must remain software_saas).
     software_present = bool(_SOFTWARE_RE.search(narrative)) or bool({"software", "cloud"} & tag_set) or bool(_SOFTWARE_INDUSTRY_RE.search(label_text))
-    if _STREAMING_MEDIA_RE.search(narrative):
-        add("media_streaming", _pattern_excerpt(_STREAMING_MEDIA_RE, narrative), strong=True)
-    elif re.fullmatch(r"\s*(?:streaming|streaming media|video streaming|streaming services?)\s*", narrative, re.IGNORECASE):
-        add("media_streaming", narrative.strip(), strong=True)
-    elif "media" in tag_set and ("subscription" in tag_set or _MEDIA_INDUSTRY_RE.search(label_text)) and not software_present:
-        add("media_streaming", "media + subscription/membership tags", strong="subscription" in tag_set)
-    elif ("media" in tag_set or _MEDIA_INDUSTRY_RE.search(industry_text)) and not software_present:
-        add("media_streaming", _pattern_excerpt(_MEDIA_INDUSTRY_RE, label_text) if label_text else "media tag", strong=False)
+
+    # Streaming must be a *primary* mechanism, not one item in a diversified revenue list
+    # (e.g. a retailer's Prime membership fees inside net-sales items). Primary means the
+    # streaming/membership mechanism is tied to primarily/derived-from revenue phrasing, or
+    # a short dedicated streaming sentence with no competing revenue items.
+    def _streaming_primary_flags() -> tuple[bool, bool]:
+        explicit = False
+        short_dedicated = False
+        for sentence in re.split(r"(?<=[.!?])\s+", narrative):
+            if not _STREAMING_MEDIA_RE.search(sentence):
+                continue
+            if re.search(
+                r"\b(?:primarily|derived\s+from|mainly|majority\s+of|generates?\s+revenues?\s+primarily)\b[^.;]{0,80}\b(?:streaming|membership|subscribers?|content|subscriptions?)\b",
+                sentence,
+                re.IGNORECASE,
+            ):
+                explicit = True
+            if len(sentence) <= 220 and not re.search(
+                r"\b(?:retail|net\s+sales?|seller|marketplace|seller\s+fees|shipping\s+fees|fulfillment)\b",
+                sentence,
+                re.IGNORECASE,
+            ):
+                short_dedicated = True
+        return explicit or short_dedicated, explicit
+
+    streaming_primary, streaming_explicit_primary = _streaming_primary_flags()
+    # A retail/e-commerce issuer's membership programme is not a streaming-media business
+    # unless streaming is explicitly its primary revenue source. Diversified e-commerce
+    # revenue evidence (net product/service sales, seller/marketplace/fulfillment fees,
+    # cloud sales) in the issuer's own revenue sentences suppresses media signals even
+    # when no profile industry corroborates retail.
+    ecommerce_count, _ecommerce_cloud = _ecommerce_cloud_evidence(revenue, business)
+    marketplace_count, _marketplace_excerpt = _ecommerce_marketplace_evidence(revenue, business, description)
+    financial_primary = _financial_primary_evidence(revenue, business, description)
+    suppress_media_for_retail = ("retail" in tag_set or ecommerce_count >= 2 or marketplace_count >= 1) and not streaming_explicit_primary
+    if not suppress_media_for_retail:
+        if _STREAMING_MEDIA_RE.search(narrative):
+            add("media_streaming", _pattern_excerpt(_STREAMING_MEDIA_RE, narrative), strong=streaming_primary)
+        elif re.fullmatch(r"\s*(?:streaming|streaming media|video streaming|streaming services?)\s*", narrative, re.IGNORECASE):
+            add("media_streaming", narrative.strip(), strong=True)
+        elif "media" in tag_set and ("subscription" in tag_set or _MEDIA_INDUSTRY_RE.search(label_text)) and not software_present:
+            add("media_streaming", "media + subscription/membership tags", strong="subscription" in tag_set and streaming_primary)
+        elif ("media" in tag_set or _MEDIA_INDUSTRY_RE.search(industry_text)) and not software_present:
+            add("media_streaming", _pattern_excerpt(_MEDIA_INDUSTRY_RE, label_text) if label_text else "media tag", strong=False)
 
     consumer_products = bool(_CONSUMER_PRODUCTS_RE.search(narrative) or _CONSUMER_PRODUCTS_RE.search(industry_text))
     physical_product = bool(_EQUIPMENT_MECHANISM_RE.search(narrative) or consumer_products)
     software_revenue = bool(_SOFTWARE_REVENUE_RE.search(" ".join((revenue, business))) or _SOFTWARE_INDUSTRY_RE.search(industry_text))
-    if (_SOFTWARE_RE.search(narrative) or ({"software", "cloud"} & tag_set and "subscription" in tag_set)) and (software_revenue or not physical_product):
-        add("software_saas", _pattern_excerpt(_SOFTWARE_RE, narrative), strong=software_revenue or not physical_product)
-    elif not physical_product and (
-        {"software", "cloud"} & tag_set
-        or _SOFTWARE_INDUSTRY_RE.search(label_text)
-        or ("subscription" in tag_set and re.search(r"\b(?:recurring|licen[cs]e|platform|enterprise|digital)\b", narrative, re.IGNORECASE))
+    # Strong software evidence must be software-as-a-product (revenue/subscription/license
+    # provider) evidence in the issuer's own filing text -- operational software mentions
+    # (deploying internal systems, internal-use software accounting, cybersecurity) never
+    # establish software_saas and must not override a specialized operating archetype.
+    provider_count, provider_excerpt, provider_in_filing = _software_provider_evidence(revenue, business, description)
+    # Incidental software in a physical-products business ("also provide software for
+    # engine maintenance") is weak unless software revenue itself is evidenced.
+    if provider_count and (provider_in_filing or provider_count >= 2 or _SOFTWARE_INDUSTRY_RE.search(industry_text)) and (not physical_product or software_revenue or provider_count >= 2):
+        add("software_saas", provider_excerpt, strong=True)
+    elif (
+        not physical_product
+        # Marketplace/online-commerce issuers without software-provider evidence are not
+        # SaaS: platform/fintech language in a commerce narrative is weak at best.
+        and not (marketplace_count >= 2 and provider_count == 0)
+        and (
+            {"software", "cloud"} & tag_set
+            or _SOFTWARE_INDUSTRY_RE.search(label_text)
+            # A retailer's digital/media subscriptions (membership programmes) are not SaaS:
+            # the subscription-plus-digital weak signal requires a non-retail issuer, and
+            # diversified e-commerce/cloud revenue evidence without software-provider
+            # sentences must not imply SaaS either.
+            or ("subscription" in tag_set and "retail" not in tag_set and ecommerce_count < 2 and re.search(r"\b(?:recurring|licen[cs]e|platform|enterprise|digital)\b", narrative, re.IGNORECASE))
+        )
     ):
-        add("software_saas", _pattern_excerpt(_SOFTWARE_INDUSTRY_RE, label_text) if label_text else "software subscription/recurring-revenue tags", strong=False)
+        add(
+            "software_saas",
+            provider_excerpt or (_pattern_excerpt(_SOFTWARE_INDUSTRY_RE, label_text) if label_text else "software subscription/recurring-revenue tags"),
+            strong=False,
+        )
+    elif provider_count:
+        add("software_saas", provider_excerpt, strong=False)
 
     if _PHARMA_RE.search(narrative):
         add("pharmaceuticals", _pattern_excerpt(_PHARMA_RE, narrative), strong=True)
     elif {"pharmaceuticals", "biotechnology"} & tag_set or _PHARMA_INDUSTRY_RE.search(label_text):
         add("pharmaceuticals", _pattern_excerpt(_PHARMA_INDUSTRY_RE, label_text) if label_text else "pharmaceutical tags", strong=False)
 
-    if _RESTAURANT_RE.search(narrative):
-        add("consumer_services_restaurant", _pattern_excerpt(_RESTAURANT_RE, narrative), strong=True)
-    elif _RESTAURANT_INDUSTRY_RE.search(label_text) or ({"hospitality"} & tag_set and _RESTAURANT_RE.search(narrative)):
-        add("consumer_services_restaurant", _pattern_excerpt(_RESTAURANT_INDUSTRY_RE, label_text) if label_text else "hospitality tag", strong=False)
+    # Restaurant canonical requires own operation/franchise evidence: customer-channel
+    # mentions (selling syrups/products *to* restaurants/retailers) are not a restaurant
+    # business. Industry corroboration alone stays weak.
+    rest_excerpt, rest_count, rest_in_filing = _restaurant_own_activity_evidence(revenue, business, description)
+    if rest_count and (rest_in_filing or rest_count >= 2 or _RESTAURANT_INDUSTRY_RE.search(industry_text)):
+        add("consumer_services_restaurant", rest_excerpt, strong=True)
+    elif rest_count:
+        add("consumer_services_restaurant", rest_excerpt, strong=False)
+    elif _RESTAURANT_INDUSTRY_RE.search(label_text):
+        add("consumer_services_restaurant", _pattern_excerpt(_RESTAURANT_INDUSTRY_RE, label_text), strong=False)
 
-    if _CONSUMER_STAPLES_RE.search(narrative):
-        add("consumer_staples", _pattern_excerpt(_CONSUMER_STAPLES_RE, narrative), strong=True)
+    # Equity REITs: real-estate investment trust / rental-income own-business evidence
+    # establishes the REIT archetype (and outranks tenant-industry grocery/retail tables).
+    _reit_hint = _REIT_HINT_RE.search(" ".join((narrative, industry_text, label_text)))
+    if _reit_hint and not software_present:
+        add("reit", _excerpt(" ".join((narrative, industry_text, label_text)), _reit_hint.start(), _reit_hint.end()), strong=True)
+    # Consumer staples require own consumer product/food/beverage evidence: a property
+    # REIT's "Rent by Industry ... Grocery" tenant table is not a food business.
+    _consumer_match = None
+    for _match in _CONSUMER_STAPLES_RE.finditer(narrative):
+        _sentence_start = max(narrative.rfind(".", 0, _match.start()), narrative.rfind(";", 0, _match.start())) + 1
+        _sentence_ends = [pos for pos in (narrative.find(".", _match.end()), narrative.find(";", _match.end())) if pos != -1]
+        _sentence = narrative[_sentence_start : min(_sentence_ends) if _sentence_ends else len(narrative)]
+        if re.search(r"\b(?:rent by industry|tenants?|leased? to|real estate|properties|occupancy)\b", _sentence, re.IGNORECASE) and not re.search(
+            r"\b(?:manufactur\w*|produc\w*|sells?|sales|brands?|foods?|beverages?)\b", _sentence, re.IGNORECASE
+        ):
+            continue
+        _consumer_match = _match
+        break
+    if _consumer_match is not None:
+        add("consumer_staples", _excerpt(narrative, _consumer_match.start(), _consumer_match.end()), strong=True)
     elif {"consumer_goods", "food_beverage"} & tag_set or _CONSUMER_STAPLES_INDUSTRY_RE.search(label_text):
         add("consumer_staples", _pattern_excerpt(_CONSUMER_STAPLES_INDUSTRY_RE, label_text) if label_text else "consumer tags", strong=False)
 
-    equipment = _EQUIPMENT_MECHANISM_RE.search(narrative)
-    if equipment and (not consumer_products or _INDUSTRIAL_SPECIFIC_RE.search(equipment.group(0))):
-        add("industrial_equipment", _excerpt(narrative, equipment.start(), equipment.end()), strong=True)
-    elif not consumer_products and ("manufacturing" in tag_set or _EQUIPMENT_INDUSTRY_RE.search(label_text)):
+    # Affirmative semiconductor/memory-products evidence (GPUs, DRAM/NAND, chips, wafers,
+    # semiconductor products) outranks software mentions: partner/standalone software in a
+    # hardware issuer's filing must not override its chip products business.
+    semi_excerpt, semi_count, semi_in_filing_text = _semiconductor_own_activity_evidence(revenue, business, description)
+    semi_equipment_count, semi_equipment_excerpt = _semiconductor_equipment_evidence(revenue, business, description)
+    if semi_count and (semi_in_filing_text or semi_count >= 2 or "semiconductor" in tag_set):
+        add("semiconductor_foundry", semi_excerpt, strong=True)
+    elif semi_count:
+        add("semiconductor_foundry", semi_excerpt, strong=False)
+    elif "semiconductor" in tag_set and semi_equipment_count >= 1:
+        # Semiconductor tag with only equipment-supplier evidence: industrial (below),
+        # not a foundry. The equipment block adds the weak industrial signal.
+        pass
+    elif "semiconductor" in tag_set:
+        # Tag-only semiconductor evidence stays weak (description/tag corroboration required
+        # for a strong signal above); specialised-activity signals below may still add.)
+        add("semiconductor_foundry", "semiconductor tag", strong=False)
+
+    # Industrial equipment requires an *affirmative* physical-equipment sentence: risk-factor
+    # procurement ("inability to source ... capital equipment"), supply-chain sentences and
+    # software "tools/systems" for managing campaigns are not equipment manufacture.
+    affirmative_equipment = None
+    for match in _EQUIPMENT_MECHANISM_RE.finditer(narrative):
+        sentence_start = max(narrative.rfind(".", 0, match.start()), narrative.rfind(";", 0, match.start())) + 1
+        sentence_end_candidates = [pos for pos in (narrative.find(".", match.end()), narrative.find(";", match.end())) if pos != -1]
+        sentence = narrative[sentence_start : min(sentence_end_candidates) if sentence_end_candidates else len(narrative)]
+        if _SEMI_NON_AFFIRMATIVE_RE.search(sentence):
+            continue
+        span = match.group(0)
+        if _INDUSTRIAL_SPECIFIC_RE.search(span) or re.search(
+            r"\b(?:equipment|machinery|engines?|turbines?|pumps?|valves?|robots?|vehicles?|devices?|instruments?|hardware|automation)\b",
+            span,
+            re.IGNORECASE,
+        ):
+            affirmative_equipment = match
+            break
+        if re.search(r"\b(?:manufactur\w*|assembl\w*|fabricat\w*|produc\w*)\b", span, re.IGNORECASE) and re.search(r"\b(?:components?|systems?|tools?)\b", span, re.IGNORECASE):
+            affirmative_equipment = match
+            break
+    if affirmative_equipment and (not consumer_products or _INDUSTRIAL_SPECIFIC_RE.search(affirmative_equipment.group(0))):
+        add("industrial_equipment", _excerpt(narrative, affirmative_equipment.start(), affirmative_equipment.end()), strong=True)
+    elif affirmative_equipment is None and not consumer_products and "industrial_equipment" not in signals and ("manufacturing" in tag_set or _EQUIPMENT_INDUSTRY_RE.search(label_text)):
         add("industrial_equipment", _pattern_excerpt(_EQUIPMENT_INDUSTRY_RE, label_text) if label_text else "manufacturing tag", strong=False)
+    elif affirmative_equipment is None and not consumer_products and "industrial_equipment" not in signals and semi_equipment_count >= 1 and not semi_count:
+        # Semiconductor-equipment-supplier evidence without chip-product evidence is a
+        # weak industrial signal (strong foundry requires affirmative chip products).
+        add("industrial_equipment", semi_equipment_excerpt, strong=False)
 
     # Specialized economic mechanisms (bank/insurer/REIT/utility/commodity) reuse the
     # customer/supplier-aware activity detector: a machinery maker selling to oil and gas
     # producers must not become a commodity producer.
+    marketplace_count, _marketplace_excerpt = _ecommerce_marketplace_evidence(revenue, business, description)
+    financial_primary = _financial_primary_evidence(revenue, business, description)
     provider_activity = _activity_evidence(industry_text, noun_phrases=True)
     for source_name, text, noun_phrases in (
         ("revenue_model", revenue, False),
@@ -1166,12 +1831,13 @@ def _canonical_signals(*, tags, revenue_model_text: str, provider_description: s
         canonical_name = _RECONCILE_TO_CANONICAL.get(activity["archetype"])
         if canonical_name is None:
             continue
+        # Commerce-plus-fintech: ancillary payments/credit evidence in a marketplace
+        # business must not establish a bank/insurer archetype unless financial
+        # intermediation is genuinely primary (net interest/underwriting/deposits revenue).
+        if canonical_name in {"bank", "insurer"} and marketplace_count >= 1 and not financial_primary:
+            continue
         excerpts = activity["matches"].get(activity["archetype"]) or []
-        corroborated = (
-            source_name in {"revenue_model", "business_text"}
-            and provider_activity.get("archetype") == activity["archetype"]
-            and activity["archetype"] != "operating company"
-        )
+        corroborated = source_name in {"revenue_model", "business_text"} and provider_activity.get("archetype") == activity["archetype"] and activity["archetype"] != "operating company"
         add(
             canonical_name,
             excerpts[0] if excerpts else text[:160],
@@ -1514,7 +2180,28 @@ _OPERATING_OPEN_TOKENS = {
         ),
     ),
     "industrial_equipment": (
-        {"industrial", "equipment", "machinery", "manufacturing", "manufacturer", "components", "systems", "automation", "tools", "engines", "turbines", "vehicles", "machines"},
+        {
+            "industrial",
+            "equipment",
+            "machinery",
+            "manufacturing",
+            "manufacturer",
+            "components",
+            "systems",
+            "automation",
+            "tools",
+            "engines",
+            "turbines",
+            "vehicles",
+            "machines",
+            "semiconductor",
+            "semiconductors",
+            "chip",
+            "chips",
+            "lithography",
+            "wafer",
+            "foundry",
+        },
         ("media", "software", "bank", "insurance", "reit", "utility", "pharmaceutical", "restaurant", "consumer goods", "consumer staples"),
     ),
     "consumer_staples": (
@@ -1611,6 +2298,160 @@ def check_business_archetype_consistency(
             result["reasons"].append(f"template_family_incompatible:{template}:{template_family}")
     result["compatible"] = not result["reasons"]
     return result
+
+
+def reconcile_business_model_classification(
+    evidence: list[dict] | None,
+    stored_business_model: dict | None = None,
+    profile: dict | None = None,
+) -> dict:
+    """Re-evaluate a stored (possibly legacy) business-model label against scoped evidence.
+
+    Deterministic and offline. Fresh scoped evidence, when available, decides the canonical
+    archetype and the effective label via :func:`classify_business`; the stored label is only
+    kept when it is compatible with that canonical archetype *and* (for automotive labels)
+    supported by affirmative own-activity evidence in the scoped corpus. When the stored
+    label conflicts, the effective label is the canonical-derived label, or
+    ``"unclassified business model (insufficient evidence)"`` when no canonical archetype is
+    supported -- the incompatible legacy label is never kept silently, and the conflict is
+    recorded. With no evidence, a stored canonical archetype is trusted only when the stored
+    label is compatible with it; otherwise the profile (industry/description/segments only,
+    never the stored label/tags) may support a canonical label, else unclassified.
+
+    Returns the effective classification, canonical archetype/evidence/conflicts, supporting
+    evidence ids and a summary, tags, and whether the stored label changed.
+    """
+    profile = dict(profile or {})
+    stored = stored_business_model if isinstance(stored_business_model, dict) else {}
+    stored_label = str(stored.get("classification") or stored.get("effective_classification") or stored.get("business_model") or "").strip()
+    stored_tags = [str(tag) for tag in (stored.get("tags") or []) if str(tag).strip()]
+    stored_evidence = stored.get("canonical_evidence") if isinstance(stored.get("canonical_evidence"), dict) else {}
+    stored_canonical_raw = str(stored.get("canonical_archetype") or stored_evidence.get("archetype") or "").strip().lower()
+    stored_canonical = stored_canonical_raw if stored_canonical_raw in CANONICAL_BUSINESS_ARCHETYPES else ""
+
+    evidence_list = list(evidence or [])
+    fresh = classify_business(evidence_list, profile=profile) if evidence_list else None
+
+    conflicts: list[dict] = []
+    if fresh is not None:
+        canonical = fresh.canonical_archetype
+        canonical_evidence = copy.deepcopy(fresh.canonical_evidence)
+        conflicts.extend(copy.deepcopy(canonical_evidence.get("conflicts") or []))
+        effective_label = fresh.classification
+        tags = list(fresh.tags)
+        evidence_ids = list(fresh.evidence_ids)
+        source = fresh.source
+    elif stored_canonical:
+        canonical = stored_canonical
+        canonical_evidence = copy.deepcopy(stored_evidence)
+        conflicts.extend(copy.deepcopy(stored.get("canonical_conflicts") or []))
+        effective_label = stored_label
+        tags = list(stored_tags)
+        raw_ids = stored.get("classification_evidence_ids") or stored.get("evidence_ids") or []
+        evidence_ids = [str(item) for item in raw_ids if item]
+        source = "stored_canonical"
+    else:
+        derived = canonical_business_archetype(
+            tags=(),
+            revenue_model_text="",
+            industry=str(profile.get("industry") or ""),
+            provider_description=str(profile.get("description") or ""),
+            segments=profile.get("segment_financials") or profile.get("segments"),
+        )
+        canonical = derived["archetype"]
+        canonical_evidence = derived
+        conflicts.extend(copy.deepcopy(derived.get("conflicts") or []))
+        effective_label = ""
+        tags = []
+        evidence_ids = []
+        source = "profile_only"
+
+    # --- Stored-label conflicts (recorded, never silently kept) -------------------------
+    stored_conflict = False
+    if stored_label:
+        if canonical not in {"other", "diversified", ""}:
+            consistency = check_business_archetype_consistency(canonical, business_model=stored_label)
+            if consistency["reasons"]:
+                stored_conflict = True
+                conflicts.append(
+                    {
+                        "source": "stored_business_model",
+                        "detail": f"stored label '{stored_label}' is economically incompatible with canonical '{canonical}'",
+                        "kept_archetype": canonical,
+                        "rejected_label": stored_label,
+                        "reasons": consistency["reasons"],
+                    }
+                )
+        if fresh is not None and stored_canonical and stored_canonical != canonical:
+            conflicts.append(
+                {
+                    "source": "stored_canonical",
+                    "detail": f"stored canonical '{stored_canonical}' differs from scoped-evidence canonical '{canonical}'; scoped evidence kept",
+                    "kept_archetype": canonical,
+                    "rejected_archetype": stored_canonical,
+                }
+            )
+        if "automotive" in stored_label.lower():
+            if fresh is not None and "automotive" not in fresh.tags:
+                stored_conflict = True
+                conflicts.append(
+                    {
+                        "source": "stored_automotive_label",
+                        "detail": "stored label claims automotive manufacturing but scoped own-business evidence contains no affirmative automotive tag",
+                        "kept_archetype": canonical,
+                        "rejected_label": stored_label,
+                    }
+                )
+            elif fresh is None and canonical == "other":
+                stored_conflict = True
+                conflicts.append(
+                    {
+                        "source": "stored_automotive_label",
+                        "detail": "stored label claims automotive manufacturing with no canonical or scoped-evidence support available to verify it",
+                        "kept_archetype": canonical,
+                        "rejected_label": stored_label,
+                    }
+                )
+
+    # --- Effective label: canonical-derived/unclassified replaces an incompatible stored label.
+    if stored_conflict and effective_label == stored_label:
+        effective_label = _canonical_derived_label(canonical, tags)
+    if not effective_label:
+        effective_label = _canonical_derived_label(canonical, tags)
+
+    changed = bool(stored_label and effective_label != stored_label)
+    signals = {}
+    if isinstance(canonical_evidence, dict):
+        signals = (canonical_evidence.get("evidence") or {}).get("signals") or {}
+    signal_summary = {archetype: (row.get("evidence") or [])[:2] for archetype, row in signals.items() if isinstance(row, dict)}
+    summary_parts = [f"canonical archetype '{canonical}'"]
+    if signal_summary.get(canonical):
+        summary_parts.append(f"supported by: {signal_summary[canonical][0]}")
+    if tags:
+        summary_parts.append(f"scoped tags: {', '.join(tags)}")
+    if stored_conflict:
+        summary_parts.append("stored label rejected as incompatible (see conflicts)")
+    return {
+        "classification": effective_label,
+        "effective_classification": effective_label,
+        "stored_classification": stored_label,
+        "changed": changed,
+        "unchanged": not changed,
+        "canonical_archetype": canonical,
+        "canonical_evidence": canonical_evidence,
+        "canonical_conflicts": conflicts,
+        "conflicts": conflicts,
+        "tags": tags,
+        "stored_tags": stored_tags,
+        "evidence_ids": evidence_ids,
+        "supporting_evidence": {
+            "evidence_ids": evidence_ids,
+            "summary": "; ".join(summary_parts),
+            "signals": signal_summary,
+            "tags": tags,
+        },
+        "source": source,
+    }
 
 
 def _ordered_archetypes(items) -> list[str]:

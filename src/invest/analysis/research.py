@@ -413,6 +413,11 @@ def build_company_research(
         "business_model": {
             "classification": business_model,
             "tags": classification.tags,
+            # Canonical fields are stored once here so downstream consumers never need to
+            # recompute an archetype from the (volatile) legacy label+tags.
+            "canonical_archetype": classification.canonical_archetype,
+            "canonical_evidence": classification.canonical_evidence,
+            "canonical_conflicts": (classification.canonical_evidence or {}).get("conflicts", []),
             "classification_source": classification.source,
             "classification_evidence_ids": classification.evidence_ids[:20],
             "classification_scoping": {
