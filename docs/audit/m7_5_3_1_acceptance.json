@@ -345,7 +345,7 @@
             }
           },
           "operating_history_documents": 31,
-          "operating_history_observations": 276,
+          "operating_history_observations": 275,
           "operating_history_cutoff": {
             "status": "resolved",
             "cutoff": "2024-12-31T00:00:00+00:00",
@@ -373,7 +373,7 @@
               "quarterly year-over-year growth observations used; no seasonal adjustment beyond same-quarter matching",
               "operating margin derived from quarterly reported operating income/revenue; last four-quarter average used as anchor"
             ],
-            "latest_observation_lag_days": 0
+            "latest_observation_lag_days": 92
           },
           "comparison": {
             "flat_baseline": {
@@ -400,7 +400,7 @@
             "management_guidance_available_at_cutoff": null
           },
           "operating_history_documents": 4,
-          "operating_history_observations": 686,
+          "operating_history_observations": 662,
           "operating_history_cutoff": {
             "status": "resolved",
             "cutoff": "2024-12-31T00:00:00+00:00",
@@ -617,12 +617,12 @@
       "parity": true,
       "comparisons": {
         "direct_history_vs_stage_history_observation_count": [
-          1166,
-          1166
+          1124,
+          1124
         ],
         "direct_history_vs_bundle_observation_count": [
-          1166,
-          1166
+          1124,
+          1124
         ],
         "stage_independent_vs_bundle_available": [
           true,
@@ -686,7 +686,7 @@
         ]
       },
       "mismatches": [],
-      "elapsed_seconds": 1.7292,
+      "elapsed_seconds": 1.7283,
       "external_calls": 0,
       "ai_calls": 0
     },
@@ -751,9 +751,9 @@
   },
   "component_testing": {
     "timing_summary": {
-      "max_stage_seconds": 3.292,
+      "max_stage_seconds": 3.217,
       "under_five_seconds_all": true,
-      "total_wall_seconds": 17.69,
+      "total_wall_seconds": 17.149,
       "all_returncodes_zero": true,
       "all_zero_external_calls": true,
       "all_zero_ai_calls": true
@@ -872,12 +872,12 @@
         "parity": true,
         "comparisons": {
           "direct_history_vs_stage_history_observation_count": [
-            1166,
-            1166
+            1124,
+            1124
           ],
           "direct_history_vs_bundle_observation_count": [
-            1166,
-            1166
+            1124,
+            1124
           ],
           "stage_independent_vs_bundle_available": [
             true,
@@ -941,7 +941,7 @@
           ]
         },
         "mismatches": [],
-        "elapsed_seconds": 1.7292,
+        "elapsed_seconds": 1.7283,
         "external_calls": 0,
         "ai_calls": 0
       }

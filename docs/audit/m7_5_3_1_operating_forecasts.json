@@ -50,7 +50,7 @@
         "growth_observation_count": 5,
         "observation_count": 9,
         "confidence": "high",
-        "latest_observation_lag_days": -11,
+        "latest_observation_lag_days": 81,
         "uncertainty": {
           "revenue_growth_low": [
             0.130199,
@@ -110,7 +110,7 @@
             "definition": "Revenue",
             "period_kind": "quarter",
             "unit": "m",
-            "observation_count": 17,
+            "observation_count": 16,
             "periods": [
               "2022-12-31",
               "2023-03-31",
@@ -127,8 +127,7 @@
               "2025-12-31",
               "2026-03-31",
               "2026-06-30",
-              "2026-09-30",
-              "2026-12-31"
+              "2026-09-30"
             ]
           }
         ],
@@ -138,7 +137,7 @@
           "quarterly year-over-year growth observations used; no seasonal adjustment beyond same-quarter matching"
         ],
         "refusal": null,
-        "input_fingerprint": "1dd452bd3501de37"
+        "input_fingerprint": "4f0b725889b30f5a"
       },
       "guidance_reconciliation": {
         "available": true,
@@ -251,10 +250,10 @@
       },
       "operating_history": {
         "document_count": 14,
-        "observation_count": 1678,
-        "conflict_count": 137,
+        "observation_count": 1606,
+        "conflict_count": 71,
         "comparable_series_count": 71,
-        "max_comparable_periods": 17,
+        "max_comparable_periods": 16,
         "limitations": [
           "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
         ]
@@ -568,10 +567,10 @@
       },
       "operating_history": {
         "document_count": 17,
-        "observation_count": 1166,
+        "observation_count": 1124,
         "conflict_count": 0,
-        "comparable_series_count": 103,
-        "max_comparable_periods": 18,
+        "comparable_series_count": 79,
+        "max_comparable_periods": 17,
         "limitations": [
           "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
         ]
@@ -828,9 +827,9 @@
       },
       "operating_history": {
         "document_count": 42,
-        "observation_count": 718,
+        "observation_count": 715,
         "conflict_count": 46,
-        "comparable_series_count": 80,
+        "comparable_series_count": 79,
         "max_comparable_periods": 16,
         "limitations": [
           "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
@@ -1070,10 +1069,10 @@
       },
       "operating_history": {
         "document_count": 11,
-        "observation_count": 618,
-        "conflict_count": 134,
-        "comparable_series_count": 112,
-        "max_comparable_periods": 13,
+        "observation_count": 550,
+        "conflict_count": 106,
+        "comparable_series_count": 90,
+        "max_comparable_periods": 12,
         "limitations": [
           "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
         ]
@@ -1102,107 +1101,101 @@
         "basis_kind": "component_revenue_trend",
         "mechanism": "revenue = sum of reported product-line components (subscription + product + services) with each component's damped operating trend plus an explicit residual line",
         "revenue_growth": [
-          0.1989473125,
-          0.1364609965,
-          0.100187755,
-          0.0797533045,
-          0.0684492569
+          0.1742382412,
+          0.12177646,
+          0.0910788816,
+          0.0737166189,
+          0.0641113799
         ],
         "operating_margin": [
-          0.4441804828,
-          0.4323666322,
-          0.4264597069,
-          0.4235062442,
-          0.4220295129
+          0.4376801782,
+          0.4284104861,
+          0.42377564,
+          0.421458217,
+          0.4202995055
         ],
         "margin_basis_kind": "historical_reported_operating_margin",
         "explained_share_history": 1.0,
         "unexplained_residual_share": 0.0,
-        "growth_observation_count": 14,
-        "observation_count": 8,
-        "confidence": "medium",
-        "latest_observation_lag_days": -8,
+        "growth_observation_count": 10,
+        "observation_count": 6,
+        "confidence": "low",
+        "latest_observation_lag_days": 357,
         "uncertainty": {
           "revenue_growth_low": [
-            0.098947,
-            0.036461,
-            0.000188,
-            -0.020247,
-            -0.031551
+            0.074238,
+            0.021776,
+            -0.008921,
+            -0.026283,
+            -0.035889
           ],
           "revenue_growth_high": [
-            0.298947,
-            0.236461,
-            0.200188,
-            0.179753,
-            0.168449
+            0.274238,
+            0.221776,
+            0.191079,
+            0.173717,
+            0.164111
           ],
           "method": "damped component trends with one-standard-deviation observed component-growth uncertainty band",
           "operating_margin_low": [
-            0.414047,
-            0.402233,
-            0.396326,
-            0.393373,
-            0.391896
+            0.410312,
+            0.401042,
+            0.396408,
+            0.39409,
+            0.392932
           ],
           "operating_margin_high": [
-            0.474314,
-            0.4625,
-            0.456593,
-            0.453639,
-            0.452163
+            0.465048,
+            0.455778,
+            0.451144,
+            0.448826,
+            0.447668
           ]
         },
         "series_used": [
           {
             "canonical_metric": "revenue",
             "definition": "Total revenue",
-            "period_kind": "quarter",
+            "period_kind": "annual",
             "unit": "m",
-            "observation_count": 8,
+            "observation_count": 6,
             "periods": [
-              "2019-12-31",
               "2020-12-31",
               "2021-12-31",
               "2022-12-31",
               "2023-12-31",
               "2024-12-31",
-              "2025-12-31",
-              "2026-12-31"
+              "2025-12-31"
             ]
           },
           {
             "canonical_metric": "product_revenue",
             "definition": "Product",
-            "period_kind": "quarter",
+            "period_kind": "annual",
             "unit": "m",
-            "observation_count": 8,
+            "observation_count": 6,
             "periods": [
-              "2019-12-31",
               "2020-12-31",
               "2021-12-31",
               "2022-12-31",
               "2023-12-31",
               "2024-12-31",
-              "2025-12-31",
-              "2026-12-31"
+              "2025-12-31"
             ]
           },
           {
             "canonical_metric": "services_revenue",
             "definition": "Service and other",
-            "period_kind": "quarter",
+            "period_kind": "annual",
             "unit": "m",
-            "observation_count": 8,
+            "observation_count": 6,
             "periods": [
-              "2019-12-31",
               "2020-12-31",
               "2021-12-31",
               "2022-12-31",
               "2023-12-31",
               "2024-12-31",
-              "2025-12-31",
-              "2026-12-31"
+              "2025-12-31"
             ]
           }
         ],
@@ -1211,7 +1204,7 @@
           "quarterly component revenue seasonality addressed only by same-quarter year-over-year growth"
         ],
         "refusal": null,
-        "input_fingerprint": "13409f7745499a66"
+        "input_fingerprint": "37a6b47da7703112"
       },
       "guidance_reconciliation": {
         "available": true,
@@ -1221,7 +1214,7 @@
           {
             "assumption": "revenue_growth_year1",
             "period": "FY2027",
-            "independent_forecast": 0.1989473125,
+            "independent_forecast": 0.1742382412,
             "independent_basis": "component_revenue_trend",
             "management_guidance": null,
             "management_guidance_low": null,
@@ -1235,13 +1228,13 @@
             "evidence_supporting_management": [],
             "evidence_contradicting_management": [],
             "outcome": "insufficient_evidence",
-            "adopted_assumption": 0.1989473125,
+            "adopted_assumption": 0.1742382412,
             "reason": "no comparable forward revenue assumption at the forecast year"
           },
           {
             "assumption": "operating_margin_year1",
             "period": "FY2027",
-            "independent_forecast": 0.4441804828,
+            "independent_forecast": 0.4376801782,
             "independent_basis": "historical_reported_operating_margin",
             "management_guidance": null,
             "management_guidance_low": null,
@@ -1255,7 +1248,7 @@
             "evidence_supporting_management": [],
             "evidence_contradicting_management": [],
             "outcome": "insufficient_evidence",
-            "adopted_assumption": 0.4441804828,
+            "adopted_assumption": 0.4376801782,
             "reason": "no comparable reported operating-margin guidance at the forecast year"
           }
         ],
@@ -1314,10 +1307,10 @@
       },
       "operating_history": {
         "document_count": 28,
-        "observation_count": 2295,
-        "conflict_count": 1226,
-        "comparable_series_count": 140,
-        "max_comparable_periods": 8,
+        "observation_count": 1462,
+        "conflict_count": 747,
+        "comparable_series_count": 109,
+        "max_comparable_periods": 7,
         "limitations": [
           "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
         ]
@@ -1426,7 +1419,7 @@
           }
         },
         "operating_history_documents": 31,
-        "operating_history_observations": 276,
+        "operating_history_observations": 275,
         "operating_history_cutoff": {
           "status": "resolved",
           "cutoff": "2024-12-31T00:00:00+00:00",
@@ -1454,7 +1447,7 @@
             "quarterly year-over-year growth observations used; no seasonal adjustment beyond same-quarter matching",
             "operating margin derived from quarterly reported operating income/revenue; last four-quarter average used as anchor"
           ],
-          "latest_observation_lag_days": 0
+          "latest_observation_lag_days": 92
         },
         "comparison": {
           "flat_baseline": {
@@ -1481,7 +1474,7 @@
           "management_guidance_available_at_cutoff": null
         },
         "operating_history_documents": 4,
-        "operating_history_observations": 686,
+        "operating_history_observations": 662,
         "operating_history_cutoff": {
           "status": "resolved",
           "cutoff": "2024-12-31T00:00:00+00:00",

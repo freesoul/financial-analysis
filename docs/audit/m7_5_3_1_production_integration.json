@@ -21,12 +21,12 @@
     "parity": true,
     "comparisons": {
       "direct_history_vs_stage_history_observation_count": [
-        1166,
-        1166
+        1124,
+        1124
       ],
       "direct_history_vs_bundle_observation_count": [
-        1166,
-        1166
+        1124,
+        1124
       ],
       "stage_independent_vs_bundle_available": [
         true,
@@ -90,7 +90,7 @@
       ]
     },
     "mismatches": [],
-    "elapsed_seconds": 1.7292,
+    "elapsed_seconds": 1.7283,
     "external_calls": 0,
     "ai_calls": 0
   },

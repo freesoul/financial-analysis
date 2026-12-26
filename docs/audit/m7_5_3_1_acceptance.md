@@ -79,7 +79,7 @@ Small-sample diagnostic only; not a predictive-accuracy claim. ASML independent 
 | ≥1 appropriate refusal due incompatible/insufficient evidence | Refusals: none; incompatible basis: ADBE, ASML, DAL, NFLX | YES |
 | Complete attribution of four old large changes | Sequential bridge reconciliation error 0 for all four; explicit/terminal/bridge deltas reported | YES |
 | Full-document guidance benchmark | Precision 97.78% incl. duplicate / 100.00% excl.; recall 100.00%; full recall 97.73% | YES |
-| Production/component analytical parity | wiring checks all pass; parity=True; 19 component commands max 3.29s, 0 external, 0 AI | YES |
+| Production/component analytical parity | wiring checks all pass; parity=True; 19 component commands max 3.22s, 0 external, 0 AI | YES |
 | No accounting/valuation eligibility regression | publishable 7→5 (honest WP1 reduction), expected returns 7→5, allocation eligibility 0→0 | YES |
 
 ## Production integration discrepancies repaired (WP2)
@@ -96,7 +96,7 @@ Small-sample diagnostic only; not a predictive-accuracy claim. ASML independent 
 ## Cost, runtime and readiness
 
 - AI expenditure: **€0.00** (0 calls; cap €1.00 unused). Public primary documents cached once and replayed offline.
-- Component stages: 19 commands, max 3.29s, total 17.69s, all offline with 0 external/0 AI.
+- Component stages: 19 commands, max 3.22s, total 17.15s, all offline with 0 external/0 AI.
 - Readiness verdict for Milestone 7.5.4A: **ready_with_documented_limitations** — independent operating forecasting, guidance reconciliation, full-document guidance benchmark, production integration and exact valuation attribution are in place; remaining limitations are single-period historical KPI depth for several issuers, weak structured segment coverage, discontinued/stale KPI disclosures (e.g. NFLX memberships last observed 2024), low-confidence DAL annual-only identity, TSM independent refusal, and one duplicate DAL table-row prediction.
 
 ## Unresolved financial limitations

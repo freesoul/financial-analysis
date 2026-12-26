@@ -10,7 +10,7 @@ The independent path accepts only point-in-time historical operating observation
 | ADBE | True | component_revenue_trend | 2026 | 26,642.0 | [2027, 2028, 2029, 2030, 2031, 2032] | 11.3%, 8.9%, 7.5% | 35.1% | 1.0 | 0.0 | 16 | high | incompatible_basis, independent_forecast_more_credible |
 | ASML | True | units_x_realized_price | 2026 | 39,473.5 | [2027, 2028, 2029, 2030, 2031, 2032, 2033] | 22.2%, 14.9%, 10.9% | 33.3% | 1.0 | 0.0 | 12 | medium | incompatible_basis, insufficient_evidence |
 | DAL | True | capacity_load_yield | 2026 | 71,800.0 | [2027, 2028, 2029, 2030, 2031] | 2.1%, 1.8%, 1.6% | 9.3% | 0.8209 | 0.1791 | 2 | low | incompatible_basis, insufficient_evidence |
-| MSFT | True | component_revenue_trend | 2026 | 346,445.0 | [2027, 2028, 2029, 2030, 2031] | 19.9%, 13.6%, 10.0% | 44.4% | 1.0 | 0.0 | 8 | medium | insufficient_evidence |
+| MSFT | True | component_revenue_trend | 2026 | 346,445.0 | [2027, 2028, 2029, 2030, 2031] | 17.4%, 12.2%, 9.1% | 43.8% | 1.0 | 0.0 | 6 | low | insufficient_evidence |
 
 Basis distinction: NFLX memberships x derived ARPU; ADBE/MSFT product-line component revenue trends with explicit residual; ASML new-system units x realized price; DAL capacity x load factor x yield with explicit 18% non-passenger residual; TSM refused. Guidance never automatically replaces the independent forecast; material disagreement is retained with wider scenario uncertainty, and incompatible/stale/current-year guidance is marked `incompatible_basis`.
 

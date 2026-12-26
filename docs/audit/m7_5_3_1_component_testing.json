@@ -5,7 +5,7 @@
     {
       "command": "run-stage --ticker ADBE --stage operating_document_acquisition --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.612,
+      "elapsed_seconds": 0.599,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -22,13 +22,13 @@
       "output_excerpt": {
         "available": true,
         "document_count": 17,
-        "observation_count": 1166
+        "observation_count": 1124
       }
     },
     {
       "command": "run-stage --ticker ADBE --stage historical_operating_kpis --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.616,
+      "elapsed_seconds": 0.621,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -45,14 +45,14 @@
       "output_excerpt": {
         "available": true,
         "document_count": 17,
-        "observation_count": 1166,
-        "comparable_series_count": 103
+        "observation_count": 1124,
+        "comparable_series_count": 79
       }
     },
     {
       "command": "run-stage --ticker ADBE --stage kpi_definition_continuity --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.621,
+      "elapsed_seconds": 0.595,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -73,7 +73,7 @@
     {
       "command": "run-stage --ticker ADBE --stage business_model --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.216,
+      "elapsed_seconds": 0.203,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -94,7 +94,7 @@
     {
       "command": "run-stage --ticker ADBE --stage independent_operating_forecast --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.618,
+      "elapsed_seconds": 0.597,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -121,7 +121,7 @@
     {
       "command": "run-stage --ticker ASML --stage independent_operating_forecast --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 3.021,
+      "elapsed_seconds": 2.89,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -148,7 +148,7 @@
     {
       "command": "run-stage --ticker ADBE --stage guidance --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.228,
+      "elapsed_seconds": 0.216,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -170,7 +170,7 @@
     {
       "command": "run-stage --ticker NFLX --stage management_credibility --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.225,
+      "elapsed_seconds": 0.218,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -192,7 +192,7 @@
     {
       "command": "run-stage --ticker NFLX --stage management_evidence --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.529,
+      "elapsed_seconds": 0.509,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -213,7 +213,7 @@
     {
       "command": "run-stage --ticker NFLX --stage management_redflags --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.789,
+      "elapsed_seconds": 0.742,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -232,7 +232,7 @@
     {
       "command": "run-stage --ticker MSFT --stage capital_allocation --evidence .cache/reports/research/msft.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.065,
+      "elapsed_seconds": 0.063,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -254,7 +254,7 @@
     {
       "command": "run-stage --ticker TSM --stage guidance_document_acquisition --evidence docs/audit/m7_3_6_1_regression_TSM.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 1.29,
+      "elapsed_seconds": 1.224,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -276,7 +276,7 @@
     {
       "command": "run-stage --ticker ASML --stage guidance_reconciliation --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.154,
+      "elapsed_seconds": 0.148,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -295,7 +295,7 @@
     {
       "command": "run-stage --ticker TSM --stage operating_forecast --evidence docs/audit/m7_3_6_1_regression_TSM.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 1.747,
+      "elapsed_seconds": 1.674,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -314,7 +314,7 @@
     {
       "command": "run-stage --ticker ADBE --stage forecast_comparison --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.763,
+      "elapsed_seconds": 0.757,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -335,7 +335,7 @@
     {
       "command": "run-stage --ticker ADBE --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 1.035,
+      "elapsed_seconds": 1.019,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -354,7 +354,7 @@
     {
       "command": "run-stage --ticker ASML --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 3.292,
+      "elapsed_seconds": 3.217,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -373,7 +373,7 @@
     {
       "command": "run-stage --ticker ADBE --stage dependency_transmission --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 0.082,
+      "elapsed_seconds": 0.083,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -392,7 +392,7 @@
     {
       "command": "run-stage --ticker ADBE --stage production_integration_check --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
       "returncode": 0,
-      "elapsed_seconds": 1.787,
+      "elapsed_seconds": 1.774,
       "external_calls": 0,
       "ai_calls": 0,
       "ai_cost_eur": 0.0,
@@ -412,9 +412,9 @@
     }
   ],
   "timing_summary": {
-    "max_stage_seconds": 3.292,
+    "max_stage_seconds": 3.217,
     "under_five_seconds_all": true,
-    "total_wall_seconds": 17.69,
+    "total_wall_seconds": 17.149,
     "all_returncodes_zero": true,
     "all_zero_external_calls": true,
     "all_zero_ai_calls": true

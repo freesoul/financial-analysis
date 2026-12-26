@@ -595,6 +595,17 @@ def extract_observations_from_html(
             if not aligned:
                 continue
             for column, (_token, raw_value) in aligned:
+                column_context = f"{column.get('raw_token') or ''} {column.get('group') or ''}".lower()
+                if re.search(r"\b(?:forecast|guidance|target|outlook|expected|projected)\b", column_context):
+                    continue
+                try:
+                    published_date = date.fromisoformat(str(published_at)[:10])
+                except ValueError:
+                    published_date = None
+                if published_date is not None and column["date"] > published_date:
+                    # A period ending after publication cannot be a reported actual; it is a
+                    # forecast column (e.g. "Q1'25 Forecast"), not historical operating evidence.
+                    continue
                 if raw_value is None or raw_value != raw_value or not math.isfinite(raw_value):
                     continue
                 if metric == "units_sold":

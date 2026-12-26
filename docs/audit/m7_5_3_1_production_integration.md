@@ -16,7 +16,7 @@ Mode: static wiring audit + isolated parity check on frozen ADBE inputs; 0 exter
 - PASS — `stage_uses_shared_cutoff_resolver`
 - PASS — `no_hardcoded_2026_12_31_in_stages`
 
-All wiring checks pass **True**; parity **True**; mismatches []; parity stage elapsed 1.7292s.
+All wiring checks pass **True**; parity **True**; mismatches []; parity stage elapsed 1.7283s.
 
 ## Discrepancies discovered and fixed
 

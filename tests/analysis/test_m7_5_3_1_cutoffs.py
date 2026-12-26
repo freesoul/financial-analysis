@@ -49,7 +49,7 @@ class CutoffAcquisitionTests(unittest.TestCase):
     def _release_html(self, date_text: str, revenue: str) -> str:
         return (
             f"<html><body><p>FOR IMMEDIATE RELEASE {date_text}</p>"
-            "<table><tr><td></td><td>Three Months Ended September 30, 2026</td><td>Three Months Ended September 30, 2025</td></tr>"
+            "<table><tr><td></td><td>Three Months Ended September 30, 2024</td><td>Three Months Ended September 30, 2023</td></tr>"
             f"<tr><td>Total revenue</td><td>${revenue}</td><td>$90</td></tr></table></body></html>"
         )
 
