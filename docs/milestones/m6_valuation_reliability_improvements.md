@@ -1,6 +1,6 @@
 # Valuation Reliability Improvements
 
-> **Correction notice (2026-12-22):** Dependency/direction, robust beta, shared-factor transmission and XOM cost-of-capital defects in the original Work Package A were repaired and superseded by `docs/08_dependency_valuation_correctness_repair.md`. The final repaired artifact is `docs/audit/wp_a_dependency_results_v2.json`; pre-repair evidence is archived in `docs/audit/wp_a_dependency_results_v2_pre_repair.json`.
+> **Correction notice (2026-12-22):** Dependency/direction, robust beta, shared-factor transmission and XOM cost-of-capital defects in the original Work Package A were repaired and superseded by `docs/milestones/m7.1_dependency_valuation_correctness_repair.md`. The final repaired artifact is `docs/audit/wp_a_dependency_results_v2.json`; pre-repair evidence is archived in `docs/audit/wp_a_dependency_results_v2_pre_repair.json`.
 
 **Date:** 2026-12-22
 **Scope:** Work Package A (targeted valuation reliability) and Work Package B (Milestone 7.0 read-only portfolio inventory). No optimization, allocation recommendations, trading or Milestone 7.1 implementation.
@@ -31,6 +31,6 @@ Method-E fallback is labelled as an explicit assumption range (company-scale pro
 
 ## B. Milestone 7.0 portfolio foundation
 
-Read-only, provenance-preserving multi-account/multi-currency inventory and accounting foundation with reconciliation, exposures and optional analysis enrichment (details in `docs/07_portfolio_inventory.md`).
+Read-only, provenance-preserving multi-account/multi-currency inventory and accounting foundation with reconciliation, exposures and optional analysis enrichment (details in `docs/milestones/m7.0_portfolio_inventory.md`).
 
 **Verdict:** generic-pipeline reliability defects are attributed/corrected; valuations remain conditional prototypes for several companies and require manual review. Portfolio inventory is ready as a read-only foundation, not an optimizer/allocation engine.

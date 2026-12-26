@@ -310,7 +310,7 @@ src/invest/
 scripts/                   test runner and data-generation utilities
 tests/                     unittest suite (mirrors the package layout)
 fixtures/                  recorded and synthetic fixture data
-docs/                      narrative docs; docs/audit/ holds historical audit artifacts
+docs/                      narrative docs: docs/plans/ (prompts and general plans), docs/milestones/ (milestone specs and records), docs/audit/ (historical audit artifacts)
 ```
 
 Recorded network responses live in `fixtures/real/` (with URLs, timestamps and

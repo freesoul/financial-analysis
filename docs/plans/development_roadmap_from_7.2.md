@@ -18,7 +18,6 @@ Your project is currently at the transition from **financial research and portfo
 | 7.1.2 | IBKR and eToro integration | ✅ |
 | 7.1.3 | Autonomous portfolio enrichment | ✅ |
 | **7.2** | **Strategic and adaptive asset allocation** | **Next** |
-| 7.2E | Advanced red flags, management integrity and investment thesis monitoring | Pending |
 | 7.3 | Individual security optimization and rebalancing | Pending |
 | 8 | Investment screening and opportunity discovery | Pending |
 | 9 | Backtesting, calibration and performance evaluation | Pending |
@@ -261,15 +260,12 @@ invest portfolio allocation-stress
 invest portfolio allocation-report
 ```
 
----
+## 7.2E — Advanced red flags, management integrity and investment thesis monitoring.
 
+The existing Milestone 4 red-flag implementation is a foundation
+that must be reused and substantially expanded.
 
-## 7.2E — Advanced red flags, management integrity and investment thesis monitoring
-
-A dedicated, reusable red-flag and thesis-monitoring service, substantially
-expanding the Milestone 4 red-flag foundation rather than duplicating it.
-
-### Scope
+Create a dedicated, reusable red-flag service covering:
 
 1. Accounting quality and potential manipulation.
 2. Management integrity, competence and governance.
@@ -282,52 +278,61 @@ expanding the Milestone 4 red-flag foundation rather than duplicating it.
 9. Guidance credibility and historical management promises.
 10. Investment thesis deterioration and invalidation.
 
-### Method
+Combine deterministic financial tests, historical trends,
+industry-adjusted benchmarks, peer comparisons and
+evidence-grounded AI investigation.
 
-- Combine deterministic financial tests, historical trends, industry-adjusted
-  benchmarks, peer comparisons and evidence-grounded AI investigation.
-- Investigate established diagnostic models where applicable (Beneish M-Score,
-  Altman Z-Score, Piotroski F-Score, accrual-quality measures) and respect their
-  applicability limitations (banks, insurers, REITs and other specialised
-  businesses).
-- Never equate a statistical warning indicator with proven fraud.
+Investigate established diagnostic models where applicable,
+including Beneish M-Score, Altman Z-Score, Piotroski F-Score
+and accrual-quality measures.
 
-### Findings model
+Respect their applicability limitations, particularly for banks,
+insurers, REITs and other specialized businesses.
 
-Every finding carries: severity, confidence, evidence, economic materiality,
-potential consequences, counterevidence, resolution conditions and dates; and is
-categorised as confirmed fact, statistical anomaly, allegation, hypothesis or
-missing evidence.
+Do not equate statistical warning indicators with proven fraud.
 
-An append-only history records each finding's lifecycle: new, persistent,
-worsening, improving, resolved and disputed.
+Maintain an append-only history of findings, including new,
+persistent, worsening, improving, resolved and disputed flags.
 
-### Management promise ledger and thesis tracking
+Every finding must include severity, confidence, evidence,
+economic materiality, potential consequences, counterevidence,
+resolution conditions and dates.
 
-- A historical management promise-versus-delivery ledger.
-- Record the original investment thesis and its falsifiable assumptions, then
-  reassess whenever material information arrives.
+Distinguish confirmed facts, statistical anomalies, allegations,
+hypotheses and missing evidence.
 
-### Integration and safeguards
+Create a historical management promise-versus-delivery ledger.
 
-- Integrate findings into company research, valuation confidence, scenario
-  assumptions, screening, position sizing, purchase eligibility and portfolio
-  monitoring.
-- Avoid double-counting risks already in financial forecasts, discount rates or
-  scenario valuations.
-- Critical unresolved findings block automatic purchase recommendations pending
-  review.
-- Never mechanically sell existing positions because a red flag was detected.
+Record the original investment thesis and its falsifiable
+assumptions, then reassess them whenever material information
+becomes available.
 
-### Expected CLI
+Integrate findings into company research, valuation confidence,
+scenario assumptions, screening, position sizing, purchase
+eligibility and portfolio monitoring.
 
-```bash
+Avoid double-counting risks already incorporated into financial
+forecasts, discount rates or scenario valuations.
+
+Critical unresolved findings should prevent automatic purchase
+recommendations pending review.
+
+Do not mechanically sell existing positions because a red flag
+was detected.
+
+Support CLI commands such as:
+
 invest red-flags TICKER
 invest management TICKER
 invest thesis TICKER
 invest portfolio red-flags
 invest portfolio thesis-changes
-```
+
+Add this milestone to the persistent roadmap before Milestone
+7.3. Continue the existing 7.2A–D work first.
+
+
+---
 
 # Milestone 7.3 — Individual security optimization and rebalancing
 
@@ -790,4 +795,4 @@ invest portfolio rebalance \
 
 produces a comprehensive, independently researched, economically grounded, uncertainty-aware and actionable portfolio proposal.
 
-**My recommendation for your next coding session:** have the agent persist this entire roadmap in `docs/14_remaining_development_roadmap.md` before implementing 7.2A. That will prevent future context resets from losing the project's intended direction.
+**My recommendation for your next coding session:** have the agent persist this entire roadmap in `docs/plans/development_roadmap.md` before implementing 7.2A. That will prevent future context resets from losing the project's intended direction.

@@ -42,7 +42,7 @@ class M752BDocumentationTests(unittest.TestCase):
 
     def test_required_deliverables_exist_and_json_reconciles(self):
         for path in (
-            "docs/02_development_plan/milestone_7.5.2b.md",
+            "docs/milestones/m7.5.2b_financial_reconciliation_and_valuation_readiness.md",
             "docs/audit/m7_5_2b_reconciliation.md",
             "docs/audit/m7_5_2b_capital_claims.md",
             "docs/audit/m7_5_2b_readiness_consistency.md",

@@ -1,6 +1,6 @@
 # Master development prompt for a global investment research system
 
-Use this prompt to start a new Python repository or guide an existing clean implementation. If available, provide Global_Investment_Research_Plan.md as the companion specification. Its numbered sections contain the source directory, examples and release tests. The instructions below also work independently.
+Use this prompt to start a new Python repository or guide an existing clean implementation. If available, provide global_investment_research_plan.md as the companion specification. Its numbered sections contain the source directory, examples and release tests. The instructions below also work independently.
 
 ## Role and objective
 

@@ -26,7 +26,7 @@ from .ibkr_gateway_launcher import GatewayLauncherError, gateway_listening, open
 from .storage import PrivateBrokerStore
 from .sync import sync_acquisition
 
-BROKER_SETUP_GUIDE = "docs/07_2_broker_integration.md"
+BROKER_SETUP_GUIDE = "docs/milestones/m7.1.2_broker_integration.md"
 BROKER_CACHE_DIR = Path(".cache") / "invest" / "brokers"
 DEFAULT_PORTFOLIO_ID = "default"
 
@@ -226,7 +226,7 @@ def render_status_text(status: dict) -> str:
 
 
 IBKR_SETUP_TEXT = """IBKR setup guidance (offline)
-Complete official setup guide: docs/07_2_broker_integration.md
+Complete official setup guide: docs/milestones/m7.1.2_broker_integration.md
 
 Read-only scope
   - The primary IBKR source is the local Client Portal Gateway. No trading or
@@ -261,7 +261,7 @@ Commands
 """
 
 ETORO_SETUP_TEXT = """eToro setup guidance (offline)
-Complete official setup guide: docs/07_2_broker_integration.md
+Complete official setup guide: docs/milestones/m7.1.2_broker_integration.md
 
 Read-only scope
   - Create personal API credentials with read-only permissions in the eToro portal.
@@ -285,7 +285,7 @@ Profiles
   INVEST_BROKER_PROFILE / pass --profile to `invest brokers status`.
 
 Portal steps
-  Follow docs/07_2_broker_integration.md for exact eToro portal navigation: generating
+  Follow docs/milestones/m7.1.2_broker_integration.md for exact eToro portal navigation: generating
   personal API and user keys, granting read-only real/demo permissions, verifying
   credential sources and expiry, and setting ETORO_ENVIRONMENT to real or demo.
   Official references:
