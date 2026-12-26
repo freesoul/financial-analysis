@@ -123,3 +123,42 @@ revision evaluation and favourable-beat/scale guards in `invest.redflags.ledger`
 bridged into the existing `invest.redflags` payload. `run-stage --mode acquire` is accepted; actual live
 public retrieval is explicit via `acquire-guidance --live` or `acquire-financials --live`. See
 `docs/audit/m7_5_3_component_testing.md` and `m7_5_3_acceptance.md`.
+
+
+## Milestone 7.5.3.1 additions (independent forecasts, cutoffs and production parity)
+
+New stages: `operating_document_acquisition`, `historical_operating_kpis`,
+`kpi_definition_continuity`, `independent_operating_forecast`, `forecast_comparison`,
+`production_integration_check` (plus existing `guidance`, `management_credibility`,
+`management_evidence`, `management_redflags`, `capital_allocation`, `operating_forecast`,
+`valuation_attribution`, `dependency_transmission`). All are offline/cache-only under `run-stage`;
+explicit public retrieval uses:
+
+```bash
+python scripts/dev.py run-stage --ticker ADBE --stage historical_operating_kpis --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+python scripts/dev.py run-stage --ticker ASML --stage independent_operating_forecast --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline
+python scripts/dev.py run-stage --ticker ADBE --stage forecast_comparison --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+python scripts/dev.py run-stage --ticker ADBE --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+python scripts/dev.py run-stage --ticker ADBE --stage production_integration_check --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline
+
+# Targeted live operating-document acquisition into the existing HTTP cache only (no research/AI)
+python scripts/dev.py acquire-operating-documents --ticker TICKER --url <public-document-url> --live --cache-dir .cache/invest/analyze/ticker
+```
+
+Cutoffs: every historical stage uses `invest.analysis.cutoffs.resolve_analytical_cutoff`; an explicit
+`as_of` in the request or frozen document is required. Missing/malformed cutoffs return classified
+refusals. Current execution may pass an explicitly captured `current_run_timestamp` to the resolver;
+there is no hardcoded fallback date.
+
+Independent forecast isolation: `compute_independent_operating_forecast` accepts only point-in-time
+historical operating observations and reported financial history; it has no guidance/analyst/market
+inputs. Guidance reconciliation is a separate production function
+(`reconcile_independent_with_guidance`); final adoption uses `select_final_forecast_driver` in both
+ordinary `invest analyze` and the attribution stage. Production and stage share
+`invest.analysis.operating_intelligence.build_operating_intelligence`.
+
+Acceptance audit runners (offline, 0 AI): `m7_5_3_1_valuation_decomposition.py`,
+`m7_5_3_1_guidance_benchmark.py`, `m7_5_3_1_operating_forecasts.py`,
+`m7_5_3_1_component_testing.py`, `m7_5_3_1_production_integration.py`,
+`m7_5_3_1_acceptance.py`. The acceptance script asserts consistency between Markdown claims and
+authoritative JSON.

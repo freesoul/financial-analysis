@@ -1,0 +1,171 @@
+{
+  "schema": "m7_5_3_1_production_integration_v1",
+  "execution_mode": "static wiring audit + isolated parity check on frozen ADBE document; 0 external calls; 0 AI",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "wiring_checks": {
+    "orchestrator_calls_build_operating_intelligence": true,
+    "orchestrator_calls_acquire_cached_operating_evidence": true,
+    "orchestrator_calls_acquire_governance": true,
+    "orchestrator_uses_shared_final_forecast_adoption": true,
+    "orchestrator_attaches_capital_allocation": true,
+    "orchestrator_attaches_independent_forecast": true,
+    "orchestrator_attaches_guidance_reconciliation": true,
+    "orchestrator_attaches_governance": true,
+    "stage_uses_shared_independent_helper": true,
+    "stage_uses_shared_cutoff_resolver": true,
+    "no_hardcoded_2026_12_31_in_stages": true
+  },
+  "all_wiring_checks_pass": true,
+  "parity_stage_result": {
+    "parity": true,
+    "comparisons": {
+      "direct_history_vs_stage_history_observation_count": [
+        1166,
+        1166
+      ],
+      "direct_history_vs_bundle_observation_count": [
+        1166,
+        1166
+      ],
+      "stage_independent_vs_bundle_available": [
+        true,
+        true
+      ],
+      "stage_independent_vs_bundle_revenue_growth": [
+        [
+          0.1126496779,
+          0.0888144751,
+          0.0753506862,
+          0.0678695335,
+          0.0637525546,
+          0.0615074394
+        ],
+        [
+          0.1126496779,
+          0.0888144751,
+          0.0753506862,
+          0.0678695335,
+          0.0637525546,
+          0.0615074394
+        ]
+      ],
+      "stage_independent_vs_bundle_operating_margin": [
+        [
+          0.3510641413,
+          0.3496575437,
+          0.3489542449,
+          0.3486025955,
+          0.3484267708,
+          0.3483388584
+        ],
+        [
+          0.3510641413,
+          0.3496575437,
+          0.3489542449,
+          0.3486025955,
+          0.3484267708,
+          0.3483388584
+        ]
+      ],
+      "stage_capital_vs_direct_capital_period_count": [
+        6,
+        6
+      ],
+      "stage_capital_vs_direct_capital_latest_metrics": [
+        {
+          "roic": 0.6324205555156857,
+          "incremental_roic_median": null,
+          "capital_intensity": null,
+          "buybacks_over_sbc": 5.504900662251655,
+          "shareholder_distributions": null
+        },
+        {
+          "roic": 0.6324205555156857,
+          "incremental_roic_median": null,
+          "capital_intensity": null,
+          "buybacks_over_sbc": 5.504900662251655,
+          "shareholder_distributions": null
+        }
+      ]
+    },
+    "mismatches": [],
+    "elapsed_seconds": 1.7292,
+    "external_calls": 0,
+    "ai_calls": 0
+  },
+  "discrepancies": [
+    {
+      "id": "PI-1",
+      "capability": "historical operating KPI acquisition",
+      "before": "acquire_cached_operating_evidence and full-document multi-period history were only called by dev stages/audit scripts, not by ordinary invest analyze",
+      "after": "orchestrator calls shared build_operating_intelligence (full-document history) and acquire_cached_operating_evidence for operating-driver extraction",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-2",
+      "capability": "independent operating forecast",
+      "before": "guidance-blind independent forecast existed only as a component/audit path; production forecast was guidance-driven",
+      "after": "orchestrator computes the frozen independent forecast before guidance, reconciles it with guidance and adopts via shared select_final_forecast_driver; guidance never automatically replaces independent forecast",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-3",
+      "capability": "capital allocation intelligence",
+      "before": "multi-year capital allocation was only available via the isolated stage / audit scripts",
+      "after": "orchestrator attaches capital_allocation to the analysis result and the existing redflags payload bridge consumes it",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-4",
+      "capability": "management/governance evidence acquisition",
+      "before": "ordinary analyze did not acquire governance evidence; only portfolio service/dev stage did",
+      "after": "orchestrator calls acquire_governance (point-in-time, cached client) and attaches governance evidence for the existing redflags provider/context; failures are classified, never treated as clean",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-5",
+      "capability": "guidance-to-independent reconciliation",
+      "before": "guidance comparison/reconciliation was only available in isolated stages/attribution audit",
+      "after": "orchestrator stores independent_operating_forecast, guidance_reconciliation and final_adoption_policy in the result; shared production functions used",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-6",
+      "capability": "cutoff resolution",
+      "before": "dev stages had four hardcoded 2026-12-31 fallbacks; acquisition functions accepted implicit/empty cutoffs",
+      "after": "shared invest.analysis.cutoffs.resolve_analytical_cutoff is used by stages and acquisition; missing/malformed cutoffs return classified refusals",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-7",
+      "capability": "acceptance documentation consistency",
+      "before": "7.5.3 markdown claimed operating-driver-only valuation equalled combined valuation; JSON showed driver-only = baseline and guidance-only = combined",
+      "after": "7.5.3.1 acceptance and attribution artifacts are generated/asserted from JSON; old docs corrected; attribution distinguishes discovered/interpreted/eligible/used/valuation-affecting and guidance vs independent",
+      "status": "fixed"
+    },
+    {
+      "id": "PI-8",
+      "capability": "component contract observability",
+      "before": "run-stage contract lacked cache hit/miss/external visibility",
+      "after": "run-stage exposes cache mode/network requests/cache hits/misses with zero external/AI calls; new stages expose inputs/fingerprint/refusals/evidence/validation",
+      "status": "fixed"
+    }
+  ],
+  "shared_production_services": [
+    "invest.analysis.operating_history.acquire_operating_history",
+    "invest.analysis.independent_forecast.compute_independent_operating_forecast",
+    "invest.analysis.independent_forecast.reconcile_independent_with_guidance",
+    "invest.analysis.operating_intelligence.build_operating_intelligence",
+    "invest.analysis.operating_intelligence.select_final_forecast_driver",
+    "invest.analysis.capital_allocation.analyze_capital_allocation",
+    "invest.redflags.governance_fetch.acquire_governance",
+    "invest.analysis.cutoffs.resolve_analytical_cutoff"
+  ],
+  "verification_modes": {
+    "direct_production_service": "import and call shared functions directly (unit/perturbation tests)",
+    "isolated_component_execution": "scripts/dev.py run-stage --offline (component testing JSON)",
+    "production_orchestration": "invest analyze path calls the same shared functions; parity stage compares bundle, stages and direct service on identical frozen inputs",
+    "test_doubles": "frozen company documents + per-ticker cached public documents; deterministic offline; no live full-pipeline run"
+  }
+}

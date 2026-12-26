@@ -1,0 +1,475 @@
+{
+  "schema": "m7_5_3_1_component_testing_v1",
+  "execution_mode": "INSPECT/VALIDATE/RECOMPUTE offline; 0 AI calls; 0 external calls; \u20ac0",
+  "commands": [
+    {
+      "command": "run-stage --ticker ADBE --stage operating_document_acquisition --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.612,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 17,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "document_count": 17,
+        "observation_count": 1166
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage historical_operating_kpis --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.616,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 17,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "document_count": 17,
+        "observation_count": 1166,
+        "comparable_series_count": 103
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage kpi_definition_continuity --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.621,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage business_model --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.216,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 1,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage independent_operating_forecast --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.618,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 17,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "observation_count": 16,
+        "basis_kind": "component_revenue_trend",
+        "forecast_years": "[2027, 2028, 2029, 2030, 2031, 2032]",
+        "revenue_growth": "[0.1126496779, 0.0888144751, 0.0753506862, 0.0678695335, 0.0637525546, 0.0615074394]",
+        "operating_margin": "[0.3510641413, 0.3496575437, 0.3489542449, 0.3486025955, 0.3484267708, 0.3483388584]",
+        "confidence": "high"
+      }
+    },
+    {
+      "command": "run-stage --ticker ASML --stage independent_operating_forecast --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 3.021,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 42,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "observation_count": 12,
+        "basis_kind": "units_x_realized_price",
+        "forecast_years": "[2027, 2028, 2029, 2030, 2031, 2032, 2033]",
+        "revenue_growth": "[0.2222642245, 0.1492453235, 0.1090849279, 0.0869967104, 0.0748481907, 0.0681665049, 0.0644915777]",
+        "operating_margin": "[0.332596406, 0.3259173503, 0.3225778225, 0.3209080586, 0.3200731767, 0.3196557357, 0.3194470152]",
+        "confidence": "medium"
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage guidance --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.228,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "commitment_count": 45
+      }
+    },
+    {
+      "command": "run-stage --ticker NFLX --stage management_credibility --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.225,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "commitment_count": 9
+      }
+    },
+    {
+      "command": "run-stage --ticker NFLX --stage management_evidence --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.529,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker NFLX --stage management_redflags --evidence docs/audit/m7_2g1_nflx_deep.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.789,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {}
+    },
+    {
+      "command": "run-stage --ticker MSFT --stage capital_allocation --evidence .cache/reports/research/msft.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.065,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "period_count": 5
+      }
+    },
+    {
+      "command": "run-stage --ticker TSM --stage guidance_document_acquisition --evidence docs/audit/m7_3_6_1_regression_TSM.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 1.29,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true,
+        "commitment_count": 6
+      }
+    },
+    {
+      "command": "run-stage --ticker ASML --stage guidance_reconciliation --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.154,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {}
+    },
+    {
+      "command": "run-stage --ticker TSM --stage operating_forecast --evidence docs/audit/m7_3_6_1_regression_TSM.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 1.747,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {}
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage forecast_comparison --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.763,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "warning",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {
+        "available": true
+      }
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 1.035,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 5,
+      "validation_failures": [],
+      "output_excerpt": {}
+    },
+    {
+      "command": "run-stage --ticker ASML --stage valuation_attribution --evidence docs/audit/m7_3_6_1_regression_ASML.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 3.292,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 5,
+      "validation_failures": [],
+      "output_excerpt": {}
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage dependency_transmission --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 0.082,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 3,
+      "validation_failures": [],
+      "output_excerpt": {}
+    },
+    {
+      "command": "run-stage --ticker ADBE --stage production_integration_check --evidence docs/audit/m7_3_6_1_regression_ADBE.json --mode recompute --offline",
+      "returncode": 0,
+      "elapsed_seconds": 1.787,
+      "external_calls": 0,
+      "ai_calls": 0,
+      "ai_cost_eur": 0.0,
+      "cache": {
+        "mode": "offline_cache_only",
+        "network_requests": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "note": "run-stage is offline-only; zero external requests and zero AI calls"
+      },
+      "validation_status": "pass",
+      "validation_checks": 2,
+      "validation_failures": [],
+      "output_excerpt": {
+        "parity": true
+      }
+    }
+  ],
+  "timing_summary": {
+    "max_stage_seconds": 3.292,
+    "under_five_seconds_all": true,
+    "total_wall_seconds": 17.69,
+    "all_returncodes_zero": true,
+    "all_zero_external_calls": true,
+    "all_zero_ai_calls": true
+  },
+  "perturbations": {
+    "management_guidance_to_commitments_and_independent_isolation": {
+      "before_commitments": 45,
+      "after_commitments": 46,
+      "new_fy2028_revenue": [
+        {
+          "low": 30000.0,
+          "high": 31000.0
+        }
+      ],
+      "independent_forecast_unchanged": true,
+      "changed_commitments": true
+    },
+    "operating_kpi_to_independent_forecast": {
+      "eligible_kpi_series_changed": 1,
+      "revenue_growth_before": [
+        0.1126496779,
+        0.0888144751,
+        0.0753506862,
+        0.0678695335,
+        0.0637525546,
+        0.0615074394
+      ],
+      "revenue_growth_after": [
+        0.1793793394,
+        0.1273787378,
+        0.0989086593,
+        0.0832527499,
+        0.0745845338,
+        0.0697373668
+      ],
+      "eligible_kpi_changes_forecast": true,
+      "unrelated_kpi_changes_forecast": false
+    },
+    "upstream_operating_kpi_to_intrinsic_value": {
+      "baseline_forecast_value_per_share": 329.10043513579643,
+      "eligible_kpi_perturbed_forecast_value_per_share": 377.24174595636833,
+      "changed": true
+    }
+  },
+  "required_stage_map": {
+    "operating_document_acquisition": "run-stage --stage operating_document_acquisition",
+    "historical_operating_kpis": "run-stage --stage historical_operating_kpis",
+    "kpi_definition_continuity": "run-stage --stage kpi_definition_continuity",
+    "segment_economics": "run-stage --stage segments",
+    "independent_operating_forecast": "run-stage --stage independent_operating_forecast",
+    "guidance_document_acquisition": "run-stage --stage guidance_document_acquisition",
+    "guidance_reconciliation": "run-stage --stage guidance_reconciliation / forecast_comparison",
+    "management_credibility": "run-stage --stage management_credibility",
+    "valuation_attribution": "run-stage --stage valuation_attribution",
+    "forecast_comparison": "run-stage --stage forecast_comparison",
+    "production_integration_check": "run-stage --stage production_integration_check"
+  }
+}

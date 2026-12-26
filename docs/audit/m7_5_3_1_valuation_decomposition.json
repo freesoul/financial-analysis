@@ -1,0 +1,1339 @@
+{
+  "schema": "m7_5_3_1_valuation_decomposition_v1",
+  "execution_mode": "RECOMPUTE on frozen inputs; 0 AI; 0 external calls",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "method": "exact sequential shift-share bridge with order-independent one-at-a-time effects and interaction residual; EV decomposition into PV explicit DCF, PV terminal value and equity bridge; all unrelated assumptions, cost of capital, shares, profile and scenarios held fixed.",
+  "tolerance": "sequential sum reconciles to total per-share delta within 1e-4 absolute / 1e-6 relative; any failure raises assertion.",
+  "cases": {
+    "NFLX": {
+      "reproduced_old_case": {
+        "historical_baseline": 38.610308744253615,
+        "old_guidance_or_combined": 19.5266882717743,
+        "change_pct": -0.4942623121427263,
+        "recorded_old_values": {
+          "ticker": "NFLX",
+          "forecast_path_available": true,
+          "forecast_variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": "structured_guidance",
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": "structured_guidance",
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 38.610308744253615,
+            "combined_value_per_share": 19.5266882717743,
+            "combined_change_pct": -0.4942623121427263,
+            "operating_driver_value_per_share": 38.610308744253615,
+            "guidance_value_per_share": 19.5266882717743
+          },
+          "recomputed_driver_count": 4,
+          "discovered_kinds": [
+            "capex",
+            "deferred_revenue",
+            "fx_neutral_growth",
+            "operating_margin",
+            "revenue",
+            "revenue_growth",
+            "streaming_revenue",
+            "weighted_average_lease_term"
+          ]
+        }
+      },
+      "guidance_verification": {
+        "selected_guidance_evidence": [
+          {
+            "metric": "operating_margin",
+            "period": "FY2026",
+            "low": -0.003,
+            "high": -0.003,
+            "midpoint": -0.003,
+            "unit": "pct",
+            "currency": "USD",
+            "basis": "reported",
+            "accounting_basis": null,
+            "change_type": "bps_impact",
+            "status": "pending",
+            "source_excerpt": "Our updated 2026 margin guidance includes ~30 basis points negative impact associated with our Q4 headcount reductions.",
+            "published": "2026-10-20",
+            "verification": "not_a_level_target_annotation"
+          },
+          {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 51100.0,
+            "high": 51100.0,
+            "midpoint": 51100.0,
+            "unit": "m",
+            "currency": "USD",
+            "basis": "reported",
+            "accounting_basis": null,
+            "change_type": "level",
+            "status": "pending",
+            "source_excerpt": "Our guidance for Q4 means that for the full year 2026 we expect revenue of $51.1B, or growth of 13% (+12% on a F/X neutral basis).",
+            "published": "2026-10-20",
+            "verification": "annual_revenue_level"
+          },
+          {
+            "metric": "revenue_growth",
+            "period": "FY2026",
+            "low": 0.12,
+            "high": 0.12,
+            "midpoint": 0.12,
+            "unit": "pct",
+            "currency": "USD",
+            "basis": "fx_neutral",
+            "accounting_basis": null,
+            "change_type": "growth_fx_neutral",
+            "status": "pending",
+            "source_excerpt": "Our guidance for Q4 means that for the full year 2026 we expect revenue of $51.1B, or growth of 13% (+12% on a F/X neutral basis).",
+            "published": "2026-10-20",
+            "verification": "fx_neutral_guidance_not_reported_basis"
+          },
+          {
+            "metric": "revenue_growth",
+            "period": "Q42026",
+            "low": 0.12,
+            "high": 0.12,
+            "midpoint": 0.12,
+            "unit": "pct",
+            "currency": "USD",
+            "basis": "yoy",
+            "accounting_basis": null,
+            "change_type": "growth_reported",
+            "status": "pending",
+            "source_excerpt": "In Q4, we expect revenue of $13.4 billion, which represents year over year growth of 12% (or 11% F/X neutral) driven by growth in memberships, pricing, and ad revenue.",
+            "published": "2026-10-20",
+            "verification": "growth_guidance"
+          }
+        ],
+        "verification_findings": [
+          "NFLX old margin assumption -0.3% came from a basis-point impact annotation (change_type=bps_impact) rather than a level margin target; broadcasting it across the horizon destroyed value.",
+          "NFLX old revenue growth 12% used FX-neutral guidance while the valuation is in reported USD and the company also had a 13% reported/yoy growth target; currency-neutral growth was not separated from reported growth.",
+          "NFLX: TTM/current actuals anchor period 2026-09-30 is in the same fiscal year as the FY2026 guidance; annual guidance is already partially represented in the TTM baseline, so applying full-year guidance growth to the TTM base double counts the realized portion."
+        ],
+        "tm_base_revenue": 49734.63300000001,
+        "base_period": "2026-09-30",
+        "old_driver_limitations": [
+          "revenue growth is sourced from validated FX-neutral forward growth; no FX effect was supplied, so zero FX is not assumed as a sourced component",
+          "single-period FX-neutral growth applies to forecast year 2026 only; later years use the damped fade to terminal growth",
+          "operating (EBIT) margin is sourced from validated forward operating-margin guidance mapped to the ebit_margin assumption; gross-margin guidance alone is never substituted for EBIT margin",
+          "single-period margin guidance is broadcast across the forecast horizon; no later-year margin guidance was supplied"
+        ],
+        "checks": {
+          "correct_issuer_from_evidence": true,
+          "period_annual_vs_quarterly_checked": true,
+          "actual_vs_forecast_separated": true,
+          "basis_currency_alignment_checked": true,
+          "guidance_partially_in_ttm_baseline": true
+        }
+      },
+      "decomposition": {
+        "total_delta_value_per_share": -19.083620472479314,
+        "sum_sequential_deltas": -19.083620472479314,
+        "sequential_reconciliation_error": 0.0,
+        "sum_one_at_a_time_deltas": -21.914354703844406,
+        "interaction_residual": 2.830734231365092,
+        "delta_pv_explicit_total": -74297.43031115901,
+        "delta_pv_terminal_value_total": -8599.202565286425,
+        "delta_equity_bridge_total": 1.4551915228366852e-11,
+        "baseline_terminal_value_share": 0.5856097516359442,
+        "old_guidance_terminal_value_share": 1.0283619744418897,
+        "baseline_enterprise_value": 173118.36857273977,
+        "old_guidance_enterprise_value": 90221.73569629433,
+        "baseline_value_per_share_exact": 38.610308744253615,
+        "old_guidance_value_per_share_exact": 19.5266882717743,
+        "shares_held_fixed": 4343.863
+      },
+      "sequential_bridge": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": 0
+            }
+          ],
+          "value_per_share": 39.33115619275207,
+          "delta_value_per_share": 0.7208474484984535,
+          "delta_enterprise_value": 3131.2625601768377,
+          "delta_pv_explicit": 1287.9933815676777,
+          "delta_pv_terminal_value": 1843.26917860916,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5856640569322195,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "changed_fields": [
+            {
+              "metric": "ebit_margin",
+              "index": 0
+            }
+          ],
+          "value_per_share": 36.26651050110297,
+          "delta_value_per_share": -3.0646456916490976,
+          "delta_enterprise_value": -13312.401028063934,
+          "delta_pv_explicit": -13312.401028063934,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6335143535684599,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": null
+            }
+          ],
+          "value_per_share": 33.058788212601044,
+          "delta_value_per_share": -3.2077222885019268,
+          "delta_enterprise_value": -13933.906163298845,
+          "delta_pv_explicit": -3491.43441940326,
+          "delta_pv_terminal_value": -10442.471743895585,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6226747149252088,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "changed_fields": [
+            {
+              "metric": "ebit_margin",
+              "index": null
+            }
+          ],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": -13.532099940826743,
+          "delta_enterprise_value": -58781.588245259496,
+          "delta_pv_explicit": -58781.588245259496,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 1.4551915228366852e-11,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "5_working_capital",
+          "changed_fields": [],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "changed_fields": [],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "7_effective_tax",
+          "changed_fields": [],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "changed_fields": [],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "changed_fields": [],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "changed_fields": [],
+          "value_per_share": 19.5266882717743,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 1.0283619744418897,
+          "valuation_status": "conditional_on_unresolved_claims"
+        }
+      ],
+      "one_at_a_time": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "delta_value_per_share": 0.7208474484984535,
+          "value_per_share": 39.33115619275207
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "delta_value_per_share": -3.009919875726794,
+          "value_per_share": 35.60038886852682
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "delta_value_per_share": -2.4868748400034733,
+          "value_per_share": 36.12343390425014
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "delta_value_per_share": -17.138407436612592,
+          "value_per_share": 21.471901307641023
+        },
+        {
+          "dimension": "5_working_capital",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 38.610308744253615
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 38.610308744253615
+        },
+        {
+          "dimension": "7_effective_tax",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 38.610308744253615
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 38.610308744253615
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 38.610308744253615
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 38.610308744253615
+        }
+      ],
+      "extrapolation_comparison": {
+        "A_historical_baseline": 38.610308744253615,
+        "B_independent_operating": 39.17250462572249,
+        "B_change_pct": 0.014560771455953248,
+        "C_guidance_explicit_then_independent": 38.610308744253615,
+        "C_change_pct": 0.0,
+        "D_legacy_guidance_extrapolation": 19.5266882717743,
+        "D_change_pct": -0.4942623121427263,
+        "E_evidence_reconciled_final": 39.17250462572249,
+        "E_change_pct": 0.014560771455953248,
+        "independent_basis_kind": "memberships_x_derived_arpu",
+        "independent_growth_year1": 0.1501990166,
+        "independent_margin_year1": 0.2810293688,
+        "guidance_reconciliation_outcomes": [
+          "incompatible_basis",
+          "insufficient_evidence"
+        ],
+        "guidance_explicit_details": {
+          "applicable": false,
+          "revenue_guidance_used": false,
+          "margin_guidance_used": false,
+          "reason": "management guidance is incompatible/stale for the explicit forecast year or only quarterly/current-year guidance exists; C equals the independent path"
+        }
+      }
+    },
+    "ADBE": {
+      "reproduced_old_case": {
+        "historical_baseline": 327.4199900973943,
+        "old_guidance_or_combined": 270.5665013682985,
+        "change_pct": -0.1736408602058298,
+        "recorded_old_values": {
+          "ticker": "ADBE",
+          "forecast_path_available": true,
+          "forecast_variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 327.4199900973943,
+            "combined_value_per_share": 270.5665013682985,
+            "combined_change_pct": -0.1736408602058298,
+            "operating_driver_value_per_share": 327.4199900973943,
+            "guidance_value_per_share": 270.5665013682985
+          },
+          "recomputed_driver_count": 3,
+          "discovered_kinds": [
+            "arr",
+            "capex",
+            "price",
+            "revenue",
+            "rpo",
+            "subscription_revenue"
+          ]
+        }
+      },
+      "guidance_verification": {
+        "selected_guidance_evidence": [
+          {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 520.0,
+            "high": 520.0,
+            "midpoint": 520.0,
+            "unit": "m",
+            "currency": "USD",
+            "basis": "reported",
+            "accounting_basis": null,
+            "change_type": "contribution_amount",
+            "status": "pending",
+            "source_excerpt": "We expect the additional week to contribute approximately $520 million to Q1 and full-year revenue compared to a typical 52-week fiscal year..",
+            "published": "2026-12-09",
+            "verification": "annual_revenue_level"
+          },
+          {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 26576.0,
+            "high": 26626.0,
+            "midpoint": 26601.0,
+            "unit": "m",
+            "currency": "USD",
+            "basis": "reported",
+            "accounting_basis": null,
+            "change_type": "level",
+            "status": "missed",
+            "source_excerpt": "The following table summarizes Adobe\u2019s updated FY2026 targets: Total revenue $26.50 billion to $26.60 billion.",
+            "published": "2026-06-11",
+            "verification": "annual_revenue_level"
+          },
+          {
+            "metric": "revenue",
+            "period": "FY2027",
+            "low": 27900.0,
+            "high": 28100.0,
+            "midpoint": 28000.0,
+            "unit": "m",
+            "currency": "USD",
+            "basis": "reported",
+            "accounting_basis": null,
+            "change_type": "level",
+            "status": "pending",
+            "source_excerpt": "The following table summarizes Adobe\u2019s FY2027 targets: Total revenue $27.90 billion to $28.10 billion.",
+            "published": "2026-12-09",
+            "verification": "annual_revenue_level"
+          }
+        ],
+        "verification_findings": [
+          "ADBE old growth 5.1% is FY2027 revenue guidance $27.9\u201328.1bn divided by reported FY2026 revenue $26.642bn; base year precedes guided period and period basis aligns. The old -17.4% change is therefore a legitimate lower-growth guidance effect, not a period/unit defect."
+        ],
+        "tm_base_revenue": 26642.0,
+        "base_period": "2026-11-27",
+        "old_driver_limitations": [
+          "guidance covers only part of the forecast horizon: years beyond the last guided annual level use the damped fade to terminal growth",
+          "base revenue was scale-reconciled by x1e+06 to the guidance level magnitude (history and guidance use different monetary scales)",
+          "operating-margin path unavailable: forward operating_margin growth basis must carry status='validated' and a non-empty source (got status='invalid'; structured-guidance reason=guidance_basis_incomparable)"
+        ],
+        "checks": {
+          "correct_issuer_from_evidence": true,
+          "period_annual_vs_quarterly_checked": true,
+          "actual_vs_forecast_separated": true,
+          "basis_currency_alignment_checked": true,
+          "guidance_partially_in_ttm_baseline": false
+        }
+      },
+      "decomposition": {
+        "total_delta_value_per_share": -56.85348872909583,
+        "sum_sequential_deltas": -56.85348872909583,
+        "sequential_reconciliation_error": 0.0,
+        "sum_one_at_a_time_deltas": -71.53361500096759,
+        "interaction_residual": 14.680126271871757,
+        "delta_pv_explicit_total": -6246.350872973504,
+        "delta_pv_terminal_value_total": -18030.088814350398,
+        "delta_equity_bridge_total": 0.0,
+        "baseline_terminal_value_share": 0.6656828149223424,
+        "old_guidance_terminal_value_share": 0.6494454679283604,
+        "baseline_enterprise_value": 139423.33577158736,
+        "old_guidance_enterprise_value": 115146.89608426346,
+        "baseline_value_per_share_exact": 327.4199900973943,
+        "old_guidance_value_per_share_exact": 270.5665013682985,
+        "shares_held_fixed": 427.0
+      },
+      "sequential_bridge": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": 0
+            }
+          ],
+          "value_per_share": 312.73986382552255,
+          "delta_value_per_share": -14.680126271871757,
+          "delta_enterprise_value": -6268.413918089238,
+          "delta_pv_explicit": -2131.723833447977,
+          "delta_pv_terminal_value": -4136.690084641261,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6659538175781096,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "changed_fields": [],
+          "value_per_share": 312.73986382552255,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6659538175781096,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": null
+            }
+          ],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": -42.17336245722407,
+          "delta_enterprise_value": -18008.025769234664,
+          "delta_pv_explicit": -4114.627039525527,
+          "delta_pv_terminal_value": -13893.398729709137,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "5_working_capital",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "7_effective_tax",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "changed_fields": [],
+          "value_per_share": 270.5665013682985,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6494454679283604,
+          "valuation_status": "conditional_on_unresolved_claims"
+        }
+      ],
+      "one_at_a_time": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "delta_value_per_share": -14.680126271871757,
+          "value_per_share": 312.73986382552255
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "delta_value_per_share": -56.85348872909583,
+          "value_per_share": 270.5665013682985
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "5_working_capital",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "7_effective_tax",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 327.4199900973943
+        }
+      ],
+      "extrapolation_comparison": {
+        "A_historical_baseline": 327.4199900973943,
+        "B_independent_operating": 329.10043513579643,
+        "B_change_pct": 0.005132383755500847,
+        "C_guidance_explicit_then_independent": 310.74945152620774,
+        "C_change_pct": -0.05091484660489953,
+        "D_legacy_guidance_extrapolation": 270.5665013682985,
+        "D_change_pct": -0.1736408602058298,
+        "E_evidence_reconciled_final": 329.10043513579643,
+        "E_change_pct": 0.005132383755500847,
+        "independent_basis_kind": "component_revenue_trend",
+        "independent_growth_year1": 0.1126496779,
+        "independent_margin_year1": 0.3510641413,
+        "guidance_reconciliation_outcomes": [
+          "incompatible_basis",
+          "independent_forecast_more_credible"
+        ],
+        "guidance_explicit_details": {
+          "applicable": true,
+          "revenue_guidance_used": true,
+          "margin_guidance_used": false,
+          "revenue_guidance_period_growth": 0.050972,
+          "revenue_guidance_outcome": "independent_forecast_more_credible",
+          "note": "guidance applies only to the explicitly covered period; subsequent years return to the independent operating trajectory, so only the persistent level effect and explicit-period margin effect carry forward"
+        }
+      }
+    },
+    "ASML": {
+      "reproduced_old_case": {
+        "historical_baseline": 402.16865326744346,
+        "old_guidance_or_combined": 570.9504387815832,
+        "change_pct": 0.4196791175614061,
+        "recorded_old_values": {
+          "ticker": "ASML",
+          "forecast_path_available": true,
+          "forecast_variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 402.16865326744346,
+            "combined_value_per_share": 570.9504387815832,
+            "combined_change_pct": 0.4196791175614061,
+            "operating_driver_value_per_share": 402.16865326744346,
+            "guidance_value_per_share": 570.9504387815832
+          },
+          "recomputed_driver_count": 3,
+          "discovered_kinds": [
+            "capex",
+            "revenue",
+            "rpo",
+            "units"
+          ]
+        }
+      },
+      "guidance_verification": {
+        "selected_guidance_evidence": [
+          {
+            "metric": "revenue",
+            "period": "FY2026",
+            "low": 44000.0,
+            "high": 45000.0,
+            "midpoint": 44500.0,
+            "unit": "m",
+            "currency": "EUR",
+            "basis": "reported",
+            "accounting_basis": null,
+            "change_type": "level",
+            "status": "pending",
+            "source_excerpt": "Full-year 2026 total net sales expected to be between \u20ac44 billion and \u20ac45 billion, with a gross margin around 56%\", press release dated October 14, 2026",
+            "published": "2026-10-14",
+            "verification": "annual_revenue_level"
+          }
+        ],
+        "verification_findings": [
+          "ASML: TTM/current actuals anchor period 2026-09-27 is in the same fiscal year as the FY2026 guidance; annual guidance is already partially represented in the TTM baseline, so applying full-year guidance growth to the TTM base double counts the realized portion.",
+          "ASML old growth 36.2% came from FY2026 revenue guidance \u20ac44.0\u201345.0bn divided by FY2025 revenue \u20ac32.67bn, while the valuation actuals base was TTM \u20ac39.47bn (period 2026-09-27, already including nine months of FY2026); applied growth was therefore inconsistent with the valuation base."
+        ],
+        "tm_base_revenue": 39473.5,
+        "base_period": "2026-09-27",
+        "old_driver_limitations": [
+          "single-period revenue-level guidance applies only to forecast year 2026; later years use the damped fade to terminal growth rather than broadcasting the guidance growth rate",
+          "base revenue was scale-reconciled by x1e+06 to the guidance level magnitude (history and guidance use different monetary scales)",
+          "operating-margin path unavailable: no validated forward operating-margin guidance and fewer than 2 comparable validated operating_margin periods (same definition) are available; margin is not extrapolated"
+        ],
+        "checks": {
+          "correct_issuer_from_evidence": true,
+          "period_annual_vs_quarterly_checked": true,
+          "actual_vs_forecast_separated": true,
+          "basis_currency_alignment_checked": true,
+          "guidance_partially_in_ttm_baseline": true
+        }
+      },
+      "decomposition": {
+        "total_delta_value_per_share": 168.78178551413976,
+        "sum_sequential_deltas": 168.78178551413976,
+        "sequential_reconciliation_error": 0.0,
+        "sum_one_at_a_time_deltas": 261.0737961130829,
+        "interaction_residual": -92.29201059894314,
+        "delta_pv_explicit_total": 26989.998450773215,
+        "delta_pv_terminal_value_total": 38649.237935675745,
+        "delta_equity_bridge_total": 0.0,
+        "baseline_terminal_value_share": 0.5274086383092759,
+        "old_guidance_terminal_value_share": 0.5465477837926207,
+        "baseline_enterprise_value": 144952.07015570876,
+        "old_guidance_enterprise_value": 210591.30654215772,
+        "baseline_value_per_share_exact": 402.16865326744346,
+        "old_guidance_value_per_share_exact": 570.9504387815832,
+        "shares_held_fixed": 388.9
+      },
+      "sequential_bridge": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": 0
+            }
+          ],
+          "value_per_share": 494.4606638663866,
+          "delta_value_per_share": 92.29201059894314,
+          "delta_enterprise_value": 35892.36292192899,
+          "delta_pv_explicit": 15915.220510649393,
+          "delta_pv_terminal_value": 19977.142411279594,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5331992514849279,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "changed_fields": [],
+          "value_per_share": 494.4606638663866,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5331992514849279,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": null
+            }
+          ],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 76.48977491519662,
+          "delta_enterprise_value": 29746.873464519973,
+          "delta_pv_explicit": 11074.777940123822,
+          "delta_pv_terminal_value": 18672.09552439615,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "5_working_capital",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "7_effective_tax",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "changed_fields": [],
+          "value_per_share": 570.9504387815832,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.5465477837926207,
+          "valuation_status": "conditional_on_unresolved_claims"
+        }
+      ],
+      "one_at_a_time": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "delta_value_per_share": 92.29201059894314,
+          "value_per_share": 494.4606638663866
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "delta_value_per_share": 168.78178551413976,
+          "value_per_share": 570.9504387815832
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "5_working_capital",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "7_effective_tax",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 402.16865326744346
+        }
+      ],
+      "extrapolation_comparison": {
+        "A_historical_baseline": 402.16865326744346,
+        "B_independent_operating": 499.4425485225399,
+        "B_change_pct": 0.24187338934745117,
+        "C_guidance_explicit_then_independent": 402.16865326744346,
+        "C_change_pct": 0.0,
+        "D_legacy_guidance_extrapolation": 570.9504387815832,
+        "D_change_pct": 0.4196791175614061,
+        "E_evidence_reconciled_final": 499.4425485225399,
+        "E_change_pct": 0.24187338934745117,
+        "independent_basis_kind": "units_x_realized_price",
+        "independent_growth_year1": 0.2222642245,
+        "independent_margin_year1": 0.332596406,
+        "guidance_reconciliation_outcomes": [
+          "incompatible_basis",
+          "insufficient_evidence"
+        ],
+        "guidance_explicit_details": {
+          "applicable": false,
+          "revenue_guidance_used": false,
+          "margin_guidance_used": false,
+          "reason": "management guidance is incompatible/stale for the explicit forecast year or only quarterly/current-year guidance exists; C equals the independent path"
+        }
+      }
+    },
+    "TSM": {
+      "reproduced_old_case": {
+        "historical_baseline": 117.58956963455861,
+        "old_guidance_or_combined": 136.9315958184337,
+        "change_pct": 0.16448760076242852,
+        "recorded_old_values": {
+          "ticker": "TSM",
+          "forecast_path_available": true,
+          "forecast_variant_basis": {
+            "operating_driver": {
+              "available": false,
+              "basis_kind": null,
+              "margin_basis_kind": null,
+              "applied": false
+            },
+            "guidance": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            },
+            "combined": {
+              "available": true,
+              "basis_kind": "structured_guidance",
+              "margin_basis_kind": null,
+              "applied": true
+            }
+          },
+          "valuation_attribution": {
+            "available": true,
+            "material_attribution": [
+              "guidance",
+              "combined"
+            ],
+            "baseline_value_per_share": 117.58956963455861,
+            "combined_value_per_share": 136.9315958184337,
+            "combined_change_pct": 0.16448760076242852,
+            "operating_driver_value_per_share": 117.58956963455861,
+            "guidance_value_per_share": 136.9315958184337
+          },
+          "recomputed_driver_count": 0,
+          "discovered_kinds": [
+            "customers",
+            "operating_margin",
+            "revenue"
+          ]
+        }
+      },
+      "guidance_verification": {
+        "selected_guidance_evidence": [],
+        "verification_findings": [
+          "TSM: the reported base is FY2025 annual actuals (period 2025-12-31) and the 44% target is FY2026 guidance relative to FY2025; the growth calculation from the base is internally consistent, but at the 2026-12-20 cutoff FY2026 is already almost fully realized and no 2026 actual/TTM bridge is in the frozen package, so the old valuation forecasts an already-realized period as if it were entirely future.",
+          "TSM old growth 44% came from FY2026 revenue-growth guidance in the 6-K earnings release; the old engine reconciled base revenue to the reported FY2025 actual (115,216 USD-equivalent versus an older 88,268 history value, ratio 1.305). The old +16.4% valuation effect is therefore not a scale double-count but a stale-baseline/realized-period issue: it applies full-year FY2026 growth at a cutoff after most of FY2026 is complete."
+        ],
+        "tm_base_revenue": 3809054.0,
+        "base_period": "2025-12-31",
+        "old_driver_limitations": [
+          "revenue-level guidance baseline reconciled to current reported/TTM revenue 115,216.4 instead of historical fiscal-year revenue 88,268.0 (ratio 1.305) to avoid applying annual guidance growth to a stale base",
+          "revenue growth is sourced from validated forward revenue-growth guidance; forward volume/price values are not fabricated and historical trends are not extrapolated",
+          "single-period revenue-growth guidance applies to forecast year 2026 only; later years use the damped fade to terminal growth",
+          "operating-margin path unavailable: forward operating_margin growth basis must carry status='validated' and a non-empty source (got status='invalid'; structured-guidance reason=guidance_period_quarterly)"
+        ],
+        "checks": {
+          "correct_issuer_from_evidence": true,
+          "period_annual_vs_quarterly_checked": true,
+          "actual_vs_forecast_separated": true,
+          "basis_currency_alignment_checked": true,
+          "guidance_partially_in_ttm_baseline": true
+        }
+      },
+      "decomposition": {
+        "total_delta_value_per_share": 19.342026183875078,
+        "sum_sequential_deltas": 19.342026183875078,
+        "sequential_reconciliation_error": 0.0,
+        "sum_one_at_a_time_deltas": 42.32599257759276,
+        "interaction_residual": -22.98396639371768,
+        "delta_pv_explicit_total": 45821.929271827335,
+        "delta_pv_terminal_value_total": 54495.584388005664,
+        "delta_equity_bridge_total": 0.0,
+        "baseline_terminal_value_share": 0.6323998669510674,
+        "old_guidance_terminal_value_share": 0.6187995546209686,
+        "baseline_enterprise_value": 557402.5214556846,
+        "old_guidance_enterprise_value": 657720.0351155176,
+        "baseline_value_per_share_exact": 117.58956963455861,
+        "old_guidance_value_per_share_exact": 136.9315958184337,
+        "shares_held_fixed": 5186.5049042
+      },
+      "sequential_bridge": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": 0
+            }
+          ],
+          "value_per_share": 140.5735360282763,
+          "delta_value_per_share": 22.98396639371768,
+          "delta_enterprise_value": 119206.45441898482,
+          "delta_pv_explicit": 41536.680770036706,
+          "delta_pv_terminal_value": 77669.77364894812,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6357749740160034,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "changed_fields": [],
+          "value_per_share": 140.5735360282763,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6357749740160034,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "changed_fields": [
+            {
+              "metric": "revenue_growth",
+              "index": null
+            }
+          ],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": -3.641940209842602,
+          "delta_enterprise_value": -18888.940759151825,
+          "delta_pv_explicit": 4285.248501790629,
+          "delta_pv_terminal_value": -23174.189260942454,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "5_working_capital",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "7_effective_tax",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "changed_fields": [],
+          "value_per_share": 136.9315958184337,
+          "delta_value_per_share": 0.0,
+          "delta_enterprise_value": 0.0,
+          "delta_pv_explicit": 0.0,
+          "delta_pv_terminal_value": 0.0,
+          "delta_equity_bridge": 0.0,
+          "terminal_value_share_after": 0.6187995546209686,
+          "valuation_status": "conditional_on_unresolved_claims"
+        }
+      ],
+      "one_at_a_time": [
+        {
+          "dimension": "1_first_year_revenue_level_growth",
+          "delta_value_per_share": 22.98396639371768,
+          "value_per_share": 140.5735360282763
+        },
+        {
+          "dimension": "2_first_year_operating_margin",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "3_subsequent_revenue_growth",
+          "delta_value_per_share": 19.342026183875078,
+          "value_per_share": 136.9315958184337
+        },
+        {
+          "dimension": "4_subsequent_margin_convergence",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "5_working_capital",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "6_capex_and_depreciation",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "7_effective_tax",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "8_terminal_revenue_profitability",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "9_terminal_reinvestment_roic",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        },
+        {
+          "dimension": "10_capital_claims_currency_shares",
+          "delta_value_per_share": 0.0,
+          "value_per_share": 117.58956963455861
+        }
+      ],
+      "extrapolation_comparison": {
+        "A_historical_baseline": 117.58956963455861,
+        "B_independent_operating": 117.58956963455861,
+        "B_change_pct": 0.0,
+        "C_guidance_explicit_then_independent": 117.58956963455861,
+        "C_change_pct": 0.0,
+        "D_legacy_guidance_extrapolation": 136.9315958184337,
+        "D_change_pct": 0.16448760076242852,
+        "E_evidence_reconciled_final": 117.58956963455861,
+        "E_change_pct": 0.0,
+        "independent_basis_kind": null,
+        "independent_growth_year1": null,
+        "independent_margin_year1": null,
+        "guidance_reconciliation_outcomes": null,
+        "guidance_explicit_details": {
+          "applicable": false,
+          "reason": "no comparable management guidance for the explicit forecast period"
+        }
+      }
+    }
+  }
+}

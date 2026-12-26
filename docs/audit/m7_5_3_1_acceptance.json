@@ -1,0 +1,998 @@
+{
+  "schema": "m7_5_3_1_acceptance_v1",
+  "execution_mode": "offline validation/recompute from frozen artifacts + cached public document replay; 0 live AI; 0 paid provider cost",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "attribution_consistency_assertions": {
+    "NFLX": {
+      "operating_driver_equals_historical_baseline": true,
+      "guidance_only_equals_combined": true,
+      "baseline_value_per_share": 38.610308744253615,
+      "operating_driver_value_per_share": 38.610308744253615,
+      "guidance_value_per_share": 19.5266882717743,
+      "combined_value_per_share": 19.5266882717743,
+      "independent_driver_incremental_pct": 0.0
+    },
+    "ADBE": {
+      "operating_driver_equals_historical_baseline": true,
+      "guidance_only_equals_combined": true,
+      "baseline_value_per_share": 327.4199900973943,
+      "operating_driver_value_per_share": 327.4199900973943,
+      "guidance_value_per_share": 270.5665013682985,
+      "combined_value_per_share": 270.5665013682985,
+      "independent_driver_incremental_pct": 0.0
+    },
+    "ASML": {
+      "operating_driver_equals_historical_baseline": true,
+      "guidance_only_equals_combined": true,
+      "baseline_value_per_share": 402.16865326744346,
+      "operating_driver_value_per_share": 402.16865326744346,
+      "guidance_value_per_share": 570.9504387815832,
+      "combined_value_per_share": 570.9504387815832,
+      "independent_driver_incremental_pct": 0.0
+    },
+    "TSM": {
+      "operating_driver_equals_historical_baseline": true,
+      "guidance_only_equals_combined": true,
+      "baseline_value_per_share": 117.58956963455861,
+      "operating_driver_value_per_share": 117.58956963455861,
+      "guidance_value_per_share": 136.9315958184337,
+      "combined_value_per_share": 136.9315958184337,
+      "independent_driver_incremental_pct": 0.0
+    }
+  },
+  "old_case_reproduction_and_decomposition": {
+    "NFLX": {
+      "recorded_old_baseline": 38.610308744253615,
+      "recorded_old_combined": 19.5266882717743,
+      "reproduced_baseline": 38.610308744253615,
+      "reproduced_old_combined": 19.5266882717743,
+      "reproduced_change_pct": -0.4942623121427263,
+      "matches_recorded": true,
+      "sequential_reconciliation_error": 0.0,
+      "interaction_residual": 2.830734231365092,
+      "delta_pv_explicit_total": -74297.43031115901,
+      "delta_pv_terminal_total": -8599.202565286425,
+      "delta_equity_bridge_total": 1.4551915228366852e-11,
+      "top_sequential_dimensions": [
+        [
+          "4_subsequent_margin_convergence",
+          -13.532099940826743
+        ],
+        [
+          "3_subsequent_revenue_growth",
+          -3.2077222885019268
+        ],
+        [
+          "2_first_year_operating_margin",
+          -3.0646456916490976
+        ],
+        [
+          "1_first_year_revenue_level_growth",
+          0.7208474484984535
+        ]
+      ]
+    },
+    "ADBE": {
+      "recorded_old_baseline": 327.4199900973943,
+      "recorded_old_combined": 270.5665013682985,
+      "reproduced_baseline": 327.4199900973943,
+      "reproduced_old_combined": 270.5665013682985,
+      "reproduced_change_pct": -0.1736408602058298,
+      "matches_recorded": true,
+      "sequential_reconciliation_error": 0.0,
+      "interaction_residual": 14.680126271871757,
+      "delta_pv_explicit_total": -6246.350872973504,
+      "delta_pv_terminal_total": -18030.088814350398,
+      "delta_equity_bridge_total": 0.0,
+      "top_sequential_dimensions": [
+        [
+          "3_subsequent_revenue_growth",
+          -42.17336245722407
+        ],
+        [
+          "1_first_year_revenue_level_growth",
+          -14.680126271871757
+        ],
+        [
+          "2_first_year_operating_margin",
+          0.0
+        ],
+        [
+          "4_subsequent_margin_convergence",
+          0.0
+        ]
+      ]
+    },
+    "ASML": {
+      "recorded_old_baseline": 402.16865326744346,
+      "recorded_old_combined": 570.9504387815832,
+      "reproduced_baseline": 402.16865326744346,
+      "reproduced_old_combined": 570.9504387815832,
+      "reproduced_change_pct": 0.4196791175614061,
+      "matches_recorded": true,
+      "sequential_reconciliation_error": 0.0,
+      "interaction_residual": -92.29201059894314,
+      "delta_pv_explicit_total": 26989.998450773215,
+      "delta_pv_terminal_total": 38649.237935675745,
+      "delta_equity_bridge_total": 0.0,
+      "top_sequential_dimensions": [
+        [
+          "1_first_year_revenue_level_growth",
+          92.29201059894314
+        ],
+        [
+          "3_subsequent_revenue_growth",
+          76.48977491519662
+        ],
+        [
+          "2_first_year_operating_margin",
+          0.0
+        ],
+        [
+          "4_subsequent_margin_convergence",
+          0.0
+        ]
+      ]
+    },
+    "TSM": {
+      "recorded_old_baseline": 117.58956963455861,
+      "recorded_old_combined": 136.9315958184337,
+      "reproduced_baseline": 117.58956963455861,
+      "reproduced_old_combined": 136.9315958184337,
+      "reproduced_change_pct": 0.16448760076242852,
+      "matches_recorded": true,
+      "sequential_reconciliation_error": 0.0,
+      "interaction_residual": -22.98396639371768,
+      "delta_pv_explicit_total": 45821.929271827335,
+      "delta_pv_terminal_total": 54495.584388005664,
+      "delta_equity_bridge_total": 0.0,
+      "top_sequential_dimensions": [
+        [
+          "1_first_year_revenue_level_growth",
+          22.98396639371768
+        ],
+        [
+          "3_subsequent_revenue_growth",
+          -3.641940209842602
+        ],
+        [
+          "2_first_year_operating_margin",
+          0.0
+        ],
+        [
+          "4_subsequent_margin_convergence",
+          0.0
+        ]
+      ]
+    }
+  },
+  "document_consistency_assertions": {
+    "old_contradiction_removed_from_attribution_doc": true,
+    "attribution_doc_states_correction": true,
+    "acceptance_doc_has_correction_note": true,
+    "decomposition_md_contains_reproduced_values": true,
+    "acceptance_md_matches_benchmark_precision": true,
+    "component_md_matches_max_runtime": true,
+    "production_md_matches_parity": true
+  },
+  "corrected_attribution_table": [
+    {
+      "ticker": "NFLX",
+      "independent_forecast_basis": null,
+      "independent_growth_year1": null,
+      "independent_margin_year1": null,
+      "confidence": null,
+      "A_historical": 38.610308744253615,
+      "B_independent": 38.610308744253615,
+      "D_guidance_legacy": 19.5266882717743,
+      "E_reconciled_final": 19.5266882717743,
+      "old_7_5_3_value": 19.5266882717743
+    },
+    {
+      "ticker": "ADBE",
+      "independent_forecast_basis": null,
+      "independent_growth_year1": null,
+      "independent_margin_year1": null,
+      "confidence": null,
+      "A_historical": 327.4199900973943,
+      "B_independent": 327.4199900973943,
+      "D_guidance_legacy": 270.5665013682985,
+      "E_reconciled_final": 270.5665013682985,
+      "old_7_5_3_value": 270.5665013682985
+    },
+    {
+      "ticker": "ASML",
+      "independent_forecast_basis": null,
+      "independent_growth_year1": null,
+      "independent_margin_year1": null,
+      "confidence": null,
+      "A_historical": 402.16865326744346,
+      "B_independent": 402.16865326744346,
+      "D_guidance_legacy": 570.9504387815832,
+      "E_reconciled_final": 570.9504387815832,
+      "old_7_5_3_value": 570.9504387815832
+    },
+    {
+      "ticker": "TSM",
+      "independent_forecast_basis": null,
+      "independent_growth_year1": null,
+      "independent_margin_year1": null,
+      "confidence": null,
+      "A_historical": 117.58956963455861,
+      "B_independent": 117.58956963455861,
+      "D_guidance_legacy": 136.9315958184337,
+      "E_reconciled_final": 136.9315958184337,
+      "old_7_5_3_value": 136.9315958184337
+    }
+  ],
+  "operating_forecasts": {
+    "companies_with_guidance_blind_forecast": [
+      "ADBE",
+      "ASML",
+      "DAL",
+      "MSFT",
+      "NFLX"
+    ],
+    "count": 5,
+    "bases": {
+      "NFLX": "memberships_x_derived_arpu",
+      "ADBE": "component_revenue_trend",
+      "ASML": "units_x_realized_price",
+      "DAL": "capacity_load_yield",
+      "MSFT": "component_revenue_trend"
+    },
+    "basis_distinction": "memberships_x_derived_arpu (NFLX), component_revenue_trend (ADBE, MSFT), units_x_realized_price (ASML), capacity_load_yield (DAL)",
+    "backtest_diagnostic": {
+      "note": "Small-sample diagnostic only; not a claim of predictive accuracy; comprehensive calibration/backtesting deferred to Milestone 9. Historical vintages are restricted by point-in-time publication cutoff.",
+      "cases": {
+        "ADBE": {
+          "cutoff": "2024-12-31",
+          "base_year": 2024,
+          "base_revenue": 21505.0,
+          "realized_next_year_revenue": 23769.0,
+          "realized_next_year_source": "frozen financial history row for base_year+1 (used only for evaluation, not forecast input)",
+          "independent_forecast": {
+            "available": true,
+            "basis_kind": "component_revenue_trend",
+            "revenue_growth": 0.111630706,
+            "confidence": "medium",
+            "refusal": null,
+            "limitations": [
+              "component revenue is product-line operating evidence, not full unit x price decomposition; residual revenue is forecast separately and not assigned to a fabricated driver",
+              "quarterly component revenue seasonality addressed only by same-quarter year-over-year growth"
+            ],
+            "latest_observation_lag_days": 32
+          },
+          "comparison": {
+            "flat_baseline": {
+              "growth": 0.0,
+              "forecast_revenue": 21505.0,
+              "realized_revenue": 23769.0,
+              "absolute_error": -2264.0,
+              "percentage_error": -0.0953
+            },
+            "historical_financial_trend": null,
+            "independent_operating_forecast": {
+              "growth": 0.111631,
+              "forecast_revenue": 23905.62,
+              "realized_revenue": 23769.0,
+              "absolute_error": 136.62,
+              "percentage_error": 0.0057
+            },
+            "management_guidance_available_at_cutoff": {
+              "growth": 0.089282,
+              "forecast_revenue": 23425.0,
+              "realized_revenue": 23769.0,
+              "absolute_error": -344.0,
+              "percentage_error": -0.0145
+            }
+          },
+          "operating_history_documents": 5,
+          "operating_history_observations": 338,
+          "operating_history_cutoff": {
+            "status": "resolved",
+            "cutoff": "2024-12-31T00:00:00+00:00",
+            "cutoff_date": "2024-12-31",
+            "source": "supplied_analytical_cutoff",
+            "refusal": null,
+            "ok": true
+          }
+        },
+        "ASML": {
+          "cutoff": "2024-12-31",
+          "base_year": 2024,
+          "base_revenue": 28262.9,
+          "realized_next_year_revenue": 32667.3,
+          "realized_next_year_source": "frozen financial history row for base_year+1 (used only for evaluation, not forecast input)",
+          "independent_forecast": {
+            "available": false,
+            "basis_kind": null,
+            "revenue_growth": null,
+            "confidence": null,
+            "refusal": {
+              "code": "no_supported_operating_identity_or_trend",
+              "detail": "operating evidence exists but no compatible identity, component or linked KPI trend supports a quantitative revenue forecast",
+              "stage": "independent_forecast"
+            },
+            "limitations": [
+              "refusing is preferable to extrapolating an unsupported operating relationship"
+            ],
+            "latest_observation_lag_days": null
+          },
+          "comparison": {
+            "flat_baseline": {
+              "growth": 0.0,
+              "forecast_revenue": 28262.9,
+              "realized_revenue": 32667.3,
+              "absolute_error": -4404.4,
+              "percentage_error": -0.1348
+            },
+            "historical_financial_trend": {
+              "growth": 0.154935,
+              "forecast_revenue": 32641.81,
+              "realized_revenue": 32667.3,
+              "absolute_error": -25.49,
+              "percentage_error": -0.0008
+            },
+            "independent_operating_forecast": null,
+            "management_guidance_available_at_cutoff": {
+              "growth": 0.149917,
+              "forecast_revenue": 32500.0,
+              "realized_revenue": 32667.3,
+              "absolute_error": -167.3,
+              "percentage_error": -0.0051
+            }
+          },
+          "operating_history_documents": 31,
+          "operating_history_observations": 276,
+          "operating_history_cutoff": {
+            "status": "resolved",
+            "cutoff": "2024-12-31T00:00:00+00:00",
+            "cutoff_date": "2024-12-31",
+            "source": "supplied_analytical_cutoff",
+            "refusal": null,
+            "ok": true
+          }
+        },
+        "NFLX": {
+          "cutoff": "2024-12-31",
+          "base_year": 2024,
+          "base_revenue": 39000.966,
+          "realized_next_year_revenue": 45183.036,
+          "realized_next_year_source": "frozen financial history row for base_year+1 (used only for evaluation, not forecast input)",
+          "independent_forecast": {
+            "available": true,
+            "basis_kind": "memberships_x_derived_arpu",
+            "revenue_growth": 0.1491009785,
+            "confidence": "high",
+            "refusal": null,
+            "limitations": [
+              "global aggregate ARPU is derived as reported revenue / reported global memberships (same period/currency); ARPU is not directly disclosed as a global metric",
+              "factor growth rates are combined by matching ordered periods; segment mix and FX are embedded in reported/derived history",
+              "quarterly year-over-year growth observations used; no seasonal adjustment beyond same-quarter matching",
+              "operating margin derived from quarterly reported operating income/revenue; last four-quarter average used as anchor"
+            ],
+            "latest_observation_lag_days": 0
+          },
+          "comparison": {
+            "flat_baseline": {
+              "growth": 0.0,
+              "forecast_revenue": 39000.97,
+              "realized_revenue": 45183.04,
+              "absolute_error": -6182.07,
+              "percentage_error": -0.1368
+            },
+            "historical_financial_trend": {
+              "growth": 0.095914,
+              "forecast_revenue": 42741.69,
+              "realized_revenue": 45183.04,
+              "absolute_error": -2441.34,
+              "percentage_error": -0.054
+            },
+            "independent_operating_forecast": {
+              "growth": 0.149101,
+              "forecast_revenue": 44816.05,
+              "realized_revenue": 45183.04,
+              "absolute_error": -366.99,
+              "percentage_error": -0.0081
+            },
+            "management_guidance_available_at_cutoff": null
+          },
+          "operating_history_documents": 4,
+          "operating_history_observations": 686,
+          "operating_history_cutoff": {
+            "status": "resolved",
+            "cutoff": "2024-12-31T00:00:00+00:00",
+            "cutoff_date": "2024-12-31",
+            "source": "supplied_analytical_cutoff",
+            "refusal": null,
+            "ok": true
+          }
+        }
+      }
+    }
+  },
+  "guidance_reconciliation_summary": {
+    "material_disagreement_or_independent_more_credible": [
+      "ADBE"
+    ],
+    "incompatible_basis_cases": [
+      "ADBE",
+      "ASML",
+      "DAL",
+      "NFLX"
+    ],
+    "refusal_cases": [],
+    "policy": "independent forecast frozen before guidance; default adoption remains independent; guidance never auto-replaces or mechanical-averaged"
+  },
+  "valuation_transmission": {
+    "NFLX": {
+      "A_historical_baseline": 38.610308744253615,
+      "B_independent_operating": 39.17250462572249,
+      "B_change_pct": 0.014560771455953248,
+      "C_guidance_explicit_then_independent": 38.610308744253615,
+      "C_change_pct": 0.0,
+      "D_legacy_guidance_extrapolation": 19.5266882717743,
+      "D_change_pct": -0.4942623121427263,
+      "E_evidence_reconciled_final": 39.17250462572249,
+      "E_change_pct": 0.014560771455953248,
+      "independent_basis_kind": "memberships_x_derived_arpu",
+      "independent_revenue_growth_year1": 0.1501990166
+    },
+    "ADBE": {
+      "A_historical_baseline": 327.4199900973943,
+      "B_independent_operating": 329.10043513579643,
+      "B_change_pct": 0.005132383755500847,
+      "C_guidance_explicit_then_independent": 310.74945152620774,
+      "C_change_pct": -0.05091484660489953,
+      "D_legacy_guidance_extrapolation": 270.5665013682985,
+      "D_change_pct": -0.1736408602058298,
+      "E_evidence_reconciled_final": 329.10043513579643,
+      "E_change_pct": 0.005132383755500847,
+      "independent_basis_kind": "component_revenue_trend",
+      "independent_revenue_growth_year1": 0.1126496779
+    },
+    "ASML": {
+      "A_historical_baseline": 402.16865326744346,
+      "B_independent_operating": 499.4425485225399,
+      "B_change_pct": 0.24187338934745117,
+      "C_guidance_explicit_then_independent": 402.16865326744346,
+      "C_change_pct": 0.0,
+      "D_legacy_guidance_extrapolation": 570.9504387815832,
+      "D_change_pct": 0.4196791175614061,
+      "E_evidence_reconciled_final": 499.4425485225399,
+      "E_change_pct": 0.24187338934745117,
+      "independent_basis_kind": "units_x_realized_price",
+      "independent_revenue_growth_year1": 0.2222642245
+    },
+    "TSM": {
+      "A_historical_baseline": 117.58956963455861,
+      "B_independent_operating": 117.58956963455861,
+      "B_change_pct": 0.0,
+      "C_guidance_explicit_then_independent": 117.58956963455861,
+      "C_change_pct": 0.0,
+      "D_legacy_guidance_extrapolation": 136.9315958184337,
+      "D_change_pct": 0.16448760076242852,
+      "E_evidence_reconciled_final": 117.58956963455861,
+      "E_change_pct": 0.0,
+      "independent_basis_kind": null,
+      "independent_revenue_growth_year1": null
+    }
+  },
+  "material_independent_valuation_transmission_cases": [
+    "ASML",
+    "NFLX"
+  ],
+  "guidance_full_document_benchmark": {
+    "documents": 6,
+    "issuers": 6,
+    "foreign_issuers": [
+      "ASML",
+      "SAP",
+      "TSM"
+    ],
+    "documents_without_guidance": [
+      "TSM"
+    ],
+    "expected_commitments": 44,
+    "predicted_commitments": 45,
+    "detection": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "true_positives": 44,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "duplicates": 1,
+      "precision_including_duplicates": 0.9778
+    },
+    "commitment_level": {
+      "precision": 0.9778,
+      "recall": 1.0,
+      "true_positives": 44,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "duplicates": 1,
+      "precision_excluding_duplicates": 1.0
+    },
+    "fully_correct": {
+      "precision": 0.9556,
+      "recall": 0.9773,
+      "true_positives": 43,
+      "false_negatives": 1
+    },
+    "numeric_accuracy": 0.9773,
+    "unit_accuracy": 1.0,
+    "fiscal_period_accuracy": 1.0,
+    "accounting_basis_accuracy": 1.0,
+    "fx_basis_accuracy": 1.0,
+    "duplicate_predictions": 1,
+    "false_positives_per_document": [
+      {
+        "id": "FD-001",
+        "ticker": "ADBE",
+        "title": "Adobe Q4 FY2025 earnings release",
+        "expected": 19,
+        "predicted": 19,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 19
+      },
+      {
+        "id": "FD-002",
+        "ticker": "ASML",
+        "title": "ASML Q3 2026 results release",
+        "expected": 4,
+        "predicted": 4,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 4
+      },
+      {
+        "id": "FD-003",
+        "ticker": "SAP",
+        "title": "SAP Q3 2026 Quarterly Statement",
+        "expected": 5,
+        "predicted": 5,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 5
+      },
+      {
+        "id": "FD-004",
+        "ticker": "O",
+        "title": "Realty Income Q3 2026 earnings release",
+        "expected": 9,
+        "predicted": 9,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 9
+      },
+      {
+        "id": "FD-005",
+        "ticker": "DAL",
+        "title": "Delta Air Lines Q3 2026 earnings release",
+        "expected": 7,
+        "predicted": 8,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 1,
+        "fully_correct": 6
+      },
+      {
+        "id": "FD-006",
+        "ticker": "TSM",
+        "title": "TSMC September 2026 revenue report (no forward guidance)",
+        "expected": 0,
+        "predicted": 0,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "duplicates": 0,
+        "fully_correct": 0
+      }
+    ],
+    "targets_met": {
+      "commitment_precision_ge_95pct": true,
+      "commitment_recall_ge_90pct": true,
+      "documents_ge_6": true,
+      "issuers_ge_4": true,
+      "foreign_issuer_included": true,
+      "negative_document_included": true
+    },
+    "known_failures": [
+      {
+        "document": "DAL",
+        "type": "duplicate prediction",
+        "detail": "one extra historical table row 'Operating margin, adjusted 9.4% 11.1%' was emitted as a Q42026 operating-margin prediction; expected guidance was still matched; duplicate reported separately."
+      }
+    ]
+  },
+  "production_integration": {
+    "all_wiring_checks_pass": true,
+    "parity_stage_result": {
+      "parity": true,
+      "comparisons": {
+        "direct_history_vs_stage_history_observation_count": [
+          1166,
+          1166
+        ],
+        "direct_history_vs_bundle_observation_count": [
+          1166,
+          1166
+        ],
+        "stage_independent_vs_bundle_available": [
+          true,
+          true
+        ],
+        "stage_independent_vs_bundle_revenue_growth": [
+          [
+            0.1126496779,
+            0.0888144751,
+            0.0753506862,
+            0.0678695335,
+            0.0637525546,
+            0.0615074394
+          ],
+          [
+            0.1126496779,
+            0.0888144751,
+            0.0753506862,
+            0.0678695335,
+            0.0637525546,
+            0.0615074394
+          ]
+        ],
+        "stage_independent_vs_bundle_operating_margin": [
+          [
+            0.3510641413,
+            0.3496575437,
+            0.3489542449,
+            0.3486025955,
+            0.3484267708,
+            0.3483388584
+          ],
+          [
+            0.3510641413,
+            0.3496575437,
+            0.3489542449,
+            0.3486025955,
+            0.3484267708,
+            0.3483388584
+          ]
+        ],
+        "stage_capital_vs_direct_capital_period_count": [
+          6,
+          6
+        ],
+        "stage_capital_vs_direct_capital_latest_metrics": [
+          {
+            "roic": 0.6324205555156857,
+            "incremental_roic_median": null,
+            "capital_intensity": null,
+            "buybacks_over_sbc": 5.504900662251655,
+            "shareholder_distributions": null
+          },
+          {
+            "roic": 0.6324205555156857,
+            "incremental_roic_median": null,
+            "capital_intensity": null,
+            "buybacks_over_sbc": 5.504900662251655,
+            "shareholder_distributions": null
+          }
+        ]
+      },
+      "mismatches": [],
+      "elapsed_seconds": 1.7292,
+      "external_calls": 0,
+      "ai_calls": 0
+    },
+    "discrepancies_fixed": [
+      {
+        "id": "PI-1",
+        "capability": "historical operating KPI acquisition",
+        "before": "acquire_cached_operating_evidence and full-document multi-period history were only called by dev stages/audit scripts, not by ordinary invest analyze",
+        "after": "orchestrator calls shared build_operating_intelligence (full-document history) and acquire_cached_operating_evidence for operating-driver extraction",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-2",
+        "capability": "independent operating forecast",
+        "before": "guidance-blind independent forecast existed only as a component/audit path; production forecast was guidance-driven",
+        "after": "orchestrator computes the frozen independent forecast before guidance, reconciles it with guidance and adopts via shared select_final_forecast_driver; guidance never automatically replaces independent forecast",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-3",
+        "capability": "capital allocation intelligence",
+        "before": "multi-year capital allocation was only available via the isolated stage / audit scripts",
+        "after": "orchestrator attaches capital_allocation to the analysis result and the existing redflags payload bridge consumes it",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-4",
+        "capability": "management/governance evidence acquisition",
+        "before": "ordinary analyze did not acquire governance evidence; only portfolio service/dev stage did",
+        "after": "orchestrator calls acquire_governance (point-in-time, cached client) and attaches governance evidence for the existing redflags provider/context; failures are classified, never treated as clean",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-5",
+        "capability": "guidance-to-independent reconciliation",
+        "before": "guidance comparison/reconciliation was only available in isolated stages/attribution audit",
+        "after": "orchestrator stores independent_operating_forecast, guidance_reconciliation and final_adoption_policy in the result; shared production functions used",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-6",
+        "capability": "cutoff resolution",
+        "before": "dev stages had four hardcoded 2026-12-31 fallbacks; acquisition functions accepted implicit/empty cutoffs",
+        "after": "shared invest.analysis.cutoffs.resolve_analytical_cutoff is used by stages and acquisition; missing/malformed cutoffs return classified refusals",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-7",
+        "capability": "acceptance documentation consistency",
+        "before": "7.5.3 markdown claimed operating-driver-only valuation equalled combined valuation; JSON showed driver-only = baseline and guidance-only = combined",
+        "after": "7.5.3.1 acceptance and attribution artifacts are generated/asserted from JSON; old docs corrected; attribution distinguishes discovered/interpreted/eligible/used/valuation-affecting and guidance vs independent",
+        "status": "fixed"
+      },
+      {
+        "id": "PI-8",
+        "capability": "component contract observability",
+        "before": "run-stage contract lacked cache hit/miss/external visibility",
+        "after": "run-stage exposes cache mode/network requests/cache hits/misses with zero external/AI calls; new stages expose inputs/fingerprint/refusals/evidence/validation",
+        "status": "fixed"
+      }
+    ]
+  },
+  "component_testing": {
+    "timing_summary": {
+      "max_stage_seconds": 3.292,
+      "under_five_seconds_all": true,
+      "total_wall_seconds": 17.69,
+      "all_returncodes_zero": true,
+      "all_zero_external_calls": true,
+      "all_zero_ai_calls": true
+    },
+    "perturbations": {
+      "management_guidance_to_commitments_and_independent_isolation": {
+        "before_commitments": 45,
+        "after_commitments": 46,
+        "new_fy2028_revenue": [
+          {
+            "low": 30000.0,
+            "high": 31000.0
+          }
+        ],
+        "independent_forecast_unchanged": true,
+        "changed_commitments": true
+      },
+      "operating_kpi_to_independent_forecast": {
+        "eligible_kpi_series_changed": 1,
+        "revenue_growth_before": [
+          0.1126496779,
+          0.0888144751,
+          0.0753506862,
+          0.0678695335,
+          0.0637525546,
+          0.0615074394
+        ],
+        "revenue_growth_after": [
+          0.1793793394,
+          0.1273787378,
+          0.0989086593,
+          0.0832527499,
+          0.0745845338,
+          0.0697373668
+        ],
+        "eligible_kpi_changes_forecast": true,
+        "unrelated_kpi_changes_forecast": false
+      },
+      "upstream_operating_kpi_to_intrinsic_value": {
+        "baseline_forecast_value_per_share": 329.10043513579643,
+        "eligible_kpi_perturbed_forecast_value_per_share": 377.24174595636833,
+        "changed": true
+      }
+    },
+    "all_commands_zero_external_and_ai": true
+  },
+  "acceptance_objectives": {
+    "at_least_three_distinct_guidance_blind_operating_forecasts": {
+      "result": [
+        "ADBE",
+        "ASML",
+        "DAL",
+        "MSFT",
+        "NFLX"
+      ],
+      "count": 5,
+      "met": true
+    },
+    "at_least_two_real_companies_independent_assumptions_transmit_to_intrinsic_value": {
+      "result": [
+        "ASML",
+        "NFLX"
+      ],
+      "count": 2,
+      "met": true,
+      "detail": "ASML +24.19%, NFLX +1.46%, ADBE +0.51% versus historical baseline under frozen guidance-blind independent paths (TSM refused before independent; unchanged baseline)"
+    },
+    "material_independent_vs_guidance_disagreement": {
+      "result": [
+        "ADBE"
+      ],
+      "met": true
+    },
+    "appropriate_refusal_from_inconsistent_or_insufficient_evidence": {
+      "result": [
+        "ADBE",
+        "ASML",
+        "DAL",
+        "NFLX"
+      ],
+      "met": true
+    },
+    "complete_attribution_of_four_existing_large_changes": {
+      "met": true,
+      "cases": {
+        "NFLX": {
+          "change_pct": -0.4942623121427263,
+          "recon_error": 0.0
+        },
+        "ADBE": {
+          "change_pct": -0.1736408602058298,
+          "recon_error": 0.0
+        },
+        "ASML": {
+          "change_pct": 0.4196791175614061,
+          "recon_error": 0.0
+        },
+        "TSM": {
+          "change_pct": 0.16448760076242852,
+          "recon_error": 0.0
+        }
+      }
+    },
+    "full_document_guidance_benchmark_targets": {
+      "met": true,
+      "commitment_precision_ge_95pct": true,
+      "commitment_recall_ge_90pct": true,
+      "documents_ge_6": true,
+      "issuers_ge_4": true,
+      "foreign_issuer_included": true,
+      "negative_document_included": true
+    },
+    "production_component_analytical_parity": {
+      "met": true,
+      "detail": {
+        "parity": true,
+        "comparisons": {
+          "direct_history_vs_stage_history_observation_count": [
+            1166,
+            1166
+          ],
+          "direct_history_vs_bundle_observation_count": [
+            1166,
+            1166
+          ],
+          "stage_independent_vs_bundle_available": [
+            true,
+            true
+          ],
+          "stage_independent_vs_bundle_revenue_growth": [
+            [
+              0.1126496779,
+              0.0888144751,
+              0.0753506862,
+              0.0678695335,
+              0.0637525546,
+              0.0615074394
+            ],
+            [
+              0.1126496779,
+              0.0888144751,
+              0.0753506862,
+              0.0678695335,
+              0.0637525546,
+              0.0615074394
+            ]
+          ],
+          "stage_independent_vs_bundle_operating_margin": [
+            [
+              0.3510641413,
+              0.3496575437,
+              0.3489542449,
+              0.3486025955,
+              0.3484267708,
+              0.3483388584
+            ],
+            [
+              0.3510641413,
+              0.3496575437,
+              0.3489542449,
+              0.3486025955,
+              0.3484267708,
+              0.3483388584
+            ]
+          ],
+          "stage_capital_vs_direct_capital_period_count": [
+            6,
+            6
+          ],
+          "stage_capital_vs_direct_capital_latest_metrics": [
+            {
+              "roic": 0.6324205555156857,
+              "incremental_roic_median": null,
+              "capital_intensity": null,
+              "buybacks_over_sbc": 5.504900662251655,
+              "shareholder_distributions": null
+            },
+            {
+              "roic": 0.6324205555156857,
+              "incremental_roic_median": null,
+              "capital_intensity": null,
+              "buybacks_over_sbc": 5.504900662251655,
+              "shareholder_distributions": null
+            }
+          ]
+        },
+        "mismatches": [],
+        "elapsed_seconds": 1.7292,
+        "external_calls": 0,
+        "ai_calls": 0
+      }
+    },
+    "no_regression_eligibility": {
+      "before": {
+        "publishable_valuations": 7,
+        "publishable_nav_pct": 30.43,
+        "publishable_tickers": [
+          "ADBE",
+          "AMZN",
+          "AVGO",
+          "GOOG",
+          "MU",
+          "NFLX",
+          "NVDA"
+        ],
+        "expected_return_available": 7,
+        "expected_return_nav_pct": 30.43,
+        "allocation_eligible": 0
+      },
+      "after": {
+        "publishable_valuations": 5,
+        "publishable_nav_pct": 23.1,
+        "publishable_tickers": [
+          "ADBE",
+          "GOOG",
+          "MU",
+          "NFLX",
+          "NVDA"
+        ],
+        "expected_return_available": 5,
+        "expected_return_nav_pct": 23.1,
+        "allocation_eligible": 0,
+        "valuations_withdrawn": [
+          "AMZN",
+          "AVGO"
+        ]
+      },
+      "allocation_eligibility_unchanged": true,
+      "note": "publishable valuations remain 5; allocation eligibility remains 0; withheld valuations never become allocation eligible"
+    }
+  },
+  "ai_expenditure": {
+    "live_ai_calls": 0,
+    "live_ai_cost_eur": 0.0,
+    "cap_eur": 1.0,
+    "reserved_eur": 1.0
+  },
+  "readiness_verdict_milestone_7_5_4A": {
+    "verdict": "ready_with_documented_limitations",
+    "rationale": "guidance-blind independent forecasts, frozen-before-guidance ordering, shared production integration, full-document guidance benchmark, five-business coverage and exact four-case decomposition are implemented and validated offline; remaining limitations are historical KPI definition depth (single-period series for many issuers), segment structured coverage, stale/discontinued KPI disclosures, and one duplicate guidance table row."
+  }
+}

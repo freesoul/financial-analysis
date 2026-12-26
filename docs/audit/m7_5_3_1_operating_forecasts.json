@@ -1,0 +1,1496 @@
+{
+  "schema": "m7_5_3_1_operating_forecasts_v1",
+  "execution_mode": "RECOMPUTE on frozen evidence + cached public documents; 0 AI; 0 external calls",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "guidance_blind_method": "independent forecast consumes only point-in-time historical operating observations and reported financial history; it has no management-guidance, analyst, market-implied or guidance-influenced assumption inputs",
+  "current_cases": {
+    "NFLX": {
+      "as_of": "2026-12-20",
+      "independent_forecast": {
+        "available": true,
+        "guidance_blind": true,
+        "base_year": 2026,
+        "base_revenue": 49734.63300000001,
+        "base_source": {
+          "period_end": "2026-09-30",
+          "period_kind": "ttm",
+          "source": "ttm actuals bridge",
+          "anchor_basis": "ttm_income_from_sec_10q_bridge"
+        },
+        "forecast_years": [
+          2027,
+          2028,
+          2029,
+          2030,
+          2031,
+          2032
+        ],
+        "basis_kind": "memberships_x_derived_arpu",
+        "mechanism": "revenue = global paid memberships (stock) x derived revenue per membership; both factors forecast with damped same-quarter-year growth trends",
+        "revenue_growth": [
+          0.1501990166,
+          0.1096094591,
+          0.0872852025,
+          0.0750068614,
+          0.0682537738,
+          0.0645395756
+        ],
+        "operating_margin": [
+          0.2810293688,
+          0.2740705302,
+          0.2705911109,
+          0.2688514012,
+          0.2679815464,
+          0.267546619
+        ],
+        "margin_basis_kind": "historical_reported_operating_margin",
+        "explained_share_history": 1.0,
+        "unexplained_residual_share": 0.0,
+        "growth_observation_count": 5,
+        "observation_count": 9,
+        "confidence": "high",
+        "latest_observation_lag_days": -11,
+        "uncertainty": {
+          "revenue_growth_low": [
+            0.130199,
+            0.089609,
+            0.067285,
+            0.055007,
+            0.048254,
+            0.04454
+          ],
+          "revenue_growth_high": [
+            0.170199,
+            0.129609,
+            0.107285,
+            0.095007,
+            0.088254,
+            0.08454
+          ],
+          "method": "damped mean-reverting trend with +/- one observed-growth standard deviation band (bounded; low confidence where few comparable periods)",
+          "operating_margin_low": [
+            0.243973,
+            0.237014,
+            0.233534,
+            0.231795,
+            0.230925,
+            0.23049
+          ],
+          "operating_margin_high": [
+            0.318086,
+            0.311127,
+            0.307648,
+            0.305908,
+            0.305038,
+            0.304603
+          ]
+        },
+        "series_used": [
+          {
+            "canonical_metric": "memberships",
+            "definition": "Global Streaming Paid Memberships",
+            "period_kind": "quarter",
+            "unit": "millions",
+            "observation_count": 9,
+            "periods": [
+              "2022-12-31",
+              "2023-03-31",
+              "2023-06-30",
+              "2023-09-30",
+              "2023-12-31",
+              "2024-03-31",
+              "2024-06-30",
+              "2024-09-30",
+              "2024-12-31"
+            ]
+          },
+          {
+            "canonical_metric": "revenue",
+            "definition": "Revenue",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 17,
+            "periods": [
+              "2022-12-31",
+              "2023-03-31",
+              "2023-06-30",
+              "2023-09-30",
+              "2023-12-31",
+              "2024-03-31",
+              "2024-06-30",
+              "2024-09-30",
+              "2024-12-31",
+              "2025-03-31",
+              "2025-06-30",
+              "2025-09-30",
+              "2025-12-31",
+              "2026-03-31",
+              "2026-06-30",
+              "2026-09-30",
+              "2026-12-31"
+            ]
+          }
+        ],
+        "limitations": [
+          "global aggregate ARPU is derived as reported revenue / reported global memberships (same period/currency); ARPU is not directly disclosed as a global metric",
+          "factor growth rates are combined by matching ordered periods; segment mix and FX are embedded in reported/derived history",
+          "quarterly year-over-year growth observations used; no seasonal adjustment beyond same-quarter matching"
+        ],
+        "refusal": null,
+        "input_fingerprint": "1dd452bd3501de37"
+      },
+      "guidance_reconciliation": {
+        "available": true,
+        "independent_basis_kind": "memberships_x_derived_arpu",
+        "guidance_used_in_independent_forecast": false,
+        "rows": [
+          {
+            "assumption": "revenue_growth_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.1501990166,
+            "independent_basis": "memberships_x_derived_arpu",
+            "management_guidance": 0.14,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": null,
+            "guidance_period": "Q12024",
+            "basis": "independent: memberships_x_derived_arpu",
+            "historical_management_accuracy": 0.75,
+            "historical_evaluation_count": 8,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "incompatible_basis",
+            "adopted_assumption": 0.1501990166,
+            "reason": "only quarterly/interim guidance (Q12024) is available; quarterly guidance is not directly comparable to the annual independent forecast"
+          },
+          {
+            "assumption": "operating_margin_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.2810293688,
+            "independent_basis": "historical_reported_operating_margin",
+            "management_guidance": null,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": "operating_margin",
+            "guidance_period": null,
+            "basis": "historical_reported_operating_margin",
+            "historical_management_accuracy": 0.75,
+            "historical_evaluation_count": 8,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "insufficient_evidence",
+            "adopted_assumption": 0.2810293688,
+            "reason": "no comparable reported operating-margin guidance at the forecast year"
+          }
+        ],
+        "outcomes": [
+          "incompatible_basis",
+          "insufficient_evidence"
+        ],
+        "material_unresolved_disagreement": false,
+        "uncertainty_recommendation": "guidance and independent assumptions are compatible or incomparable",
+        "adopted_assumption_policy": "independent forecast remains the default; management guidance never automatically replaces it; mechanical averaging is forbidden",
+        "summary": {
+          "corroborated": 0,
+          "disagreements": 0,
+          "incompatible": 1,
+          "insufficient": 1
+        },
+        "evidence_supporting_management": [],
+        "evidence_contradicting_management": [],
+        "historical_accuracy": {
+          "eligible": 29,
+          "minimum_evaluated_for_credibility": 3,
+          "evaluated": 8,
+          "hits": 6,
+          "latest_hits": 6,
+          "original_hits": 6,
+          "original_evaluated": 8,
+          "misses": 2,
+          "hit_rate": 0.75,
+          "latest_hit_rate": 0.75,
+          "original_hit_rate": 0.75,
+          "directionally_correct": 8,
+          "directional_accuracy": 1.0,
+          "optimism_rate": 0.25,
+          "evaluated_commitment_ids": [
+            "operating_margin:FY2022",
+            "fcf:FY2024",
+            "operating_margin:FY2024",
+            "revenue:FY2024",
+            "revenue_growth:FY2024",
+            "fcf:FY2025",
+            "operating_margin:FY2025",
+            "revenue:FY2025"
+          ],
+          "range_width": {
+            "mean_relative_width": 0.0139,
+            "median_relative_width": 0.0,
+            "wide_threshold": 1.0,
+            "wide_range_commitments": 0,
+            "wide_range_hits": 0,
+            "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+          },
+          "revision_summary": {
+            "revised_commitments": 15,
+            "mean_revision_count": 3.7333,
+            "mean_revision_magnitude": 449.5383,
+            "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+          },
+          "wide_range_hits": 0,
+          "sharpness_weighted_hits": 6.0
+        },
+        "management_credibility": 0.7,
+        "sample_size": 8,
+        "limitations": [
+          "credibility reflects only comparable evaluated commitments; revisions/external shocks are in the promise ledger"
+        ]
+      },
+      "operating_history": {
+        "document_count": 14,
+        "observation_count": 1678,
+        "conflict_count": 137,
+        "comparable_series_count": 71,
+        "max_comparable_periods": 17,
+        "limitations": [
+          "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
+        ]
+      }
+    },
+    "ADBE": {
+      "as_of": "2026-12-20",
+      "independent_forecast": {
+        "available": true,
+        "guidance_blind": true,
+        "base_year": 2026,
+        "base_revenue": 26642.0,
+        "base_source": {
+          "period_end": "2026-11-27",
+          "period_kind": "preliminary_annual",
+          "source": "reported actuals matched to financial history period",
+          "anchor_basis": "unaudited_preliminary_annual_results_from_earnings_release"
+        },
+        "forecast_years": [
+          2027,
+          2028,
+          2029,
+          2030,
+          2031,
+          2032
+        ],
+        "basis_kind": "component_revenue_trend",
+        "mechanism": "revenue = sum of reported product-line components (subscription + product + services) with each component's damped operating trend plus an explicit residual line",
+        "revenue_growth": [
+          0.1126496779,
+          0.0888144751,
+          0.0753506862,
+          0.0678695335,
+          0.0637525546,
+          0.0615074394
+        ],
+        "operating_margin": [
+          0.3510641413,
+          0.3496575437,
+          0.3489542449,
+          0.3486025955,
+          0.3484267708,
+          0.3483388584
+        ],
+        "margin_basis_kind": "historical_reported_operating_margin",
+        "explained_share_history": 1.0,
+        "unexplained_residual_share": 0.0,
+        "growth_observation_count": 36,
+        "observation_count": 16,
+        "confidence": "high",
+        "latest_observation_lag_days": 23,
+        "uncertainty": {
+          "revenue_growth_low": [
+            0.01265,
+            -0.011186,
+            -0.024649,
+            -0.03213,
+            -0.036247,
+            -0.038493
+          ],
+          "revenue_growth_high": [
+            0.21265,
+            0.188814,
+            0.175351,
+            0.16787,
+            0.163753,
+            0.161507
+          ],
+          "method": "damped component trends with one-standard-deviation observed component-growth uncertainty band",
+          "operating_margin_low": [
+            0.331518,
+            0.330111,
+            0.329408,
+            0.329056,
+            0.328881,
+            0.328793
+          ],
+          "operating_margin_high": [
+            0.37061,
+            0.369204,
+            0.3685,
+            0.368149,
+            0.367973,
+            0.367885
+          ]
+        },
+        "series_used": [
+          {
+            "canonical_metric": "revenue",
+            "definition": "Total revenue",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 16,
+            "periods": [
+              "2023-03-03",
+              "2023-06-02",
+              "2023-09-01",
+              "2023-12-01",
+              "2024-03-01",
+              "2024-05-31",
+              "2024-08-30",
+              "2024-11-29",
+              "2025-02-28",
+              "2025-05-30",
+              "2025-08-29",
+              "2025-11-28",
+              "2026-02-27",
+              "2026-05-29",
+              "2026-08-28",
+              "2026-11-27"
+            ]
+          },
+          {
+            "canonical_metric": "subscription_revenue",
+            "definition": "Subscription",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 16,
+            "periods": [
+              "2023-03-03",
+              "2023-06-02",
+              "2023-09-01",
+              "2023-12-01",
+              "2024-03-01",
+              "2024-05-31",
+              "2024-08-30",
+              "2024-11-29",
+              "2025-02-28",
+              "2025-05-30",
+              "2025-08-29",
+              "2025-11-28",
+              "2026-02-27",
+              "2026-05-29",
+              "2026-08-28",
+              "2026-11-27"
+            ]
+          },
+          {
+            "canonical_metric": "product_revenue",
+            "definition": "Product",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 16,
+            "periods": [
+              "2023-03-03",
+              "2023-06-02",
+              "2023-09-01",
+              "2023-12-01",
+              "2024-03-01",
+              "2024-05-31",
+              "2024-08-30",
+              "2024-11-29",
+              "2025-02-28",
+              "2025-05-30",
+              "2025-08-29",
+              "2025-11-28",
+              "2026-02-27",
+              "2026-05-29",
+              "2026-08-28",
+              "2026-11-27"
+            ]
+          },
+          {
+            "canonical_metric": "services_revenue",
+            "definition": "Services and other",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 16,
+            "periods": [
+              "2023-03-03",
+              "2023-06-02",
+              "2023-09-01",
+              "2023-12-01",
+              "2024-03-01",
+              "2024-05-31",
+              "2024-08-30",
+              "2024-11-29",
+              "2025-02-28",
+              "2025-05-30",
+              "2025-08-29",
+              "2025-11-28",
+              "2026-02-27",
+              "2026-05-29",
+              "2026-08-28",
+              "2026-11-27"
+            ]
+          }
+        ],
+        "limitations": [
+          "component revenue is product-line operating evidence, not full unit x price decomposition; residual revenue is forecast separately and not assigned to a fabricated driver",
+          "quarterly component revenue seasonality addressed only by same-quarter year-over-year growth"
+        ],
+        "refusal": null,
+        "input_fingerprint": "60867665d37114ad"
+      },
+      "guidance_reconciliation": {
+        "available": true,
+        "independent_basis_kind": "component_revenue_trend",
+        "guidance_used_in_independent_forecast": false,
+        "rows": [
+          {
+            "assumption": "revenue_growth_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.1126496779,
+            "independent_basis": "component_revenue_trend",
+            "management_guidance": 0.050972,
+            "management_guidance_low": 0.04721867727648066,
+            "management_guidance_high": 0.054725621199609664,
+            "management_guidance_measure": "revenue_level_converted_using_independent_base_revenue",
+            "guidance_period": "FY2027",
+            "basis": "independent: component_revenue_trend",
+            "historical_management_accuracy": 0.8,
+            "historical_evaluation_count": 5,
+            "management_revisions": [],
+            "evidence_supporting_management": [
+              "EARN_0000796343-26-000177"
+            ],
+            "evidence_contradicting_management": [],
+            "outcome": "independent_forecast_more_credible",
+            "adopted_assumption": 0.1126496779,
+            "reason": "management revenue-level guidance implies growth outside tolerance without sufficient credible/validated evidence to override the frozen independent forecast; disagreement retained",
+            "management_guidance_level_midpoint": 28000.0,
+            "guidance_basis": "reported",
+            "guide_low_high_basis": "annual",
+            "difference_absolute": -0.061678,
+            "difference_relative": -0.5475
+          },
+          {
+            "assumption": "operating_margin_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.3510641413,
+            "independent_basis": "historical_reported_operating_margin",
+            "management_guidance": 0.45,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": "operating_margin",
+            "guidance_period": "FY2027",
+            "basis": "historical_reported_operating_margin",
+            "historical_management_accuracy": 0.8,
+            "historical_evaluation_count": 5,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "incompatible_basis",
+            "adopted_assumption": 0.3510641413,
+            "reason": "management operating-margin guidance is non-GAAP/adjusted while the independent margin is based on reported statements; not compared directly",
+            "guidance_basis": "non_gaap"
+          }
+        ],
+        "outcomes": [
+          "incompatible_basis",
+          "independent_forecast_more_credible"
+        ],
+        "material_unresolved_disagreement": true,
+        "uncertainty_recommendation": "widen scenario/uncertainty ranges and preserve competing interpretations",
+        "adopted_assumption_policy": "independent forecast remains the default; management guidance never automatically replaces it; mechanical averaging is forbidden",
+        "summary": {
+          "corroborated": 0,
+          "disagreements": 1,
+          "incompatible": 1,
+          "insufficient": 0
+        },
+        "evidence_supporting_management": [
+          "EARN_0000796343-26-000177"
+        ],
+        "evidence_contradicting_management": [],
+        "historical_accuracy": {
+          "eligible": 94,
+          "minimum_evaluated_for_credibility": 3,
+          "evaluated": 5,
+          "hits": 4,
+          "latest_hits": 4,
+          "original_hits": 3,
+          "original_evaluated": 3,
+          "misses": 1,
+          "hit_rate": 0.8,
+          "latest_hit_rate": 0.8,
+          "original_hit_rate": 0.6,
+          "directionally_correct": 3,
+          "directional_accuracy": 1.0,
+          "optimism_rate": 0.3333,
+          "evaluated_commitment_ids": [
+            "revenue:FY2024",
+            "diluted_share_count:FY2025",
+            "revenue:FY2025",
+            "revenue:FY2026",
+            "revenue:Q42026"
+          ],
+          "range_width": {
+            "mean_relative_width": 0.0058,
+            "median_relative_width": 0.0068,
+            "wide_threshold": 1.0,
+            "wide_range_commitments": 0,
+            "wide_range_hits": 0,
+            "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+          },
+          "revision_summary": {
+            "revised_commitments": 18,
+            "mean_revision_count": 2.0,
+            "mean_revision_magnitude": 15.0136,
+            "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+          },
+          "wide_range_hits": 0,
+          "sharpness_weighted_hits": 2.0
+        },
+        "management_credibility": 0.4286,
+        "sample_size": 5,
+        "limitations": [
+          "credibility reflects only comparable evaluated commitments; revisions/external shocks are in the promise ledger"
+        ]
+      },
+      "operating_history": {
+        "document_count": 17,
+        "observation_count": 1166,
+        "conflict_count": 0,
+        "comparable_series_count": 103,
+        "max_comparable_periods": 18,
+        "limitations": [
+          "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
+        ]
+      }
+    },
+    "ASML": {
+      "as_of": "2026-12-20",
+      "independent_forecast": {
+        "available": true,
+        "guidance_blind": true,
+        "base_year": 2026,
+        "base_revenue": 39473.5,
+        "base_source": {
+          "period_end": "2026-09-27",
+          "period_kind": "ttm",
+          "source": "ttm actuals bridge",
+          "anchor_basis": "ttm_income_from_6k_exhibit"
+        },
+        "forecast_years": [
+          2027,
+          2028,
+          2029,
+          2030,
+          2031,
+          2032,
+          2033
+        ],
+        "basis_kind": "units_x_realized_price",
+        "mechanism": "revenue = new systems sold (units) x realized average price (reported revenue / units); both factors forecast with damped growth trends",
+        "revenue_growth": [
+          0.2222642245,
+          0.1492453235,
+          0.1090849279,
+          0.0869967104,
+          0.0748481907,
+          0.0681665049,
+          0.0644915777
+        ],
+        "operating_margin": [
+          0.332596406,
+          0.3259173503,
+          0.3225778225,
+          0.3209080586,
+          0.3200731767,
+          0.3196557357,
+          0.3194470152
+        ],
+        "margin_basis_kind": "historical_reported_operating_margin",
+        "explained_share_history": 1.0,
+        "unexplained_residual_share": 0.0,
+        "growth_observation_count": 8,
+        "observation_count": 12,
+        "confidence": "medium",
+        "latest_observation_lag_days": 81,
+        "uncertainty": {
+          "revenue_growth_low": [
+            0.072264,
+            -0.000755,
+            -0.040915,
+            -0.063003,
+            -0.075152,
+            -0.081833,
+            -0.085508
+          ],
+          "revenue_growth_high": [
+            0.372264,
+            0.299245,
+            0.259085,
+            0.236997,
+            0.224848,
+            0.218167,
+            0.214492
+          ],
+          "method": "damped mean-reverting trend with +/- one observed-growth standard deviation band (bounded; low confidence where few comparable periods)",
+          "operating_margin_low": [
+            0.294225,
+            0.287546,
+            0.284206,
+            0.282536,
+            0.281701,
+            0.281284,
+            0.281075
+          ],
+          "operating_margin_high": [
+            0.370968,
+            0.364289,
+            0.36095,
+            0.35928,
+            0.358445,
+            0.358028,
+            0.357819
+          ]
+        },
+        "series_used": [
+          {
+            "canonical_metric": "units_sold",
+            "definition": "New lithography systems sold (units)",
+            "period_kind": "quarter",
+            "unit": "units",
+            "observation_count": 16,
+            "periods": [
+              "2022-12-31",
+              "2023-03-31",
+              "2023-06-30",
+              "2023-09-30",
+              "2023-12-31",
+              "2024-03-31",
+              "2024-06-30",
+              "2024-09-30",
+              "2024-12-31",
+              "2025-03-31",
+              "2025-06-30",
+              "2025-09-30",
+              "2025-12-31",
+              "2026-03-31",
+              "2026-06-30",
+              "2026-09-30"
+            ]
+          },
+          {
+            "canonical_metric": "revenue",
+            "definition": "Total net sales",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 12,
+            "periods": [
+              "2023-12-31",
+              "2024-03-31",
+              "2024-06-30",
+              "2024-09-30",
+              "2024-12-31",
+              "2025-03-31",
+              "2025-06-30",
+              "2025-09-30",
+              "2025-12-31",
+              "2026-03-31",
+              "2026-06-30",
+              "2026-09-30"
+            ]
+          }
+        ],
+        "limitations": [
+          "realized average price is derived as reported revenue / reported new-system units; product mix is not separately observed",
+          "ordered-factor growth combination is an approximation; exact same-period factor pairing is used for annual series",
+          "quarterly year-over-year growth observations used; product mix can shift between quarters",
+          "high dispersion in observed growth rates (17.7%) reduced confidence and triggers conservative mean reversion"
+        ],
+        "refusal": null,
+        "input_fingerprint": "b2d2c10a16e58984"
+      },
+      "guidance_reconciliation": {
+        "available": true,
+        "independent_basis_kind": "units_x_realized_price",
+        "guidance_used_in_independent_forecast": false,
+        "rows": [
+          {
+            "assumption": "revenue_growth_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.2222642245,
+            "independent_basis": "units_x_realized_price",
+            "management_guidance": 4000.0,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": null,
+            "guidance_period": "FY2023",
+            "basis": "independent: units_x_realized_price",
+            "historical_management_accuracy": 0.6666666666666666,
+            "historical_evaluation_count": 3,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "incompatible_basis",
+            "adopted_assumption": 0.2222642245,
+            "reason": "management guidance is for FY2023 (base year 2026); annual guidance is already partially represented in the TTM/current base period and is not comparable to forecast FY2027"
+          },
+          {
+            "assumption": "operating_margin_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.332596406,
+            "independent_basis": "historical_reported_operating_margin",
+            "management_guidance": null,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": "operating_margin",
+            "guidance_period": null,
+            "basis": "historical_reported_operating_margin",
+            "historical_management_accuracy": 0.6666666666666666,
+            "historical_evaluation_count": 3,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "insufficient_evidence",
+            "adopted_assumption": 0.332596406,
+            "reason": "no comparable reported operating-margin guidance at the forecast year"
+          }
+        ],
+        "outcomes": [
+          "incompatible_basis",
+          "insufficient_evidence"
+        ],
+        "material_unresolved_disagreement": false,
+        "uncertainty_recommendation": "guidance and independent assumptions are compatible or incomparable",
+        "adopted_assumption_policy": "independent forecast remains the default; management guidance never automatically replaces it; mechanical averaging is forbidden",
+        "summary": {
+          "corroborated": 0,
+          "disagreements": 0,
+          "incompatible": 1,
+          "insufficient": 1
+        },
+        "evidence_supporting_management": [],
+        "evidence_contradicting_management": [],
+        "historical_accuracy": {
+          "eligible": 54,
+          "minimum_evaluated_for_credibility": 3,
+          "evaluated": 3,
+          "hits": 2,
+          "latest_hits": 2,
+          "original_hits": 3,
+          "original_evaluated": 3,
+          "misses": 1,
+          "hit_rate": 0.6666666666666666,
+          "latest_hit_rate": 0.6666666666666666,
+          "original_hit_rate": 1.0,
+          "directionally_correct": 3,
+          "directional_accuracy": 1.0,
+          "optimism_rate": 0.3333,
+          "evaluated_commitment_ids": [
+            "operating_margin:FY2024",
+            "revenue:FY2025",
+            "revenue_growth:FY2025"
+          ],
+          "range_width": {
+            "mean_relative_width": 0.0495,
+            "median_relative_width": 0.0,
+            "wide_threshold": 1.0,
+            "wide_range_commitments": 1,
+            "wide_range_hits": 0,
+            "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+          },
+          "revision_summary": {
+            "revised_commitments": 33,
+            "mean_revision_count": 1.8788,
+            "mean_revision_magnitude": 124.0504,
+            "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+          },
+          "wide_range_hits": 0,
+          "sharpness_weighted_hits": 2.0
+        },
+        "management_credibility": 0.6,
+        "sample_size": 3,
+        "limitations": [
+          "management credibility is not authoritative when fewer than four comparable commitments are evaluated"
+        ]
+      },
+      "operating_history": {
+        "document_count": 42,
+        "observation_count": 718,
+        "conflict_count": 46,
+        "comparable_series_count": 80,
+        "max_comparable_periods": 16,
+        "limitations": [
+          "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
+        ]
+      }
+    },
+    "DAL": {
+      "as_of": "2026-12-20",
+      "independent_forecast": {
+        "available": true,
+        "guidance_blind": true,
+        "base_year": 2026,
+        "base_revenue": 71800.0,
+        "base_source": {
+          "period_end": "2026-09-30",
+          "period_kind": "ttm",
+          "source": "ttm actuals bridge",
+          "anchor_basis": "ttm_income_from_sec_10q_bridge"
+        },
+        "forecast_years": [
+          2027,
+          2028,
+          2029,
+          2030,
+          2031
+        ],
+        "basis_kind": "capacity_load_yield",
+        "mechanism": "passenger revenue = available seat miles x load factor x passenger yield; residual non-passenger/other revenue forecast separately and weighted by historical share",
+        "revenue_growth": [
+          0.020961612782497762,
+          0.017817370887587426,
+          0.016088037872922414,
+          0.015136904660379629,
+          0.01461378139169029
+        ],
+        "operating_margin": [
+          0.0932247544,
+          0.0938962187,
+          0.0942319509,
+          0.094399817,
+          0.09448375
+        ],
+        "margin_basis_kind": "historical_reported_operating_margin",
+        "explained_share_history": 0.8209,
+        "unexplained_residual_share": 0.1791,
+        "growth_observation_count": 1,
+        "observation_count": 2,
+        "confidence": "low",
+        "latest_observation_lag_days": 354,
+        "uncertainty": {
+          "revenue_growth_low": [
+            -0.009038,
+            -0.012183,
+            -0.013912,
+            -0.014863,
+            -0.015386
+          ],
+          "revenue_growth_high": [
+            0.050962,
+            0.047817,
+            0.046088,
+            0.045137,
+            0.044614
+          ],
+          "method": "damped mean-reverting trend with +/- one observed-growth standard deviation band (bounded; low confidence where few comparable periods)",
+          "operating_margin_low": [
+            0.088225,
+            0.088896,
+            0.089232,
+            0.0894,
+            0.089484
+          ],
+          "operating_margin_high": [
+            0.098225,
+            0.098896,
+            0.099232,
+            0.0994,
+            0.099484
+          ]
+        },
+        "series_used": [
+          {
+            "canonical_metric": "available_seat_miles",
+            "definition": "Available seat miles (in millions)",
+            "period_kind": "annual",
+            "unit": "millions",
+            "observation_count": 2,
+            "periods": [
+              "2024-12-31",
+              "2025-12-31"
+            ]
+          },
+          {
+            "canonical_metric": "load_factor",
+            "definition": "Passenger load factor",
+            "period_kind": "annual",
+            "unit": "fraction",
+            "observation_count": 2,
+            "periods": [
+              "2024-12-31",
+              "2025-12-31"
+            ]
+          },
+          {
+            "canonical_metric": "passenger_yield",
+            "definition": "Passenger mile yield",
+            "period_kind": "annual",
+            "unit": "currency_per_unit",
+            "observation_count": 2,
+            "periods": [
+              "2024-12-31",
+              "2025-12-31"
+            ]
+          },
+          {
+            "canonical_metric": "revenue",
+            "definition": "Total revenue",
+            "period_kind": "annual",
+            "unit": "m",
+            "observation_count": 2,
+            "periods": [
+              "2024-12-31",
+              "2025-12-31"
+            ]
+          }
+        ],
+        "limitations": [
+          "passenger yield convention (cents/mile) inferred by reconciling implied passenger revenue to reported total revenue; residual includes cargo, other revenue and any unit-convention difference",
+          "residual revenue growth is separately damped/held flat when fewer than two comparable residual periods exist",
+          "only annual comparable periods were available; a single annual transition yields a low-confidence damped trend"
+        ],
+        "refusal": null,
+        "input_fingerprint": "63a8236e142f4d96"
+      },
+      "guidance_reconciliation": {
+        "available": true,
+        "independent_basis_kind": "capacity_load_yield",
+        "guidance_used_in_independent_forecast": false,
+        "rows": [
+          {
+            "assumption": "revenue_growth_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.020961612782497762,
+            "independent_basis": "capacity_load_yield",
+            "management_guidance": 0.09,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": null,
+            "guidance_period": "Q12025",
+            "basis": "independent: capacity_load_yield",
+            "historical_management_accuracy": 1.0,
+            "historical_evaluation_count": 2,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "incompatible_basis",
+            "adopted_assumption": 0.020961612782497762,
+            "reason": "only quarterly/interim guidance (Q12025) is available; quarterly guidance is not directly comparable to the annual independent forecast"
+          },
+          {
+            "assumption": "operating_margin_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.0932247544,
+            "independent_basis": "historical_reported_operating_margin",
+            "management_guidance": null,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": "operating_margin",
+            "guidance_period": null,
+            "basis": "historical_reported_operating_margin",
+            "historical_management_accuracy": 1.0,
+            "historical_evaluation_count": 2,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "insufficient_evidence",
+            "adopted_assumption": 0.0932247544,
+            "reason": "no comparable reported operating-margin guidance at the forecast year"
+          }
+        ],
+        "outcomes": [
+          "incompatible_basis",
+          "insufficient_evidence"
+        ],
+        "material_unresolved_disagreement": false,
+        "uncertainty_recommendation": "guidance and independent assumptions are compatible or incomparable",
+        "adopted_assumption_policy": "independent forecast remains the default; management guidance never automatically replaces it; mechanical averaging is forbidden",
+        "summary": {
+          "corroborated": 0,
+          "disagreements": 0,
+          "incompatible": 1,
+          "insufficient": 1
+        },
+        "evidence_supporting_management": [],
+        "evidence_contradicting_management": [],
+        "historical_accuracy": {
+          "eligible": 31,
+          "minimum_evaluated_for_credibility": 3,
+          "evaluated": 2,
+          "hits": 2,
+          "latest_hits": 2,
+          "original_hits": 1,
+          "original_evaluated": 2,
+          "misses": 0,
+          "hit_rate": 1.0,
+          "latest_hit_rate": 1.0,
+          "original_hit_rate": 0.5,
+          "directionally_correct": 2,
+          "directional_accuracy": 1.0,
+          "optimism_rate": 0.0,
+          "evaluated_commitment_ids": [
+            "fcf:FY2025",
+            "operating_margin:FY2025"
+          ],
+          "range_width": {
+            "mean_relative_width": 0.1261,
+            "median_relative_width": 0.0,
+            "wide_threshold": 1.0,
+            "wide_range_commitments": 0,
+            "wide_range_hits": 0,
+            "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+          },
+          "revision_summary": {
+            "revised_commitments": 16,
+            "mean_revision_count": 2.3125,
+            "mean_revision_magnitude": 1.3562,
+            "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+          },
+          "wide_range_hits": 0,
+          "sharpness_weighted_hits": 2.0
+        },
+        "management_credibility": null,
+        "sample_size": 2,
+        "limitations": [
+          "management credibility is not authoritative when fewer than four comparable commitments are evaluated"
+        ]
+      },
+      "operating_history": {
+        "document_count": 11,
+        "observation_count": 618,
+        "conflict_count": 134,
+        "comparable_series_count": 112,
+        "max_comparable_periods": 13,
+        "limitations": [
+          "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
+        ]
+      }
+    },
+    "MSFT": {
+      "as_of": "2026-12-23",
+      "independent_forecast": {
+        "available": true,
+        "guidance_blind": true,
+        "base_year": 2026,
+        "base_revenue": 346445.0,
+        "base_source": {
+          "period_end": "2026-09-30",
+          "period_kind": "ttm",
+          "source": "ttm actuals bridge",
+          "anchor_basis": "ttm_income_from_sec_10q_bridge"
+        },
+        "forecast_years": [
+          2027,
+          2028,
+          2029,
+          2030,
+          2031
+        ],
+        "basis_kind": "component_revenue_trend",
+        "mechanism": "revenue = sum of reported product-line components (subscription + product + services) with each component's damped operating trend plus an explicit residual line",
+        "revenue_growth": [
+          0.1989473125,
+          0.1364609965,
+          0.100187755,
+          0.0797533045,
+          0.0684492569
+        ],
+        "operating_margin": [
+          0.4441804828,
+          0.4323666322,
+          0.4264597069,
+          0.4235062442,
+          0.4220295129
+        ],
+        "margin_basis_kind": "historical_reported_operating_margin",
+        "explained_share_history": 1.0,
+        "unexplained_residual_share": 0.0,
+        "growth_observation_count": 14,
+        "observation_count": 8,
+        "confidence": "medium",
+        "latest_observation_lag_days": -8,
+        "uncertainty": {
+          "revenue_growth_low": [
+            0.098947,
+            0.036461,
+            0.000188,
+            -0.020247,
+            -0.031551
+          ],
+          "revenue_growth_high": [
+            0.298947,
+            0.236461,
+            0.200188,
+            0.179753,
+            0.168449
+          ],
+          "method": "damped component trends with one-standard-deviation observed component-growth uncertainty band",
+          "operating_margin_low": [
+            0.414047,
+            0.402233,
+            0.396326,
+            0.393373,
+            0.391896
+          ],
+          "operating_margin_high": [
+            0.474314,
+            0.4625,
+            0.456593,
+            0.453639,
+            0.452163
+          ]
+        },
+        "series_used": [
+          {
+            "canonical_metric": "revenue",
+            "definition": "Total revenue",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 8,
+            "periods": [
+              "2019-12-31",
+              "2020-12-31",
+              "2021-12-31",
+              "2022-12-31",
+              "2023-12-31",
+              "2024-12-31",
+              "2025-12-31",
+              "2026-12-31"
+            ]
+          },
+          {
+            "canonical_metric": "product_revenue",
+            "definition": "Product",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 8,
+            "periods": [
+              "2019-12-31",
+              "2020-12-31",
+              "2021-12-31",
+              "2022-12-31",
+              "2023-12-31",
+              "2024-12-31",
+              "2025-12-31",
+              "2026-12-31"
+            ]
+          },
+          {
+            "canonical_metric": "services_revenue",
+            "definition": "Service and other",
+            "period_kind": "quarter",
+            "unit": "m",
+            "observation_count": 8,
+            "periods": [
+              "2019-12-31",
+              "2020-12-31",
+              "2021-12-31",
+              "2022-12-31",
+              "2023-12-31",
+              "2024-12-31",
+              "2025-12-31",
+              "2026-12-31"
+            ]
+          }
+        ],
+        "limitations": [
+          "component revenue is product-line operating evidence, not full unit x price decomposition; residual revenue is forecast separately and not assigned to a fabricated driver",
+          "quarterly component revenue seasonality addressed only by same-quarter year-over-year growth"
+        ],
+        "refusal": null,
+        "input_fingerprint": "13409f7745499a66"
+      },
+      "guidance_reconciliation": {
+        "available": true,
+        "independent_basis_kind": "component_revenue_trend",
+        "guidance_used_in_independent_forecast": false,
+        "rows": [
+          {
+            "assumption": "revenue_growth_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.1989473125,
+            "independent_basis": "component_revenue_trend",
+            "management_guidance": null,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": null,
+            "guidance_period": null,
+            "basis": "independent: component_revenue_trend",
+            "historical_management_accuracy": null,
+            "historical_evaluation_count": 0,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "insufficient_evidence",
+            "adopted_assumption": 0.1989473125,
+            "reason": "no comparable forward revenue assumption at the forecast year"
+          },
+          {
+            "assumption": "operating_margin_year1",
+            "period": "FY2027",
+            "independent_forecast": 0.4441804828,
+            "independent_basis": "historical_reported_operating_margin",
+            "management_guidance": null,
+            "management_guidance_low": null,
+            "management_guidance_high": null,
+            "management_guidance_measure": "operating_margin",
+            "guidance_period": null,
+            "basis": "historical_reported_operating_margin",
+            "historical_management_accuracy": null,
+            "historical_evaluation_count": 0,
+            "management_revisions": [],
+            "evidence_supporting_management": [],
+            "evidence_contradicting_management": [],
+            "outcome": "insufficient_evidence",
+            "adopted_assumption": 0.4441804828,
+            "reason": "no comparable reported operating-margin guidance at the forecast year"
+          }
+        ],
+        "outcomes": [
+          "insufficient_evidence"
+        ],
+        "material_unresolved_disagreement": false,
+        "uncertainty_recommendation": "guidance and independent assumptions are compatible or incomparable",
+        "adopted_assumption_policy": "independent forecast remains the default; management guidance never automatically replaces it; mechanical averaging is forbidden",
+        "summary": {
+          "corroborated": 0,
+          "disagreements": 0,
+          "incompatible": 0,
+          "insufficient": 2
+        },
+        "evidence_supporting_management": [],
+        "evidence_contradicting_management": [],
+        "historical_accuracy": {
+          "eligible": 3,
+          "minimum_evaluated_for_credibility": 3,
+          "evaluated": 0,
+          "hits": 0,
+          "latest_hits": 0,
+          "original_hits": 0,
+          "original_evaluated": 0,
+          "misses": 0,
+          "hit_rate": null,
+          "latest_hit_rate": null,
+          "original_hit_rate": null,
+          "directionally_correct": 0,
+          "directional_accuracy": null,
+          "optimism_rate": null,
+          "evaluated_commitment_ids": [],
+          "range_width": {
+            "mean_relative_width": 0.0,
+            "median_relative_width": 0.0,
+            "wide_threshold": 1.0,
+            "wide_range_commitments": 0,
+            "wide_range_hits": 0,
+            "note": "Ranges wider than 100% of the midpoint are flagged; wide-range hits receive half weight in the sharpness-weighted hit rate / credibility."
+          },
+          "revision_summary": {
+            "revised_commitments": 0,
+            "mean_revision_count": 0.0,
+            "mean_revision_magnitude": null,
+            "note": "Revisions of one commitment count once as one forecast; original and latest revised targets are evaluated separately."
+          },
+          "wide_range_hits": 0,
+          "sharpness_weighted_hits": 0.0
+        },
+        "management_credibility": null,
+        "sample_size": 0,
+        "limitations": [
+          "management credibility is not authoritative when fewer than four comparable commitments are evaluated"
+        ]
+      },
+      "operating_history": {
+        "document_count": 28,
+        "observation_count": 2295,
+        "conflict_count": 1226,
+        "comparable_series_count": 140,
+        "max_comparable_periods": 8,
+        "limitations": [
+          "table-derived observations default to the table caption scale; per-share/percentage/unit rows are preserved separately"
+        ]
+      }
+    }
+  },
+  "historical_point_in_time_diagnostic": {
+    "note": "Small-sample diagnostic only; not a claim of predictive accuracy; comprehensive calibration/backtesting deferred to Milestone 9. Historical vintages are restricted by point-in-time publication cutoff.",
+    "cases": {
+      "ADBE": {
+        "cutoff": "2024-12-31",
+        "base_year": 2024,
+        "base_revenue": 21505.0,
+        "realized_next_year_revenue": 23769.0,
+        "realized_next_year_source": "frozen financial history row for base_year+1 (used only for evaluation, not forecast input)",
+        "independent_forecast": {
+          "available": true,
+          "basis_kind": "component_revenue_trend",
+          "revenue_growth": 0.111630706,
+          "confidence": "medium",
+          "refusal": null,
+          "limitations": [
+            "component revenue is product-line operating evidence, not full unit x price decomposition; residual revenue is forecast separately and not assigned to a fabricated driver",
+            "quarterly component revenue seasonality addressed only by same-quarter year-over-year growth"
+          ],
+          "latest_observation_lag_days": 32
+        },
+        "comparison": {
+          "flat_baseline": {
+            "growth": 0.0,
+            "forecast_revenue": 21505.0,
+            "realized_revenue": 23769.0,
+            "absolute_error": -2264.0,
+            "percentage_error": -0.0953
+          },
+          "historical_financial_trend": null,
+          "independent_operating_forecast": {
+            "growth": 0.111631,
+            "forecast_revenue": 23905.62,
+            "realized_revenue": 23769.0,
+            "absolute_error": 136.62,
+            "percentage_error": 0.0057
+          },
+          "management_guidance_available_at_cutoff": {
+            "growth": 0.089282,
+            "forecast_revenue": 23425.0,
+            "realized_revenue": 23769.0,
+            "absolute_error": -344.0,
+            "percentage_error": -0.0145
+          }
+        },
+        "operating_history_documents": 5,
+        "operating_history_observations": 338,
+        "operating_history_cutoff": {
+          "status": "resolved",
+          "cutoff": "2024-12-31T00:00:00+00:00",
+          "cutoff_date": "2024-12-31",
+          "source": "supplied_analytical_cutoff",
+          "refusal": null,
+          "ok": true
+        }
+      },
+      "ASML": {
+        "cutoff": "2024-12-31",
+        "base_year": 2024,
+        "base_revenue": 28262.9,
+        "realized_next_year_revenue": 32667.3,
+        "realized_next_year_source": "frozen financial history row for base_year+1 (used only for evaluation, not forecast input)",
+        "independent_forecast": {
+          "available": false,
+          "basis_kind": null,
+          "revenue_growth": null,
+          "confidence": null,
+          "refusal": {
+            "code": "no_supported_operating_identity_or_trend",
+            "detail": "operating evidence exists but no compatible identity, component or linked KPI trend supports a quantitative revenue forecast",
+            "stage": "independent_forecast"
+          },
+          "limitations": [
+            "refusing is preferable to extrapolating an unsupported operating relationship"
+          ],
+          "latest_observation_lag_days": null
+        },
+        "comparison": {
+          "flat_baseline": {
+            "growth": 0.0,
+            "forecast_revenue": 28262.9,
+            "realized_revenue": 32667.3,
+            "absolute_error": -4404.4,
+            "percentage_error": -0.1348
+          },
+          "historical_financial_trend": {
+            "growth": 0.154935,
+            "forecast_revenue": 32641.81,
+            "realized_revenue": 32667.3,
+            "absolute_error": -25.49,
+            "percentage_error": -0.0008
+          },
+          "independent_operating_forecast": null,
+          "management_guidance_available_at_cutoff": {
+            "growth": 0.149917,
+            "forecast_revenue": 32500.0,
+            "realized_revenue": 32667.3,
+            "absolute_error": -167.3,
+            "percentage_error": -0.0051
+          }
+        },
+        "operating_history_documents": 31,
+        "operating_history_observations": 276,
+        "operating_history_cutoff": {
+          "status": "resolved",
+          "cutoff": "2024-12-31T00:00:00+00:00",
+          "cutoff_date": "2024-12-31",
+          "source": "supplied_analytical_cutoff",
+          "refusal": null,
+          "ok": true
+        }
+      },
+      "NFLX": {
+        "cutoff": "2024-12-31",
+        "base_year": 2024,
+        "base_revenue": 39000.966,
+        "realized_next_year_revenue": 45183.036,
+        "realized_next_year_source": "frozen financial history row for base_year+1 (used only for evaluation, not forecast input)",
+        "independent_forecast": {
+          "available": true,
+          "basis_kind": "memberships_x_derived_arpu",
+          "revenue_growth": 0.1491009785,
+          "confidence": "high",
+          "refusal": null,
+          "limitations": [
+            "global aggregate ARPU is derived as reported revenue / reported global memberships (same period/currency); ARPU is not directly disclosed as a global metric",
+            "factor growth rates are combined by matching ordered periods; segment mix and FX are embedded in reported/derived history",
+            "quarterly year-over-year growth observations used; no seasonal adjustment beyond same-quarter matching",
+            "operating margin derived from quarterly reported operating income/revenue; last four-quarter average used as anchor"
+          ],
+          "latest_observation_lag_days": 0
+        },
+        "comparison": {
+          "flat_baseline": {
+            "growth": 0.0,
+            "forecast_revenue": 39000.97,
+            "realized_revenue": 45183.04,
+            "absolute_error": -6182.07,
+            "percentage_error": -0.1368
+          },
+          "historical_financial_trend": {
+            "growth": 0.095914,
+            "forecast_revenue": 42741.69,
+            "realized_revenue": 45183.04,
+            "absolute_error": -2441.34,
+            "percentage_error": -0.054
+          },
+          "independent_operating_forecast": {
+            "growth": 0.149101,
+            "forecast_revenue": 44816.05,
+            "realized_revenue": 45183.04,
+            "absolute_error": -366.99,
+            "percentage_error": -0.0081
+          },
+          "management_guidance_available_at_cutoff": null
+        },
+        "operating_history_documents": 4,
+        "operating_history_observations": 686,
+        "operating_history_cutoff": {
+          "status": "resolved",
+          "cutoff": "2024-12-31T00:00:00+00:00",
+          "cutoff_date": "2024-12-31",
+          "source": "supplied_analytical_cutoff",
+          "refusal": null,
+          "ok": true
+        }
+      }
+    }
+  }
+}

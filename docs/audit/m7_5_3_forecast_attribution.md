@@ -38,11 +38,15 @@ production `value_company` engine.
 | ASML (semi equipment) | 402.17 | 570.95 | **+42.0%** | structured_guidance + operating evidence | 36.2% / 19.6% |
 | TSM (foundry) | 117.59 | 136.93 | **+16.4%** | structured_guidance (newly acquired 4Q26/FY26 outlook) | guidance-derived path |
 
-Operating-driver-only and guidance-only variants equal the combined variant for these cases because
-the validated driver path used is structured guidance; per-variant availability and refusal reasons
-are recorded in the JSON. All four businesses show material intrinsic-value transmission; no ticker-
-specific production logic was added. Unchanged valuations would also be acceptable when evidence
-corroborates existing assumptions or a path is refused.
+**Correction (Milestone 7.5.3.1 WP1.1):** the authoritative JSON showed that **operating-driver-only
+valuations equalled the historical baseline** for all four cases (38.61, 327.42, 402.17, 117.59),
+while **guidance-only valuations equalled the combined valuation** (19.53, 270.57, 570.95, 136.93).
+The earlier sentence in this document claiming they equalled the combined variant was incorrect and
+has been corrected. Therefore these four 7.5.3 changes were **guidance-driven, not independent
+operating-driver-driven**; the independent driver-only incremental contribution was zero. The
+underlying guidance-input mathematical and economic causes are investigated and decomposed in
+`m7_5_3_1_valuation_decomposition.md/json` (WP6), and corrected guidance-blind independent forecasts
+are reported in `m7_5_3_1_operating_forecasts.md/json`. No ticker-specific production logic was added.
 
 ## Guidance vs independent forecast (WP15)
 

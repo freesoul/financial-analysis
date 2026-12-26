@@ -1,5 +1,12 @@
 # Milestone 7.5.3 WP20–WP21 — Portfolio coverage and acceptance
 
+> **Correction note (Milestone 7.5.3.1 WP1.1):** Operating-driver-only valuations in 7.5.3 equalled
+> the **historical baseline**, while guidance-only valuations equalled the **combined** valuation.
+> The four 7.5.3 valuation changes were guidance-driven; independent operating-driver-only
+> contribution was zero. See `m7_5_3_1_valuation_decomposition.md` and
+> `m7_5_3_1_acceptance.md` for the corrected decomposition, independent forecasts and updated
+> acceptance results. Historical counts below are preserved as originally reported.
+
 Mode: final offline coverage + independent benchmarks; **0 additional live AI calls / €0** (maximum
 allowed €1; reserve unused). Public SEC/issuer documents were acquired once into existing permitted
 per-ticker caches and replayed offline. Machine-readable: `m7_5_3_acceptance.json`,
@@ -46,8 +53,8 @@ returns 7 → 5; allocation eligibility 0 → 0. No safeguard was weakened.
 | ≥95% guidance detection precision | **53/53 = 100%** detection precision; zero false-positive examples; heldout 100% | **Met** |
 | ≥80% accessible material management evidence in applicable categories | Governance flags 18/36 = 50.0% across 6 reacquired issuers (legacy 13/28 = 46.4%); insider/pledging missing | **Missed** (public/insider acquisition unavailable; remaining unknown) |
 | Material improvement over 39.4% forecast integration | Explicit artifact-criteria re-evaluation **24/33 = 72.7%** (model 7/8, drivers 8/8, investment 3/9, valuation 6/8) | **Met** relative to declared criteria; specialised inputs missing |
-| ≥4 real businesses operating-driver-to-forecast transmission | 4 businesses (NFLX, ADBE, ASML, TSM) with production forecast assumptions applied; **basis=structured_guidance combined with operating evidence**; pure driver-trend paths refused | **Partially met** (driver-only path refused due single-period KPI definitions) |
-| ≥3 real businesses traceable operating evidence affecting intrinsic value | 4 businesses with material valuation change vs historical baseline (NFLX -49.4%, ADBE -17.4%, ASML +42.0%, TSM +16.4%) | **Met** (combined guidance+operating path; explicitly labelled) |
+| ≥4 real businesses operating-driver-to-forecast transmission | 4 businesses (NFLX, ADBE, ASML, TSM) were guidance-driven in 7.5.3; **operating-driver-only = historical baseline** (zero incremental contribution). Corrected guidance-blind independent forecasts are reported in 7.5.3.1 | **Not met in 7.5.3** (driver-only path refused; guidance-driven results were mislabelled) |
+| ≥3 real businesses traceable operating evidence affecting intrinsic value | The 7.5.3 changes (NFLX -49.4%, ADBE -17.4%, ASML +42.0%, TSM +16.4%) were guidance-only; operating-driver-only attributable change was 0. Corrected 7.5.3.1 independent valuation transmission is reported separately | **Not met in 7.5.3** (corrected in 7.5.3.1 for independent cases) |
 | ≥3 historical management credibility reconstructions | NFLX (8 evaluated, 6 hits, cred 0.70), ADBE (6, 5 hits, 0.50), ASML (5, 4 hits, 0.714) with original vs revised and comparable actuals | **Met** |
 | Zero known unsupported material numerical claims in audited cases | Guidance benchmark: 0/65 numerical errors; 1/65 period/full-interpretation miss; scale-mismatch guard added; independent inspection only | **Met within audited scope** |
 | Zero detected future-information leakage | 0/79 benchmark items; future-dated probe 0 commitments; point-in-time filters in acquisition/build | **Met** |
@@ -95,14 +102,15 @@ returns 7 → 5; allocation eligibility 0 → 0. No safeguard was weakened.
 6. **Capital allocation explanation:** yes via multi-year allocation table, ROIC/incremental ROIC,
    buybacks vs SBC/net share dilution, funding observations and limitations; no opaque score.
 7. **Operating drivers genuinely influencing forecasts:** validated operating evidence enters
-   `propose_driver_forecast`/`apply_driver_forecast`; in measured cases applied paths were combined
-   structured guidance + operating evidence; pure driver trend refused where single-period evidence
-   insufficient. Dependency schedules changed EBIT/FCFF numerically for ADBE.
+   `propose_driver_forecast`/`apply_driver_forecast`; in 7.5.3 the applied paths were driven by
+   structured guidance while operating-driver-only paths equalled the historical baseline. Corrected
+   guidance-blind independent forecasts and reconciliation are in 7.5.3.1 artifacts. Dependency schedules changed EBIT/FCFF numerically for ADBE.
 8. **Generic fallbacks remaining:** driver-only trend path fallback refused for most issuers; segment
    mix/backlog conversion/capacity utilization models not yet available; generic growth assumptions
    retained where no validated forward basis exists and clearly labelled.
 9. **Operating intelligence influence on intrinsic value:** material changes for 4 businesses
-   (NFLX -49.4%, ADBE -17.4%, ASML +42.0%, TSM +16.4%) under combined evidence path.
+   (NFLX -49.4%, ADBE -17.4%, ASML +42.0%, TSM +16.4%) were guidance-only in 7.5.3; corrected
+   independent valuation attribution is reported in `m7_5_3_1_acceptance.md`.
 10. **Research weaknesses limiting usefulness:** statements-only portfolio artifacts; lack of
     comparable multi-period operating KPI definitions; weak segment structured coverage (3/14);
     missing specialized REIT/bank/airline metrics; governance insider/pledging acquisition gaps.
