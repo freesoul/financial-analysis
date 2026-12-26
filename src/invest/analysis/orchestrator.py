@@ -2266,6 +2266,29 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         )
     }
     ai_validation["guidance_reconciliation"] = guidance_reconciliation
+    # Peer intelligence shares the same frozen evidence and analytical services; it is exposed as a
+    # separate challenge/relative-valuation view and never silently overwrites the standalone forecast.
+    peer_economic_intelligence = None
+    try:
+        from .peer_intelligence import run_peer_intelligence  # pylint: disable=import-outside-toplevel
+
+        peer_document_view = {
+            "ticker": ticker,
+            "identity": identity,
+            "as_of": iso_utc(as_of),
+            "financial_package": financial_package,
+            "profile": profile,
+            "market": market,
+            "evidence": evidence,
+            "peers": peers,
+            "independent_operating_forecast": independent_operating_forecast,
+            "guidance_reconciliation": guidance_reconciliation,
+            "cost_of_capital": cost_cap,
+        }
+        peer_economic_intelligence = run_peer_intelligence(peer_document_view, config={"offline": True, "financial_level": 3})
+        ai_validation["peer_forecast_challenge"] = peer_economic_intelligence.get("forecast_challenge")
+    except Exception as exc:  # pylint: disable=broad-except
+        peer_economic_intelligence = {"available": False, "error": f"{type(exc).__name__}: {exc}", "limitations": ["peer intelligence integration failed without altering the standalone analysis"]}
     # Terminal assumptions proposed by AI (optional; fallback used if absent/rejected).
     saved_terminal = {}
     for row in ai_validation.get("accepted", []):
@@ -2667,6 +2690,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "valuation_reliability": valuation_reliability,
         "isolated_factor_valuations": isolated_factor_valuations,
         "peers": peers,
+        "peer_economic_intelligence": peer_economic_intelligence,
         "peer_metrics_for_engine": _peer_metrics_for_engine(peers),
         "research": research,
         "research_loop": research_loop_artifact,
@@ -2870,6 +2894,8 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         stability=stability,
         provenance=eligibility_provenance,
         redflag_consequences=result["redflag_consequences"],
+        forecast_reconciliation=guidance_reconciliation,
+        forecast_adoption_policy=final_adoption,
     )
     result["translation_treatment"] = translation_treatment
     result["accounting_bridge"] = accounting_bridge

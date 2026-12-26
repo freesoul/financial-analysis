@@ -48,6 +48,8 @@ def revalidate_components(document: dict) -> dict:
         stability=document.get("ai_stability"),
         provenance=provenance,
         redflag_consequences=document.get("redflag_consequences"),
+        forecast_reconciliation=(forecast.get("guidance_reconciliation") or document.get("guidance_reconciliation") or {}),
+        forecast_adoption_policy=(forecast.get("final_adoption_policy") or (document.get("production_integration") or {}).get("final_adoption_policy") or {}),
     )
     compatibility = _financial_input_compatibility(document)
     publication_blockers = _publication_blockers(eligibility, provenance, claims_bounds)
@@ -160,6 +162,8 @@ def _allocation_blockers(eligibility: dict) -> list[str]:
             "cost_of_capital_valuation_reliability_refused",
             "primary_outside_stability_range",
             "material_ai_instability",
+            "unresolved_forecast_disagreement",
+            "forecast_manual_review_required",
             "economic_validation_revisions",
             "material_bounded_claim_uncertainty",
             "bounded_optional_claim_uncertainty",

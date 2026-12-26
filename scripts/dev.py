@@ -459,6 +459,35 @@ def cmd_acquire_operating_documents(args) -> int:
     return 0
 
 
+def cmd_acquire_peers(args) -> int:
+    """Discover and progressively acquire lightweight public peer financial information (no full research)."""
+    from invest.analysis.financial_acquisition import acquire_financials  # pylint: disable=import-outside-toplevel
+    from invest.analysis.peer_intelligence import run_peer_intelligence  # pylint: disable=import-outside-toplevel
+    from invest.dev.stages import load_evidence  # pylint: disable=import-outside-toplevel
+
+    if args.live:
+        os.environ.pop("INVEST_OFFLINE", None)
+    else:
+        os.environ["INVEST_OFFLINE"] = "1"
+    ticker = str(args.ticker).strip().upper()
+    _path, document, _digest = load_evidence(ticker, args.evidence)
+    limit = max(1, int(args.limit))
+    cache_dir = Path(args.cache_dir) if args.cache_dir else Path(".cache/invest/peer_financials")
+    config = {"max_candidates": limit, "financial_level": int(args.level), "offline": not args.live}
+    result = run_peer_intelligence(
+        document,
+        config=config,
+        cache_dir=cache_dir,
+        acquire_fn=acquire_financials if args.live else None,
+    )
+    out_dir = Path(args.cache_dir) if args.cache_dir else Path(".cache/invest/analyze") / ticker.lower()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / "acquire_peers_result.json"
+    out_path.write_text(json.dumps(result, indent=2, default=str) + "\n", encoding="utf-8")
+    print(json.dumps({"ticker": ticker, "limit": limit, "level": int(args.level), "offline": not args.live, "result": str(out_path), "summary": result.get("summary")}, indent=2))
+    return 0 if result.get("available") else 1
+
+
 def cmd_run_stage(args) -> int:
     """Execute one production research component independently on frozen evidence (offline)."""
     from invest.dev.stages import run_stage
@@ -553,6 +582,16 @@ def main(argv=None) -> int:
 
     p_ai = sub.add_parser("ai-cache-check", help="Deterministic AI cache hit/miss/invalidation demo.")
     p_ai.set_defaults(func=cmd_ai_cache_check)
+
+    p_peers = sub.add_parser("acquire-peers", help="Discover and acquire lightweight public peer financial information without full research/AI.")
+    p_peers.add_argument("--ticker", required=True)
+    p_peers.add_argument("--evidence", default=None, help="Optional frozen company evidence JSON")
+    p_peers.add_argument("--limit", type=int, default=8)
+    p_peers.add_argument("--level", type=int, default=3, choices=range(0, 7), metavar="0..6")
+    p_peers.add_argument("--cache-dir", default=None, help="Reusable peer financial package cache directory")
+    p_peers.add_argument("--offline", action="store_true", help="Cache-only (default)")
+    p_peers.add_argument("--live", action="store_true", help="Permit public HTTP acquisition; never launches research or AI")
+    p_peers.set_defaults(func=cmd_acquire_peers)
 
     p_stage = sub.add_parser("run-stage", help="Execute one production component independently on frozen evidence (offline).")
     p_stage.add_argument("--stage", required=True, help="Component stage (see invest.dev.stages.STAGE_ALIASES)")

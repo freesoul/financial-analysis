@@ -98,6 +98,30 @@ STAGE_ALIASES = {
     "forecast_comparison": "forecast_comparison",
     "production_integration_check": "production_integration_check",
     "segment_economics": "segments",
+    "economic_profile": "economic_profile",
+    "company_economic_profile": "economic_profile",
+    "peer_discovery": "peer_discovery",
+    "peers_discovery": "peer_discovery",
+    "peer_identity_resolution": "peer_identity_resolution",
+    "peer_identity": "peer_identity_resolution",
+    "peer_business_verification": "peer_business_verification",
+    "peer_business_verify": "peer_business_verification",
+    "peer_similarity": "peer_similarity",
+    "peer_economic_similarity": "peer_similarity",
+    "peer_baskets": "peer_baskets",
+    "peer_financial_acquisition": "peer_financial_acquisition",
+    "peer_financial_normalization": "peer_financial_normalization",
+    "peer_financials_normalization": "peer_financial_normalization",
+    "peer_metrics": "peer_metrics",
+    "peer_financial_metrics": "peer_metrics",
+    "peer_operating_comparison": "peer_operating_comparison",
+    "peer_comparative_intelligence": "peer_operating_comparison",
+    "peer_forecast_challenge": "peer_forecast_challenge",
+    "peer_relative_valuation": "peer_relative_valuation",
+    "peer_beta": "peer_beta",
+    "peer_cost_of_capital": "peer_beta",
+    "peer_integration": "peer_integration",
+    "peer_intelligence": "peer_integration",
     "portfolio_coverage": "portfolio_coverage",
     "coverage": "portfolio_coverage",
 }
@@ -137,6 +161,20 @@ STAGE_FUNCTIONS = {
     "valuation_eligibility": "analysis.reliability._compute_claim_bounds + analysis.eligibility.assess_eligibility",
     "expected_return": "portfolio.expected_returns.investment_return_scenarios + bounded_expected_return",
     "portfolio_coverage": "portfolio.coverage.coverage_report on a frozen integrated portfolio report",
+    "economic_profile": "analysis.economic_profile.build_economic_profile (multi-archetype canonical profile with provenance)",
+    "peer_discovery": "analysis.peer_discovery.discover_peer_candidates (multi-source candidate hypotheses)",
+    "peer_identity_resolution": "analysis.peer_discovery.resolve_peer_identity (issuer/listing/security identity resolution)",
+    "peer_business_verification": "analysis.peer_discovery.verify_peer_business (deterministic business-model verification)",
+    "peer_similarity": "analysis.peer_discovery.assess_peer_similarity (business-model-aware configurable similarity)",
+    "peer_baskets": "analysis.peer_discovery.classify_peer_baskets_full (seven independent purpose-separated baskets)",
+    "peer_financial_acquisition": "analysis.peer_financials.acquire_peer_financials (Level 0-6 progressive reusable acquisition)",
+    "peer_financial_normalization": "analysis.peer_financials.normalize_peer_financials (explicit accounting/FX/period comparability)",
+    "peer_metrics": "analysis.peer_financials.compute_peer_metrics (normalized operating/financial/valuation metrics)",
+    "peer_operating_comparison": "analysis.peer_comparison.compare_peer_performance (evidence-grounded relative performance)",
+    "peer_forecast_challenge": "analysis.peer_comparison.challenge_independent_forecast (frozen standalone forecast peer challenge)",
+    "peer_relative_valuation": "analysis.peer_comparison.robust_relative_valuation (robust multiples with minimum-peer refusal)",
+    "peer_beta": "analysis.peer_comparison.review_beta_and_cost_of_capital (business-risk beta peer review)",
+    "peer_integration": "analysis.peer_intelligence.run_peer_intelligence (integrated peer pipeline, reused core functions)",
 }
 
 
@@ -2641,14 +2679,21 @@ def stage_valuation_attribution(document: dict) -> dict:
             "base_source": independent.get("base_source"),
             "forecast_years": independent.get("forecast_years"),
             "basis_kind": independent.get("basis_kind"),
+            "forecast_classification": independent.get("forecast_classification"),
+            "is_independent_operating_forecast": independent.get("is_independent_operating_forecast"),
+            "effective_forecast_evidence_freshness": independent.get("effective_forecast_evidence_freshness"),
+            "reliability": independent.get("reliability"),
             "mechanism": independent.get("mechanism"),
             "revenue_growth": independent.get("revenue_growth"),
             "operating_margin": independent.get("operating_margin"),
             "margin_basis_kind": independent.get("margin_basis_kind"),
             "explained_share_history": independent.get("explained_share_history"),
-            "unresidual_share": independent.get("unexplained_residual_share"),
+            "unexplained_residual_share": independent.get("unexplained_residual_share"),
             "confidence": independent.get("confidence"),
             "latest_observation_lag_days": independent.get("latest_observation_lag_days"),
+            "factor_freshness": independent.get("factor_freshness"),
+            "rejected_forecast_candidates": independent.get("rejected_forecast_candidates"),
+            "unresolved_differences": independent.get("unresolved_differences"),
             "limitations": independent.get("limitations"),
             "refusal": independent.get("refusal"),
             "input_fingerprint": independent.get("input_fingerprint"),
@@ -3235,6 +3280,108 @@ def stage_portfolio_coverage(document: dict | None = None, *, report_path: str |
     }
 
 
+def _peer_stage_kwargs(document: dict) -> dict:
+    config = document.get("peer_config") if isinstance(document.get("peer_config"), dict) else {}
+    cache_dir = document.get("_peer_cache_dir") or config.get("cache_dir")
+    return {"config": config, "cache_dir": cache_dir}
+
+
+def stage_economic_profile(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import build_economic_profile_stage
+
+    return build_economic_profile_stage(document, economic_profile_ai_snapshot=document.get("economic_profile_ai_snapshot"))
+
+
+def stage_peer_discovery(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_discovery as _impl
+
+    return _impl(document, ai_snapshot=document.get("peer_discovery_ai_snapshot"))
+
+
+def stage_peer_identity_resolution(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_identity_resolution as _impl
+
+    return _impl(document)
+
+
+def stage_peer_business_verification(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_business_verification as _impl
+
+    return _impl(document)
+
+
+def stage_peer_similarity(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_similarity as _impl
+
+    return _impl(document, config=_peer_stage_kwargs(document)["config"])
+
+
+def stage_peer_baskets(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_baskets as _impl
+
+    return _impl(document, config=_peer_stage_kwargs(document)["config"])
+
+
+def stage_peer_financial_acquisition(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_financial_acquisition as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, cache_dir=kwargs["cache_dir"], config=kwargs["config"])
+
+
+def stage_peer_financial_normalization(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_financial_normalization as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, cache_dir=kwargs["cache_dir"], config=kwargs["config"])
+
+
+def stage_peer_metrics(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_metrics as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+
+
+def stage_peer_operating_comparison(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_operating_comparison as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+
+
+def stage_peer_forecast_challenge(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_forecast_challenge as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(
+        document,
+        config=kwargs["config"],
+        allow_revision=bool(kwargs["config"].get("allow_revision")),
+        revision_basis_evidence_ids=kwargs["config"].get("revision_basis_evidence_ids"),
+    )
+
+
+def stage_peer_relative_valuation(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_relative_valuation as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+
+
+def stage_peer_beta(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_beta as _impl
+
+    return _impl(document, config=_peer_stage_kwargs(document)["config"])
+
+
+def stage_peer_integration(document: dict) -> dict:
+    from invest.analysis.peer_intelligence import stage_peer_integration as _impl
+
+    kwargs = _peer_stage_kwargs(document)
+    return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
+
+
 STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "financials": stage_financials,
     "debt": stage_debt,
@@ -3269,6 +3416,20 @@ STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "valuation": stage_valuation,
     "valuation_eligibility": stage_valuation_eligibility,
     "expected_return": stage_expected_return,
+    "economic_profile": stage_economic_profile,
+    "peer_discovery": stage_peer_discovery,
+    "peer_identity_resolution": stage_peer_identity_resolution,
+    "peer_business_verification": stage_peer_business_verification,
+    "peer_similarity": stage_peer_similarity,
+    "peer_baskets": stage_peer_baskets,
+    "peer_financial_acquisition": stage_peer_financial_acquisition,
+    "peer_financial_normalization": stage_peer_financial_normalization,
+    "peer_metrics": stage_peer_metrics,
+    "peer_operating_comparison": stage_peer_operating_comparison,
+    "peer_forecast_challenge": stage_peer_forecast_challenge,
+    "peer_relative_valuation": stage_peer_relative_valuation,
+    "peer_beta": stage_peer_beta,
+    "peer_integration": stage_peer_integration,
 }
 
 

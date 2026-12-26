@@ -303,6 +303,8 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     stability: dict | None,
     provenance: dict,
     redflag_consequences: dict | None = None,
+    forecast_reconciliation: dict | None = None,
+    forecast_adoption_policy: dict | None = None,
 ) -> dict:
     """Compute transparent eligibility flags without requiring optional external consensus."""
     actuals = provenance.get("actuals") or {}
@@ -351,6 +353,23 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     short_window_beta = provenance.get("short_window_beta", False)
     material_ai_instability = bool(stability and stability.get("material_instability_detected"))
     primary_outside = bool(stability and (stability.get("primary_comparison") or {}).get("within_observed_range") is False)
+    forecast_reconciliation = forecast_reconciliation or {}
+    forecast_adoption_policy = forecast_adoption_policy or {}
+    reconciliation_outcomes = set(forecast_reconciliation.get("outcomes") or [])
+    unresolved_forecast_disagreement = bool(forecast_reconciliation.get("material_unresolved_disagreement") or "unresolved_disagreement" in reconciliation_outcomes)
+    forecast_manual_review = bool(
+        unresolved_forecast_disagreement
+        or forecast_reconciliation.get("manual_review_required")
+        or forecast_adoption_policy.get("manual_review_required")
+        or "guidance_more_credible" in reconciliation_outcomes
+    )
+    forecast_review_reasons = []
+    if unresolved_forecast_disagreement:
+        forecast_review_reasons.append("material_unresolved_forecast_disagreement")
+    if forecast_adoption_policy.get("guidance_recommended_for_revenue") or forecast_adoption_policy.get("guidance_recommended_for_margin"):
+        forecast_review_reasons.append("guidance_more_credible_requires_explicit_review")
+    if forecast_reconciliation.get("material_unresolved_disagreement") is False and not forecast_review_reasons and forecast_manual_review:
+        forecast_review_reasons.append("forecast_manual_review_required")
     high_challenges = [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]
     peer_baskets = peers.get("baskets") or {}
     adequate_peer = any(row.get("adequate") for row in peer_baskets.values())
@@ -422,6 +441,12 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         flags_for_review.append("short_window_fallback_beta")
     if material_ai_instability:
         flags_for_review.append("material_ai_instability")
+    # One primary forecast-review flag for the same underlying unresolved/review condition so
+    # downstream allocation is restricted once without double-penalising the same issue.
+    if unresolved_forecast_disagreement:
+        flags_for_review.append("unresolved_forecast_disagreement")
+    elif forecast_manual_review:
+        flags_for_review.append("forecast_manual_review_required")
     if primary_outside:
         flags_for_review.append("primary_outside_stability_range")
     if high_challenges:
@@ -451,6 +476,8 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         and not point_refused
         and not cost_cap_refused
         and not material_ai_instability
+        and not unresolved_forecast_disagreement
+        and not forecast_manual_review
         and not primary_outside
         and not short_window_beta
         and not high_challenges
@@ -523,6 +550,8 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             "risk_analysis_independent_of_publication": True,
         },
         "manual_review_required": bool(manual_review),
+        "forecast_review_required": forecast_manual_review,
+        "forecast_review_reasons": forecast_review_reasons,
         "flags": flags_for_review,
         "basis": {
             "required_actuals_present": required_actuals_present,
@@ -538,6 +567,10 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             "external_analyst_consensus_required": False,
             "external_analyst_consensus_note": "Missing analyst consensus does not invalidate an independent valuation; it only removes an external cross-check.",
             "material_ai_instability": material_ai_instability,
+            "forecast_review_required": forecast_manual_review,
+            "forecast_review_reasons": forecast_review_reasons,
+            "forecast_reconciliation_outcomes": sorted(reconciliation_outcomes),
+            "forecast_adoption_manual_review": bool(forecast_adoption_policy.get("manual_review_required")),
             "primary_outside_stability_range": primary_outside,
             "short_window_beta": short_window_beta,
             "cost_of_capital_valuation_reliability_refused": cost_cap_refused,
@@ -567,5 +600,10 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             ),
             "eligible_for_valuation_driven_allocation": ("Stricter gate: no material conditional claims, beta/AI/peer/adversarial reliability flags, and clean reconciliation."),
             "manual_review_required": "An analyst must review flagged limitations before downstream portfolio decisions.",
+            "forecast_review_required": (
+                "A material unresolved independent-vs-guidance forecast disagreement or an explicit forecast adoption-review "
+                "requirement exists; research remains available and valuation remains diagnostic/conditional, but automatic "
+                "valuation-driven allocation is not permitted until reviewed."
+            ),
         },
     }

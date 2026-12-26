@@ -2602,6 +2602,7 @@ def reconcile_independent_with_guidance(  # pylint: disable=too-many-locals,too-
     outcomes = [row["outcome"] for row in rows]
     disagreement_outcomes = {"independent_forecast_more_credible", "unresolved_disagreement", "guidance_more_credible"}
     material_disagreement = any(outcome in disagreement_outcomes for outcome in outcomes)
+    material_unresolved_disagreement = "unresolved_disagreement" in outcomes
     manual_review_required = any(bool(row.get("manual_review_required")) for row in rows)
     return {
         "available": True,
@@ -2610,7 +2611,7 @@ def reconcile_independent_with_guidance(  # pylint: disable=too-many-locals,too-
         "rows": rows,
         "outcomes": sorted(set(outcomes)),
         "material_disagreement": material_disagreement,
-        "material_unresolved_disagreement": material_disagreement,
+        "material_unresolved_disagreement": material_unresolved_disagreement,
         "manual_review_required": manual_review_required,
         "uncertainty_recommendation": "widen scenario/uncertainty ranges and preserve competing interpretations"
         if material_disagreement

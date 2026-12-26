@@ -188,12 +188,18 @@ def select_final_forecast_driver(
         return guidance_driver, {
             "adopted_variant": "guidance_extrapolated_fallback",
             "independent_used": False,
-            "policy": "independent forecast unavailable; existing guidance path retained with explicit limitations",
-            "reason": "no independent operating forecast was available",
+            "guidance_adopted_for_revenue": True,
+            "guidance_adopted_for_margin": True,
+            "manual_review_required": True,
+            "policy": "independent forecast unavailable; existing guidance path retained as an explicit fallback with manual review required",
+            "reason": "no independent operating forecast was available; guidance fallback is not an independent forecast and requires explicit review before allocation",
         }
     return None, {
         "adopted_variant": "historical_baseline",
         "independent_used": False,
+        "guidance_adopted_for_revenue": False,
+        "guidance_adopted_for_margin": False,
+        "manual_review_required": True,
         "policy": "neither independent forecast nor applicable guidance path available",
-        "reason": "no independent forecast or guidance path could be applied",
+        "reason": "no independent forecast or guidance path could be applied; historical baseline retained with manual review required",
     }
