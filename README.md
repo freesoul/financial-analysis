@@ -432,3 +432,28 @@ external calls; any cache miss fails explicitly. Use `python scripts/dev.py test
 for fast targeted validation and `python scripts/dev.py offline-replay NFLX --cache-dir .cache/invest/dev/analyze`
 for a full offline pipeline replay. Never delete shared caches to simulate cold starts. See `AGENTS.md`
 ("Development and validation workflow") and `docs/audit/m7_3_5_dev_workflow_acceptance.md`.
+
+### Economic peer intelligence (Milestone 7.5.4A)
+
+Offline-first peer analysis components are wired into `scripts/dev.py`. They never launch a full company
+analysis for peers and use no live AI in offline mode:
+
+```bash
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage economic_profile --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_discovery --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_baskets --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_metrics --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_operating_comparison --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_forecast_challenge --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_relative_valuation --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_beta --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_integration --mode recompute --offline
+INVEST_OFFLINE=1 python scripts/dev.py acquire-peers --ticker ADBE --limit 8
+```
+
+`acquire-peers` is cache-only by default; `--live` permits public HTTP financial acquisition only (no research or
+AI). See `docs/audit/m7_5_4a_component_testing.md` for all stage/CLI examples, and
+`docs/audit/m7_5_4a_acceptance.md` for benchmark coverage, independent verification and limitations. Peer
+candidate suggestions from AI remain unverified hypotheses; numerical acquisition/normalization/scoring and
+valuation eligibility are deterministic and auditable. Peer relative valuation is separate from standalone DCF.
+

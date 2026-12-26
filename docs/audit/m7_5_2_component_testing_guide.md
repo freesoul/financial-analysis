@@ -188,3 +188,32 @@ classified/rejected, not promoted; guidance reconciliation never auto-adopts and
 New mandatory tests: `tests/analysis/test_m7_5_3_2_forecast_integrity.py` (22 tests). Acceptance
 artifacts: `docs/audit/m7_5_3_2_forecast_integrity.md`, `m7_5_3_2_acceptance.md`,
 `m7_5_3_2_acceptance.json`. Frozen 7.5.3.1 artifacts were preserved and used as before evidence.
+
+## Milestone 7.5.4A peer intelligence components
+
+Isolated stages (all offline by default; no full peer analyses, no live AI):
+
+- `economic_profile` — canonical multi-archetype profile, facts/deterministic/AI-hypothesis/unknown provenance.
+- `peer_discovery`, `peer_identity_resolution`, `peer_business_verification`, `peer_similarity`, `peer_baskets` —
+  multi-source candidates, canonical issuer/cross-listing identity, business verification, missing-penalised
+  similarity and seven independent baskets (direct, economic, segment, valuation, cost-of-capital, operating
+  benchmark, adjacent/substitute).
+- `peer_financial_acquisition`, `peer_financial_normalization`, `peer_metrics` — Level 0–6 progressive reusable
+  acquisition, append-only canonical-issuer cache and selective invalidation, accounting/period/currency
+  normalization and metric definitions with comparability status.
+- `peer_operating_comparison`, `peer_forecast_challenge`, `peer_relative_valuation`, `peer_beta` —
+  evidence-grounded relative performance, frozen-standalone forecast challenge, robust multiples with minimum-peer
+  refusal, and business-risk beta/WACC review.
+- `peer_integration` — full integrated pipeline; production `analyze_ticker` also exposes
+  `peer_economic_intelligence` without altering the standalone forecast.
+
+CLI: `INVEST_OFFLINE=1 python scripts/dev.py run-stage --ticker ADBE --stage peer_integration --mode recompute --offline`
+and `INVEST_OFFLINE=1 python scripts/dev.py acquire-peers --ticker ADBE --limit 8`.
+
+New tests: `tests/analysis/test_m7_5_4a_phase_a.py` (5 production-orchestration/eligibility/manual-review tests)
+and `tests/analysis/test_m7_5_4a_peer_intelligence.py` (27 mandatory metamorphic/normalization/robustness tests).
+Acceptance artifacts: `docs/audit/m7_5_4a_acceptance.md`, `m7_5_4a_acceptance.json`,
+`m7_5_4a_peer_discovery.md`, `m7_5_4a_financial_comparisons.md`, `m7_5_4a_forecast_challenges.md`,
+`m7_5_4a_relative_valuation.md`, `m7_5_4a_component_testing.md`, `m7_5_4a_independent_verification.json`,
+`m7_5_4a_portfolio_coverage.json`, and Phase A `m7_5_4a_phase_a_valuation_comparison.json`.
+

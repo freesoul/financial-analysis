@@ -1,0 +1,422 @@
+{
+  "schema": "m7_5_4a_independent_financial_verification_v1",
+  "method": "manual reconstruction from frozen primary financial package/profile actuals; production metrics compared only afterwards",
+  "companies": {
+    "ADBE": {
+      "source": "docs/audit/m7_3_6_1_regression_ADBE.json",
+      "manual": {
+        "revenue": 26642.0,
+        "operating_margin": 0.35387733653629605,
+        "net_income": 7284.0,
+        "diluted_shares": 427.0,
+        "financial_debt": 6210.0,
+        "cash_and_equivalents": 5431.0,
+        "capex": 179.0,
+        "free_cash_flow": 10627.0,
+        "revenue_cagr": 0.11345692232398652,
+        "fcf_margin": 0.39888146535545377,
+        "rule_of_40": 0.5123383876794403,
+        "market_cap": 89371.1,
+        "ev_simple": 90150.1,
+        "rpo_revenue_ratio": 0.8452818857443135
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 26642.0,
+          "production": 26642.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.35387733653629605,
+          "production": 0.35387733653629605,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 7284.0,
+          "production": 7284.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 427.0,
+          "production": 427.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 6210.0,
+          "production": 6210.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 5431.0,
+          "production": 5431.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 179.0,
+          "production": 179.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 10627.0,
+          "production": 10627.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "industry_kpi": {
+        "rpo_revenue_ratio": 0.8452818857443135,
+        "rule_of_40_manual": 0.5123383876794403,
+        "production_rule_of_40": 0.5123383876794403,
+        "note": "industry KPI availability depends on primary disclosures; no values invented"
+      }
+    },
+    "MSFT": {
+      "source": ".cache/reports/research/msft.json",
+      "manual": {
+        "revenue": 346445.0,
+        "operating_margin": 0.4710444659325434,
+        "net_income": 142631.0,
+        "diluted_shares": 7453.0,
+        "financial_debt": 40294.0,
+        "cash_and_equivalents": 20935.0,
+        "capex": 115948.0,
+        "free_cash_flow": 66987.0,
+        "revenue_cagr": 0.17801896173674736,
+        "fcf_margin": 0.19335536665271544,
+        "rule_of_40": 0.3713743283894628,
+        "market_cap": 3406468.18,
+        "ev_simple": 3425827.18,
+        "rpo_revenue_ratio": null
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 346445.0,
+          "production": 346445.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.4710444659325434,
+          "production": 0.4710444659325434,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 142631.0,
+          "production": 142631.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 7453.0,
+          "production": 7453.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 40294.0,
+          "production": 40294.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 20935.0,
+          "production": 20935.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 115948.0,
+          "production": 115948.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 66987.0,
+          "production": 66987.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "industry_kpi": {
+        "rpo_revenue_ratio": null,
+        "rule_of_40_manual": 0.3713743283894628,
+        "production_rule_of_40": 0.34318767019597796,
+        "note": "industry KPI availability depends on primary disclosures; no values invented"
+      }
+    },
+    "ASML": {
+      "source": "docs/audit/m7_3_6_1_regression_ASML.json",
+      "manual": {
+        "revenue": 42591.9065,
+        "operating_margin": 0.3855168657453734,
+        "net_income": 14538.769699999999,
+        "diluted_shares": 388.9,
+        "financial_debt": 2923.011,
+        "cash_and_equivalents": 13936.364,
+        "capex": 1760.0647999999997,
+        "free_cash_flow": 11898.456699999999,
+        "revenue_cagr": 0.15102798542295992,
+        "fcf_margin": 0.2793595703446616,
+        "rule_of_40": 0.4303875557676215,
+        "market_cap": 522711.89531,
+        "ev_simple": 511698.54231,
+        "rpo_revenue_ratio": 1.1780054973589877
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 42591.9065,
+          "production": 42591.9065,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.3855168657453734,
+          "production": 0.3855168657453734,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 14538.769699999999,
+          "production": 14538.769699999999,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 388.9,
+          "production": 388.9,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 2923.011,
+          "production": 2923.011,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 13936.364,
+          "production": 13936.364,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 1760.0647999999997,
+          "production": 1760.0647999999997,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 11898.456699999999,
+          "production": 11898.456699999999,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "industry_kpi": {
+        "rpo_revenue_ratio": 1.1780054973589877,
+        "rule_of_40_manual": 0.4303875557676215,
+        "production_rule_of_40": null,
+        "note": "industry KPI availability depends on primary disclosures; no values invented"
+      }
+    },
+    "DAL": {
+      "source": ".cache/invest/dev/m736_groupA/dal_quick.json",
+      "manual": {
+        "revenue": 71800.0,
+        "operating_margin": 0.07362116991643454,
+        "net_income": 3289.0,
+        "diluted_shares": 654.0,
+        "financial_debt": 13308.0,
+        "cash_and_equivalents": 4310.0,
+        "capex": 4499.0,
+        "free_cash_flow": 3501.0,
+        "revenue_cagr": 0.027938210052351975,
+        "fcf_margin": 0.048760445682451255,
+        "rule_of_40": 0.07669865573480322,
+        "market_cap": 53399.100997924805,
+        "ev_simple": 62397.100997924805,
+        "rpo_revenue_ratio": null
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 71800.0,
+          "production": 71800.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.07362116991643454,
+          "production": 0.07362116991643454,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 3289.0,
+          "production": 3289.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 654.0,
+          "production": 654.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 13308.0,
+          "production": 13308.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 4310.0,
+          "production": 4310.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 4499.0,
+          "production": 4499.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "free_cash_flow": {
+          "manual": 3501.0,
+          "production": 3501.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "industry_kpi": {
+        "rpo_revenue_ratio": null,
+        "rule_of_40_manual": 0.07669865573480322,
+        "production_rule_of_40": null,
+        "note": "industry KPI availability depends on primary disclosures; no values invented"
+      }
+    },
+    "JPM": {
+      "source": ".cache/invest/dev/m736_groupA/jpm_quick.json",
+      "manual": {
+        "revenue": 182447.0,
+        "operating_margin": 0.5085696119969086,
+        "net_income": 57048.0,
+        "diluted_shares": 2781.5,
+        "financial_debt": 499982.0,
+        "cash_and_equivalents": 343338.0,
+        "capex": 0.0,
+        "free_cash_flow": -147782.0,
+        "revenue_cagr": 0.027565363905646123,
+        "fcf_margin": -0.8099996163269333,
+        "rule_of_40": -0.7824342524212872,
+        "market_cap": 856396.0349999999,
+        "ev_simple": 1013040.0349999999,
+        "rpo_revenue_ratio": null
+      },
+      "production_comparison": {
+        "revenue": {
+          "manual": 182447.0,
+          "production": 182447.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "operating_margin": {
+          "manual": 0.5085696119969086,
+          "production": 0.5085696119969086,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "net_income": {
+          "manual": 57048.0,
+          "production": 57048.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "diluted_shares": {
+          "manual": 2781.5,
+          "production": 2781.5,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "financial_debt": {
+          "manual": 499982.0,
+          "production": 499982.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "cash_and_equivalents": {
+          "manual": 343338.0,
+          "production": 343338.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        },
+        "capex": {
+          "manual": 0.0,
+          "production": 0.0,
+          "absolute_difference": 0.0,
+          "relative_difference": null
+        },
+        "free_cash_flow": {
+          "manual": -147782.0,
+          "production": -147782.0,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0
+        }
+      },
+      "industry_kpi": {
+        "rpo_revenue_ratio": null,
+        "rule_of_40_manual": -0.7824342524212872,
+        "production_rule_of_40": null,
+        "note": "industry KPI availability depends on primary disclosures; no values invented"
+      }
+    }
+  },
+  "enterprise_value_verification": {
+    "company": "ADBE",
+    "manual_formula": "market_cap + total_debt - cash_and_equivalents",
+    "manual_market_cap": 89371.1,
+    "manual_debt": 6210.0,
+    "manual_cash": 5431.0,
+    "manual_ev": 90150.1,
+    "production_ev": 90150.1,
+    "difference": 0.0,
+    "note": "frozen profile market_cap used; no minority/preferred/non-operating investments in ADBE simple bridge"
+  },
+  "relative_valuation_verification": {
+    "company": "ADBE",
+    "method": "ev_ebit",
+    "peer_median_multiple": 31.989619295108028,
+    "subject_ebit": 9428.0,
+    "implied_ev": 301598.1307142785,
+    "manual_equity_bridge": 300819.1307142785,
+    "manual_value_per_share": 704.4944513214953,
+    "production_value_per_share": 704.4944513214953,
+    "difference": 0.0,
+    "formula": "median(peer EV/EBIT) x subject EBIT; equity = implied EV - debt + cash; per share / diluted shares"
+  },
+  "beta_verification": {
+    "ADBE": {
+      "manual_own_beta_from_market": 1.4133092360997197,
+      "production_own_beta": 1.4133092360997197,
+      "manual_peer_median_beta": 0.8266351179360012,
+      "production_peer_median_beta": 0.8266351179360012,
+      "difference_own": 0.0,
+      "note": "production may require reliability/business-risk filters; differences are explained by eligible-peer filtering and leverage treatment"
+    },
+    "JPM": {
+      "manual_own_beta_from_market": 0.952976514262247,
+      "production_own_beta": 0.952976514262247,
+      "manual_peer_median_beta": 0.4540696951056721,
+      "production_peer_median_beta": 0.4540696951056721,
+      "difference_own": 0.0,
+      "note": "production may require reliability/business-risk filters; differences are explained by eligible-peer filtering and leverage treatment"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": "m7_5_4a_portfolio_coverage_v1",
+  "execution_mode": "lightweight offline coverage measurement on existing 47-issuer research-eligible portfolio; no full analyses or AI; private NAV amounts and issuer-level rows excluded",
+  "issuer_rows_in_report": 47,
+  "issuer_documents_loaded": 44,
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "external_calls": 0,
+  "runtime_seconds": 9.07,
+  "coverage": {
+    "economic_profiles": {
+      "issuer_count": 44,
+      "issuer_denominator": 44,
+      "issuer_pct": 100.0,
+      "nav_weight_pct": 94.54
+    },
+    "peer_relationships": {
+      "issuer_count": 10,
+      "issuer_denominator": 44,
+      "issuer_pct": 22.73,
+      "nav_weight_pct": 46.26
+    },
+    "financial_comparison_coverage": {
+      "issuer_count": 10,
+      "issuer_denominator": 44,
+      "issuer_pct": 22.73,
+      "nav_weight_pct": 46.26
+    },
+    "relative_valuation_eligibility": {
+      "issuer_count": 9,
+      "issuer_denominator": 44,
+      "issuer_pct": 20.45,
+      "nav_weight_pct": 42.16
+    },
+    "peer_beta_coverage": {
+      "issuer_count": 10,
+      "issuer_denominator": 44,
+      "issuer_pct": 22.73,
+      "nav_weight_pct": 46.26
+    },
+    "operating_forecast_challenges": {
+      "issuer_count": 0,
+      "issuer_denominator": 44,
+      "issuer_pct": 0.0,
+      "nav_weight_pct": 0.0
+    }
+  },
+  "root_cause_issuer_counts": {
+    "covered": 9,
+    "no_cached_peer_candidates_or_profiles": 34,
+    "insufficient_qualified_peers_or_missing_price_financials": 1
+  },
+  "notes": [
+    "Counts are limited to issuers with an existing loaded analysis document; no new research was claimed.",
+    "NAV weights are aggregate percentages only; private NAV amounts and issuer-level portfolio data are not included."
+  ]
+}
