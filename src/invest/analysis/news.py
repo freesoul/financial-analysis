@@ -49,6 +49,7 @@ import urllib.parse
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 
+from ..data.http import OfflineViolation
 from ..errors import ValidationError
 from .classification import is_boilerplate_or_cover
 
@@ -785,7 +786,10 @@ _EVENT_CATEGORIES = (
     ),
     (
         "asset_disposal",
-        re.compile(r"\bdivest\w*|\basset\s+sale\b|\bsale\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|division|property|properties|plant|facility)\b|\b(?:disposal|sale)\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|property|plant|facility)\b", re.IGNORECASE),
+        re.compile(
+            r"\bdivest\w*|\basset\s+sale\b|\bsale\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|division|property|properties|plant|facility)\b|\b(?:disposal|sale)\s+of\s+(?:a\s+|the\s+)?(?:business|subsidiary|assets|operations|property|plant|facility)\b",
+            re.IGNORECASE,
+        ),
         ["portfolio / asset sale proceeds and earnings deconsolidation channel"],
         ["assets", "cash", "revenue", "operating_income"],
         ["purchase agreement disclosure", "closing and gain/loss disclosure in next filing"],
@@ -1143,7 +1147,14 @@ def _validate_primary_record(record: dict, event: dict, *, terms: dict, as_of: d
     entity_tokens = set(terms["tokens"]) | {ticker.lower() for ticker in terms["tickers"]}
     event_title = str((event.get("what_when") or {}).get("what") or "")
     if event_title and not _same_subject(_title_tokens(record["title"], entity_tokens), _title_tokens(event_title, entity_tokens)):
-        return "rejected", "subject_mismatch"
+        # A generic primary-document title (e.g. an earnings exhibit) may not share the
+        # headline wording, so body support counts: at least two salient lead tokens must
+        # appear in the document text itself. One shared word or a title-only overlap with
+        # an unrelated body still fails subject validation.
+        lead_tokens = _title_tokens(event_title, entity_tokens)
+        record_tokens = set(_norm_text(record["text"]).split())
+        if len(lead_tokens & record_tokens) < 2:
+            return "rejected", "subject_mismatch"
     event_day = _as_date((event.get("what_when") or {}).get("when"))
     if event_day is not None and abs((record["published"] - event_day).days) > 7:
         return "rejected", "timing_mismatch_beyond_primary_evidence_window"
@@ -1229,11 +1240,7 @@ def _apply_primary_evidence(event: dict, primary_records: list[dict], *, terms: 
     what_when["freshness"] = freshness
     updated["what_when"] = what_when
     _verification_status = (
-        "verified_primary"
-        if accepted_primary and verdict == "verified_event"
-        else "corroborated_accessible"
-        if verdict in {"verified_event", "single_source"}
-        else "conflicting_primary_evidence"
+        "verified_primary" if accepted_primary and verdict == "verified_event" else "corroborated_accessible" if verdict in {"verified_event", "single_source"} else "conflicting_primary_evidence"
     )
     updated["verification"] = {
         "status": _verification_status,
@@ -1588,18 +1595,22 @@ def acquire_news_verification(*, event: dict, executor, catalog: dict, as_of, re
     terms = _identity_terms({"name": updated.get("entity_matched"), "company_id": updated.get("company_id")})
     if "enrichment" not in updated and records:
         title_text = str((updated.get("what_when") or {}).get("what") or "")
-        pseudo = [
-            {
-                "title": title_text,
-                "text": title_text,
-                "published": None,
-                "publisher": "",
-                "url": "",
-                "evidence_id": "",
-                "conflict_marker": False,
-                "explicit": {},
-            }
-        ] if title_text else []
+        pseudo = (
+            [
+                {
+                    "title": title_text,
+                    "text": title_text,
+                    "published": None,
+                    "publisher": "",
+                    "url": "",
+                    "evidence_id": "",
+                    "conflict_marker": False,
+                    "explicit": {},
+                }
+            ]
+            if title_text
+            else []
+        )
         updated["enrichment"] = _enrichment(pseudo, verdict=verdict, relevance=str(updated.get("relevance") or "contextual"), terms=terms) if pseudo else {}
         updated["enrichment"].pop("_rank", None)
     if records:
@@ -1617,13 +1628,600 @@ def acquire_news_verification(*, event: dict, executor, catalog: dict, as_of, re
     return {"event": updated, "verdict": verdict, "sources": annotated, "requests": len(requests), "error": error}
 
 
+# ---------------------------------------------------------------------------
+# Public API: bounded material-lead follow-up (Milestone 7.5.5 WP1.3)
+# ---------------------------------------------------------------------------
+
+FOLLOWUP_OUTCOME_STATUSES = (
+    "lead_identified",
+    "verification_attempted",
+    "primary_evidence_retrieved",
+    "independent_corroboration_obtained",
+    "material_development_confirmed",
+    "claim_contradicted",
+    "access_restricted",
+    "insufficient_evidence",
+)
+
+FOLLOWUP_FAILURE_REASONS = (
+    "genuinely_unavailable",
+    "accessible_but_not_acquired",
+    "publisher_access_limitation",
+    "missing_source_routing",
+    "entity_or_relevance_classification_failure",
+    "insufficient_economic_applicability_evidence",
+)
+
+_PRIMARY_SOURCE_IDS = frozenset({"sec_edgar", "issuer_ir", "issuer_press_release", "federal_register", "federal_reserve", "ecb", "eia", "ecb_releases"})
+_PRIMARY_SOURCE_PUBLISHERS = {
+    "sec_edgar": "SEC EDGAR",
+    "issuer_ir": "Official issuer investor relations",
+    "issuer_press_release": "Official issuer investor relations",
+    "federal_register": "Federal Register",
+}
+
+
+def _lead_view(lead: dict) -> dict:
+    lead = lead if isinstance(lead, dict) else {}
+    what_when = lead.get("what_when") if isinstance(lead.get("what_when"), dict) else {}
+    enrichment = lead.get("enrichment") if isinstance(lead.get("enrichment"), dict) else {}
+    materiality = lead.get("materiality") if isinstance(lead.get("materiality"), dict) else {}
+    title = str(what_when.get("what") or lead.get("title") or lead.get("headline") or "")
+    event_key = str(lead.get("event_key") or lead.get("canonical_event_id") or lead.get("event_id") or lead.get("case_id") or lead.get("item_id") or "")
+    return {
+        "event_key": event_key,
+        "title": title,
+        "published": what_when.get("when") or lead.get("published_at") or lead.get("published") or lead.get("announcement_date"),
+        "verdict": str(lead.get("verdict") or ""),
+        "relevance": str(lead.get("relevance") or ""),
+        "materiality_classification": str(lead.get("materiality_classification") or materiality.get("classification") or enrichment.get("materiality_classification") or ""),
+        "materiality_level": str(lead.get("materiality_level") or materiality.get("level") or (enrichment.get("estimated_materiality") or {}).get("level") or ""),
+        "sources": [dict(source) for source in (lead.get("sources") or []) if isinstance(source, dict)],
+    }
+
+
+def _lead_is_material(view: dict) -> bool:
+    if view["relevance"] == "material":
+        return True
+    if view["materiality_classification"] in {"potential_important_lead", "verified_material_event"}:
+        return True
+    if view["materiality_level"] in {"high", "medium"}:
+        return True
+    return bool(_MATERIAL_EVENT_RE.search(view["title"]))
+
+
+def _prepare_candidate(raw: dict) -> dict:
+    candidate = copy.deepcopy(raw) if isinstance(raw, dict) else {}
+    source_id = str(candidate.get("source_id") or "")
+    if not (candidate.get("publisher") or candidate.get("source")) and source_id in _PRIMARY_SOURCE_PUBLISHERS:
+        candidate["publisher"] = _PRIMARY_SOURCE_PUBLISHERS[source_id]
+    return candidate
+
+
+def _candidate_tier(record: dict, source_id: str, domains: set[str]) -> str:
+    if source_id in _PRIMARY_SOURCE_IDS:
+        return "primary"
+    return _source_tier(record.get("publisher") or "", record.get("url") or "", domains)
+
+
+def _verified_issuer_ir_url(url: str, terms: dict) -> bool:
+    """An issuer-IR URL counts as verified only when it demonstrably belongs to the issuer."""
+    host = _host(url)
+    if not host or host in _DISCOVERY_DOMAINS or any(_host_is(host, domain) for domain in _DISCOVERY_DOMAINS):
+        return False
+    if terms.get("domains") and any(_host_is(host, domain) for domain in terms["domains"]):
+        return True
+    if host.startswith(("ir.", "investor.", "investors.")):
+        return True
+    return any(len(token) >= 4 and token in host for token in terms.get("tokens") or [])
+
+
+def follow_up_material_lead(
+    *,
+    lead: dict,
+    identity: dict,
+    as_of,
+    primary_evidence: list[dict] | None = None,
+    corroborating_evidence: list[dict] | None = None,
+    executor=None,
+    http=None,
+    cik: str | int | None = None,
+    issuer_ir_url: str | None = None,
+    catalog: dict | None = None,
+    remaining_budget: dict | None = None,
+    max_attempts: int = 3,
+    offline: bool = False,
+) -> dict:
+    """Bounded targeted follow-up for one assessed discovery-only material lead (WP1.3).
+
+    Attempts, within ``max_attempts`` routes, to recover substantive primary evidence through
+    supplied/cached evidence, the existing SEC/IR acquisition helper (via ``http``), or one
+    bounded injected-executor request. A headline is never promoted on its own: only a
+    retrieved, accessible, issuer-validated primary document dated at or before ``as_of``
+    (entity + subject/body + timing + primary tier) can reach ``material_development_confirmed``.
+    An accessible denial from validated evidence yields ``claim_contradicted``. Missing
+    evidence stays ``insufficient_evidence``/``access_restricted`` with explicit failure
+    reasons; it is never confirmed.
+
+    Offline behaviour: this function performs no network I/O itself and never constructs a
+    live client. When ``offline`` is true callers pass cached evidence or a cache-backed
+    ``http``/executor; an ``OfflineViolation`` raised by such a client is recorded per route
+    as ``offline_cache_miss``/``accessible_but_not_acquired`` instead of being retried live.
+
+    The outcome ladder distinguishes every status in ``FOLLOWUP_OUTCOME_STATUSES``; the result
+    is deterministic and idempotent for identical inputs (inputs are never mutated).
+    """
+    lead_copy = copy.deepcopy(lead) if isinstance(lead, dict) else {}
+    view = _lead_view(lead_copy)
+    as_of_day = _as_of_date(as_of)
+    terms = _identity_terms(identity or {})
+    terms["company_id"] = (identity or {}).get("company_id") or lead_copy.get("company_id")
+    budget = max(0, min(int(max_attempts or 0), 6))
+    attempts: list[dict] = []
+    supporting_primary: list[dict] = []
+    corroborating: list[dict] = []
+    contradicting: list[dict] = []
+    rejection_reasons: list[str] = []
+    publisher_blocked = False
+    offline_miss = False
+    operational_primary_search = False
+    lead_source_keys = {(str(source.get("publisher") or "").lower(), _canonical_url(str(source.get("url") or ""))) for source in view["sources"]}
+    validation_event = lead_copy if isinstance(lead_copy.get("what_when"), dict) else {"what_when": {"what": view["title"], "when": view["published"]}}
+
+    def _record_attempt(route: str, raw: dict, record: dict, level: str, reason: str) -> None:
+        attempt = {
+            "route": route,
+            "status": "accepted_primary" if level == "primary" else "accepted_corroborating" if level == "corroborating" else "rejected",
+            "reason": reason,
+            "evidence_id": record.get("evidence_id") or raw.get("evidence_id") or raw.get("document_id") or raw.get("item_id") or None,
+            "url": record.get("url") or raw.get("url") or raw.get("canonical_url") or None,
+            "publisher": record.get("publisher") or raw.get("publisher") or None,
+            "source_id": raw.get("source_id") or None,
+            "source_tier": _candidate_tier(record, str(raw.get("source_id") or ""), set(terms.get("domains") or [])),
+            "published": record["published"].isoformat() if record.get("published") else None,
+        }
+        key = (attempt["route"], attempt["evidence_id"], attempt["url"], attempt["status"], attempt["reason"])
+        if key not in {(row.get("route"), row.get("evidence_id"), row.get("url"), row.get("status"), row.get("reason")) for row in attempts}:
+            attempts.append(attempt)
+
+    def _validate_candidates(raw_rows: list[dict], route: str, *, fetched: bool = False) -> None:
+        for index, raw in enumerate(raw_rows or []):
+            if not isinstance(raw, dict):
+                continue
+            prepared = _prepare_candidate(raw)
+            record = _normalize_record(prepared, index, fetched=fetched)
+            # Supplied cached/acquired evidence is accessible only when explicitly marked
+            # accessible (or fetched); a bare headline copy never qualifies.
+            if route == "supplied_evidence_pool" and str(prepared.get("source_id") or "") not in _PRIMARY_SOURCE_IDS:
+                explicit = prepared.get("accessible")
+                if explicit is None:
+                    record["accessible"] = False
+            level, reason = _validate_primary_record(record, validation_event, terms=terms, as_of=as_of_day)
+            tier = _candidate_tier(record, str(prepared.get("source_id") or ""), set(terms.get("domains") or []))
+            if level in {"primary", "corroborating"} and tier == "primary":
+                level = "primary"
+            elif level == "primary":
+                level = "corroborating"
+            _record_attempt(route, prepared, record, level, reason)
+            if level == "rejected":
+                rejection_reasons.append(reason)
+                continue
+            summary = {
+                "evidence_id": record["evidence_id"] or prepared.get("document_id") or prepared.get("item_id") or None,
+                "url": record["url"] or None,
+                "publisher": record["publisher"] or record["provider"] or None,
+                "published": record["published"].isoformat() if record["published"] else None,
+                "source_id": prepared.get("source_id") or None,
+                "source_tier": tier,
+            }
+            is_denial = bool(record["conflict_marker"] or _DENIAL_RE.search(record["text"]))
+            if is_denial:
+                contradicting.append({**summary, "denial": True})
+            elif level == "primary":
+                supporting_primary.append(summary)
+            else:
+                key = (str(summary["publisher"] or "").lower(), _canonical_url(str(summary["url"] or "")))
+                if key not in lead_source_keys:
+                    corroborating.append(summary)
+
+    def _spend_route() -> bool:
+        nonlocal budget
+        if budget <= 0:
+            return False
+        budget -= 1
+        return True
+
+    pool_rows = [row for row in (primary_evidence or []) if isinstance(row, dict)]
+    corr_rows = [row for row in (corroborating_evidence or []) if isinstance(row, dict)]
+    if (pool_rows or corr_rows) and _spend_route():
+        _validate_candidates(pool_rows, "supplied_evidence_pool")
+        _validate_candidates(corr_rows, "supplied_corroborating_pool")
+
+    primary_routes_configured = bool(http is not None or executor is not None or cik or issuer_ir_url)
+    if http is not None and budget > 0:
+        budget -= 1
+        if budget >= 0:  # bounded SEC/IR acquisition step (one route spend)
+            try:
+                from .event_sources import acquire_primary_evidence_candidates
+
+                ir_url = issuer_ir_url
+                if ir_url and not _verified_issuer_ir_url(ir_url, terms):
+                    attempts.append(
+                        {
+                            "route": "issuer_ir",
+                            "status": "rejected",
+                            "reason": "issuer_ir_url_not_verified_for_issuer",
+                            "url": ir_url,
+                            "evidence_id": None,
+                            "publisher": None,
+                            "source_id": "issuer_ir",
+                            "source_tier": "unknown",
+                            "published": None,
+                        }
+                    )
+                    rejection_reasons.append("issuer_ir_url_not_verified_for_issuer")
+                    ir_url = None
+                outcome = acquire_primary_evidence_candidates(http=http, cik=cik, issuer_ir_url=ir_url, as_of=as_of_day.isoformat(), max_filings=10, max_excerpts=3)
+                for route_row in outcome.get("routes") or []:
+                    status = str(route_row.get("status") or "")
+                    if status == "offline_cache_miss":
+                        offline_miss = True
+                    if status in {"access_restricted", "missing_entitlement", "discontinued_endpoint"}:
+                        publisher_blocked = publisher_blocked or status != "discontinued_endpoint"
+                    if status in {"operational", "operational_with_limitations", "insufficient_coverage"} and int(route_row.get("http_successes") or 0) > 0:
+                        operational_primary_search = True
+                    attempts.append(
+                        {
+                            "route": str(route_row.get("route") or "primary_route"),
+                            "status": status or "unknown",
+                            "reason": str(route_row.get("error") or status or "primary_route_completed"),
+                            "evidence_id": None,
+                            "url": route_row.get("url"),
+                            "publisher": None,
+                            "source_id": route_row.get("source_id"),
+                            "source_tier": "primary",
+                            "published": None,
+                            "http_attempts": route_row.get("http_attempts"),
+                            "http_successes": route_row.get("http_successes"),
+                            "item_count": route_row.get("item_count"),
+                        }
+                    )
+                _validate_candidates(list(outcome.get("items") or []), "primary_route")
+            except OfflineViolation as exc:
+                offline_miss = True
+                attempts.append(
+                    {
+                        "route": "primary_route",
+                        "status": "offline_cache_miss",
+                        "reason": f"OfflineViolation: {str(exc)[:160]}",
+                        "evidence_id": None,
+                        "url": None,
+                        "publisher": None,
+                        "source_id": None,
+                        "source_tier": "primary",
+                        "published": None,
+                    }
+                )
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                attempts.append(
+                    {
+                        "route": "primary_route",
+                        "status": "temporary_provider_failure",
+                        "reason": f"{type(exc).__name__}: {str(exc)[:160]}",
+                        "evidence_id": None,
+                        "url": None,
+                        "publisher": None,
+                        "source_id": None,
+                        "source_tier": "primary",
+                        "published": None,
+                    }
+                )
+
+    if executor is not None and budget > 0:
+        budget -= 1
+        company_id = _catalog_company_id(lead_copy, catalog) or terms.get("company_id")
+        candidate_urls = sorted({str(source.get("url")) for source in view["sources"] if source.get("url")})[:3]
+        requests = [
+            {
+                "request_id": f"news_followup_{view['event_key'] or 'lead'}",
+                "source_route": "public_news_rss",
+                "company_id": company_id,
+                "query_terms": _query_terms(view["title"]),
+                "source_urls": candidate_urls,
+                "max_items": 4,
+                "reason": "Bounded follow-up for a potentially material discovery-only lead: recover accessible primary or independent evidence.",
+                "expected_evidence": "accessible primary document or independent reporting confirming or denying the lead",
+            }
+        ]
+        try:
+            response = executor.execute(requests, catalog or {}, as_of=_as_of_datetime(as_of), company_id=company_id)
+            error = None
+            if isinstance(response, dict):
+                error = response.get("error")
+                if not error:
+                    for entry in response.get("ledger") or []:
+                        if isinstance(entry, dict) and entry.get("status") in {"error", "denied", "unavailable", "access_restricted", "missing_entitlement"}:
+                            error = str(entry.get("error") or entry.get("reason") or entry["status"])
+                            publisher_blocked = publisher_blocked or entry["status"] in {"denied", "access_restricted", "missing_entitlement"}
+                            break
+                rows = [] if error else [row for row in response.get("evidence") or [] if isinstance(row, dict)]
+                operational_primary_search = operational_primary_search or not error
+                attempts.append(
+                    {
+                        "route": "executor",
+                        "status": "operational" if not error else "access_restricted",
+                        "reason": str(error or "executor_completed"),
+                        "evidence_id": None,
+                        "url": None,
+                        "publisher": None,
+                        "source_id": None,
+                        "source_tier": "unknown",
+                        "published": None,
+                        "item_count": len(rows),
+                    }
+                )
+                _validate_candidates(rows, "executor", fetched=True)
+            else:
+                attempts.append(
+                    {
+                        "route": "executor",
+                        "status": "temporary_provider_failure",
+                        "reason": f"executor_returned_{type(response).__name__}",
+                        "evidence_id": None,
+                        "url": None,
+                        "publisher": None,
+                        "source_id": None,
+                        "source_tier": "unknown",
+                        "published": None,
+                    }
+                )
+        except OfflineViolation as exc:
+            offline_miss = True
+            attempts.append(
+                {
+                    "route": "executor",
+                    "status": "offline_cache_miss",
+                    "reason": f"OfflineViolation: {str(exc)[:160]}",
+                    "evidence_id": None,
+                    "url": None,
+                    "publisher": None,
+                    "source_id": None,
+                    "source_tier": "unknown",
+                    "published": None,
+                }
+            )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            attempts.append(
+                {
+                    "route": "executor",
+                    "status": "temporary_provider_failure",
+                    "reason": f"{type(exc).__name__}: {str(exc)[:160]}",
+                    "evidence_id": None,
+                    "url": None,
+                    "publisher": None,
+                    "source_id": None,
+                    "source_tier": "unknown",
+                    "published": None,
+                }
+            )
+
+    # Deduplicate accepted evidence by identity while preserving deterministic order.
+    def _dedup(rows: list[dict]) -> list[dict]:
+        seen: set[tuple[str, str]] = set()
+        out: list[dict] = []
+        for row in rows:
+            key = (str(row.get("evidence_id") or ""), _canonical_url(str(row.get("url") or "")))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(row)
+        return out
+
+    supporting_primary = _dedup(supporting_primary)
+    corroborating = _dedup(corroborating)
+    contradicting = _dedup(contradicting)
+    material_lead = _lead_is_material(view)
+    contradictory_primary = any(row.get("source_tier") == "primary" for row in contradicting)
+    if supporting_primary and material_lead:
+        outcome_status = "material_development_confirmed"
+        failure_reasons: list[str] = []
+    elif contradicting and not supporting_primary:
+        outcome_status = "claim_contradicted"
+        failure_reasons = []
+    elif supporting_primary:
+        outcome_status = "primary_evidence_retrieved"
+        failure_reasons = ["insufficient_economic_applicability_evidence"]
+    elif corroborating:
+        outcome_status = "independent_corroboration_obtained"
+        failure_reasons = ["insufficient_economic_applicability_evidence"]
+    elif publisher_blocked or offline_miss:
+        outcome_status = "access_restricted"
+        failure_reasons = []
+    else:
+        outcome_status = "insufficient_evidence"
+        failure_reasons = []
+
+    if outcome_status in {"access_restricted", "insufficient_evidence"}:
+        if publisher_blocked:
+            failure_reasons.append("publisher_access_limitation")
+        if offline_miss:
+            failure_reasons.append("accessible_but_not_acquired")
+        if not primary_routes_configured and not supporting_primary:
+            failure_reasons.append("missing_source_routing")
+            if not any(row.get("source_tier") == "primary" for row in supporting_primary + corroborating) and rejection_reasons:
+                failure_reasons.append("accessible_but_not_acquired")
+        if operational_primary_search and not supporting_primary and not corroborating and not rejection_reasons:
+            failure_reasons.append("genuinely_unavailable")
+        if any(reason in rejection_reasons for reason in ("issuer_ownership_not_validated_entity_mismatch", "subject_mismatch", "timing_mismatch_beyond_primary_evidence_window")):
+            failure_reasons.append("entity_or_relevance_classification_failure")
+        if not failure_reasons:
+            failure_reasons.append("accessible_but_not_acquired" if rejection_reasons else "missing_source_routing")
+        failure_reasons = [reason for reason in FOLLOWUP_FAILURE_REASONS if reason in failure_reasons]
+
+    access_restricted_attained = outcome_status == "access_restricted" or publisher_blocked or offline_miss
+    insufficient_attained = outcome_status in {"insufficient_evidence", "access_restricted"} or (
+        outcome_status == "primary_evidence_retrieved" and "insufficient_economic_applicability_evidence" in failure_reasons
+    )
+    ladder = {
+        "lead_identified": bool(view["event_key"] or view["title"]),
+        "verification_attempted": bool(attempts),
+        "primary_evidence_retrieved": bool(supporting_primary),
+        "independent_corroboration_obtained": bool(corroborating),
+        "material_development_confirmed": outcome_status == "material_development_confirmed",
+        "claim_contradicted": outcome_status == "claim_contradicted",
+        "access_restricted": bool(access_restricted_attained),
+        "insufficient_evidence": bool(insufficient_attained),
+    }
+    statuses_attained = [status for status in FOLLOWUP_OUTCOME_STATUSES if ladder[status]]
+
+    upgraded_event = None
+    if supporting_primary and isinstance(lead_copy.get("what_when"), dict):
+        raw_primary = [row for row in (primary_evidence or []) if isinstance(row, dict)]
+        raw_primary.extend(row for row in (corroborating_evidence or []) if isinstance(row, dict))
+        primary_urls = {_canonical_url(str(row.get("url") or "")) for row in supporting_primary}
+        selected = [row for row in raw_primary if _canonical_url(str(_prepare_candidate(row).get("url") or _prepare_candidate(row).get("source_url") or "")) in primary_urls]
+        if selected:
+            upgraded_event, _upgrade_attempts = _apply_primary_evidence(lead_copy, selected, terms=terms, as_of=as_of_day)
+
+    evidence_ids = sorted({str(row["evidence_id"]) for row in [*supporting_primary, *corroborating, *contradicting] if row.get("evidence_id")})
+    followup_id = "NEWS_FOLLOWUP_" + hashlib.sha256(f"{view['event_key']}|{as_of_day.isoformat()}|{','.join(evidence_ids)}|{outcome_status}".encode()).hexdigest()[:12]
+    reasons: list[str] = []
+    if supporting_primary:
+        reasons.append("validated_accessible_primary_evidence_at_or_before_as_of")
+    if contradicting and not supporting_primary:
+        reasons.append("validated_accessible_evidence_denies_the_lead")
+    if outcome_status == "insufficient_evidence":
+        reasons.append("no_validated_primary_evidence_retrieved; headline_not_promoted")
+    return {
+        "schema": "m7_5_5_material_lead_followup_v1",
+        "followup_id": followup_id,
+        "lead_event_key": view["event_key"] or None,
+        "lead_title": view["title"] or None,
+        "lead_verdict": view["verdict"] or None,
+        "lead_material": material_lead,
+        "as_of": as_of_day.isoformat(),
+        "offline": bool(offline),
+        "outcome_status": outcome_status,
+        "statuses_attained": statuses_attained,
+        "ladder": ladder,
+        "failure_reasons": failure_reasons,
+        "primary_failure_reason": failure_reasons[0] if failure_reasons else None,
+        "reasons": reasons,
+        "attempts": attempts,
+        "evidence_ids": evidence_ids,
+        "primary_evidence": supporting_primary,
+        "corroborating_evidence": corroborating,
+        "contradicting_evidence": contradicting,
+        "contradictory_primary_evidence_found": bool(contradictory_primary),
+        "upgraded_event": upgraded_event,
+        "promoted": bool(upgraded_event and str(upgraded_event.get("verdict") or "") == "verified_event"),
+        "numeric_use_allowed": False,
+        "limitations": [
+            "a discovery headline is never promoted without a validated accessible primary document dated at or before as_of",
+            "missing evidence stays insufficient/access-restricted and is never treated as confirmation",
+            "repeated reports of the same underlying announcement are not independent corroboration",
+        ],
+    }
+
+
+def accessible_evidence_pool_from_cases(cases: list[dict]) -> list[dict]:
+    """Return accessible, non-discovery input items from benchmark-style cases (cached pool)."""
+    pool: list[dict] = []
+    for case in cases or []:
+        if not isinstance(case, dict):
+            continue
+        item = case.get("input_item") if isinstance(case.get("input_item"), dict) else case
+        if isinstance(item, dict) and item.get("accessible") and not item.get("discovery_only"):
+            pool.append(copy.deepcopy(item))
+    return pool
+
+
+def reevaluate_material_leads(
+    *,
+    cases: list[dict],
+    evidence_pool: list[dict] | None = None,
+    identities_by_ticker: dict[str, dict] | None = None,
+    as_of,
+    offline: bool = True,
+) -> dict:
+    """Re-evaluate discovery-only material benchmark leads without changing frozen labels.
+
+    Selects cases whose frozen expectation is material but not substantive-supported,
+    rebuilds each lead through the deterministic news assessment, then runs the bounded
+    follow-up against the supplied cached evidence pool. Inputs are never mutated and
+    expected labels are copied verbatim into the result for audit comparison.
+    """
+    identities_by_ticker = identities_by_ticker or {}
+    pool = copy.deepcopy(evidence_pool or [])
+    results: list[dict] = []
+    for case in cases or []:
+        if not isinstance(case, dict):
+            continue
+        expected = case.get("expected") if isinstance(case.get("expected"), dict) else {}
+        is_discovery_material = bool(expected.get("expected_material")) and not bool(expected.get("expected_substantive"))
+        if not is_discovery_material:
+            continue
+        ticker = str(case.get("ticker") or "")
+        identity = dict(identities_by_ticker.get(ticker) or {})
+        if not identity:
+            identity = {"company_id": ticker or None, "ticker": ticker or None, "tickers": [ticker] if ticker else []}
+        item = case.get("input_item") if isinstance(case.get("input_item"), dict) else {}
+        assessment = assess_news_evidence(items=[copy.deepcopy(item)], identity=identity, as_of=as_of)
+        lead_events = [event for event in assessment.get("events") or [] if str(event.get("verdict") or "") != "irrelevant"]
+        lead = (
+            lead_events[0]
+            if lead_events
+            else {"event_key": str(case.get("case_id") or ""), "title": str(item.get("title") or ""), "verdict": "discovery_only", "relevance": "material" if is_discovery_material else ""}
+        )
+        followup = follow_up_material_lead(lead=lead, identity=identity, as_of=as_of, primary_evidence=pool, max_attempts=2, offline=offline)
+        results.append(
+            {
+                "case_id": case.get("case_id"),
+                "ticker": ticker or None,
+                "duplicate_group": case.get("duplicate_group"),
+                "expected_material": bool(expected.get("expected_material")),
+                "expected_substantive": bool(expected.get("expected_substantive")),
+                "expected_event_kind": expected.get("expected_event_kind"),
+                "outcome_status": followup["outcome_status"],
+                "statuses_attained": followup["statuses_attained"],
+                "failure_reasons": followup["failure_reasons"],
+                "primary_failure_reason": followup["primary_failure_reason"],
+                "evidence_ids": followup["evidence_ids"],
+                "primary_evidence": followup["primary_evidence"],
+                "attempt_count": len(followup["attempts"]),
+                "followup_id": followup["followup_id"],
+            }
+        )
+    summary: dict[str, int] = {}
+    for row in results:
+        summary[row["outcome_status"]] = summary.get(row["outcome_status"], 0) + 1
+    return {
+        "schema": "m7_5_5_material_lead_reevaluation_v1",
+        "as_of": _as_of_date(as_of).isoformat(),
+        "offline": bool(offline),
+        "benchmark_labels_unchanged": True,
+        "case_count": len(results),
+        "summary_by_outcome": summary,
+        "cases": results,
+        "limitations": [
+            "frozen benchmark labels are copied verbatim and never modified by follow-up",
+            "offline reevaluation uses only the supplied cached evidence pool; absence of a cached primary document is reported, not fabricated",
+        ],
+    }
+
+
 __all__ = [
+    "FOLLOWUP_FAILURE_REASONS",
+    "FOLLOWUP_OUTCOME_STATUSES",
     "NEWS_VERDICTS",
     "SOURCE_TIERS",
+    "accessible_evidence_pool_from_cases",
     "acquire_news_verification",
     "assess_events_with_evidence",
     "assess_news_evidence",
     "deduplicate_events",
     "filter_material_events",
+    "follow_up_material_lead",
     "rank_material_events",
+    "reevaluate_material_leads",
 ]

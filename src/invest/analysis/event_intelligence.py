@@ -269,6 +269,21 @@ def _tokens(text: str) -> set[str]:
     return tokens
 
 
+_FACTOR_ID_SEGMENTS = frozenset({"annual", "capex", "change", "cycle", "demand", "global", "pct", "percent", "price", "quarterly", "standard"})
+
+
+def _is_canonical_factor_id(value: object) -> bool:
+    """True for dotted/snake-case canonical factor identifiers, never for a named counterparty."""
+    text = str(value or "").strip()
+    if not text:
+        return False
+    dotted = text.split(".")
+    if len(dotted) >= 3 and all(re.fullmatch(r"[a-z0-9_]+", part) for part in dotted):
+        return True
+    parts = text.lower().split("_")
+    return len(parts) >= 4 and " " not in text and any(part in _FACTOR_ID_SEGMENTS for part in parts)
+
+
 def _strings(value: object) -> list[str]:
     if isinstance(value, str):
         return [value] if value.strip() else []
@@ -409,7 +424,11 @@ def _company_context_from_document(document: dict) -> dict:
         ).strip()
         if not label:
             continue
-        dep_type = str(row.get("type") or row.get("relationship_type") or row.get("direction") or row.get("financial_line") or "").lower()
+        # Relationship classification must come from an explicit relationship field. A
+        # financial_line such as "revenue" describes the affected statement line, not a
+        # customer relationship, and must never relabel a dependency factor as a customer.
+        relation_type = str(row.get("type") or row.get("relationship_type") or "").lower()
+        dep_type = relation_type or str(row.get("direction") or row.get("financial_line") or "").lower()
         detail = {
             "edge_id": row.get("edge_id") or row.get("dependency_id"),
             "cause_id": row.get("cause_id"),
@@ -422,9 +441,12 @@ def _company_context_from_document(document: dict) -> dict:
             "evidence_ids": row.get("evidence_ids"),
         }
         dependency_details.append(detail)
-        if "customer" in dep_type or "revenue" in dep_type:
+        explicit_customer = row.get("customer_name") or row.get("customer")
+        if isinstance(explicit_customer, str) and explicit_customer.strip() and not _is_canonical_factor_id(explicit_customer):
+            customers.append(explicit_customer.strip())
+        elif "customer" in relation_type and not _is_canonical_factor_id(label):
             customers.append(label)
-        elif "supplier" in dep_type or "input" in dep_type:
+        elif ("supplier" in relation_type or relation_type == "input") and not _is_canonical_factor_id(label):
             suppliers.append(label)
         elif "commodity" in dep_type or any(word in label.lower() for word in ("oil", "crude", "gas", "fuel", "copper", "steel", "lithium", "nickel", "brent")):
             commodity_deps.append(label)

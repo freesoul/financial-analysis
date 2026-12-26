@@ -26,6 +26,11 @@ Responsibilities
 * :func:`management_quality_from_ledger` — high/medium/low/unknown execution-quality rating.
 * :func:`summary_for_research` — structured ``management_guidance_and_accuracy`` block with
   guidance-vs-model comparison counts.
+* Disclosed 52/53-week fiscal calendars (:mod:`invest.analysis.fiscal_calendar`) are attached as
+  ``fiscal_calendar`` metadata when the evidence/disclosures state them. Reported guidance is
+  preserved unchanged; a comparable 52-week growth (reported revenue minus the *disclosed*
+  extra-week contribution, over the reported base) is shown alongside it and never replaces it
+  or alters credibility/comparison classification.
 
 Credibility mapping (deterministic, never fabricated)
 -----------------------------------------------------
@@ -42,11 +47,19 @@ from __future__ import annotations
 
 import re
 from calendar import monthrange
+from copy import deepcopy
 from datetime import date
 
 from ..redflags.ledger import accounting_basis_compatible, evaluate_commitments, normalise_accounting_basis
 from ..redflags.promise_ledger import acquire_guidance_evidence, build_ledger_inputs
 from .evidence_scope import subject_evidence
+from .fiscal_calendar import (
+    calendar_for_period,
+    dedupe_fiscal_calendars,
+    extract_fiscal_calendars_from_records,
+    history_calendar_metadata,
+    reported_and_comparable_growth,
+)
 
 MIN_EVALUATED_FOR_CREDIBILITY = 3
 MIN_EVALUATED_FOR_QUALITY = 3
@@ -205,9 +218,24 @@ def build_structured_guidance(
     )
     accuracy = _historical_accuracy(ledger, flattened)
     credibility = _credibility(accuracy)
-    forward = _nearest_forward_by_metric(flattened, as_of=as_of, fiscal_year_end_month=fiscal_year_end_month)
     history_latest = _history_latest_period_end(analysis)
     effective_currency = _effective_currency(analysis, currency, raw)
+    fiscal_calendars, history_fiscal_calendars = _fiscal_calendars_from_analysis(
+        analysis,
+        disclosures=disclosures,
+        raw_commitments=raw,
+        as_of=as_of,
+        subject_id=subject_id,
+        commitments_supplied=commitments is not None,
+    )
+    fiscal_calendar, fiscal_calendar_growth = _attach_fiscal_calendars(
+        flattened,
+        fiscal_calendars,
+        analysis,
+        fiscal_year_end_month=fiscal_year_end_month,
+        currency=effective_currency,
+    )
+    forward = _nearest_forward_by_metric(flattened, as_of=as_of, fiscal_year_end_month=fiscal_year_end_month)
 
     limitations = [str(item) for item in built.get("limitations") or [] if item]
     if not flattened:
@@ -239,12 +267,30 @@ def build_structured_guidance(
         limitations.append(f"{len(fx_neutral)} FX-neutral/constant-currency commitment(s) are retained as observations but excluded from the reconciled hit rate and reported-basis anchors")
     if flattened and not effective_currency:
         limitations.append("guidance currency is unknown; currency-sensitive comparisons are withheld")
+    if fiscal_calendar:
+        label = fiscal_calendar.get("fiscal_year_label") or "the disclosed fiscal year"
+        weeks = fiscal_calendar.get("weeks")
+        if weeks == 53:
+            extra = fiscal_calendar.get("extra_week_revenue_m")
+            quarter = fiscal_calendar.get("additional_week_quarter")
+            amount_text = f" (~{extra:g}m {fiscal_calendar.get('currency') or ''})".strip() if isinstance(extra, (int, float)) else ""
+            quarter_text = f" in {quarter}" if quarter else ""
+            limitations.append(
+                f"{label} is disclosed as a 53-week fiscal year (additional week{quarter_text}{amount_text}); "
+                "reported guidance is preserved unchanged and any comparable 52-week growth is shown alongside it, "
+                "not substituted for the reported figure or used to alter credibility"
+            )
+        elif weeks == 52:
+            limitations.append(f"{label} is disclosed as a 52-week fiscal year; reported guidance needs no extra-week normalization for that period")
 
     return {
         "available": bool(flattened),
         "commitments": flattened,
         "observations": flattened,
         "by_metric": forward,
+        "fiscal_calendar": fiscal_calendar,
+        "fiscal_calendars": fiscal_calendars,
+        "fiscal_calendar_growth": fiscal_calendar_growth,
         "historical_accuracy": accuracy,
         "credibility": credibility,
         "comparability": {"agree": [], "differ": [], "incomparable": []},
@@ -262,6 +308,10 @@ def build_structured_guidance(
             "history_latest_period_end": history_latest,
             "forecast_start_year": (int(history_latest[:4]) + 1) if history_latest else None,
             "fiscal_year_end_month": fiscal_year_end_month,
+            "fiscal_calendar": _fiscal_calendar_summary(fiscal_calendar),
+            "fiscal_calendars": [_fiscal_calendar_summary(item) for item in fiscal_calendars],
+            "history_fiscal_calendars": history_fiscal_calendars,
+            "history_fiscal_calendar_basis": "trailing history calendar metadata is preserved separately; reported history is never relabelled as a 52-week basis",
             "credibility_mapping": "laplace_smoothed_hit_rate=(hits+1)/(evaluated+2) when evaluated>=3; None below the minimum",
         },
     }
@@ -570,8 +620,9 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str, fiscal_ye
         metric = f"{metric}#{segment}" if segment else metric
         if metric not in selected or ordinal < selected[metric][0]:
             selected[metric] = (ordinal, commitment)
-    return {
-        metric: {
+    forward: dict[str, dict] = {}
+    for metric, (_ordinal, commitment) in sorted(selected.items()):
+        row = {
             "segment": commitment.get("segment"),
             "commitment_id": commitment.get("commitment_id"),
             "period": commitment.get("period"),
@@ -586,8 +637,15 @@ def _nearest_forward_by_metric(commitments: list[dict], *, as_of: str, fiscal_ye
             "directional": bool(commitment.get("directional") or commitment.get("bound")),
             "evidence_ids": list(commitment.get("source_evidence_ids") or []),
         }
-        for metric, (_ordinal, commitment) in sorted(selected.items())
-    }
+        # Reported-basis forward figures above stay untouched; a disclosed fiscal
+        # calendar and its comparable 52-week growth ride alongside when present.
+        if commitment.get("fiscal_calendar"):
+            row["fiscal_calendar"] = deepcopy(commitment["fiscal_calendar"])
+        for key in ("reported_fiscal_period_growth", "comparable_52_week_growth", "fiscal_calendar_growth"):
+            if commitment.get(key) is not None:
+                row[key] = deepcopy(commitment[key])
+        forward[metric] = row
+    return forward
 
 
 # --- guidance vs forecast comparison --------------------------------------------------------
@@ -641,6 +699,12 @@ def compare_guidance_to_forecast(
     cutoff = _iso_date((guidance.get("provenance") or {}).get("as_of"))
     forward = _forward_commitments(commitments, cutoff=cutoff, fiscal_year_end_month=fiscal_year_end_month)
     base_year = start_year or (guidance.get("provenance") or {}).get("forecast_start_year") or _earliest_forward_year(forward)
+    # Disclosed fiscal calendars ride along informationally: the agree/differ
+    # classification below always compares the *reported* guidance figure with
+    # the reported model; the comparable 52-week growth never reclassifies.
+    embedded = [item.get("fiscal_calendar") for item in commitments if isinstance(item.get("fiscal_calendar"), dict)]
+    fiscal_calendars = dedupe_fiscal_calendars([*(guidance.get("fiscal_calendars") or []), guidance.get("fiscal_calendar"), *embedded])
+    fiscal_calendar = guidance.get("fiscal_calendar") if isinstance(guidance.get("fiscal_calendar"), dict) else (fiscal_calendars[0] if fiscal_calendars else None)
 
     rows = []
     for commitment in forward:
@@ -655,6 +719,7 @@ def compare_guidance_to_forecast(
                 assumptions_by_metric=assumptions_by_metric,
                 forecast_rows=forecast_rows,
                 rate_tolerance=rate_tolerance,
+                fiscal_calendars=fiscal_calendars,
             )
         )
 
@@ -679,9 +744,17 @@ def compare_guidance_to_forecast(
         limitations.append(f"{summary['incomparable'] - basis_mismatches} guidance commitment(s) could not be compared (period, currency, unsupported metric or missing model value)")
     if summary["differ"]:
         limitations.append(f"{summary['differ']} material guidance-vs-model difference(s) surfaced; each requires an explicit departure mechanism or adversarial review")
+    calendar_rows = [row for row in rows if isinstance(row.get("fiscal_calendar"), dict) and row["fiscal_calendar"].get("weeks") == 53]
+    if calendar_rows:
+        limitations.append(
+            "reported-basis comparison is unchanged for disclosed 53-week fiscal year(s); comparable 52-week growth (where shown on a row) "
+            "is informational alongside the reported figure and does not alter the agree/differ/incomparable classification"
+        )
     return {
         "rows": rows,
         "summary": summary,
+        "fiscal_calendar": deepcopy(fiscal_calendar) if fiscal_calendar else None,
+        "fiscal_calendars": deepcopy(fiscal_calendars),
         "comparability": {
             "agree": [row for row in rows if row["status"] == "agree"],
             "differ": [row for row in rows if row["status"] == "differ"],
@@ -734,10 +807,11 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
     assumptions_by_metric: dict,
     forecast_rows: list[dict],
     rate_tolerance: float,
+    fiscal_calendars: list[dict] | None = None,
 ) -> dict:
     metric = commitment.get("metric")
     period = commitment.get("period")
-    row = _comparison_row(commitment)
+    row = _comparison_row(commitment, fiscal_calendars=fiscal_calendars)
     if commitment.get("abandoned"):
         return _incomparable(row, "guidance was withdrawn/abandoned and cannot be compared with the forecast")
     if str(commitment.get("basis") or "").strip().lower() in {"fx_neutral", "constant_currency"}:
@@ -807,8 +881,9 @@ def _compare_commitment(  # pylint: disable=too-many-arguments
     return row
 
 
-def _comparison_row(commitment: dict) -> dict:
-    return {
+def _comparison_row(commitment: dict, *, fiscal_calendars: list[dict] | None = None) -> dict:
+    calendar = commitment.get("fiscal_calendar") if isinstance(commitment.get("fiscal_calendar"), dict) else calendar_for_period(fiscal_calendars or [], commitment.get("period"))
+    row = {
         "commitment_id": commitment.get("commitment_id"),
         "metric": commitment.get("metric"),
         "period": commitment.get("period"),
@@ -832,7 +907,14 @@ def _comparison_row(commitment: dict) -> dict:
         "resolution": None,
         "limitations": [],
         "evidence_ids": list(commitment.get("source_evidence_ids") or []),
+        # Disclosed fiscal calendar + comparable growth ride alongside the
+        # reported figure; they never change status/deviation above.
+        "fiscal_calendar": deepcopy(calendar) if calendar else None,
+        "reported_fiscal_period_growth": commitment.get("reported_fiscal_period_growth"),
+        "comparable_52_week_growth": commitment.get("comparable_52_week_growth"),
+        "fiscal_calendar_growth": deepcopy(commitment.get("fiscal_calendar_growth")) if isinstance(commitment.get("fiscal_calendar_growth"), dict) else None,
     }
+    return row
 
 
 def _incomparable(row: dict, reason: str, *, model_metric: str | None = None, year_index: int | None = None) -> dict:
@@ -1085,12 +1167,24 @@ def summary_for_research(guidance: dict, *, comparison: dict | None = None) -> d
     evidence_ids = sorted({evidence_id for item in commitments for evidence_id in item.get("source_evidence_ids") or []})
     forward = guidance.get("by_metric") or {}
     limitations = [str(item) for item in guidance.get("limitations") or [] if item]
+    fiscal_calendars = guidance.get("fiscal_calendars") or ([guidance["fiscal_calendar"]] if isinstance(guidance.get("fiscal_calendar"), dict) else [])
+    fiscal_calendar_growth = guidance.get("fiscal_calendar_growth")
+    if fiscal_calendar_growth is None:
+        for item in commitments:
+            if isinstance(item.get("fiscal_calendar_growth"), dict):
+                fiscal_calendar_growth = item["fiscal_calendar_growth"]
+                break
+    history_fiscal = (guidance.get("provenance") or {}).get("history_fiscal_calendars") or []
     return {
         "available": bool(guidance.get("available")),
         "guidance_evidence_count": len(evidence_ids),
         "guidance_evidence_ids": evidence_ids[:12],
         "structured_commitment_count": len(commitments),
         "structured_commitments": commitments,
+        "fiscal_calendar": deepcopy(guidance.get("fiscal_calendar")),
+        "fiscal_calendars": deepcopy(fiscal_calendars),
+        "fiscal_calendar_growth": deepcopy(fiscal_calendar_growth),
+        "history_fiscal_calendars": deepcopy(history_fiscal),
         "forward_guidance": [{"metric": metric, **row} for metric, row in sorted(forward.items())],
         "historical_accuracy": guidance.get("historical_accuracy") or {},
         "credibility": guidance.get("credibility"),
@@ -1197,6 +1291,260 @@ def _month_end(year: int, month: int) -> date:
 
 def _dedupe(items: list[str]) -> list[str]:
     return list(dict.fromkeys(item for item in items if item))
+
+
+# --- disclosed fiscal-calendar integration (reported figures never rewritten) -----------------
+
+
+def _fiscal_calendar_summary(calendar: dict | None) -> dict | None:
+    if not isinstance(calendar, dict):
+        return None
+    keys = (
+        "fiscal_year",
+        "fiscal_year_label",
+        "period",
+        "weeks",
+        "is_53_week_year",
+        "additional_week_quarter",
+        "extra_week_revenue",
+        "extra_week_revenue_m",
+        "extra_week_revenue_currency",
+        "currency",
+        "extra_week_revenue_approximate",
+        "extra_week_revenue_scope",
+        "evidence_quote",
+        "source_evidence_id",
+        "source_url",
+        "limitations",
+    )
+    return {key: deepcopy(calendar.get(key)) for key in keys if calendar.get(key) is not None}
+
+
+def _resolve_subject_for_calendar(analysis: dict | None, explicit: str | None) -> str | None:
+    if explicit:
+        return str(explicit).strip().lower() or None
+    if not isinstance(analysis, dict):
+        return None
+    package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else {}
+    inputs = package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {}
+    identity = analysis.get("identity") if isinstance(analysis.get("identity"), dict) else {}
+    for candidate in (inputs.get("company_id"), identity.get("company_id"), identity.get("ticker"), analysis.get("ticker")):
+        value = str(candidate).strip().lower() if candidate else ""
+        if value and value != "unknown":
+            return value
+    return None
+
+
+def _record_after_cutoff(record, cutoff: date | None) -> bool:
+    if cutoff is None or not isinstance(record, dict):
+        return False
+    candidates = [record.get(key) for key in ("published_at", "available_at", "published", "filed", "filing_date", "date")]
+    metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
+    candidates.extend(metadata.get(key) for key in ("published_at", "available_at", "published", "filed", "filing_date"))
+    for candidate in candidates:
+        parsed = _iso_date(candidate)
+        if parsed is not None:
+            return parsed > cutoff
+    return False
+
+
+def _calendar_source_records(analysis, disclosures, raw_commitments, *, as_of: str, subject_id: str | None, commitments_supplied: bool) -> list[dict]:
+    records: list = []
+    if disclosures is not None:
+        records.extend(item for item in disclosures if isinstance(item, (dict, str)))
+    if (commitments_supplied or disclosures is None) and isinstance(analysis, dict):
+        records.extend(item for item in analysis.get("evidence") or [] if isinstance(item, (dict, str)))
+    subject = _resolve_subject_for_calendar(analysis if isinstance(analysis, dict) else {}, subject_id)
+    for commitment in raw_commitments or []:
+        if not isinstance(commitment, dict):
+            continue
+        if isinstance(commitment.get("fiscal_calendar"), dict):
+            records.append({"fiscal_calendar": deepcopy(commitment["fiscal_calendar"])})
+        for evidence in commitment.get("evidence") or []:
+            if isinstance(evidence, dict) and (evidence.get("quote") or evidence.get("text")):
+                records.append(
+                    {
+                        "text": evidence.get("quote") or evidence.get("text"),
+                        "evidence_id": evidence.get("evidence_id"),
+                        "source_url": evidence.get("source_url") or evidence.get("url"),
+                        "locator": evidence.get("locator"),
+                        "published_at": evidence.get("published_at") or commitment.get("published"),
+                        # Supplied commitments are already subject-owned upstream; carry the
+                        # resolved subject so the ownership filter below does not drop them.
+                        "company_id": evidence.get("company_id") or subject,
+                    }
+                )
+        if commitment.get("source_excerpt"):
+            records.append({"text": commitment["source_excerpt"], "company_id": subject})
+    cutoff = _iso_date(as_of)
+    records = [record for record in records if not _record_after_cutoff(record, cutoff)]
+    dict_records = [{"text": record, "company_id": subject} if isinstance(record, str) else record for record in records]
+    if subject and dict_records:
+        owned = subject_evidence(dict_records, subject_id=subject)
+        if owned:
+            return owned
+        # Explicit subject: ownership is strict (mirrors the ledger boundary). Without an
+        # explicit subject, records lacking ownership metadata fall back to the unfiltered
+        # set rather than silently losing a disclosed calendar.
+        return [] if subject_id is not None else dict_records
+    return dict_records
+
+
+def _analysis_history_rows(analysis: dict | None) -> list[dict]:
+    if not isinstance(analysis, dict):
+        return []
+    package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else {}
+    inputs = package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {}
+    for candidate in (inputs.get("history"), package.get("history"), analysis.get("history")):
+        if isinstance(candidate, list):
+            return [row for row in candidate if isinstance(row, dict)]
+    return []
+
+
+def _preexisting_calendars(analysis: dict | None, history_meta: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    if isinstance(analysis, dict):
+        package = analysis.get("financial_package") if isinstance(analysis.get("financial_package"), dict) else {}
+        containers = [
+            analysis,
+            package,
+            package.get("company_inputs") if isinstance(package.get("company_inputs"), dict) else {},
+            package.get("financial_data_quality") if isinstance(package.get("financial_data_quality"), dict) else {},
+        ]
+        for container in containers:
+            if isinstance(container.get("fiscal_calendar"), dict):
+                out.append(deepcopy(container["fiscal_calendar"]))
+            if isinstance(container.get("fiscal_calendars"), list):
+                out.extend(deepcopy(item) for item in container["fiscal_calendars"] if isinstance(item, dict))
+    for entry in history_meta:
+        if isinstance(entry.get("fiscal_calendar"), dict):
+            out.append(deepcopy(entry["fiscal_calendar"]))
+    return out
+
+
+def _fiscal_calendars_from_analysis(analysis, *, disclosures, raw_commitments, as_of: str, subject_id: str | None, commitments_supplied: bool) -> tuple[list[dict], list[dict]]:
+    history_rows = _analysis_history_rows(analysis)
+    history_meta = history_calendar_metadata(history_rows)
+    records = _calendar_source_records(
+        analysis,
+        disclosures,
+        raw_commitments,
+        as_of=as_of,
+        subject_id=subject_id,
+        commitments_supplied=commitments_supplied,
+    )
+    extracted = extract_fiscal_calendars_from_records(records)
+    calendars = dedupe_fiscal_calendars([*extracted, *_preexisting_calendars(analysis, history_meta)])
+    return calendars, history_meta
+
+
+def _history_base_revenue(analysis: dict | None, calendar: dict, fiscal_year_end_month: int | None) -> tuple[float | None, dict | None, str | None]:
+    rows = _analysis_history_rows(analysis)
+    if not rows or not isinstance(calendar, dict):
+        return None, None, None
+    cal_year = calendar.get("fiscal_year")
+    if cal_year is None and calendar.get("fiscal_year_label"):
+        match = re.search(r"(\d{4})", str(calendar["fiscal_year_label"]))
+        cal_year = int(match.group(1)) if match else None
+
+    def row_label(row: dict) -> str | None:
+        if row.get("fiscal_year_label"):
+            return str(row["fiscal_year_label"])
+        if isinstance(row.get("fiscal_calendar"), dict) and row["fiscal_calendar"].get("fiscal_year_label"):
+            return str(row["fiscal_calendar"]["fiscal_year_label"])
+        return _fiscal_year_label_for_date(row.get("period_end"), fiscal_year_end_month=fiscal_year_end_month) or (f"FY{str(row.get('period_end') or '')[:4]}" if row.get("period_end") else None)
+
+    def row_revenue(row: dict) -> float | None:
+        metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
+        for value in (metrics.get("revenue"), row.get("revenue"), row.get("revenue_m")):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return float(value)
+        return None
+
+    labelled = [(row_label(row), row_revenue(row), row) for row in rows]
+    labelled = [item for item in labelled if item[1] is not None]
+    if not labelled:
+        return None, None, None
+    chosen: tuple[str | None, float, dict] | None = None
+    if cal_year is not None:
+        target = f"FY{cal_year - 1}"
+        chosen = next((item for item in labelled if item[0] == target), None)
+        if chosen is None:
+            earlier = [item for item in labelled if item[0] and re.fullmatch(r"FY\d{4}", item[0]) and int(item[0][2:]) < cal_year]
+            chosen = max(earlier, key=lambda item: item[0]) if earlier else None
+    if chosen is None:
+        chosen = max(labelled, key=lambda item: str(item[2].get("period_end") or ""))
+    label, revenue, row = chosen
+    base_calendar = None
+    for entry in history_calendar_metadata([row]):
+        if isinstance(entry.get("fiscal_calendar"), dict):
+            base_calendar = entry["fiscal_calendar"]
+            break
+    return revenue, base_calendar, label
+
+
+def _attach_fiscal_calendars(
+    flattened: list[dict],
+    calendars: list[dict],
+    analysis: dict | None,
+    *,
+    fiscal_year_end_month: int | None,
+    currency: str | None,
+) -> tuple[dict | None, dict | None]:
+    """Attach disclosed calendars + comparable growth to commitments; reported values untouched."""
+    primary: dict | None = None
+    if calendars:
+        for item in flattened:
+            if item.get("metric") == "revenue":
+                primary = calendar_for_period(calendars, item.get("period"))
+                if primary:
+                    break
+        if primary is None:
+            for item in flattened:
+                primary = calendar_for_period(calendars, item.get("period"))
+                if primary:
+                    break
+        if primary is None:
+            primary = next((cal for cal in calendars if cal.get("weeks") == 53), calendars[0])
+    growth_block: dict | None = None
+    for item in flattened:
+        calendar = item.get("fiscal_calendar") if isinstance(item.get("fiscal_calendar"), dict) else calendar_for_period(calendars, item.get("period"))
+        if not calendar:
+            continue
+        item["fiscal_calendar"] = deepcopy(calendar)
+        if item.get("metric") == "revenue" and item.get("midpoint") is not None:
+            base_revenue, base_calendar, base_label = _history_base_revenue(analysis, calendar, fiscal_year_end_month)
+            if base_revenue is not None:
+                growth = reported_and_comparable_growth(
+                    base_revenue,
+                    float(item["midpoint"]),
+                    calendar,
+                    base_calendar=base_calendar,
+                    currency=currency or calendar.get("currency"),
+                    period_label=item.get("period"),
+                    base_period_label=base_label,
+                )
+                item["reported_fiscal_period_growth"] = growth["reported_growth"]
+                item["comparable_52_week_growth"] = growth["comparable_52_week_growth"]
+                item["fiscal_calendar_growth"] = deepcopy(growth)
+                if growth_block is None or (primary is not None and item.get("period") == primary.get("fiscal_year_label")):
+                    block = deepcopy(growth)
+                    block.update(
+                        {
+                            "metric": item.get("metric"),
+                            "commitment_id": item.get("commitment_id"),
+                            "guidance_low_reported": item.get("low"),
+                            "guidance_high_reported": item.get("high"),
+                            "guidance_midpoint_reported": item.get("midpoint"),
+                            "note": "guidance_midpoint_reported/period_revenue are the unchanged reported figures; comparable_52_week_growth strips only the disclosed extra-week amount from the reported numerator",
+                        }
+                    )
+                    growth_block = block
+        elif item.get("metric") == "revenue_growth":
+            item["fiscal_calendar_note"] = (
+                "growth-rate guidance is on the reported basis for a disclosed 52/53-week fiscal year; a comparable 52-week level growth is not derived from a growth-rate target without level revenue"
+            )
+    return (deepcopy(primary) if primary else None), growth_block
 
 
 __all__ = [

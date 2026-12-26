@@ -11,6 +11,8 @@ from __future__ import annotations
 import copy
 import json
 
+from ..dependencies.model import MODEL_PERIOD_BASIS, PERIOD_BASIS_PERIODS_PER_YEAR, normalize_period_basis
+from ..errors import ValidationError
 from ..valuation.forecasting import build_fcff_forecast
 from ..valuation.general import consolidated_fcff_dcf
 from ..valuation.methods import (
@@ -87,6 +89,140 @@ def _edge_factor_unit(edge: dict) -> str:
     if "usd_per_mmbtu" in cause:
         return "USD_per_mmbtu"
     return ""
+
+
+def _basis_token(value: object) -> str | None:
+    """Return a short explicit basis token, ignoring legacy free-text notes."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        for key in ("period_basis", "model_period_basis", "source_period_basis", "basis", "period_type", "type"):
+            token = _basis_token(value.get(key))
+            if token is not None:
+                return token
+        return None
+    text = str(value).strip()
+    if not text or len(text) > 40 or len(text.split()) > 3:
+        return None
+    return text
+
+
+def _resolve_explicit_basis(candidates: list[tuple[object, str]]) -> tuple[str | None, str | None, str | None]:
+    """Resolve ``(canonical_basis, source, unsupported_token)`` from explicit candidates.
+
+    Only explicitly supplied, supported bases (annual/quarterly/semi-annual/
+    monthly) are honoured.  An explicitly supplied but unsupported basis is
+    reported via the third element so the caller can refuse rather than guess.
+    """
+    for value, source in candidates:
+        token = _basis_token(value)
+        if token is None:
+            continue
+        try:
+            return normalize_period_basis(token), source, None
+        except ValidationError:
+            return None, source, token
+    return None, None, None
+
+
+def _disclosed_row_basis(row: dict) -> tuple[str, str, str | None]:
+    """Period basis of a disclosed-sensitivity row (annual by parser contract)."""
+    applicability = row.get("period_applicability") if isinstance(row.get("period_applicability"), dict) else {}
+    basis, source, unsupported = _resolve_explicit_basis(
+        [
+            (row.get("period_basis"), "disclosed_row_period_basis"),
+            (row.get("period_type"), "disclosed_row_period_type"),
+            (applicability.get("supported_period_type"), "disclosed_row_supported_period_type"),
+        ]
+    )
+    if unsupported is not None:
+        return "", source or "", unsupported
+    if basis is None:
+        # ``parse_disclosed_sensitivities`` only emits annual sensitivities
+        # ("annual ... effect"), so annual is the disclosed-row schema
+        # contract for legacy rows that predate the explicit field.
+        return "annual", "disclosed_sensitivity_schema_annual_default", None
+    return basis, source or "", None
+
+
+def _edge_period_bases(edge: dict) -> tuple[str, str | None, str, str | None]:
+    """Explicit period bases of a native edge: ``(basis, source_basis, basis_source, unsupported)``."""
+    audit = edge.get("calculation_audit") if isinstance(edge.get("calculation_audit"), dict) else {}
+    audit_info = audit.get("period_basis_info") if isinstance(audit.get("period_basis_info"), dict) else {}
+    sensitivity = edge.get("sensitivity") if isinstance(edge.get("sensitivity"), dict) else {}
+    period = edge.get("period") if isinstance(edge.get("period"), dict) else {}
+    basis, source, unsupported = _resolve_explicit_basis(
+        [
+            (edge.get("period_basis"), "edge_period_basis"),
+            (sensitivity.get("period_basis"), "edge_sensitivity_period_basis"),
+            (audit_info.get("period_basis") or audit_info.get("model_period_basis"), "edge_calculation_audit_period_basis_info"),
+            (audit.get("period_basis"), "edge_calculation_audit_period_basis"),
+            (period.get("model_period_basis"), "edge_period_model_period_basis"),
+        ]
+    )
+    if unsupported is not None:
+        return "", None, source or "", unsupported
+    if basis is None:
+        # Native edges are computed for the quarterly model graph; the
+        # model-period basis is their schema contract (recorded explicitly
+        # as the source so the assumption is never hidden).  This is a
+        # schema default, never a magnitude heuristic.
+        basis, source = MODEL_PERIOD_BASIS, "model_period_schema_default_quarterly"
+    disclosed = audit.get("disclosed_sensitivity") if isinstance(audit.get("disclosed_sensitivity"), dict) else {}
+    source_basis, _src, source_unsupported = _resolve_explicit_basis(
+        [
+            (edge.get("source_period_basis"), "edge_source_period_basis"),
+            (audit_info.get("source_period_basis") or audit_info.get("source_basis"), "edge_calculation_audit_source_period_basis"),
+            (audit.get("source_period_basis"), "edge_calculation_audit_source_period_basis"),
+            (disclosed.get("source_period_basis") or disclosed.get("period_basis") or disclosed.get("period_type"), "edge_disclosed_sensitivity_source_period_basis"),
+            (period.get("source_period_basis") or period.get("period_type"), "edge_period_source_period_basis"),
+        ]
+    )
+    if source_unsupported is not None:
+        return basis, None, source or "", source_unsupported
+    return basis, source_basis, source or "", None
+
+
+_MONTHS_PER_BASIS_PERIOD = {"annual": 12.0, "quarterly": 3.0, "semi-annual": 6.0, "monthly": 1.0}
+
+
+def _period_applicability(
+    *,
+    supported_duration_months: float | None,
+    supported_period_type: str | None = None,
+    supported_period_year: object = None,
+    lag_months: float = 0.0,
+    duration_months: object = None,
+    horizon_years: int = 5,
+) -> dict:
+    """Classify whether a timed application stays within the supported period.
+
+    ``extrapolation_beyond_supported_period`` is True when the scenario's
+    lag+duration (or the full forecast horizon when no duration is given)
+    extends past the period the sensitivity was disclosed/estimated for.
+    The application is labelled, never silently presented as permanent.
+    """
+    duration = _as_float(duration_months)
+    end_month = (max(0.0, float(lag_months)) + duration) if duration is not None else float(horizon_years) * 12.0
+    supported = float(supported_duration_months) if supported_duration_months is not None else None
+    extrapolation_months = max(0.0, end_month - supported) if supported is not None else 0.0
+    beyond = supported is not None and extrapolation_months > 0
+    return {
+        "period_applicability": "extrapolation_beyond_supported_period" if beyond else "within_supported_period" if supported is not None else "not_specified_by_source",
+        "extrapolation_beyond_supported_period": bool(beyond),
+        "supported_period_type": supported_period_type,
+        "supported_period_year": supported_period_year,
+        "supported_duration_months": supported,
+        "application_end_month": end_month,
+        "extrapolation_months": extrapolation_months,
+        "note": (
+            "Sensitivity is supported only for the disclosed period; applying it beyond that period is extrapolation, not disclosed permanent validity."
+            if beyond
+            else "Timed application stays within the supported period of the sensitivity."
+            if supported is not None
+            else "Source does not specify a supported period; duration is a scenario assumption."
+        ),
+    }
 
 
 def _match_benchmark(row: dict, commodity: str | None) -> bool:
@@ -170,9 +306,30 @@ def activate_company_dependencies(
             if "million_usd_per_usd" not in filing_unit.lower() and "usd_m" not in filing_unit.lower():
                 refused.append({"benchmark": row.get("benchmark"), "reason": f"unsupported_sensitivity_units:{filing_unit}"})
                 continue
-            # Annual recurring effect before lag/duration; filed sensitivities are annual for the stated period.
-            annual_effect = delta * sensitivity
+            # Annual recurring effect before lag/duration, annualised with the
+            # row's explicit period basis (annual x1, quarterly x4, ...).
+            disclosed_basis, disclosed_basis_source, disclosed_unsupported = _disclosed_row_basis(row)
+            if disclosed_unsupported is not None:
+                refused.append({"benchmark": row.get("benchmark"), "reason": f"unsupported_period_basis:{disclosed_unsupported}", "period_basis_source": disclosed_basis_source})
+                continue
+            annualization_factor = PERIOD_BASIS_PERIODS_PER_YEAR[disclosed_basis]
+            annual_sensitivity = sensitivity * annualization_factor
+            annual_effect = delta * annual_sensitivity
             path = _timed_path(annual_effect, horizon=horizon, lag_months=float(shock.get("lag_months") or 0.0), duration_months=shock.get("duration_months"), scenario=scenario_name)
+            row_applicability = row.get("period_applicability") if isinstance(row.get("period_applicability"), dict) else {}
+            supported_months = _as_float(row.get("supported_duration_months"))
+            if supported_months is None:
+                supported_months = _as_float(row_applicability.get("supported_duration_months"))
+            if supported_months is None:
+                supported_months = _MONTHS_PER_BASIS_PERIOD.get(disclosed_basis)
+            applicability = _period_applicability(
+                supported_duration_months=supported_months,
+                supported_period_type=str(row_applicability.get("supported_period_type") or row.get("supported_period_type") or disclosed_basis),
+                supported_period_year=row.get("period_year") if row.get("period_year") is not None else row_applicability.get("supported_period_year"),
+                lag_months=float(shock.get("lag_months") or 0.0),
+                duration_months=shock.get("duration_months"),
+                horizon_years=horizon,
+            )
             after_tax = tax_basis == "after_tax" or "after_tax" in metric
             line = "after_tax_income" if after_tax else "operating_expense"
             bridge_status = (
@@ -194,6 +351,22 @@ def activate_company_dependencies(
                     "factor_unit": unit or risk_unit,
                     "sensitivity_per_unit_m": sensitivity,
                     "sensitivity_units": filing_unit,
+                    "period_basis": disclosed_basis,
+                    "source_period_basis": disclosed_basis,
+                    "period_basis_source": disclosed_basis_source,
+                    "annualization_factor": annualization_factor,
+                    "annual_sensitivity_per_unit_m": annual_sensitivity,
+                    "period_applicability": applicability["period_applicability"],
+                    "extrapolation_beyond_supported_period": applicability["extrapolation_beyond_supported_period"],
+                    "supported_period": {
+                        "period_type": applicability["supported_period_type"],
+                        "period_year": applicability["supported_period_year"],
+                        "supported_duration_months": applicability["supported_duration_months"],
+                    },
+                    "period_applicability_detail": applicability,
+                    "filing_year": row.get("period_year"),
+                    "period_year": row.get("period_year"),
+                    "sensitivity_currency": (row.get("benchmark_factor_key") or {}).get("currency") if isinstance(row.get("benchmark_factor_key"), dict) else None,
                     "tax_basis": row.get("tax_basis"),
                     "financial_metric": row.get("financial_metric"),
                     "scope": row.get("scope"),
@@ -233,13 +406,48 @@ def activate_company_dependencies(
         if is_brent_edge and not disclosed_brent_present:
             # Quantitative graph edge already captures a validated Brent sensitivity; avoid double counting
             # a disclosed sensitivity for the same economic mechanism.
-            numeric_factor_edges.append(("brent_crude", unit or edge_factor_unit or "USD_per_bbl", edge, base, 1.0))
+            numeric_factor_edges.append(("brent_crude", unit or edge_factor_unit or "USD_per_bbl", edge, base))
         elif is_fuel_edge:
-            numeric_factor_edges.append(("effective_fuel_price", "USD_per_gallon", edge, base, 1.0))
+            numeric_factor_edges.append(("effective_fuel_price", "USD_per_gallon", edge, base))
 
-    for kind, factor_unit, edge, per_period_sensitivity, multiplier in numeric_factor_edges:
+    for kind, factor_unit, edge, per_period_sensitivity in numeric_factor_edges:
         financial_line = str(edge.get("financial_line") or "operating_expense")
         line = "operating_expense" if financial_line in {"operating_expense", "opex", "cogs"} else financial_line
+        # Annualise with the edge's explicit period basis only (annual x1,
+        # quarterly x4, semi-annual x2, monthly x12); never a magnitude guess.
+        edge_basis, edge_source_basis, edge_basis_source, edge_basis_unsupported = _edge_period_bases(edge)
+        if edge_basis_unsupported is not None:
+            refused.append(
+                {
+                    "dependency_id": edge.get("dependency_id") or edge.get("edge_id"),
+                    "reason": f"unsupported_period_basis:{edge_basis_unsupported}",
+                    "period_basis_source": edge_basis_source,
+                }
+            )
+            continue
+        annualization_factor = PERIOD_BASIS_PERIODS_PER_YEAR[edge_basis]
+        annual_sensitivity = per_period_sensitivity * annualization_factor
+        edge_audit = edge.get("calculation_audit") if isinstance(edge.get("calculation_audit"), dict) else {}
+        _disclosed_row = edge_audit.get("disclosed_sensitivity") if isinstance(edge_audit.get("disclosed_sensitivity"), dict) else {}
+        _edge_applicability_src = edge_audit.get("period_applicability") if isinstance(edge_audit.get("period_applicability"), dict) else {}
+        _is_disclosed_edge = (
+            str(edge.get("estimation_method") or "").upper().startswith("A") or "disclosed" in str(edge.get("basis_label") or "").lower() or bool(_disclosed_row) or edge_source_basis == "annual"
+        )
+        _supported_months = _as_float(_edge_applicability_src.get("supported_duration_months")) or _as_float(_disclosed_row.get("supported_duration_months"))
+        if _supported_months is None and _is_disclosed_edge and edge_source_basis == "annual":
+            _supported_months = 12.0
+        _edge_period = edge_audit.get("period") if isinstance(edge_audit.get("period"), dict) else {}
+        edge_applicability = _period_applicability(
+            supported_duration_months=_supported_months if _is_disclosed_edge else None,
+            supported_period_type=str(_edge_applicability_src.get("supported_period_type") or _disclosed_row.get("supported_period_type") or edge_source_basis or edge_basis),
+            supported_period_year=_disclosed_row.get("period_year") or _edge_period.get("year"),
+            lag_months=float(shock.get("lag_months") or 0.0),
+            duration_months=shock.get("duration_months"),
+            horizon_years=horizon,
+        )
+        _filing_year = _disclosed_row.get("period_year") or edge_audit.get("filing_year")
+        _edge_tax_basis = edge.get("tax_basis") or edge_audit.get("tax_basis") or _disclosed_row.get("tax_basis")
+        _edge_scope = edge.get("scope") or edge_audit.get("scope") or _disclosed_row.get("scope")
         if kind == "effective_fuel_price":
             if not jet_bridge:
                 missing_bridges.append(
@@ -253,7 +461,10 @@ def activate_company_dependencies(
                         ),
                         "supported_dependency": {
                             "financial_line": "operating_expense",
-                            "sensitivity_per_usd_per_gallon_m": per_period_sensitivity * 4.0,
+                            "sensitivity_per_usd_per_gallon_m": annual_sensitivity,
+                            "period_basis": edge_basis,
+                            "source_period_basis": edge_source_basis,
+                            "annualization_factor": annualization_factor,
                             "basis": edge.get("mechanism"),
                             "source": edge.get("source"),
                             "evidence_ids": edge.get("supporting_evidence_ids"),
@@ -267,8 +478,9 @@ def activate_company_dependencies(
                 refused.append({"dependency_id": edge.get("dependency_id"), "reason": "jet_fuel_translation_missing_evidence_or_coefficient"})
                 continue
             fuel_delta = delta * beta
-            # Native edge sensitivity is per quarter (annual consumption / 4); sustained annual effect = x4.
-            annual_effect = fuel_delta * per_period_sensitivity * 4.0
+            # Annualise the native per-period sensitivity by its explicit
+            # period basis (quarterly edges: sustained annual effect = x4).
+            annual_effect = fuel_delta * annual_sensitivity
             path = _timed_path(annual_effect, horizon=horizon, lag_months=float(shock.get("lag_months") or 0.0), duration_months=shock.get("duration_months"), scenario=scenario_name)
             _add_adjustment(
                 line,
@@ -282,8 +494,19 @@ def activate_company_dependencies(
                     "brent_delta_usd_per_bbl": delta,
                     "fuel_price_beta_usd_per_gallon_per_usd_per_bbl": beta,
                     "fuel_delta_usd_per_gallon": fuel_delta,
-                    "sensitivity_per_quarter_usd_per_gallon_m": per_period_sensitivity,
-                    "annual_sensitivity_usd_per_gallon_m": per_period_sensitivity * 4.0,
+                    "sensitivity_per_quarter_usd_per_gallon_m": per_period_sensitivity * annualization_factor / 4.0,
+                    "sensitivity_per_period_usd_per_gallon_m": per_period_sensitivity,
+                    "period_basis": edge_basis,
+                    "source_period_basis": edge_source_basis,
+                    "period_basis_source": edge_basis_source,
+                    "annualization_factor": annualization_factor,
+                    "annual_sensitivity_usd_per_gallon_m": annual_sensitivity,
+                    "annual_sensitivity_per_unit_m": annual_sensitivity,
+                    "period_applicability": edge_applicability["period_applicability"],
+                    "extrapolation_beyond_supported_period": edge_applicability["extrapolation_beyond_supported_period"],
+                    "filing_year": _filing_year,
+                    "tax_basis": _edge_tax_basis,
+                    "scope": _edge_scope,
                     "annual_effect_m": annual_effect,
                     "path_m": path,
                     "evidence": jet_bridge.get("evidence_ids"),
@@ -301,14 +524,9 @@ def activate_company_dependencies(
             )
             continue
         if delta is not None:
-            annual_effect = (
-                delta * per_period_sensitivity * multiplier * 4.0
-                if factor_unit.startswith("USD_per_")
-                and per_period_sensitivity < abs(float(edge.get("sensitivity", {}).get("high") or 0.0)) * 2
-                and str(edge.get("factor_unit")) in {"USD_per_bbl", "USD_per_gallon"}
-                and str(edge.get("basis_label") or "") != "disclosed"
-                else delta * per_period_sensitivity
-            )
+            # Explicit period basis only: annual x1, quarterly x4,
+            # semi-annual x2, monthly x12.  No magnitude heuristic.
+            annual_effect = delta * annual_sensitivity
             path = _timed_path(annual_effect, horizon=horizon, lag_months=float(shock.get("lag_months") or 0.0), duration_months=shock.get("duration_months"), scenario=scenario_name)
             _add_adjustment(
                 line,
@@ -320,10 +538,29 @@ def activate_company_dependencies(
                     "dependency_id": edge.get("dependency_id") or edge.get("edge_id"),
                     "mechanism": edge.get("mechanism"),
                     "factor_delta": delta,
+                    "factor_unit": factor_unit,
                     "sensitivity_per_unit_m": per_period_sensitivity,
+                    "sensitivity_per_period_m": per_period_sensitivity,
+                    "period_basis": edge_basis,
+                    "source_period_basis": edge_source_basis,
+                    "period_basis_source": edge_basis_source,
+                    "annualization_factor": annualization_factor,
+                    "annual_sensitivity_per_unit_m": annual_sensitivity,
+                    "period_applicability": edge_applicability["period_applicability"],
+                    "extrapolation_beyond_supported_period": edge_applicability["extrapolation_beyond_supported_period"],
+                    "supported_period": {
+                        "period_type": edge_applicability["supported_period_type"],
+                        "period_year": edge_applicability["supported_period_year"],
+                        "supported_duration_months": edge_applicability["supported_duration_months"],
+                    },
+                    "period_applicability_detail": edge_applicability,
+                    "filing_year": _filing_year,
+                    "tax_basis": _edge_tax_basis,
+                    "scope": _edge_scope,
                     "annual_effect_m": annual_effect,
                     "path_m": path,
                     "evidence_ids": edge.get("supporting_evidence_ids") or [],
+                    "estimation_method": edge.get("estimation_method"),
                     "estimation_methodology": edge.get("estimation_methodology"),
                     "limitations": edge.get("limitations") or [],
                     "company_id": company_id,

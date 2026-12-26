@@ -7,6 +7,100 @@ from dataclasses import dataclass, field
 from ..errors import ValidationError
 from .direction import canonical_direction, direction_components
 
+#: Canonical period bases for a sensitivity's flow period, and how many of
+#: those periods make one year (the annualisation factor used to express a
+#: per-period sensitivity on an annual schedule).
+PERIOD_BASIS_PERIODS_PER_YEAR: dict[str, float] = {
+    "annual": 1.0,
+    "quarterly": 4.0,
+    "semi-annual": 2.0,
+    "monthly": 12.0,
+}
+SUPPORTED_PERIOD_BASES = tuple(PERIOD_BASIS_PERIODS_PER_YEAR)
+#: The model's flow period; a sensitivity computed for the model graph is
+#: expressed per quarter unless an explicit basis says otherwise.
+MODEL_PERIOD_BASIS = "quarterly"
+_PERIOD_BASIS_ALIASES: dict[str, str] = {
+    "annual": "annual",
+    "annually": "annual",
+    "yearly": "annual",
+    "year": "annual",
+    "per_year": "annual",
+    "per-year": "annual",
+    "quarterly": "quarterly",
+    "quarter": "quarterly",
+    "per_quarter": "quarterly",
+    "per-quarter": "quarterly",
+    "qtr": "quarterly",
+    "semi-annual": "semi-annual",
+    "semiannual": "semi-annual",
+    "semi_annual": "semi-annual",
+    "semi annual": "semi-annual",
+    "half-yearly": "semi-annual",
+    "half_yearly": "semi-annual",
+    "half-year": "semi-annual",
+    "per_half_year": "semi-annual",
+    "monthly": "monthly",
+    "month": "monthly",
+    "per_month": "monthly",
+    "per-month": "monthly",
+}
+
+
+def normalize_period_basis(value: object, *, default: str | None = None) -> str | None:
+    """Normalise an explicit period-basis token to its canonical form.
+
+    Supported bases are annual, quarterly, semi-annual and monthly (plus the
+    aliases above).  ``None``/empty returns ``default``; any other non-empty
+    value raises :class:`ValidationError` so an unsupported basis is never
+    silently guessed at.
+    """
+    if value is None:
+        return default
+    if isinstance(value, dict):
+        for key in ("period_basis", "model_period_basis", "basis", "period_type", "type"):
+            if value.get(key) is not None:
+                return normalize_period_basis(value.get(key), default=default)
+        return default
+    text = str(value).strip().lower()
+    if not text:
+        return default
+    canonical = _PERIOD_BASIS_ALIASES.get(text) or _PERIOD_BASIS_ALIASES.get(text.replace(" ", "_"))
+    if canonical is None:
+        raise ValidationError(f"unsupported period_basis: {value!r}; supported period bases are {', '.join(SUPPORTED_PERIOD_BASES)}")
+    return canonical
+
+
+def _period_basis_token(value: object) -> str | None:
+    """Leniently read a canonical basis from a possibly-prose legacy value.
+
+    Legacy calculation audits stored free-text period-basis notes; those are
+    ignored here (they carry no machine-readable basis) while short explicit
+    tokens are normalised.  Unsupported short tokens also yield ``None`` so a
+    legacy payload simply falls back to the model-period default instead of
+    failing to load.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        for key in ("period_basis", "model_period_basis"):
+            token = _period_basis_token(value.get(key))
+            if token is not None:
+                return token
+        return None
+    text = str(value).strip().lower()
+    if not text or len(text) > 40 or len(text.split()) > 3:
+        return None
+    return _PERIOD_BASIS_ALIASES.get(text) or _PERIOD_BASIS_ALIASES.get(text.replace(" ", "_"))
+
+
+def annualization_factor_for_period_basis(period_basis: str | None) -> float:
+    """Return how many ``period_basis`` periods make a year (annual -> x1)."""
+    canonical = normalize_period_basis(period_basis)
+    if canonical is None:
+        raise ValidationError("period_basis is required to annualise a sensitivity; refusing to guess the period basis")
+    return PERIOD_BASIS_PERIODS_PER_YEAR[canonical]
+
 
 @dataclass
 class DependencyEdge:  # pylint: disable=too-many-instance-attributes
@@ -60,6 +154,22 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
     direction_basis: str = ""
     direction_metadata: dict = field(default_factory=dict)
     lifecycle: dict = field(default_factory=dict)
+    #: Flow period the ``sensitivity`` magnitude is expressed per (e.g.
+    #: "quarterly" for a model-period flow, "annual" for an annual
+    #: sensitivity).  Always explicit; never inferred from magnitude.
+    period_basis: str = MODEL_PERIOD_BASIS
+    #: Period basis of the source evidence before any explicit conversion
+    #: recorded in ``calculation_audit`` (e.g. "annual" for a filing
+    #: sensitivity divided by ``quarters_per_year`` to a quarterly edge).
+    source_period_basis: str | None = None
+
+    def __post_init__(self) -> None:
+        self.period_basis = normalize_period_basis(self.period_basis, default=MODEL_PERIOD_BASIS) or MODEL_PERIOD_BASIS
+        self.source_period_basis = normalize_period_basis(self.source_period_basis)
+
+    def annualization_factor(self) -> float:
+        """Periods per year for this edge's explicit ``period_basis``."""
+        return annualization_factor_for_period_basis(self.period_basis)
 
     def to_dict(self) -> dict:
         """Return a serializable edge."""
@@ -113,6 +223,8 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             "scenario_overrides": dict(self.scenario_overrides),
             "research_origin": self.research_origin,
             "lifecycle": dict(self.lifecycle or {}),
+            "period_basis": self.period_basis,
+            "source_period_basis": self.source_period_basis,
         }
 
     @classmethod
@@ -140,6 +252,29 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
         for key in ("low", "base", "high"):
             if key in sensitivity and sensitivity[key] is not None:
                 sensitivity[key] = float(sensitivity[key])
+        calculation_audit = dict(payload.get("calculation_audit") or {})
+        audit_info = calculation_audit.get("period_basis_info") if isinstance(calculation_audit.get("period_basis_info"), dict) else {}
+        # Explicit period basis: top-level field wins; otherwise a short
+        # machine-readable token in the calculation audit / sensitivity.
+        # Legacy free-text audit notes carry no basis and fall back to the
+        # model-period (quarterly) schema default -- never a magnitude guess.
+        if payload.get("period_basis") is not None:
+            period_basis = normalize_period_basis(payload.get("period_basis"), default=MODEL_PERIOD_BASIS) or MODEL_PERIOD_BASIS
+        else:
+            period_basis = (
+                _period_basis_token(audit_info.get("period_basis") or audit_info.get("model_period_basis"))
+                or _period_basis_token(calculation_audit.get("period_basis"))
+                or _period_basis_token(sensitivity.get("period_basis") if isinstance(sensitivity, dict) else None)
+                or MODEL_PERIOD_BASIS
+            )
+        if payload.get("source_period_basis") is not None:
+            source_period_basis = normalize_period_basis(payload.get("source_period_basis"))
+        else:
+            source_period_basis = (
+                _period_basis_token(audit_info.get("source_period_basis") or audit_info.get("source_basis"))
+                or _period_basis_token(calculation_audit.get("source_period_basis"))
+                or _period_basis_token(payload.get("period", {}).get("period_type") if isinstance(payload.get("period"), dict) else None)
+            )
         return cls(
             edge_id=str(payload["edge_id"]),
             cause_id=str(payload["cause_id"]),
@@ -182,13 +317,15 @@ class DependencyEdge:  # pylint: disable=too-many-instance-attributes
             estimation_method=str(payload.get("estimation_method", "unspecified")),
             evidence_class=str(payload.get("evidence_class", "observed_fact")),
             causal_status=str(payload.get("causal_status", "not_applicable")),
-            calculation_audit=dict(payload.get("calculation_audit") or {}),
+            calculation_audit=calculation_audit,
             uncertainty=dict(payload.get("uncertainty") or {}),
             estimation_limitations=list(payload.get("estimation_limitations") or []),
             missing_information=list(payload.get("missing_information") or []),
             scenario_overrides=dict(payload.get("scenario_overrides") or {}),
             research_origin=str(payload.get("research_origin", "fixture")),
             lifecycle=dict(payload.get("lifecycle") or {}),
+            period_basis=period_basis,
+            source_period_basis=source_period_basis,
         )
 
 

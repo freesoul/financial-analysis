@@ -19,6 +19,7 @@ from ..data.providers import FmpClient
 from ..data.sec import SecCompanySnapshot, SecEdgarClient
 from ..errors import ProviderError, ValidationError
 from ..valuation.data import METRIC_TAGS, _raw_fact_records, _to_millions, extract_annual_history, extract_sec_company_inputs, infer_reporting_currency
+from .fiscal_calendar import dedupe_fiscal_calendars, extract_fiscal_calendars, history_calendar_metadata
 from .inline_xbrl import extract_inline_xbrl_facts, summarize_inline_xbrl_facts
 
 SIMPLE_RATIOS = (1.0, 2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 20.0)
@@ -1499,6 +1500,7 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         "unit_statement_local": False,
         "unit_ambiguous": False,
         "units_assumed_millions": False,
+        "fiscal_calendars": [],
     }
     accepted = _parse_iso_timestamp(release_filing.get("accepted_at"))
     filing_date_text = str(release_filing.get("filing_date") or "")
@@ -1577,6 +1579,14 @@ def _parse_earnings_release_bridge(  # pylint: disable=too-many-locals,too-many-
         except (ProviderError, ValidationError, ValueError, KeyError, OSError):
             continue
         text = _filing_text(raw)
+        # Disclosed 52/53-week calendar metadata from the release text itself; this is
+        # provenance only and never rewrites any bridged/reported numeric figure.
+        try:
+            release_calendars = extract_fiscal_calendars(text, source_url=base + doc_name, locator=doc_name)
+        except Exception:  # pylint: disable=broad-exception-caught
+            release_calendars = []
+        if release_calendars:
+            result["fiscal_calendars"] = release_calendars
         lowered = text.lower()
         if not any(term in lowered for term in ("net sales", "net revenue", "total revenue", "revenues", "operating income", "income from operations", "operating profit", "net income", "net profit")):
             continue
@@ -2040,10 +2050,15 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
     inline_geography_revenue: list[dict] = []
     inline_evidence: list[dict] = []
     inline_interim_lite = None
+    annual_fiscal_calendars: list[dict] = []
     if annual_filing.get("form") in {"10-K", "20-F"}:
         try:
             raw, response = sec.fetch_filing_document(filing_cik, annual_filing.get("accession") or "", annual_filing.get("primary_document") or "")
             locator = f"{annual_filing.get('form') or '10-K'} {annual_filing.get('accession')} {annual_filing.get('primary_document')} sha256:{getattr(response, 'sha256', '')}"
+            try:
+                annual_fiscal_calendars = extract_fiscal_calendars(_filing_text(raw), source_url=annual_filing.get("source_url"), locator=locator)
+            except Exception:  # pylint: disable=broad-exception-caught
+                annual_fiscal_calendars = []
             accounting_tables = _extract_accounting_tables(raw, annual_report_date, reporting_currency, locator)
             try:
                 inline_summary = _summarize_inline_document(
@@ -2512,11 +2527,27 @@ def acquire_financial_package(  # pylint: disable=too-many-branches,too-many-sta
         elif freshness.get("earnings_release_parse_attempt"):
             warnings.append(f"earnings_release_not_incorporated_disclose_only:{freshness['earnings_release_parse_attempt'].get('reason') or 'unknown'}")
     data_quality["warnings"] = warnings
+    # Disclosed fiscal-calendar metadata (annual filing / earnings release / any trailing
+    # history-row metadata) is attached separately. History rows and reported metrics are
+    # never mutated or relabelled as a 52-week basis here.
+    history_fiscal_calendars_list = history_calendar_metadata(history)
+    fiscal_package_calendars = dedupe_fiscal_calendars(
+        [
+            *annual_fiscal_calendars,
+            *((earnings_release_preliminary or {}).get("fiscal_calendars") or []),
+            *[entry.get("fiscal_calendar") for entry in history_fiscal_calendars_list if isinstance(entry.get("fiscal_calendar"), dict)],
+        ]
+    )
+    data_quality["fiscal_calendars"] = fiscal_package_calendars
+    data_quality["fiscal_calendar"] = next((item for item in fiscal_package_calendars if item.get("weeks") == 53), fiscal_package_calendars[0] if fiscal_package_calendars else None)
+    data_quality["history_fiscal_calendars"] = history_fiscal_calendars_list
     return {
         "company_inputs": {
             **inputs,
             "actuals": actuals,
             "history": history,
+            "fiscal_calendars": fiscal_package_calendars,
+            "history_fiscal_calendars": history_fiscal_calendars_list,
             "inline_xbrl": inline_lite,
             "segment_financials": inline_segment_financials,
             "geography_revenue": inline_geography_revenue,

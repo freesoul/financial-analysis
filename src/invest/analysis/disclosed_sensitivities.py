@@ -115,6 +115,14 @@ def parse_disclosed_sensitivities(text: str, *, source_url: str | None = None) -
                 "factor_unit": BENCHMARK_KEYS[benchmark_key]["unit"],
                 "period_year": int(match.group("period_year")),
                 "period_type": "annual",
+                # The filing sensitivity is an annual flow for the stated
+                # year; any conversion to the quarterly model period must
+                # be recorded explicitly downstream (see proposals below).
+                "period_basis": "annual",
+                "source_period_basis": "annual",
+                "supported_period_type": "annual",
+                "supported_period_year": int(match.group("period_year")),
+                "supported_duration_months": 12,
                 "per_amount": per_amount,
                 "per_unit": unit_raw,
                 "amount_m": amount_m,
@@ -132,6 +140,7 @@ def parse_disclosed_sensitivities(text: str, *, source_url: str | None = None) -
                     "Filing labels the sensitivity approximate; no explicit low/high range is disclosed.",
                     f"Disclosed scope: {scope}; not necessarily the consolidated company total.",
                     f"Excludes: {exclusion or 'not specified'}; taxes/government take, price lags, volumes, derivatives and hedging may alter realized outcomes.",
+                    f"Disclosed period basis is annual for {int(match.group('period_year'))} (supported duration 12 months); applying the sensitivity beyond that period is extrapolation beyond the supported period, not disclosed permanent validity.",
                 ],
             }
         )
@@ -240,7 +249,35 @@ def disclosed_proposals_for_company(company_id: str, unit: str, reporting_curren
             "missing_information": ["Consolidated-scope bridge across downstream/chemical/equity segments and derivative/hedge offsets"],
             "materiality": {"criticality": "high", "uncertainty": "approximate filing disclosure"},
             "scope": sensitivity.get("scope"),
-            "period": {"period_type": "annual", "year": sensitivity.get("period_year"), "quarters_per_year": 4},
+            # Explicit period basis on both sides of the conversion: the
+            # filing source is annual; the computed edge sensitivity (after
+            # ``disclosed_annual_sensitivity_m / quarters_per_year``) is a
+            # quarterly model-period flow.  The estimator must preserve both
+            # on the edge and in its calculation audit.
+            "period_basis": "quarterly",
+            "source_period_basis": "annual",
+            "period_basis_conversion": {
+                "from_period_basis": "annual",
+                "to_period_basis": "quarterly",
+                "factor": 0.25,
+                "formula": f"{input_name} / quarters_per_year",
+                "annual_sensitivity_per_unit_m": sensitivity_value,
+                "model_period_sensitivity_per_unit_m": sensitivity_value / 4.0,
+            },
+            "period_applicability": {
+                "supported_period_type": "annual",
+                "supported_period_year": sensitivity.get("period_year"),
+                "supported_duration_months": 12,
+                "classification": "supported_for_filed_year; application beyond 12 months is extrapolation_beyond_supported_period",
+            },
+            "period": {
+                "period_type": "annual",
+                "source_period_basis": "annual",
+                "period_basis": "quarterly",
+                "model_period_basis": "quarterly",
+                "year": sensitivity.get("period_year"),
+                "quarters_per_year": 4,
+            },
             "tax_basis": sensitivity.get("tax_basis"),
             "financial_metric": sensitivity.get("financial_metric"),
             "disclosed_sensitivity": sensitivity,

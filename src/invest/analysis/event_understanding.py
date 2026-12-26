@@ -467,6 +467,104 @@ def _tokenize(text: str) -> set[str]:
     return {token.strip(".-") for token in tokens if token.strip(".-") not in _STOP_TOKENS}
 
 
+# Generic words that appear in almost any company description or filing and therefore never
+# establish topical relevance or an affected business on their own. Numeric/decimal fragments
+# (years, guidance amounts such as "27.90") are likewise never relevance evidence: they may
+# support a magnitude check elsewhere, but a shared number is not a shared business.
+_MATERIALITY_GENERIC_TOKENS = frozenset(
+    {
+        "across",
+        "additional",
+        "also",
+        "business",
+        "companies",
+        "company",
+        "could",
+        "during",
+        "equipment",
+        "following",
+        "global",
+        "including",
+        "industry",
+        "market",
+        "may",
+        "might",
+        "more",
+        "other",
+        "products",
+        "related",
+        "services",
+        "should",
+        "software",
+        "systems",
+        "technology",
+        "than",
+        "then",
+        "those",
+        "through",
+        "will",
+        "with",
+        "within",
+        "would",
+    }
+)
+
+
+def _distinctive_tokens(tokens: set[str]) -> set[str]:
+    """Alphabetic, non-generic tokens only; numeric fragments never count as relevance."""
+    return {token for token in tokens if token.isalpha() and len(token) >= 4 and token not in _STOP_TOKENS and token not in _MATERIALITY_GENERIC_TOKENS}
+
+
+def _label_strings(value: object) -> list[str]:
+    """String labels from a string/list/dict collection (structured phrases, never raw tokens)."""
+    out: list[str] = []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            if isinstance(item, str) and item.strip():
+                out.append(item.strip())
+            elif isinstance(item, dict):
+                for key in ("label", "name", "subject", "factor_subject", "product", "segment", "customer", "commodity", "title"):
+                    raw = item.get(key)
+                    if isinstance(raw, str) and raw.strip() and (" " in raw.strip() or len(raw.strip()) >= 4):
+                        out.append(raw.strip())
+                        break
+    return out
+
+
+def _affected_business_phrases(event: dict, context: dict, geopolitical: dict, *, event_tokens: set[str], event_text: str) -> list[str]:
+    """Structured affected-business/dependency phrases matched at phrase level.
+
+    Falls back to an explicit empty list (unresolved) rather than raw overlapping word
+    fragments such as guidance amounts, years or generic verbs.
+    """
+    explicit = _label_strings(event.get("affected_business") or event.get("affected_business_or_dependency"))
+    if explicit:
+        return explicit[:6]
+    candidates: list[str] = []
+    candidates.extend(_label_strings(geopolitical.get("matched_products")))
+    candidates.extend(_label_strings(geopolitical.get("dependency_matches")))
+    candidates.extend(_label_strings(event.get("matched_dependencies")))
+    for key in ("segments", "segment_classifications", "products", "services", "customers", "commodities", "suppliers"):
+        candidates.extend(_label_strings(context.get(key)))
+    matched: list[str] = []
+    normalized_event = re.sub(r"[^a-z0-9]+", " ", str(event_text or "").lower())
+    for phrase in candidates:
+        cleaned = phrase.strip()
+        if not cleaned or cleaned in matched:
+            continue
+        phrase_tokens = _distinctive_tokens(_tokenize(cleaned))
+        if not phrase_tokens:
+            continue
+        normalized_phrase = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+        if (normalized_phrase and normalized_phrase in normalized_event) or phrase_tokens <= event_tokens:
+            matched.append(cleaned)
+        if len(matched) >= 6:
+            break
+    return matched
+
+
 def _parse_date(value: object) -> date | None:
     text = str(value or "").strip()
     if not text:
@@ -1152,7 +1250,11 @@ def assess_financial_materiality(
     )
     context_tokens = _tokenize(context_text)
     event_tokens = _tokenize(event_text)
-    overlap = sorted(context_tokens & event_tokens)
+    # Only distinctive alphabetic tokens count toward topical relevance. Numeric fragments
+    # (years, amounts) and generic words shared with a company description are not evidence
+    # of an affected business and must not create materiality.
+    company_name_tokens = _tokenize(str(context.get("name") or ""))
+    overlap = sorted(_distinctive_tokens(context_tokens & event_tokens) - company_name_tokens)
     direct_mention = direct_company_mention or bool(event.get("direct_company_mention"))
     commodity_tokens = _tokenize(" ".join(context.get("commodities") or []))
     commodity_overlap = sorted(commodity_tokens & event_tokens)
@@ -1316,6 +1418,8 @@ def assess_financial_materiality(
     if event_kind == "underlying_supply_demand_event" and re.search(r"\b(?:today|immediate|breaking|emergency)\b", event_text):
         urgency = "immediate"
 
+    affected_phrases = _affected_business_phrases(event, context, geopolitical, event_tokens=event_tokens, event_text=event_text)
+
     return {
         "schema": "m7_5_4b_1_financial_materiality_v1",
         "event_kind": event_kind,
@@ -1332,7 +1436,8 @@ def assess_financial_materiality(
         },
         "required_elements": required_elements,
         "missing_for_materiality": missing_for_materiality,
-        "affected_business_or_dependency": event.get("affected_business") or (geopolitical.get("matched_products") or []) or overlap[:6],
+        "affected_business_or_dependency": affected_phrases,
+        "affected_business_or_dependency_basis": "structured_phrase_match" if affected_phrases else "unresolved_no_structured_phrase_match",
         "mechanism": mechanism,
         "exposure_scope": scope or ("unknown" if company_relevance else None),
         "timing": timing,

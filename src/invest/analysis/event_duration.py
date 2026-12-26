@@ -399,14 +399,21 @@ def assess_event_duration(
             "extended": "extended_active",
         }.get(status, "qualitative_unclassified")
     )
-    conditional_paths = _conditional_scenario_paths(
-        event=event,
-        status=status,
-        formal_duration_months=formal_duration_months,
-        evidence_basis=evidence_hierarchy_used,
-        persistence_factors=persistence,
-        escalation_factors=escalation,
-        reversal_factors=reversal,
+    # Conditional paths are only for events that can have a duration. A reported result,
+    # market observation or non-event has no intrinsic duration, so no generic scenario
+    # paths or duration descriptions are emitted for it.
+    conditional_paths = (
+        []
+        if not_applicable_status
+        else _conditional_scenario_paths(
+            event=event,
+            status=status,
+            formal_duration_months=formal_duration_months,
+            evidence_basis=evidence_hierarchy_used,
+            persistence_factors=persistence,
+            escalation_factors=escalation,
+            reversal_factors=reversal,
+        )
     )
     observable_indicators = []
     for path in conditional_paths:
@@ -419,8 +426,13 @@ def assess_event_duration(
     for review in scheduled_review_dates:
         if review["date"] not in {row.get("date_or_trigger") for row in upcoming_decisions}:
             upcoming_decisions.append({"decision": "scheduled_review", "date_or_trigger": review["date"], "days_remaining": review["days_remaining"]})
-    if status in {"proposed", "announced", "challenged", "delayed", "suspended"}:
-        upcoming_decisions.append({"decision": "formal adoption/implementation/appeal milestone", "date_or_trigger": "official source update required"})
+    # Only explicitly supplied upcoming decisions are recorded; no generic milestone
+    # ("formal adoption/implementation/appeal") is invented when no date/trigger is known.
+    for row in event.get("upcoming_decisions") or []:
+        if isinstance(row, dict) and (row.get("decision") or row.get("date_or_trigger")):
+            upcoming_decisions.append({"decision": str(row.get("decision") or "explicit_upcoming_decision"), "date_or_trigger": str(row.get("date_or_trigger") or "") or None})
+        elif isinstance(row, str) and row.strip():
+            upcoming_decisions.append({"decision": row.strip(), "date_or_trigger": None})
 
     limitations = [
         "duration is not economic-impact duration",
@@ -469,7 +481,9 @@ def assess_event_duration(
         "upcoming_decisions": upcoming_decisions,
         "economic_duration": economic_duration,
         "confidence": {"level": confidence_level, "evidence_quality": evidence_quality, "note": "confidence is not a probability"},
-        "falsifiers": list(
+        "falsifiers": list(falsifiers or event.get("invalidation_conditions") or [])
+        if not_applicable_status
+        else list(
             falsifiers
             or event.get("invalidation_conditions")
             or [

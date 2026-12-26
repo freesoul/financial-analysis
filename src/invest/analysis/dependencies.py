@@ -1252,6 +1252,8 @@ def run_generic_dependency_research(  # pylint: disable=too-many-locals,too-many
                 "hedge_coverage": edge.hedge_coverage,
                 "lag_periods": edge.lag_periods,
                 "duration_periods": edge.duration_periods,
+                "period_basis": edge.period_basis,
+                "source_period_basis": edge.source_period_basis,
                 "evidence_ids": edge.supporting_evidence_ids,
                 "confidence": edge.confidence,
                 "uncertainty": edge.uncertainty or edge.sensitivity,

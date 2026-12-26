@@ -16,7 +16,7 @@ from ..company.ai import evidence_supports_claim, evidence_supports_numbers
 from ..errors import ValidationError
 from .direction import canonical_direction, direction_components, infer_economic_direction
 from .factors import EconomicFactorRegistry as FactorRegistry
-from .model import CompanyBusinessMap, DependencyEdge
+from .model import MODEL_PERIOD_BASIS, CompanyBusinessMap, DependencyEdge, normalize_period_basis
 
 METHOD_LABELS = {
     "A": "A_direct_disclosed_sensitivity",
@@ -114,6 +114,98 @@ def normalize_method(value: str) -> str:
     if text.upper() in METHOD_LABELS:
         return text.upper()
     raise ValidationError(f"unknown estimation method: {value}")
+
+
+def _explicit_basis_token(value: object) -> str | None:
+    """Return the raw token for an explicitly supplied basis, ignoring prose.
+
+    Legacy audits stored free-text period-basis notes; a long multi-word
+    string is prose, not a machine-readable basis, and must not be treated
+    as an explicit (possibly unsupported) basis.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        for key in ("period_basis", "model_period_basis", "source_period_basis", "basis", "period_type"):
+            token = _explicit_basis_token(value.get(key))
+            if token is not None:
+                return token
+        return None
+    text = str(value).strip()
+    if not text or len(text) > 40 or len(text.split()) > 3:
+        return None
+    return text
+
+
+def _resolve_period_basis_info(proposal: dict) -> dict:
+    """Resolve the explicit period basis of a proposal's computed sensitivity.
+
+    Priority: top-level ``period_basis`` (basis of the computed edge
+    sensitivity), then ``model_period_basis``, then the proposal's
+    calculation audit / conversion record.  The source basis (before any
+    formula conversion, e.g. an annual filing sensitivity) is resolved
+    separately and both are preserved in the audit.  With no explicit basis
+    the sensitivity is a model-period (quarterly) flow by schema contract;
+    an explicitly supplied unsupported basis raises ``ValidationError``.
+    """
+    conversion = proposal.get("period_basis_conversion") if isinstance(proposal.get("period_basis_conversion"), dict) else {}
+    period = proposal.get("period") if isinstance(proposal.get("period"), dict) else {}
+    audit_in = proposal.get("calculation_audit") if isinstance(proposal.get("calculation_audit"), dict) else {}
+    audit_info = audit_in.get("period_basis_info") if isinstance(audit_in.get("period_basis_info"), dict) else {}
+    disclosed = proposal.get("disclosed_sensitivity") if isinstance(proposal.get("disclosed_sensitivity"), dict) else {}
+
+    edge_basis: str | None = None
+    basis_source = None
+    for candidate, source in (
+        (proposal.get("period_basis"), "proposal_period_basis"),
+        (proposal.get("model_period_basis"), "proposal_model_period_basis"),
+        (conversion.get("to_period_basis") or conversion.get("to"), "proposal_period_basis_conversion"),
+        (audit_info.get("period_basis") or audit_info.get("model_period_basis"), "proposal_calculation_audit"),
+        (period.get("model_period_basis"), "proposal_period_model_period_basis"),
+    ):
+        token = _explicit_basis_token(candidate)
+        if token is not None:
+            edge_basis = normalize_period_basis(token)
+            basis_source = source
+            break
+    if edge_basis is None:
+        # A disclosed proposal's period dict records the model-period basis
+        # under "period_basis" only alongside an explicit source basis.
+        token = _explicit_basis_token(period.get("period_basis"))
+        if token is not None and _explicit_basis_token(period.get("source_period_basis") or period.get("period_type")) is not None:
+            edge_basis = normalize_period_basis(token)
+            basis_source = "proposal_period_model_period_basis"
+    if edge_basis is None:
+        edge_basis = MODEL_PERIOD_BASIS
+        basis_source = "model_period_default_quarterly"
+
+    source_basis: str | None = None
+    for candidate in (
+        proposal.get("source_period_basis"),
+        conversion.get("from_period_basis") or conversion.get("from") or conversion.get("source_period_basis"),
+        audit_info.get("source_period_basis") or audit_info.get("source_basis"),
+        period.get("source_period_basis"),
+        disclosed.get("source_period_basis") or disclosed.get("period_basis") or disclosed.get("period_type"),
+        period.get("period_type"),
+    ):
+        token = _explicit_basis_token(candidate)
+        if token is not None:
+            source_basis = normalize_period_basis(token)
+            break
+
+    info: dict = {
+        "period_basis": edge_basis,
+        "source_period_basis": source_basis,
+        "basis_source": basis_source,
+        "model_period_basis": MODEL_PERIOD_BASIS,
+    }
+    if conversion:
+        info["conversion"] = dict(conversion)
+    if period:
+        info["period"] = dict(period)
+    if isinstance(proposal.get("period_applicability"), dict):
+        info["period_applicability"] = dict(proposal["period_applicability"])
+    return info
 
 
 def _check_formula_ast(node: ast.AST, allowed_names: set[str]) -> None:
@@ -711,6 +803,7 @@ class DeterministicEstimator:
         warnings: list[str] = []
         try:
             method = normalize_method(proposal.get("estimation_method") or proposal.get("method") or "")
+            period_basis_info = _resolve_period_basis_info(proposal)
             cause_node_id = proposal.get("cause_node_id")
             if cause_node_id:
                 factor_id = str(cause_node_id)
@@ -824,12 +917,17 @@ class DeterministicEstimator:
                         "estimation_method": METHOD_LABELS[method],
                         "evidence_class": METHOD_EVIDENCE_CLASS[method],
                         "causal_status": "not_quantified",
+                        "period_basis": period_basis_info["period_basis"],
+                        "source_period_basis": period_basis_info["source_period_basis"],
                         "calculation_audit": {
                             "method": METHOD_LABELS[method],
                             "reason": proposal.get("refusal_reason") or "Insufficient evidence for a defensible quantitative coefficient.",
                             "missing_information": list(proposal.get("missing_information") or []),
                             "supporting_evidence_ids": evidence_ids,
                             "direction": direction_meta,
+                            "period_basis": period_basis_info["period_basis"],
+                            "source_period_basis": period_basis_info["source_period_basis"],
+                            "period_basis_info": period_basis_info,
                         },
                         "uncertainty": dict(proposal.get("uncertainty") or {"basis": "unquantified; break-even gap required"}),
                         "estimation_limitations": [*(proposal.get("limitations") or []), "No quantitative coefficient estimated; break-even sensitivity shown in shock analysis."],
@@ -897,7 +995,10 @@ class DeterministicEstimator:
                         "computed": {"low": min(value_low, value_high), "base": value_base, "high": max(value_low, value_high)},
                         "empirical": stats,
                         "constants_used": constants,
-                        "period_basis": "same-period structural pass-through; annual flow sensitivities on downstream edges converted separately",
+                        "period_basis": period_basis_info["period_basis"],
+                        "source_period_basis": period_basis_info["source_period_basis"],
+                        "period_basis_info": period_basis_info,
+                        "period_basis_note": "same-period structural pass-through; annual flow sensitivities on downstream edges converted separately",
                     }
                 )
                 causal_status = "not_established_by_statistics; used_for_scenario_calibration_only"
@@ -966,7 +1067,10 @@ class DeterministicEstimator:
                         "inputs": input_records,
                         "constants_used": constants,
                         "computed": {"low": sensitivity["low"], "base": sensitivity["base"], "high": sensitivity["high"]},
-                        "period_basis": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit",
+                        "period_basis": period_basis_info["period_basis"],
+                        "source_period_basis": period_basis_info["source_period_basis"],
+                        "period_basis_info": period_basis_info,
+                        "period_basis_note": "sensitivity expressed per model period; any annual-to-quarter conversion must be explicit in formula/audit",
                         "assumptions": [record for record in input_records if record["assumption"]] + list(proposal.get("assumptions") or []),
                     }
                 )
@@ -1021,7 +1125,10 @@ class DeterministicEstimator:
                         "benchmark": benchmark_result,
                         "constants_used": constants,
                         "computed": {"low": sensitivity["low"], "base": sensitivity["base"], "high": sensitivity["high"]},
-                        "period_basis": "proxy sensitivity from comparable operating metric; not company-specific disclosure",
+                        "period_basis": period_basis_info["period_basis"],
+                        "source_period_basis": period_basis_info["source_period_basis"],
+                        "period_basis_info": period_basis_info,
+                        "period_basis_note": "proxy sensitivity from comparable operating metric; not company-specific disclosure",
                     }
                 )
                 causal_status = "proxy_benchmark_only; not a company-specific causal estimate"
@@ -1036,6 +1143,25 @@ class DeterministicEstimator:
             if sensitivity["base"] == 0.0 and method in ("A", "B", "C"):
                 warnings.append("zero_estimated_sensitivity")
             audit["direction"] = direction_meta
+            # Preserve filing/disclosure provenance supplied by the proposal
+            # (tax basis, scope, filing period/year, disclosed sensitivity)
+            # so stored edges and downstream activations never lose it.
+            for _key in ("scope", "tax_basis", "financial_metric"):
+                if proposal.get(_key) is not None:
+                    audit[_key] = proposal.get(_key)
+            if isinstance(proposal.get("period"), dict):
+                audit["period"] = dict(proposal["period"])
+                if proposal["period"].get("year") is not None:
+                    audit["filing_year"] = proposal["period"].get("year")
+            if isinstance(proposal.get("disclosed_sensitivity"), dict):
+                audit["disclosed_sensitivity"] = dict(proposal["disclosed_sensitivity"])
+                disclosed_row = proposal["disclosed_sensitivity"]
+                if disclosed_row.get("period_year") is not None:
+                    audit["filing_year"] = disclosed_row.get("period_year")
+                for _key in ("scope", "tax_basis", "financial_metric"):
+                    audit.setdefault(_key, disclosed_row.get(_key))
+            if isinstance(proposal.get("period_applicability"), dict):
+                audit["period_applicability"] = dict(proposal["period_applicability"])
             edge = DependencyEdge.from_dict(
                 {
                     "edge_id": str(proposal.get("dependency_id") or f"{company.company_id}:{effect_node}:{factor_id}:{index}"),
@@ -1078,6 +1204,8 @@ class DeterministicEstimator:
                     "estimation_method": METHOD_LABELS[method],
                     "evidence_class": evidence_class,
                     "causal_status": causal_status,
+                    "period_basis": period_basis_info["period_basis"],
+                    "source_period_basis": period_basis_info["source_period_basis"],
                     "calculation_audit": audit,
                     "uncertainty": dict(
                         proposal.get("uncertainty")

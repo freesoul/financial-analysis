@@ -839,6 +839,20 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
                 )
                 + "."
             )
+    fiscal_block = _d(guidance_block.get("fiscal_calendar")) or _d(top_guidance.get("fiscal_calendar"))
+    fiscal_growth = _d(guidance_block.get("fiscal_calendar_growth")) or _d(top_guidance.get("fiscal_calendar_growth"))
+    if fiscal_block.get("fiscal_year_label"):
+        fiscal_bits = [f"{fiscal_block.get('fiscal_year_label')} is a disclosed {fiscal_block.get('weeks')}-week fiscal year"]
+        if fiscal_block.get("additional_week_quarter"):
+            fiscal_bits.append(f"additional week in {fiscal_block.get('additional_week_quarter')}")
+        if fiscal_block.get("extra_week_revenue_m") is not None:
+            fiscal_bits.append(f"disclosed extra-week revenue ~{_fmt(_num_or_none(fiscal_block.get('extra_week_revenue_m')), 0)}m {fiscal_block.get('currency') or ''}".strip())
+        if fiscal_growth.get("reported_growth") is not None or fiscal_growth.get("comparable_52_week_growth") is not None:
+            fiscal_bits.append(
+                f"reported growth {_frac_pct(fiscal_growth.get('reported_growth'))} vs comparable 52-week growth {_frac_pct(fiscal_growth.get('comparable_52_week_growth'))} "
+                f"(base {fiscal_growth.get('base_period') or 'reported base'}); reported guidance is preserved unchanged"
+            )
+        lines.append("- Fiscal calendar (disclosed): " + "; ".join(fiscal_bits) + ".")
     if mgmt.get("assessment"):
         lines.append(f"- Research management assessment: {_truncate(_readable_item(mgmt.get('assessment')), 220)}")
     lines.extend(_ai_claims(research, "financials_management_guidance", 5))

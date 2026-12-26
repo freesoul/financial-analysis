@@ -2147,3 +2147,116 @@ def acquire_document_excerpt(
         result["status"] = "temporary_provider_failure"
         result["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
         return result
+
+
+def acquire_primary_evidence_candidates(
+    *,
+    http,
+    cik: str | int | None = None,
+    issuer_ir_url: str | None = None,
+    issuer_ir_published_at: str | None = None,
+    forms: list[str] | None = None,
+    days: int = 90,
+    as_of: str | None = None,
+    max_filings: int = 10,
+    max_excerpts: int = 3,
+    max_chars: int = 8000,
+) -> dict:
+    """Bounded primary-evidence recovery for a material-headline follow-up (Milestone 7.5.5 WP1.3).
+
+    Routes, in order: SEC EDGAR filings for ``cik`` with substantive 8-K/6-K excerpts, then one
+    caller-verified official issuer-IR document at ``issuer_ir_url`` through the existing primary
+    excerpt allowlist. No route is invented from a ticker and no access control is bypassed.
+
+    Offline behaviour is explicit: the supplied ``http`` client is expected to be cache-backed in
+    offline mode. An ``OfflineViolation`` from that client is recorded per route as
+    ``offline_cache_miss`` (never retried live, never silently swallowed into success); other
+    routes may still contribute cached evidence. Bounds are clamped so a follow-up can never
+    turn into an unbounded crawl.
+    """
+    routes: list[dict] = []
+    items: list[dict] = []
+    bounded_filings = max(1, min(int(max_filings or 10), 20))
+    bounded_excerpts = max(0, min(int(max_excerpts or 0), 5))
+    if cik:
+        route = {"route": "sec_edgar", "source_id": "sec_edgar", "status": "temporary_provider_failure", "http_attempts": 0, "http_successes": 0, "item_count": 0}
+        try:
+            outcome = acquire_sec_company_events(
+                http=http,
+                cik=cik,
+                forms=forms or ["8-K", "6-K"],
+                days=max(1, min(int(days or 90), 365)),
+                as_of=as_of,
+                max_filings=bounded_filings,
+                substantive_excerpts=True,
+                max_excerpts=bounded_excerpts,
+                max_chars=max(1000, min(int(max_chars or 8000), 12000)),
+            )
+            route.update(
+                {
+                    "status": outcome.get("status"),
+                    "http_attempts": outcome.get("http_attempts"),
+                    "http_successes": outcome.get("http_successes"),
+                    "http_status": outcome.get("http_status"),
+                    "item_count": len(outcome.get("items") or []),
+                }
+            )
+            if outcome.get("error"):
+                route["error"] = outcome["error"]
+            items.extend(outcome.get("items") or [])
+        except OfflineViolation as exc:
+            route.update({"status": "offline_cache_miss", "http_attempts": 1, "error": redact_secrets_in_text(f"OfflineViolation: {str(exc)[:160]}")})
+        except Exception as exc:  # pylint: disable=broad-except
+            route["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        routes.append(route)
+    if issuer_ir_url:
+        route = {"route": "issuer_ir", "source_id": "issuer_ir", "status": "access_restricted", "http_attempts": 0, "http_successes": 0, "item_count": 0, "url": issuer_ir_url}
+        try:
+            excerpt = acquire_document_excerpt(http=http, url=issuer_ir_url, source_id="issuer_ir", max_chars=max_chars)
+            route.update(
+                {
+                    "status": excerpt.get("status"),
+                    "http_attempts": excerpt.get("http_attempts"),
+                    "http_successes": excerpt.get("http_successes"),
+                    "http_status": excerpt.get("http_status"),
+                }
+            )
+            if excerpt.get("error"):
+                route["error"] = excerpt["error"]
+            if excerpt.get("accessible") and excerpt.get("text_excerpt"):
+                items.append(
+                    _make_item(
+                        source_id="issuer_ir",
+                        title=f"Official issuer release {issuer_ir_url}",
+                        url=issuer_ir_url,
+                        published=issuer_ir_published_at,
+                        available=issuer_ir_published_at,
+                        publisher="Official issuer investor relations",
+                        summary=str(excerpt.get("text_excerpt") or "")[:1200],
+                        text=str(excerpt.get("text_excerpt") or ""),
+                        accessible=True,
+                        document_id=issuer_ir_url,
+                        metadata={"verified_issuer_ir_url": True, "excerpt_status": excerpt.get("status")},
+                    )
+                )
+                route["item_count"] = 1
+        except OfflineViolation as exc:
+            route.update({"status": "offline_cache_miss", "http_attempts": 1, "error": redact_secrets_in_text(f"OfflineViolation: {str(exc)[:160]}")})
+        except Exception as exc:  # pylint: disable=broad-except
+            route["error"] = redact_secrets_in_text(f"{type(exc).__name__}: {str(exc)[:160]}")
+        routes.append(route)
+    deduped: dict[str, dict] = {}
+    for item in items:
+        deduped.setdefault(str(item.get("canonical_url") or item.get("document_id") or item.get("item_id")), item)
+    return {
+        "schema": "m7_5_5_primary_evidence_candidates_v1",
+        "as_of": as_of,
+        "cik": padded_cik(cik) if cik else None,
+        "routes": routes,
+        "items": list(deduped.values()),
+        "limitations": [
+            "bounded follow-up routes only: SEC 8-K/6-K substantive excerpts and one verified issuer-IR document",
+            "offline cache misses are recorded per route; no live request is attempted after an OfflineViolation",
+            "candidates still require entity, date, subject and tier validation before any upgrade",
+        ],
+    }

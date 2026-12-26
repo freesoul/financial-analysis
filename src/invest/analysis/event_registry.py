@@ -921,7 +921,10 @@ def _new_event(claim: dict, *, discovered_at: str, event_id: str | None = None) 
         "known_at": discovered_at,
         "claim_id": claim.get("claim_id"),
         "relationship": "created",
-        "changed_fields": sorted(facts),
+        # Creation is an initial definition, not a material change: changed_fields stays
+        # empty so downstream recent_material_changes never conflates ingestion with amendment.
+        "changed_fields": [],
+        "is_initial_version": True,
         "facts_fingerprint": facts_fingerprint,
         "facts": copy.deepcopy(facts),
         "supporting_claim_ids": [claim.get("claim_id")],
@@ -1202,18 +1205,25 @@ def event_timeline(event: dict, *, as_of: str | None = None) -> dict:
     previous_facts: dict | None = None
     for version in snapshot.get("versions") or []:
         facts = version.get("facts") or {}
+        is_initial = previous_facts is None
         previously_known = {key: value for key, value in (previous_facts or {}).items() if value not in (None, [], {}, "")}
-        newly_known = {key: value for key, value in facts.items() if previous_facts is None or previous_facts.get(key) != value}
-        changed_economically = sorted(set(version.get("changed_fields") or []) & set(_ECONOMIC_FIELDS))
+        # The first version defines the event; it is not a change from a prior state, so
+        # nothing is "newly known" and no economic change is reported for it.
+        newly_known = {} if is_initial else {key: value for key, value in facts.items() if (previous_facts or {}).get(key) != value}
+        changed_economically = [] if is_initial else sorted(set(version.get("changed_fields") or []) & set(_ECONOMIC_FIELDS))
         timeline.append(
             {
                 "version_id": version.get("version_id"),
                 "known_at": version.get("known_at"),
                 "relationship": version.get("relationship"),
                 "lifecycle_status": version.get("lifecycle_status"),
+                "is_initial_version": is_initial or bool(version.get("is_initial_version")),
+                "is_material_change": bool(changed_economically),
+                "change_kind": "initial_version" if is_initial else ("economic_change" if changed_economically else "no_economic_change"),
+                "initial_facts": copy.deepcopy(facts) if is_initial else {},
                 "previously_known": previously_known,
                 "newly_known": newly_known,
-                "what_changed_economically": changed_economically or ["initial_event_definition"],
+                "what_changed_economically": changed_economically or (["initial_event_definition"] if is_initial else []),
                 "conclusions_requiring_update": changed_economically if previous_facts is not None and changed_economically else (["initial_assessment"] if previous_facts is None else []),
                 "conclusions_remaining_valid": [] if previous_facts is None else [key for key in _ECONOMIC_FIELDS if key not in changed_economically],
             }
