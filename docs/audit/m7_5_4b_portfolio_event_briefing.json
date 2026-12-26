@@ -1,0 +1,907 @@
+{
+  "schema": "m7_5_4b_portfolio_event_exposure_v1",
+  "as_of": "2026-12-26",
+  "privacy": {
+    "deterministic_local_only": true,
+    "ai_calls": 0,
+    "private_portfolio_data_transmitted": false,
+    "private_amounts_included": false
+  },
+  "short_interest_exposures": [
+    {
+      "issuer_id": "SHORTED_CO",
+      "short_value": 300.0,
+      "position_type": "short_interest",
+      "note": "short interest/position is not long portfolio exposure and not verified company exposure"
+    }
+  ],
+  "short_interest_not_verified_company_exposure": true,
+  "portfolio": {
+    "issuer_count": 8,
+    "total_nav": null,
+    "nav_total_available": true,
+    "denominator_basis": "total portfolio net asset value (NAV)"
+  },
+  "exposure_summary": {
+    "nav_pct_potentially_exposed": 80.0,
+    "gross_adverse_exposure": 165.0,
+    "gross_beneficial_exposure": 0.0,
+    "net_exposure": -165.0,
+    "evidence_based": {
+      "gross_adverse": 0.0,
+      "gross_beneficial": 0.0,
+      "net": 0.0
+    },
+    "assumption_based_scenario": {
+      "gross_adverse": 165.0,
+      "gross_beneficial": 0.0,
+      "net": -165.0,
+      "not_disclosed_fact": true
+    },
+    "qualitative_exposures": 2,
+    "qualitative_affected_nav_weight_pct": 20.0,
+    "direct_holding_exposures": 2,
+    "verified_fund_lookthrough_exposures": 1,
+    "unmapped_exposures": 1,
+    "quantified_entries": 2,
+    "quantified_affected_nav_weight_pct": 35.0,
+    "immediate_market_price_estimate": {
+      "available_for_entries": 0,
+      "estimated_nav_weight_pct": 0,
+      "note": "only explicit market-price estimates are used; intrinsic-value changes are never converted into immediate market losses"
+    },
+    "intrinsic_value_changes_not_market_losses": true
+  },
+  "reconciliation": {
+    "arena": "gross_adverse_and_beneficial_are_positive_magnitudes_net_equals_beneficial_minus_adverse",
+    "evidence_based": {
+      "gross_adverse": 0.0,
+      "gross_beneficial": 0.0,
+      "net": 0.0,
+      "reconciles": true
+    },
+    "assumption_based": {
+      "gross_adverse": 165.0,
+      "gross_beneficial": 0.0,
+      "net": -165.0,
+      "reconciles": true
+    },
+    "combined_separately_disclosed": {
+      "gross_adverse": 165.0,
+      "gross_beneficial": 0.0,
+      "net": -165.0,
+      "reconciles": true
+    },
+    "overlap_reconciliation_clusters": [],
+    "overlapping_entries_not_double_summed": false
+  },
+  "opposing_exposures": [
+    {
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "adverse_issuers": [
+        "ASML_HOLDING_NV",
+        "FUND",
+        "SHORTED_CO"
+      ],
+      "beneficial_issuers": [
+        "ALTERNATIVE_EQUIPMENT_SUPPLIER"
+      ],
+      "net_direction_per_issuer_preserved": true
+    },
+    {
+      "event_id": "EVT_72bb201b3690b8facede",
+      "event_category": "commodity_supply_or_demand_change",
+      "adverse_issuers": [
+        "DELTA_AIR_LINES_INC"
+      ],
+      "beneficial_issuers": [
+        "ILLUSTRATIVE_LOW_COST_PRODUCER"
+      ],
+      "net_direction_per_issuer_preserved": true
+    }
+  ],
+  "concentration": [
+    {
+      "dimension": "event",
+      "top": [
+        {
+          "key": "EVT_52ad09fe99caf0959105",
+          "exposure_count": 4,
+          "issuers": 4,
+          "affected_nav_weight_pct": 55.0,
+          "gross_quantified_adverse": 120.0,
+          "gross_quantified_beneficial": 0.0
+        },
+        {
+          "key": "EVT_72bb201b3690b8facede",
+          "exposure_count": 2,
+          "issuers": 2,
+          "affected_nav_weight_pct": 25.0,
+          "gross_quantified_adverse": 45.0,
+          "gross_quantified_beneficial": 0.0
+        }
+      ],
+      "total_groups": 2,
+      "hhi": 0.365
+    },
+    {
+      "dimension": "event_category",
+      "top": [
+        {
+          "key": "export_control",
+          "exposure_count": 4,
+          "issuers": 4,
+          "affected_nav_weight_pct": 55.0,
+          "gross_quantified_adverse": 120.0,
+          "gross_quantified_beneficial": 0.0
+        },
+        {
+          "key": "commodity_supply_or_demand_change",
+          "exposure_count": 2,
+          "issuers": 2,
+          "affected_nav_weight_pct": 25.0,
+          "gross_quantified_adverse": 45.0,
+          "gross_quantified_beneficial": 0.0
+        }
+      ],
+      "total_groups": 2,
+      "hhi": 0.365
+    },
+    {
+      "dimension": "issuer",
+      "top": [
+        {
+          "key": "FUND",
+          "exposure_count": 1,
+          "issuers": 1,
+          "affected_nav_weight_pct": 25.0,
+          "gross_quantified_adverse": 0.0,
+          "gross_quantified_beneficial": 0
+        },
+        {
+          "key": "ASML_HOLDING_NV",
+          "exposure_count": 1,
+          "issuers": 1,
+          "affected_nav_weight_pct": 20.0,
+          "gross_quantified_adverse": 120.0,
+          "gross_quantified_beneficial": 0
+        },
+        {
+          "key": "DELTA_AIR_LINES_INC",
+          "exposure_count": 1,
+          "issuers": 1,
+          "affected_nav_weight_pct": 15.0,
+          "gross_quantified_adverse": 45.0,
+          "gross_quantified_beneficial": 0
+        },
+        {
+          "key": "ALTERNATIVE_EQUIPMENT_SUPPLIER",
+          "exposure_count": 1,
+          "issuers": 1,
+          "affected_nav_weight_pct": 10.0,
+          "gross_quantified_adverse": 0,
+          "gross_quantified_beneficial": 0.0
+        },
+        {
+          "key": "ILLUSTRATIVE_LOW_COST_PRODUCER",
+          "exposure_count": 1,
+          "issuers": 1,
+          "affected_nav_weight_pct": 10.0,
+          "gross_quantified_adverse": 0,
+          "gross_quantified_beneficial": 0.0
+        }
+      ],
+      "total_groups": 6,
+      "hhi": 0.145
+    }
+  ],
+  "coverage": {
+    "denominators": {
+      "nav_total": null,
+      "nav_total_available": true,
+      "research_eligible_issuer_count": 6,
+      "all_position_issuer_count": 8,
+      "total_portfolio_issuer_count": 8
+    },
+    "by_issuer_count": {
+      "processed": 4,
+      "unprocessed": 1,
+      "unavailable": 1,
+      "genuinely_unaffected": 0,
+      "fund_or_non_research_eligible": 2
+    },
+    "by_nav_weight_pct": {
+      "processed": 55.0,
+      "unprocessed": 10.0,
+      "unavailable": 10.0,
+      "genuinely_unaffected": 0,
+      "fund_or_non_research_eligible": 25.0
+    },
+    "unprocessed_issuers": [
+      "UNPROCESSED_CO"
+    ],
+    "unavailable_issuers": [
+      "UNAVAILABLE_CO"
+    ],
+    "absence_of_acquired_news_is_not_evidence_of_absence_of_risk": true
+  },
+  "investigation_priorities": [
+    {
+      "issuer_id": "ASML_HOLDING_NV",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "why": "unverified or unmapped material exposure",
+      "priority_score": 60.0,
+      "affected_nav_weight_pct": 20.0,
+      "verification_status": "verified_primary",
+      "unresolved_inputs": [
+        "product-level legal applicability",
+        "covered revenue share"
+      ],
+      "next_investigation": "verify product scope against rule text and quantify restricted revenue share"
+    },
+    {
+      "issuer_id": "DELTA_AIR_LINES_INC",
+      "event_id": "EVT_72bb201b3690b8facede",
+      "event_category": "commodity_supply_or_demand_change",
+      "why": "unverified or unmapped material exposure",
+      "priority_score": 45.0,
+      "affected_nav_weight_pct": 15.0,
+      "verification_status": "verified_primary",
+      "unresolved_inputs": [
+        "fuel hedge coverage",
+        "pass-through to fares"
+      ],
+      "next_investigation": "reconcile fuel hedge and tariff exposure with filed sensitivities"
+    },
+    {
+      "issuer_id": "ALTERNATIVE_EQUIPMENT_SUPPLIER",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "why": "qualitative exposure without quantified magnitude",
+      "priority_score": 20.0,
+      "affected_nav_weight_pct": 10.0,
+      "verification_status": "single_source",
+      "unresolved_inputs": [
+        "customer qualification",
+        "available capacity",
+        "export permission"
+      ],
+      "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+    },
+    {
+      "issuer_id": "ILLUSTRATIVE_LOW_COST_PRODUCER",
+      "event_id": "EVT_72bb201b3690b8facede",
+      "event_category": "commodity_supply_or_demand_change",
+      "why": "qualitative exposure without quantified magnitude",
+      "priority_score": 20.0,
+      "affected_nav_weight_pct": 10.0,
+      "verification_status": "single_source",
+      "unresolved_inputs": [
+        "marginal cost evidence",
+        "hedging coverage"
+      ],
+      "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+    },
+    {
+      "issuer_id": "SHORTED_CO",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "why": "unverified or unmapped material exposure",
+      "priority_score": 0.45,
+      "affected_nav_weight_pct": 0.0,
+      "verification_status": "not_applicable",
+      "unresolved_inputs": [],
+      "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+    }
+  ],
+  "unresolved": {
+    "unverified_or_unmapped_exposures": 4,
+    "unprocessed_issuers": [
+      "UNPROCESSED_CO"
+    ],
+    "entries": [
+      {
+        "issuer_id": "ASML_HOLDING_NV",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "reason": [
+          "product-level legal applicability",
+          "covered revenue share"
+        ],
+        "exposure_kind": "direct"
+      },
+      {
+        "issuer_id": "ALTERNATIVE_EQUIPMENT_SUPPLIER",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "reason": [
+          "customer qualification",
+          "available capacity",
+          "export permission"
+        ],
+        "exposure_kind": "qualitative"
+      },
+      {
+        "issuer_id": "DELTA_AIR_LINES_INC",
+        "event_id": "EVT_72bb201b3690b8facede",
+        "reason": [
+          "fuel hedge coverage",
+          "pass-through to fares"
+        ],
+        "exposure_kind": "direct"
+      },
+      {
+        "issuer_id": "ILLUSTRATIVE_LOW_COST_PRODUCER",
+        "event_id": "EVT_72bb201b3690b8facede",
+        "reason": [
+          "marginal cost evidence",
+          "hedging coverage"
+        ],
+        "exposure_kind": "qualitative"
+      }
+    ]
+  },
+  "entries": [
+    {
+      "assessment_id": "AS_f10cc10fe224cd",
+      "issuer_id": "ASML_HOLDING_NV",
+      "issuer_name": "ASML Holding NV",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "underlying_business": "ASML Holding NV",
+      "exposure_kind": "direct",
+      "direction": "adverse",
+      "materiality": 3,
+      "relevance": {
+        "level": "material",
+        "score": 0.95,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "semiconductor"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "are",
+              "these"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "export_control",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification_status": "verified_primary",
+      "verified": true,
+      "mechanism": "illustrative scenario: export licensing could restrict covered semiconductor equipment sales",
+      "factor": null,
+      "quantified_effect": 120.0,
+      "assumption_based": true,
+      "disclosed_fact_effect": false,
+      "intrinsic_value_change": null,
+      "intrinsic_value_is_not_market_loss": true,
+      "immediate_market_price_estimate": null,
+      "immediate_market_price_estimate_basis": null,
+      "nav_weight_pct": 20.0,
+      "nav_weight": 0.2,
+      "overlaps_with": [],
+      "unresolved_inputs": [
+        "product-level legal applicability",
+        "covered revenue share"
+      ],
+      "short_interest_not_verified_company_exposure": false,
+      "next_investigation": "verify product scope against rule text and quantify restricted revenue share"
+    },
+    {
+      "assessment_id": "AS_83ee5bd3f0380a",
+      "issuer_id": "FUND",
+      "issuer_name": "Illustrative broad semiconductor fund",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "underlying_business": "Illustrative broad semiconductor fund",
+      "exposure_kind": "fund_lookthrough_verified",
+      "direction": "adverse",
+      "materiality": 2,
+      "relevance": {
+        "level": "contextual"
+      },
+      "verification_status": "verified_primary",
+      "verified": true,
+      "mechanism": "verified fund look-through exposure to ASML (exposure-only, not added to NAV again)",
+      "factor": null,
+      "quantified_effect": null,
+      "assumption_based": false,
+      "disclosed_fact_effect": false,
+      "intrinsic_value_change": null,
+      "intrinsic_value_is_not_market_loss": true,
+      "immediate_market_price_estimate": null,
+      "immediate_market_price_estimate_basis": null,
+      "nav_weight_pct": 25.0,
+      "nav_weight": 0.25,
+      "overlaps_with": [],
+      "unresolved_inputs": [],
+      "short_interest_not_verified_company_exposure": false,
+      "next_investigation": null
+    },
+    {
+      "assessment_id": "AS_d320db5055eac6",
+      "issuer_id": "ALTERNATIVE_EQUIPMENT_SUPPLIER",
+      "issuer_name": "Illustrative alternative equipment supplier",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "underlying_business": "Illustrative alternative equipment supplier",
+      "exposure_kind": "qualitative",
+      "direction": "beneficial",
+      "materiality": 2,
+      "relevance": {
+        "level": "contextual"
+      },
+      "verification_status": "single_source",
+      "verified": false,
+      "mechanism": "possible diversion of demand subject to capacity and regulatory permission",
+      "factor": null,
+      "quantified_effect": null,
+      "assumption_based": false,
+      "disclosed_fact_effect": false,
+      "intrinsic_value_change": null,
+      "intrinsic_value_is_not_market_loss": true,
+      "immediate_market_price_estimate": null,
+      "immediate_market_price_estimate_basis": null,
+      "nav_weight_pct": 10.0,
+      "nav_weight": 0.1,
+      "overlaps_with": [],
+      "unresolved_inputs": [
+        "customer qualification",
+        "available capacity",
+        "export permission"
+      ],
+      "short_interest_not_verified_company_exposure": false,
+      "next_investigation": null
+    },
+    {
+      "assessment_id": "AS_4cdc1cefab7850",
+      "issuer_id": "DELTA_AIR_LINES_INC",
+      "issuer_name": "Delta Air Lines Inc",
+      "event_id": "EVT_72bb201b3690b8facede",
+      "event_category": "commodity_supply_or_demand_change",
+      "underlying_business": "Delta Air Lines Inc",
+      "exposure_kind": "direct",
+      "direction": "adverse",
+      "materiality": 3,
+      "relevance": {
+        "level": "material",
+        "score": 1.2,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "brent",
+              "crude"
+            ],
+            "detail": "commodities_inputs overlap"
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "brent",
+              "crude"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": false,
+            "weight": 0.35,
+            "overlap": []
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "commodity_supply_or_demand_change",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification_status": "verified_primary",
+      "verified": true,
+      "mechanism": "illustrative scenario: higher fuel/tariff cost pressure on airline operating expenses",
+      "factor": null,
+      "quantified_effect": 45.0,
+      "assumption_based": true,
+      "disclosed_fact_effect": false,
+      "intrinsic_value_change": null,
+      "intrinsic_value_is_not_market_loss": true,
+      "immediate_market_price_estimate": null,
+      "immediate_market_price_estimate_basis": null,
+      "nav_weight_pct": 15.0,
+      "nav_weight": 0.15,
+      "overlaps_with": [],
+      "unresolved_inputs": [
+        "fuel hedge coverage",
+        "pass-through to fares"
+      ],
+      "short_interest_not_verified_company_exposure": false,
+      "next_investigation": "reconcile fuel hedge and tariff exposure with filed sensitivities"
+    },
+    {
+      "assessment_id": "AS_667ece795e8d65",
+      "issuer_id": "ILLUSTRATIVE_LOW_COST_PRODUCER",
+      "issuer_name": "Illustrative low-cost crude producer",
+      "event_id": "EVT_72bb201b3690b8facede",
+      "event_category": "commodity_supply_or_demand_change",
+      "underlying_business": "Illustrative low-cost crude producer",
+      "exposure_kind": "qualitative",
+      "direction": "beneficial",
+      "materiality": 2,
+      "relevance": {
+        "level": "contextual"
+      },
+      "verification_status": "single_source",
+      "verified": false,
+      "mechanism": "higher crude price could benefit low-marginal-cost producers subject to volume and hedging",
+      "factor": null,
+      "quantified_effect": null,
+      "assumption_based": false,
+      "disclosed_fact_effect": false,
+      "intrinsic_value_change": null,
+      "intrinsic_value_is_not_market_loss": true,
+      "immediate_market_price_estimate": null,
+      "immediate_market_price_estimate_basis": null,
+      "nav_weight_pct": 10.0,
+      "nav_weight": 0.1,
+      "overlaps_with": [],
+      "unresolved_inputs": [
+        "marginal cost evidence",
+        "hedging coverage"
+      ],
+      "short_interest_not_verified_company_exposure": false,
+      "next_investigation": null
+    },
+    {
+      "assessment_id": "AS_c25c377c7a0c3e",
+      "issuer_id": "SHORTED_CO",
+      "issuer_name": "SHORTED_CO",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "event_category": "export_control",
+      "underlying_business": "SHORTED_CO",
+      "exposure_kind": "unmapped",
+      "direction": "adverse",
+      "materiality": 3,
+      "relevance": {
+        "level": "material"
+      },
+      "verification_status": "not_applicable",
+      "verified": true,
+      "mechanism": null,
+      "factor": null,
+      "quantified_effect": null,
+      "assumption_based": false,
+      "disclosed_fact_effect": false,
+      "intrinsic_value_change": null,
+      "intrinsic_value_is_not_market_loss": true,
+      "immediate_market_price_estimate": null,
+      "immediate_market_price_estimate_basis": null,
+      "nav_weight_pct": 0.0,
+      "nav_weight": 0.0,
+      "overlaps_with": [],
+      "unresolved_inputs": [],
+      "short_interest_not_verified_company_exposure": true,
+      "next_investigation": null
+    }
+  ],
+  "answers": {
+    "what_changed": [
+      "EVT_52ad09fe99caf0959105",
+      "EVT_72bb201b3690b8facede"
+    ],
+    "affected_businesses": [
+      "ASML Holding NV",
+      "Delta Air Lines Inc",
+      "Illustrative alternative equipment supplier",
+      "Illustrative broad semiconductor fund",
+      "Illustrative low-cost crude producer",
+      "SHORTED_CO"
+    ],
+    "opposing_company_exposures": [
+      {
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "event_category": "export_control",
+        "adverse_issuers": [
+          "ASML_HOLDING_NV",
+          "FUND",
+          "SHORTED_CO"
+        ],
+        "beneficial_issuers": [
+          "ALTERNATIVE_EQUIPMENT_SUPPLIER"
+        ],
+        "net_direction_per_issuer_preserved": true
+      },
+      {
+        "event_id": "EVT_72bb201b3690b8facede",
+        "event_category": "commodity_supply_or_demand_change",
+        "adverse_issuers": [
+          "DELTA_AIR_LINES_INC"
+        ],
+        "beneficial_issuers": [
+          "ILLUSTRATIVE_LOW_COST_PRODUCER"
+        ],
+        "net_direction_per_issuer_preserved": true
+      }
+    ],
+    "concentrated_exposures": [
+      {
+        "key": "EVT_52ad09fe99caf0959105",
+        "exposure_count": 4,
+        "issuers": 4,
+        "affected_nav_weight_pct": 55.0,
+        "gross_quantified_adverse": 120.0,
+        "gross_quantified_beneficial": 0.0
+      },
+      {
+        "key": "EVT_72bb201b3690b8facede",
+        "exposure_count": 2,
+        "issuers": 2,
+        "affected_nav_weight_pct": 25.0,
+        "gross_quantified_adverse": 45.0,
+        "gross_quantified_beneficial": 0.0
+      },
+      {
+        "key": "export_control",
+        "exposure_count": 4,
+        "issuers": 4,
+        "affected_nav_weight_pct": 55.0,
+        "gross_quantified_adverse": 120.0,
+        "gross_quantified_beneficial": 0.0
+      },
+      {
+        "key": "commodity_supply_or_demand_change",
+        "exposure_count": 2,
+        "issuers": 2,
+        "affected_nav_weight_pct": 25.0,
+        "gross_quantified_adverse": 45.0,
+        "gross_quantified_beneficial": 0.0
+      },
+      {
+        "key": "FUND",
+        "exposure_count": 1,
+        "issuers": 1,
+        "affected_nav_weight_pct": 25.0,
+        "gross_quantified_adverse": 0.0,
+        "gross_quantified_beneficial": 0
+      },
+      {
+        "key": "ASML_HOLDING_NV",
+        "exposure_count": 1,
+        "issuers": 1,
+        "affected_nav_weight_pct": 20.0,
+        "gross_quantified_adverse": 120.0,
+        "gross_quantified_beneficial": 0
+      }
+    ],
+    "nav_pct_potentially_exposed": 80.0,
+    "gross_adverse_and_beneficial": {
+      "adverse": 165.0,
+      "beneficial": 0.0,
+      "net": -165.0
+    },
+    "what_remains_unresolved": [
+      {
+        "issuer_id": "ASML_HOLDING_NV",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "event_category": "export_control",
+        "why": "unverified or unmapped material exposure",
+        "priority_score": 60.0,
+        "affected_nav_weight_pct": 20.0,
+        "verification_status": "verified_primary",
+        "unresolved_inputs": [
+          "product-level legal applicability",
+          "covered revenue share"
+        ],
+        "next_investigation": "verify product scope against rule text and quantify restricted revenue share"
+      },
+      {
+        "issuer_id": "DELTA_AIR_LINES_INC",
+        "event_id": "EVT_72bb201b3690b8facede",
+        "event_category": "commodity_supply_or_demand_change",
+        "why": "unverified or unmapped material exposure",
+        "priority_score": 45.0,
+        "affected_nav_weight_pct": 15.0,
+        "verification_status": "verified_primary",
+        "unresolved_inputs": [
+          "fuel hedge coverage",
+          "pass-through to fares"
+        ],
+        "next_investigation": "reconcile fuel hedge and tariff exposure with filed sensitivities"
+      },
+      {
+        "issuer_id": "ALTERNATIVE_EQUIPMENT_SUPPLIER",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "event_category": "export_control",
+        "why": "qualitative exposure without quantified magnitude",
+        "priority_score": 20.0,
+        "affected_nav_weight_pct": 10.0,
+        "verification_status": "single_source",
+        "unresolved_inputs": [
+          "customer qualification",
+          "available capacity",
+          "export permission"
+        ],
+        "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+      },
+      {
+        "issuer_id": "ILLUSTRATIVE_LOW_COST_PRODUCER",
+        "event_id": "EVT_72bb201b3690b8facede",
+        "event_category": "commodity_supply_or_demand_change",
+        "why": "qualitative exposure without quantified magnitude",
+        "priority_score": 20.0,
+        "affected_nav_weight_pct": 10.0,
+        "verification_status": "single_source",
+        "unresolved_inputs": [
+          "marginal cost evidence",
+          "hedging coverage"
+        ],
+        "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+      },
+      {
+        "issuer_id": "SHORTED_CO",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "event_category": "export_control",
+        "why": "unverified or unmapped material exposure",
+        "priority_score": 0.45,
+        "affected_nav_weight_pct": 0.0,
+        "verification_status": "not_applicable",
+        "unresolved_inputs": [],
+        "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+      }
+    ],
+    "what_deserves_investigation_first": [
+      {
+        "issuer_id": "ASML_HOLDING_NV",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "event_category": "export_control",
+        "why": "unverified or unmapped material exposure",
+        "priority_score": 60.0,
+        "affected_nav_weight_pct": 20.0,
+        "verification_status": "verified_primary",
+        "unresolved_inputs": [
+          "product-level legal applicability",
+          "covered revenue share"
+        ],
+        "next_investigation": "verify product scope against rule text and quantify restricted revenue share"
+      },
+      {
+        "issuer_id": "DELTA_AIR_LINES_INC",
+        "event_id": "EVT_72bb201b3690b8facede",
+        "event_category": "commodity_supply_or_demand_change",
+        "why": "unverified or unmapped material exposure",
+        "priority_score": 45.0,
+        "affected_nav_weight_pct": 15.0,
+        "verification_status": "verified_primary",
+        "unresolved_inputs": [
+          "fuel hedge coverage",
+          "pass-through to fares"
+        ],
+        "next_investigation": "reconcile fuel hedge and tariff exposure with filed sensitivities"
+      },
+      {
+        "issuer_id": "ALTERNATIVE_EQUIPMENT_SUPPLIER",
+        "event_id": "EVT_52ad09fe99caf0959105",
+        "event_category": "export_control",
+        "why": "qualitative exposure without quantified magnitude",
+        "priority_score": 20.0,
+        "affected_nav_weight_pct": 10.0,
+        "verification_status": "single_source",
+        "unresolved_inputs": [
+          "customer qualification",
+          "available capacity",
+          "export permission"
+        ],
+        "next_investigation": "verify primary evidence and company-specific affected revenue/cost share"
+      }
+    ]
+  },
+  "limitations": [
+    "aggregation is only as complete as the supplied issuer assessments",
+    "absence of acquired news is not evidence of no risk",
+    "assumption-based scenario effects are not disclosed facts and are reported separately",
+    "intrinsic-value effects are not immediate market-price losses",
+    "overlapping event/issuer effects are reconciled, not silently summed"
+  ],
+  "illustrative_synthetic": true,
+  "source_case_studies": {
+    "ASML": "docs/audit/m7_5_4b_asml_case_study.json",
+    "DAL": "docs/audit/m7_5_4b_dal_case_study.json",
+    "ADBE": "docs/audit/m7_5_4b_adbe_case_study.json",
+    "NFLX": "docs/audit/m7_5_4b_nflx_case_study.json"
+  },
+  "thesis_changes_demo": [
+    {
+      "issuer_id": "ASML_HOLDING_NV",
+      "event_id": "EVT_52ad09fe99caf0959105",
+      "thesis_change": {
+        "schema": "m7_5_4b_thesis_change_v1",
+        "event_id": "EVT_fdb2b96b8118457fb50f",
+        "company_id": "ASML",
+        "classification": "weakens_thesis",
+        "legacy_thesis_evolution": {
+          "evolution": "insufficient_evidence",
+          "price_vs_fundamentals": null,
+          "material_changes": [],
+          "origin": "illustrative_synthetic",
+          "confidence": "low",
+          "claim_category": "unknown"
+        },
+        "origin": "illustrative_synthetic",
+        "origin_preserved": true,
+        "original_thesis_unchanged": true,
+        "previous_belief": "Illustrative thesis used only to validate event-driven thesis-change plumbing; not a user or analyst recommendation.",
+        "new_evidence": [
+          "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/form6-kquarterlyfilings.htm",
+          "https://www.sec.gov/Archives/edgar/data/937966/000162828026065813/form6-kquarterlyfilings.htm"
+        ],
+        "affected_assumption": "illustrative exposure assumption",
+        "reason_for_reassessment": "event relevance requires reassessment of affected assumption; no recommendation is generated",
+        "quantitative_impact": null,
+        "quantitative_refusal": "no supported quantitative impact",
+        "confidence": "low",
+        "remaining_uncertainty": [
+          "product-level legal applicability",
+          "affected share of revenue or cost base"
+        ],
+        "next_event_or_evidence_to_monitor": null,
+        "trade_or_order_triggered": false,
+        "red_flag_consequence": {
+          "underlying_event_id": "EVT_fdb2b96b8118457fb50f",
+          "dedup_key": "44d3923c3cfe361c5581",
+          "single_underlying_event_penalized_once": true,
+          "arbitrary_valuation_haircut_applied": false
+        }
+      }
+    }
+  ],
+  "briefing_markdown": "# Portfolio event exposure briefing\n\n- Deterministic local aggregation; AI calls: 0; private portfolio data transmitted: False.\n- Potentially exposed NAV: 80.00%; gross adverse (evidence + assumption): 165.0; gross beneficial: 0.0; net: -165.0.\n- Evidence-based: adverse 0.0, beneficial 0.0, net 0.0; assumption-based scenario (not disclosed fact): adverse 165.0, beneficial 0.0.\n- Intrinsic-value changes are not treated as immediate market losses. Immediate market-price estimate entries: 0.\n- Coverage: processed 4 issuers (55.00% of NAV); unprocessed 1; unavailable 1; genuinely unaffected 0.\n- Absence of acquired news is not evidence of absence of risk.\n\n## Opposing exposures\n- EVT_52ad09fe99caf0959105 (export_control): adverse ASML_HOLDING_NV, FUND, SHORTED_CO; beneficial ALTERNATIVE_EQUIPMENT_SUPPLIER.\n- EVT_72bb201b3690b8facede (commodity_supply_or_demand_change): adverse DELTA_AIR_LINES_INC; beneficial ILLUSTRATIVE_LOW_COST_PRODUCER.\n\n## Concentration\n- By event: EVT_52ad09fe99caf0959105 (55.00%), EVT_72bb201b3690b8facede (25.00%).\n- By event_category: export_control (55.00%), commodity_supply_or_demand_change (25.00%).\n- By issuer: FUND (25.00%), ASML_HOLDING_NV (20.00%), DELTA_AIR_LINES_INC (15.00%).\n\n## Investigate first\n- ASML_HOLDING_NV / EVT_52ad09fe99caf0959105 (export_control): unverified or unmapped material exposure \u2014 verify product scope against rule text and quantify restricted revenue share.\n- DELTA_AIR_LINES_INC / EVT_72bb201b3690b8facede (commodity_supply_or_demand_change): unverified or unmapped material exposure \u2014 reconcile fuel hedge and tariff exposure with filed sensitivities.\n- ALTERNATIVE_EQUIPMENT_SUPPLIER / EVT_52ad09fe99caf0959105 (export_control): qualitative exposure without quantified magnitude \u2014 verify primary evidence and company-specific affected revenue/cost share.\n- ILLUSTRATIVE_LOW_COST_PRODUCER / EVT_72bb201b3690b8facede (commodity_supply_or_demand_change): qualitative exposure without quantified magnitude \u2014 verify primary evidence and company-specific affected revenue/cost share.\n- SHORTED_CO / EVT_52ad09fe99caf0959105 (export_control): unverified or unmapped material exposure \u2014 verify primary evidence and company-specific affected revenue/cost share.\n\n## Unresolved\n- Unprocessed issuers: UNPROCESSED_CO; unavailable: UNAVAILABLE_CO.\n- Unverified/unmapped exposures: 4.\n"
+}

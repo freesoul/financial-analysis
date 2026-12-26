@@ -239,3 +239,39 @@ Acceptance artifacts: `docs/audit/m7_5_4a_acceptance.md`, `m7_5_4a_acceptance.js
   Acceptance artifacts: `docs/audit/m7_5_4a_1_*.md/.json`; verification/correction reports include actual
   HTTP/AI counts and expenditure.
 
+## Milestone 7.5.4B — event intelligence component testing
+
+New component commands (all offline by default; zero external/AI calls in stage execution):
+
+```bash
+python scripts/dev.py run-stage --stage news_discovery --ticker ASML
+python scripts/dev.py run-stage --stage news_document_acquisition --ticker ASML
+python scripts/dev.py run-stage --stage news_relevance --ticker ASML
+python scripts/dev.py run-stage --stage event_extraction --ticker ASML
+python scripts/dev.py run-stage --stage event_deduplication --ticker ASML
+python scripts/dev.py run-stage --stage event_verification --ticker ASML
+python scripts/dev.py run-stage --stage event_timeline --ticker ASML
+python scripts/dev.py run-stage --stage event_duration --ticker ASML
+python scripts/dev.py run-stage --stage geopolitical_exposure --ticker ASML
+python scripts/dev.py run-stage --stage economic_transmission --ticker ASML
+python scripts/dev.py run-stage --stage event_financial_impact --ticker ASML
+python scripts/dev.py run-stage --stage event_valuation_impact --ticker ASML
+python scripts/dev.py run-stage --stage beneficiary_discovery --ticker ASML
+python scripts/dev.py run-stage --stage thesis_changes --ticker ASML
+python scripts/dev.py run-stage --stage event_portfolio_exposure --evidence <portfolio_event_document.json>
+python scripts/dev.py run-stage --stage event_cache_reuse --ticker ASML
+
+python scripts/dev.py acquire-news --ticker ASML --source federal_register --source google_news_rss --probe
+python scripts/dev.py acquire-events --ticker ASML --offline
+python -m invest news ASML --evidence .cache/reports/research/asml.json --offline --format json
+python -m invest events ASML --evidence .cache/reports/research/asml.json --offline --format json
+python -m invest portfolio events --portfolio <computed_portfolio.json> --events-file <assessments.json> --offline
+```
+
+Common stage contract: `{stage, ticker, inputs, outputs, validation, source_references, elapsed_seconds, api_calls,
+ai_calls, ai_eur, cache_hits, cache_misses}`. `acquire-news` is cache-only unless `--live` is explicit; live mode
+makes bounded public HTTP requests only (no research/AI). Offline cache misses are refused explicitly
+(`offline_cache_miss` in the command result; `OfflineViolation` at the HTTP layer). Artifacts:
+`docs/audit/m7_5_4b_component_testing.md`/`.json` and `docs/audit/m7_5_4b_acceptance.md`; tests:
+`tests/analysis/test_m7_5_4b_*.py`.
+

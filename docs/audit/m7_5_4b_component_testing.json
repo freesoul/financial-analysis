@@ -1,0 +1,488 @@
+{
+  "schema": "m7_5_4b_component_testing_v1",
+  "execution_mode": "all 16 components executed offline on frozen/recorded ASML evidence; zero external and AI calls",
+  "as_of": "2026-12-26",
+  "stages": [
+    {
+      "stage": "news_discovery",
+      "inputs_keys": [
+        "agenda_questions",
+        "frozen_items_available",
+        "source_acquisition_present",
+        "ticker"
+      ],
+      "outputs_keys": [
+        "discovered_items",
+        "discovery_only_count",
+        "item_count",
+        "research_agenda",
+        "selected_routes",
+        "source_acquisition_summary"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "research_agenda_generated",
+          "status": "pass"
+        },
+        {
+          "check": "no_network_in_stage",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 4,
+      "elapsed_seconds": 0.0078,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "news_document_acquisition",
+      "inputs_keys": [
+        "candidate_items"
+      ],
+      "outputs_keys": [
+        "acquired_documents",
+        "acquisition_statuses",
+        "counts"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "bounded_acquisition_metadata_preserved",
+          "status": "pass"
+        },
+        {
+          "check": "no_paywall_bypass",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 8,
+      "elapsed_seconds": 0.0071,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "news_relevance",
+      "inputs_keys": [
+        "items",
+        "ticker"
+      ],
+      "outputs_keys": [
+        "counts",
+        "relevance"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "relevance_scored_against_exposure_dimensions",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 0.3391,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_extraction",
+      "inputs_keys": [
+        "raw_items",
+        "ticker"
+      ],
+      "outputs_keys": [
+        "categories",
+        "claims",
+        "discovery_only_claims",
+        "extracted_claims",
+        "lifecycle_statuses"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "claims_classified_open_taxonomy",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 10,
+      "elapsed_seconds": 0.323,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_deduplication",
+      "inputs_keys": [
+        "claims"
+      ],
+      "outputs_keys": [
+        "canonical_event_count",
+        "deduplication",
+        "events",
+        "syndication_not_corroboration"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "canonical_events_built",
+          "status": "pass"
+        },
+        {
+          "check": "append_only_versions",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 10,
+      "elapsed_seconds": 1.4438,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_verification",
+      "inputs_keys": [
+        "events"
+      ],
+      "outputs_keys": [
+        "verifications",
+        "verified_primary"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "discovery_only_claim_never_verified_primary",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 10,
+      "elapsed_seconds": 1.4559,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_timeline",
+      "inputs_keys": [
+        "as_of",
+        "events"
+      ],
+      "outputs_keys": [
+        "timelines"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "chronology_versioned",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 10,
+      "elapsed_seconds": 1.4455,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_duration",
+      "inputs_keys": [
+        "events"
+      ],
+      "outputs_keys": [
+        "duration_assessments"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "duration_distinct_from_economic_impact_duration",
+          "status": "pass"
+        },
+        {
+          "check": "unweighted_or_explicit_probability_basis",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 10,
+      "elapsed_seconds": 1.4236,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "geopolitical_exposure",
+      "inputs_keys": [
+        "events",
+        "ticker"
+      ],
+      "outputs_keys": [
+        "company_context_summary",
+        "exposures"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "geography_is_not_legal_restriction",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 1.3888,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "economic_transmission",
+      "inputs_keys": [
+        "events",
+        "supplied_relationships"
+      ],
+      "outputs_keys": [
+        "refused_relationships",
+        "relationships",
+        "transmission_graphs"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "qualitative_not_promoted_to_numeric",
+          "status": "pass"
+        },
+        {
+          "check": "exploratory_vs_quantitative_graph_separated",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 1.4037,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_financial_impact",
+      "inputs_keys": [
+        "baseline_lines",
+        "events",
+        "supplied_relationships"
+      ],
+      "outputs_keys": [
+        "baseline_used",
+        "impacts"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "quantitative_impact_only_with_evidence",
+          "status": "pass"
+        },
+        {
+          "check": "unresolved_exposure_not_zero",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 1.4036,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_valuation_impact",
+      "inputs_keys": [
+        "baseline_lines",
+        "events",
+        "supplied_relationships"
+      ],
+      "outputs_keys": [
+        "refusals_preserved",
+        "valuation_impacts"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "no_fabricated_intrinsic_value_conversion",
+          "status": "pass"
+        },
+        {
+          "check": "market_loss_not_conflated_with_intrinsic_value",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 1.4084,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "beneficiary_discovery",
+      "inputs_keys": [
+        "candidates",
+        "events"
+      ],
+      "outputs_keys": [
+        "beneficiary_assessments"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "price_decline_not_treated_as_opportunity",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 1.4056,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "thesis_changes",
+      "inputs_keys": [
+        "events",
+        "thesis_origin"
+      ],
+      "outputs_keys": [
+        "thesis_changes"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "origin_preserved",
+          "status": "pass"
+        },
+        {
+          "check": "no_trade_trigger",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 1.4142,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_cache_reuse",
+      "inputs_keys": [
+        "cache_dir_isolated",
+        "events"
+      ],
+      "outputs_keys": [
+        "cross_company_reuse",
+        "freshness_evidence",
+        "ingest",
+        "selective_invalidation"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "cross_company_cache_reused",
+          "status": "pass"
+        },
+        {
+          "check": "event_not_reprocessed_for_other_company",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 2.5266,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    },
+    {
+      "stage": "event_portfolio_exposure",
+      "inputs_keys": [
+        "assessments",
+        "portfolio_issuers"
+      ],
+      "outputs_keys": [
+        "briefing_markdown",
+        "exposure_report"
+      ],
+      "validation_status": "pass",
+      "validation_checks": [
+        {
+          "check": "private_amounts_not_exposed",
+          "status": "pass"
+        },
+        {
+          "check": "ai_not_called",
+          "status": "pass"
+        },
+        {
+          "check": "gross_net_reconciles",
+          "status": "pass"
+        }
+      ],
+      "source_reference_count": 0,
+      "elapsed_seconds": 0.0002,
+      "api_calls": 0,
+      "ai_calls": 0,
+      "ai_eur": 0.0,
+      "cache_hits": 0,
+      "cache_misses": 0
+    }
+  ],
+  "summary": {
+    "stages_executed": 16,
+    "stages_passed": 16,
+    "stages_warning": 0,
+    "stages_failed": 0,
+    "total_api_calls": 0,
+    "total_ai_calls": 0,
+    "total_ai_eur": 0.0
+  },
+  "component_contracts": {
+    "common_fields": [
+      "stage",
+      "ticker",
+      "inputs",
+      "outputs",
+      "validation",
+      "source_references",
+      "elapsed_seconds",
+      "api_calls",
+      "ai_calls",
+      "ai_eur",
+      "cache_hits",
+      "cache_misses"
+    ],
+    "freshness_policies": "See event_registry.FRESHNESS_POLICIES: breaking news, ordinary company news, official disclosures (event-driven), regulatory developments, persistent geopolitical conditions, immutable historical evidence, transient failure negative cache, missing entitlement.",
+    "selective_invalidation": "EventRegistry.selective_invalidation invalidates only consumers whose consumed economic facts changed; unrelated cached conclusions remain valid.",
+    "cross_company_reuse": "EventIntelligenceService shares canonical events across companies and caches company-specific assessments separately."
+  }
+}

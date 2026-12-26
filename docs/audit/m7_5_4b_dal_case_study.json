@@ -1,0 +1,3529 @@
+{
+  "schema": "m7_5_4b_event_case_study_v1",
+  "ticker": "DAL",
+  "as_of": "2026-12-26",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "illustrative_thesis_and_scenarios": true,
+  "company_context_summary": {
+    "company_id": "DELTA_AIR_LINES_INC",
+    "name": "DELTA AIR LINES, INC.",
+    "industry": "Scheduled air transportation",
+    "segments": [],
+    "products": [],
+    "commodities": [
+      "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly",
+      "effective_aircraft_fuel_price.price.global.standard.usd_per_gallon.usd.all_in.quarterly"
+    ],
+    "geography_sales": [],
+    "geography_production": [],
+    "unresolved_questions_count": 9,
+    "profile_limitations": [
+      "frozen evidence lacks structured product/segment/geography fields; product-level applicability stays unresolved"
+    ]
+  },
+  "research_agenda": {
+    "dimensions": [
+      "commodities_inputs",
+      "industry_indicators",
+      "unresolved_questions"
+    ],
+    "questions": [
+      "\"DELTA AIR LINES, INC.\" Current profitability by passenger product and loyalty program.",
+      "\"DELTA AIR LINES, INC.\" Forward guidance and comparable peer economics.",
+      "\"DELTA AIR LINES, INC.\" The future path of fuel prices and travel demand.",
+      "brent_crude.price.global.dated.usd_per_bbl.usd.spot.quarterly price OR supply disruption OR inventory OR export restriction",
+      "effective_aircraft_fuel_price.price.global.standard.usd_per_gallon.usd.all_in.quarterly price OR supply disruption OR inventory OR export restriction",
+      "Scheduled air transportation orders OR shipments OR inventory OR utilization OR pricing"
+    ],
+    "stopping_reason": "all_prioritized_questions_selected"
+  },
+  "acquisition": {
+    "live_origin": "docs/audit/m7_5_4b_live_dal_targeted_acquisition.json",
+    "provider_statuses": {
+      "google_news_rss": "operational",
+      "federal_register": "operational",
+      "sec_edgar": "operational",
+      "finnhub": "operational",
+      "fred": "operational"
+    },
+    "original_summary": {
+      "providers_attempted": 7,
+      "providers_operational": 6,
+      "provider_errors": 0,
+      "http_attempts": 7,
+      "http_successes": 7,
+      "unique_items": 134,
+      "discovery_only_items": 20,
+      "primary_items": 10
+    },
+    "primary_excerpt_attempts": [
+      {
+        "source_id": "sec_edgar",
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm",
+        "status": "operational",
+        "excerpt_chars": 3000
+      },
+      {
+        "source_id": "sec_edgar",
+        "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+        "status": "operational",
+        "excerpt_chars": 3000
+      },
+      {
+        "source_id": "federal_register",
+        "document_number": "2026-26222",
+        "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/23/2026-26222.txt",
+        "status": "operational",
+        "excerpt_chars": 3000
+      },
+      {
+        "source_id": "federal_register",
+        "document_number": "2026-26212",
+        "url": "https://www.federalregister.gov/documents/full_text/text/2026/12/23/2026-26212.txt",
+        "status": "operational",
+        "excerpt_chars": 3000
+      },
+      {
+        "source_id": "federal_reserve",
+        "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+        "status": "operational",
+        "excerpt_chars": 2500
+      }
+    ],
+    "enriched_item_count": 180,
+    "cache_only_replay_available": true
+  },
+  "ingest_summary": {
+    "claims_processed": 180,
+    "claims_in_created_groups": 176,
+    "events_created": 169,
+    "events_updated": 9,
+    "independent_corroboration_events": 0,
+    "syndicated_or_duplicate_claims_absorbed": 6,
+    "skipped_claims": 1,
+    "unresolved_duplicate_candidates": 2,
+    "total_events": 169
+  },
+  "canonical_events_relevant_count": 95,
+  "canonical_events_irrelevant_count": 74,
+  "selected_events": [
+    {
+      "event_id": "EVT_2c428a49cf46dc27d1c4",
+      "title": "DELTA AIR LINES, INC. 8-K filed 2026-10-09 \u2014 primary document excerpt",
+      "event_category": "earnings_revision",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.95,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "air"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "air",
+              "delta"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "earnings_revision",
+        "materiality_prior": "high",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "verified_primary",
+        "independent_source_count": 1,
+        "primary_claims": 1,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 2,
+          "publishers": [
+            "SEC EDGAR"
+          ],
+          "original_or_primary_sources": [
+            {
+              "publisher": "SEC EDGAR",
+              "source_id": "sec_edgar",
+              "tier": "A",
+              "locator": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm"
+            }
+          ],
+          "independent_source_count": 1,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 2
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EXCERPT_EVSRC_c0790bac6a16561081bc",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "announcement_verified",
+          "accessible": true,
+          "discovery_only": false,
+          "published_at": "2026-10-09T10:30:47Z",
+          "original_title": "DELTA AIR LINES, INC. 8-K filed 2026-10-09 \u2014 primary document excerpt",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        },
+        {
+          "claim_id": "EVSRC_c0790bac6a16561081bc",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-10-09T10:30:47Z",
+          "original_title": "DELTA AIR LINES, INC. 8-K filed 2026-10-09",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [
+        {
+          "source_id": "sec_edgar",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+          "excerpt": "dal-20261009 0000027904 false 0000027904 2026-10-09 2026-10-09 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 FORM 8-K CURRENT REPORT Pursuant to Section 13 or 15(d) of the Securities Exchange Act of 1934 Date of Report (date of earliest event reported): October&#160;9, 2026 DELTA AIR LINES, INC. (Exact name of registrant as specified in its charter) Delaware 001-05424 58-0218548 (State or ot"
+        }
+      ],
+      "timeline": {
+        "event_id": "EVT_2c428a49cf46dc27d1c4",
+        "as_of": null,
+        "event_category": "earnings_revision",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_2c2a861363a8b0e3",
+        "related_event_ids": [],
+        "independent_source_count": 1,
+        "timeline": [
+          {
+            "version_id": "EVT_2c428a49cf46dc27d1c4:v1",
+            "known_at": "2026-12-26T15:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "DELTA AIR LINES, INC. 8-K filed 2026-10-09 \u2014 primary document excerpt",
+              "summary": "DELTA AIR LINES, INC. 8-K filed 2026-10-09; 8-K/6-K filing items: 2.02,9.01",
+              "event_category": "earnings_revision",
+              "event_family": "earnings_revision",
+              "entities": [
+                "0000027904",
+                "DAL"
+              ],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": "0000027904-26-000035-primary",
+                "form": "8-K",
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 2.55,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 10.666666666666666,
+          "median_duration_months": 6.0,
+          "range_months": [
+            1.0,
+            24.0
+          ],
+          "survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.6666666666666666,
+            "6.0": 0.5,
+            "12.0": 0.3333333333333333
+          },
+          "branches": [
+            {
+              "resolution_month": 1.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 12.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 24.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 2.5483870967741935,
+          "survival_probability_to_date": 0.8333333333333333,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.2,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.2,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 12.0,
+              "conditional_weight": 0.2,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.2,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 24.0,
+              "conditional_weight": 0.2,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 12.600000000000001,
+          "conditional_expected_remaining_months": 10.051612903225807,
+          "forward_survival_probabilities": {
+            "1.0": 0.8,
+            "3.0": 0.8,
+            "6.0": 0.6000000000000001,
+            "12.0": 0.4
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 6.0,
+            "range": [
+              1.0,
+              24.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 6.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_2c428a49cf46dc27d1c4",
+        "company_id": "DELTA_AIR_LINES_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "earnings_revision",
+          "operating_driver": "margin",
+          "financial_line": "margin",
+          "default_direction": "mixed",
+          "mechanism": "reported earnings change relative to expectations"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_35d84ad7720ee82d5114",
+            "financial_line": "margin",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 71800.0
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_ca9aefef7f30d2ddeb5a",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 2154.0,
+                    "cumulative_effect_horizon": 6462.0,
+                    "cumulative_effect_after_duration": 6462.0,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 71800.0 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 2154.0,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 2154.0,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_35d84ad7720ee82d5114",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_73acdd9a9094a8cf656a",
+      "title": "DELTA AIR LINES, INC. 8-K filed 2026-11-06 \u2014 primary document excerpt",
+      "event_category": "corporate_agreement",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.95,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "air"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "air",
+              "delta"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "corporate_agreement",
+        "materiality_prior": "medium",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "verified_primary",
+        "independent_source_count": 1,
+        "primary_claims": 1,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 2,
+          "publishers": [
+            "SEC EDGAR"
+          ],
+          "original_or_primary_sources": [
+            {
+              "publisher": "SEC EDGAR",
+              "source_id": "sec_edgar",
+              "tier": "A",
+              "locator": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm"
+            }
+          ],
+          "independent_source_count": 1,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 2
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EXCERPT_EVSRC_a7cf2e24e799e7010716",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "announcement_verified",
+          "accessible": true,
+          "discovery_only": false,
+          "published_at": "2026-11-06T21:32:08Z",
+          "original_title": "DELTA AIR LINES, INC. 8-K filed 2026-11-06 \u2014 primary document excerpt",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        },
+        {
+          "claim_id": "EVSRC_a7cf2e24e799e7010716",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-11-06T21:32:08Z",
+          "original_title": "DELTA AIR LINES, INC. 8-K filed 2026-11-06",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [
+        {
+          "source_id": "sec_edgar",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000119312526451940/d164939d8k.htm",
+          "excerpt": "8-K false 0000027904 0000027904 2026-11-06 2026-11-06 &#160; &#160; UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 &#160; &#160; FORM 8-K &#160; &#160; CURRENT REPORT Pursuant to Section 13 OR 15(d) of the Securities Exchange Act of 1934 Date of Report (Date of earliest event reported): November 6, 2026 &#160; &#160; DELTA AIR LINES, INC. (Exact name of registrant as specified in its charter)"
+        }
+      ],
+      "timeline": {
+        "event_id": "EVT_73acdd9a9094a8cf656a",
+        "as_of": null,
+        "event_category": "corporate_agreement",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_7381db3014507fb9",
+        "related_event_ids": [],
+        "independent_source_count": 1,
+        "timeline": [
+          {
+            "version_id": "EVT_73acdd9a9094a8cf656a:v1",
+            "known_at": "2026-12-26T15:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "DELTA AIR LINES, INC. 8-K filed 2026-11-06 \u2014 primary document excerpt",
+              "summary": "DELTA AIR LINES, INC. 8-K filed 2026-11-06; 8-K/6-K filing items: 1.01,8.01,9.01",
+              "event_category": "corporate_agreement",
+              "event_family": "corporate_agreement",
+              "entities": [
+                "0000027904",
+                "DAL"
+              ],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [
+                  "5.500"
+                ],
+                "document_number": "0001193125-26-451940-primary",
+                "form": "8-K",
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 1.65,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 1.6451612903225805,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 25.854838709677416,
+          "forward_survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_73acdd9a9094a8cf656a",
+        "company_id": "DELTA_AIR_LINES_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_204aa056253c2276350c",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 71800.0
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_bb7ce9bd2b975f24acff",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 2154.0,
+                    "cumulative_effect_horizon": 6462.0,
+                    "cumulative_effect_after_duration": 6462.0,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 71800.0 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 2154.0,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 2154.0,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_204aa056253c2276350c",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_cec2f89df045e787836f",
+      "title": "Reexport Retransfer Exemption and General Licenses",
+      "event_category": "supply_disruption",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.55,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "global"
+            ],
+            "detail": "commodities_inputs overlap"
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "global"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "2025",
+              "2026",
+              "first",
+              "increased",
+              "industry",
+              "new",
+              "services",
+              "supply"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "supply_disruption",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "verified_primary",
+        "independent_source_count": 1,
+        "primary_claims": 1,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "US Federal Register"
+          ],
+          "original_or_primary_sources": [
+            {
+              "publisher": "US Federal Register",
+              "source_id": "federal_register",
+              "tier": "A",
+              "locator": "https://www.federalregister.gov/documents/2026/12/22/2026-26072/reexport-retransfer-exemption-and-general-licenses"
+            }
+          ],
+          "independent_source_count": 1,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_aca5461fe54ab0dc9668",
+          "source_id": "federal_register",
+          "publisher": "US Federal Register",
+          "url": "https://www.federalregister.gov/documents/2026/12/22/2026-26072/reexport-retransfer-exemption-and-general-licenses",
+          "claim_type": "verified_fact",
+          "evidence_status": "announcement_verified",
+          "accessible": true,
+          "discovery_only": false,
+          "published_at": "2026-12-22T00:00:00Z",
+          "original_title": "Reexport Retransfer Exemption and General Licenses",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [
+        {
+          "source_id": "federal_register",
+          "url": "https://www.federalregister.gov/documents/2026/12/22/2026-26072/reexport-retransfer-exemption-and-general-licenses",
+          "excerpt": "This rule implements changes to the International Traffic in Arms Regulations (ITAR) in support of the President's Executive Order 14268 of April 9, 2025, \"Reforming Foreign Defense Sales to Improve Speed and Accountability\", and Executive Order 14383 of February 6, 2026, \"Establishing an America First Arms Transfer Strategy\". This rule reduces the regulatory burden on U.S. exporters and their foreign industry partne"
+        }
+      ],
+      "timeline": {
+        "event_id": "EVT_cec2f89df045e787836f",
+        "as_of": null,
+        "event_category": "supply_disruption",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_d42e7fefaa9ba935",
+        "related_event_ids": [],
+        "independent_source_count": 1,
+        "timeline": [
+          {
+            "version_id": "EVT_cec2f89df045e787836f:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "Reexport Retransfer Exemption and General Licenses",
+              "summary": "This rule implements changes to the International Traffic in Arms Regulations (ITAR) in support of the President's Executive Order 14268 of April 9, 2025, \"Reforming Foreign Defense Sales to Improve Speed and Accountability\", and Executive Order 14383 of February 6, 2026, \"Establishing an America First Arms Transfer Strategy\". This rule reduces the regulatory burden on U.S. exporters and their foreign industry partners in the sale and delivery of U.S.-origin defense articles and defense services. Improvements to the reexport and retransfer exemption for certain countries are designed to bolster the U.S. defense industrial base's competitiveness in the global supply chain. A new general license (GL) framework will embed a prior GL pilot program's concept into the regulations and allow for increased speed and flexibility in licensing approvals. The Department seeks public comment on these changes.",
+              "event_category": "supply_disruption",
+              "event_family": "supply_chain",
+              "entities": [],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": "2026-26072",
+                "form": null,
+                "lifecycle_stage": "enacted"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.13,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.12903225806451613,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 27.37096774193548,
+          "forward_survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_cec2f89df045e787836f",
+        "company_id": "DELTA_AIR_LINES_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "input_cost_or_availability",
+          "operating_driver": "unit_cost",
+          "financial_line": "cogs",
+          "default_direction": "negative",
+          "mechanism": "supply disruption raises input costs or limits production"
+        },
+        {
+          "factor_channel": "lost_sales",
+          "operating_driver": "volume",
+          "financial_line": "revenue",
+          "default_direction": "negative",
+          "mechanism": "unavailable inputs reduce sellable output"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_6d1e0c9d93e05f2ce2e6",
+            "financial_line": "cogs",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          },
+          {
+            "relationship_id": "REL_7feec8f6ed121125e34f",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 71800.0
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_6ba1040be639a4c6dc87",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 2154.0,
+                    "cumulative_effect_horizon": 6462.0,
+                    "cumulative_effect_after_duration": 6462.0,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 71800.0 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 2154.0,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 2154.0,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_6d1e0c9d93e05f2ce2e6",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              },
+              {
+                "relationship_id": "REL_7feec8f6ed121125e34f",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_72bb201b3690b8facede",
+      "title": "Brent crude oil (DCOILBRENTEU) observed value 93.05 on 2026-12-22 (vintage 2026-12-26)",
+      "event_category": "commodity_supply_or_demand_change",
+      "lifecycle_status": "effective",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: effective; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.2,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "brent",
+              "crude"
+            ],
+            "detail": "commodities_inputs overlap"
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "brent",
+              "crude"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": false,
+            "weight": 0.35,
+            "overlap": []
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "commodity_supply_or_demand_change",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "verified_primary",
+        "independent_source_count": 1,
+        "primary_claims": 1,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "FRED / ALFRED"
+          ],
+          "original_or_primary_sources": [
+            {
+              "publisher": "FRED / ALFRED",
+              "source_id": "fred",
+              "tier": "A",
+              "locator": "https://fred.stlouisfed.org/series/DCOILBRENTEU"
+            }
+          ],
+          "independent_source_count": 1,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "FRED_DCOILBRENTEU_2026-12-22",
+          "source_id": "fred",
+          "publisher": "FRED / ALFRED",
+          "url": "https://fred.stlouisfed.org/series/DCOILBRENTEU",
+          "claim_type": "official_statement",
+          "evidence_status": "announcement_verified",
+          "accessible": true,
+          "discovery_only": false,
+          "published_at": "2026-12-22T00:00:00Z",
+          "original_title": "Brent crude oil (DCOILBRENTEU) observed value 93.05 on 2026-12-22 (vintage 2026-12-26)",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [
+        {
+          "source_id": "fred",
+          "url": "https://fred.stlouisfed.org/series/DCOILBRENTEU",
+          "excerpt": "Statistical observation for DCOILBRENTEU: value 93.05 on 2026-12-22; vintage 2026-12-26 to 2026-12-26."
+        }
+      ],
+      "timeline": {
+        "event_id": "EVT_72bb201b3690b8facede",
+        "as_of": null,
+        "event_category": "commodity_supply_or_demand_change",
+        "lifecycle_status": "effective",
+        "event_family_id": "FAM_d42e7fefaa9ba935",
+        "related_event_ids": [],
+        "independent_source_count": 1,
+        "timeline": [
+          {
+            "version_id": "EVT_72bb201b3690b8facede:v1",
+            "known_at": "2026-12-26T15:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "effective",
+            "previously_known": {},
+            "newly_known": {
+              "title": "Brent crude oil (DCOILBRENTEU) observed value 93.05 on 2026-12-22 (vintage 2026-12-26)",
+              "summary": "FRED/ALFRED series DCOILBRENTEU: value=93.05; date=2026-12-22; realtime_start=2026-12-26; realtime_end=2026-12-26.",
+              "event_category": "commodity_supply_or_demand_change",
+              "event_family": "supply_chain",
+              "entities": [],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "effective",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": "FRED-DCOILBRENTEU-2026-12-22-2026-12-26",
+                "form": null,
+                "lifecycle_stage": "effective"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.13,
+        "lifecycle_status": "effective",
+        "status_assessment": {
+          "current_legal_and_factual_status": "effective",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "effective_active"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 28.0,
+          "median_duration_months": 18.0,
+          "range_months": [
+            6.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 1.0,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.12903225806451613,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 28.0,
+          "conditional_expected_remaining_months": 27.87096774193548,
+          "forward_survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 1.0,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              6.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_72bb201b3690b8facede",
+        "company_id": "DELTA_AIR_LINES_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "commodity_price_or_volume",
+          "operating_driver": "realized_price",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "commodity supply/demand change affects price and volume with company-specific exposure"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_8ed25e3b98538f8f1dd0",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 71800.0
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_75d0273463d71045f735",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 2154.0,
+                    "cumulative_effect_horizon": 6462.0,
+                    "cumulative_effect_after_duration": 6462.0,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 71800.0 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 2154.0,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 2154.0,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_8ed25e3b98538f8f1dd0",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_6f47cf32c9df99e268b4",
+      "title": "DELTA AIR LINES, INC. 10-Q filed 2026-10-09",
+      "event_category": "unclassified",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.95,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "air"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "air",
+              "delta"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "unclassified",
+        "materiality_prior": "medium",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "SEC EDGAR"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_0f82a3f2afa25b9817f9",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/27904/000002790426000038/dal-20260930.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-10-09T20:22:19Z",
+          "original_title": "DELTA AIR LINES, INC. 10-Q filed 2026-10-09",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_6f47cf32c9df99e268b4",
+        "as_of": null,
+        "event_category": "unclassified",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_f6a87470a63a7504",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_6f47cf32c9df99e268b4:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "DELTA AIR LINES, INC. 10-Q filed 2026-10-09",
+              "summary": "SEC filing metadata only: DELTA AIR LINES, INC. 10-Q filed 2026-10-09",
+              "event_category": "unclassified",
+              "event_family": "unclassified",
+              "entities": [
+                "0000027904"
+              ],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": "0000027904-26-000038",
+                "form": "10-Q",
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 2.55,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 2.5483870967741935,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 24.951612903225804,
+          "forward_survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_6f47cf32c9df99e268b4",
+        "company_id": "DELTA_AIR_LINES_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_c4898c317331cb10cc59",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 71800.0
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_5ec31a9c495e16c29ef6",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 2154.0,
+                    "cumulative_effect_horizon": 6462.0,
+                    "cumulative_effect_after_duration": 6462.0,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 71800.0 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 2154.0,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 2154.0,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_c4898c317331cb10cc59",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_1a99febeef70309a088f",
+      "title": "Some Loyalty Programs Will Hand a Late Parent\u2019s Airline Miles to the Family With a Death Certificate. Others Erase Them, So the Terms Are Worth Reading Now",
+      "event_category": "major_contract",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.55,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "all"
+            ],
+            "detail": "commodities_inputs overlap"
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "all"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "airline",
+              "before",
+              "but",
+              "loyalty",
+              "miles",
+              "programs"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "major_contract",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "Yahoo"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_a45b16e9a672dc2fbea6",
+          "source_id": "finnhub",
+          "publisher": "Yahoo",
+          "url": "https://finnhub.io/api/news?id=87c156c85d3162904f38a5eecf5e53829e4c3feb6bff2efdb9cc191812f990b8",
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-12-25T17:51:00Z",
+          "original_title": "Some Loyalty Programs Will Hand a Late Parent\u2019s Airline Miles to the Family With a Death Certificate. Others Erase Them, So the Terms Are Worth Reading Now",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_1a99febeef70309a088f",
+        "as_of": null,
+        "event_category": "major_contract",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_2f79159604506cfa",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_1a99febeef70309a088f:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "Some Loyalty Programs Will Hand a Late Parent\u2019s Airline Miles to the Family With a Death Certificate. Others Erase Them, So the Terms Are Worth Reading Now",
+              "summary": "A parent's frequent-flyer balance can look like an inheritance, but the airline's contract may treat it as nothing at all. One careless login or a missed one-year deadline could cost the family everything before anyone reads the fine print.",
+              "event_category": "major_contract",
+              "event_family": "major_contract",
+              "entities": [],
+              "jurisdictions": [
+                "GLOBAL_PARTIAL",
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": null,
+                "form": null,
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.03,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 10.666666666666666,
+          "median_duration_months": 6.0,
+          "range_months": [
+            1.0,
+            24.0
+          ],
+          "survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.6666666666666666,
+            "6.0": 0.5,
+            "12.0": 0.3333333333333333
+          },
+          "branches": [
+            {
+              "resolution_month": 1.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 12.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 24.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.03225806451612903,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 1.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 12.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 24.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 10.666666666666666,
+          "conditional_expected_remaining_months": 10.634408602150538,
+          "forward_survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.6666666666666666,
+            "6.0": 0.5,
+            "12.0": 0.3333333333333333
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 6.0,
+            "range": [
+              1.0,
+              24.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 6.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_1a99febeef70309a088f",
+        "company_id": "DELTA_AIR_LINES_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "GLOBAL_PARTIAL",
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_09a1b0c1dbdacc7db52b",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 71800.0
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    2154.0,
+                    2154.0,
+                    2154.0
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_781930760095ffd9e3a6",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 2154.0,
+                    "cumulative_effect_horizon": 6462.0,
+                    "cumulative_effect_after_duration": 6462.0,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 71800.0 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 2154.0,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 2154.0,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ],
+                "fcff": [
+                  2154.0,
+                  2154.0,
+                  2154.0
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_09a1b0c1dbdacc7db52b",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    }
+  ],
+  "macro_observations": [
+    {
+      "source_id": "federal_reserve",
+      "title": "Federal Reserve issues FOMC statement",
+      "published_at": "2026-12-09T19:00:00Z",
+      "metadata": {
+        "primary_excerpt": true,
+        "retrieved_at": "2026-12-26T15:00:00Z"
+      },
+      "summary": "Federal Reserve issues FOMC statement"
+    },
+    {
+      "source_id": "fred",
+      "title": "Brent crude oil (DCOILBRENTEU) observed value 93.05 on 2026-12-22 (vintage 2026-12-26)",
+      "published_at": "2026-12-22",
+      "metadata": {
+        "series_id": "DCOILBRENTEU",
+        "unit": "USD per barrel",
+        "vintage": "2026-12-26",
+        "source_provider": "FRED/ALFRED"
+      },
+      "summary": "FRED/ALFRED series DCOILBRENTEU: value=93.05; date=2026-12-22; realtime_start=2026-12-26; realtime_end=2026-12-26."
+    },
+    {
+      "source_id": "federal_reserve",
+      "title": "Federal Reserve issues FOMC statement",
+      "published_at": "2026-12-09T19:00:00Z",
+      "metadata": {
+        "feed_url": "https://www.federalreserve.gov/feeds/press_monetary.xml"
+      },
+      "summary": "Federal Reserve issues FOMC statement"
+    },
+    {
+      "source_id": "federal_reserve",
+      "title": "Federal Reserve Board and Federal Open Market Committee release economic projections from the December 8-9 FOMC meeting",
+      "published_at": "2026-12-09T19:00:00Z",
+      "metadata": {
+        "feed_url": "https://www.federalreserve.gov/feeds/press_monetary.xml"
+      },
+      "summary": "Federal Reserve Board and Federal Open Market Committee release economic projections from the December 8-9 FOMC meeting"
+    },
+    {
+      "source_id": "federal_reserve",
+      "title": "Minutes of the Board's discount rate meetings on October 19 and October 28, 2026",
+      "published_at": "2026-11-24T19:00:00Z",
+      "metadata": {
+        "feed_url": "https://www.federalreserve.gov/feeds/press_monetary.xml"
+      },
+      "summary": "Minutes of the Board&#39;s discount rate meetings on October 19 and October 28, 2026"
+    },
+    {
+      "source_id": "federal_reserve",
+      "title": "Minutes of the Federal Open Market Committee, October 27-28, 2026",
+      "published_at": "2026-11-18T19:00:00Z",
+      "metadata": {
+        "feed_url": "https://www.federalreserve.gov/feeds/press_monetary.xml"
+      },
+      "summary": "Minutes of the Federal Open Market Committee, October 27-28, 2026"
+    }
+  ],
+  "beneficiary_assessment": {
+    "schema": "m7_5_4b_beneficiary_assessment_v1",
+    "event_id": "EVT_2c428a49cf46dc27d1c4",
+    "candidates": [
+      {
+        "company_id": "ILLUSTRATIVE_LOW_COST_PRODUCER",
+        "status": "unverified_capture_capability",
+        "why_it_could_benefit": "Higher crude prices raise realized revenue for producers whose marginal extraction cost is materially below the price increase",
+        "can_capture_opportunity": false,
+        "available_capacity": null,
+        "customer_switching_costs": null,
+        "regulatory_constraints": [],
+        "execution_risks": [],
+        "timing": null,
+        "margin_impact": null,
+        "counterarguments": [],
+        "evidence_ids": [
+          "FRED:Brent"
+        ],
+        "evidence_required": [
+          "low marginal cost disclosure",
+          "sold-volume exposure",
+          "hedging and tax basis",
+          "available capacity, customer switching evidence or differentiated capability"
+        ],
+        "rejection_reasons": [
+          "competitor_weakness_does_not_establish_ability_to_capture_opportunity"
+        ],
+        "research_candidate_only": true,
+        "not_automatically_classified_as_opportunity": true
+      }
+    ],
+    "summary": {
+      "candidates": 1,
+      "supported": 0,
+      "unverified_or_rejected": 1
+    },
+    "note": "generates research candidates only; does not implement a portfolio screener"
+  },
+  "thesis_change": {
+    "schema": "m7_5_4b_thesis_change_v1",
+    "event_id": "EVT_2c428a49cf46dc27d1c4",
+    "company_id": "DAL",
+    "classification": "requires_additional_research",
+    "legacy_thesis_evolution": {
+      "evolution": "insufficient_evidence",
+      "price_vs_fundamentals": null,
+      "material_changes": [],
+      "origin": "illustrative_synthetic",
+      "confidence": "low",
+      "claim_category": "unknown"
+    },
+    "origin": "illustrative_synthetic",
+    "origin_preserved": true,
+    "original_thesis_unchanged": true,
+    "previous_belief": "Illustrative thesis used only to validate event-driven thesis-change plumbing; not a user or analyst recommendation.",
+    "new_evidence": [
+      "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm",
+      "https://www.sec.gov/Archives/edgar/data/27904/000002790426000035/dal-20261009.htm"
+    ],
+    "affected_assumption": "illustrative exposure assumption",
+    "reason_for_reassessment": "event relevance requires reassessment of affected assumption; no recommendation is generated",
+    "quantitative_impact": null,
+    "quantitative_refusal": "no supported quantitative impact",
+    "confidence": "low",
+    "remaining_uncertainty": [
+      "product-level legal applicability",
+      "affected share of revenue or cost base"
+    ],
+    "next_event_or_evidence_to_monitor": null,
+    "trade_or_order_triggered": false,
+    "red_flag_consequence": {
+      "underlying_event_id": "EVT_2c428a49cf46dc27d1c4",
+      "dedup_key": "d33cb9bff77c2f6c52cc",
+      "single_underlying_event_penalized_once": true,
+      "arbitrary_valuation_haircut_applied": false
+    }
+  },
+  "evidence_limits": [
+    "Discovery feeds and financial-news metadata remain leads; no material quantitative claim is asserted from them.",
+    "Company-specific product/geography exposure is often absent from the frozen profile; legal applicability remains unresolved rather than inferred.",
+    "Live acquisition used public bounded requests; GDELT was rate-limited/unavailable during this run and no evidence depended on it.",
+    "No paid AI call was made: deterministic extraction/verification/duration/transmission fully exercises the new methodology, and recorded evidence was sufficient for acceptance without generating new AI interpretations."
+  ]
+}

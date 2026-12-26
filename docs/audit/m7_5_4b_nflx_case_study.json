@@ -1,0 +1,3316 @@
+{
+  "schema": "m7_5_4b_event_case_study_v1",
+  "ticker": "NFLX",
+  "as_of": "2026-12-26",
+  "ai_calls": 0,
+  "ai_cost_eur": 0.0,
+  "illustrative_thesis_and_scenarios": true,
+  "company_context_summary": {
+    "company_id": "NETFLIX_INC",
+    "name": "NETFLIX INC",
+    "industry": "Services-Video Tape Rental",
+    "segments": [],
+    "products": [],
+    "commodities": [],
+    "geography_sales": [],
+    "geography_production": [],
+    "unresolved_questions_count": 12,
+    "profile_limitations": [
+      "frozen evidence lacks structured product/segment/geography fields; product-level applicability stays unresolved"
+    ]
+  },
+  "research_agenda": {
+    "dimensions": [
+      "industry_indicators",
+      "unresolved_questions"
+    ],
+    "questions": [
+      "\"NETFLIX INC\" Revenue breakdown by membership, advertising and other sources.",
+      "\"NETFLIX INC\" Membership count, pricing by plan, churn and revenue by geography.",
+      "\"NETFLIX INC\" Content obligations and their payment schedule.",
+      "Services-Video Tape Rental orders OR shipments OR inventory OR utilization OR pricing"
+    ],
+    "stopping_reason": "all_prioritized_questions_selected"
+  },
+  "acquisition": {
+    "live_origin": "docs/audit/m7_5_4b_live_nflx_acquisition.json",
+    "provider_statuses": {
+      "google_news_rss": "operational",
+      "sec_edgar": "operational",
+      "finnhub": "operational",
+      "federal_register": "insufficient_coverage"
+    },
+    "original_summary": {
+      "providers_attempted": 4,
+      "providers_operational": 3,
+      "provider_errors": 0,
+      "http_attempts": 4,
+      "http_successes": 4,
+      "unique_items": 260,
+      "discovery_only_items": 10,
+      "primary_items": 2
+    },
+    "primary_excerpt_attempts": [
+      {
+        "source_id": "sec_edgar",
+        "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+        "status": "operational",
+        "excerpt_chars": 3000
+      }
+    ],
+    "enriched_item_count": 261,
+    "cache_only_replay_available": true
+  },
+  "ingest_summary": {
+    "claims_processed": 261,
+    "claims_in_created_groups": 260,
+    "events_created": 259,
+    "events_updated": 1,
+    "independent_corroboration_events": 0,
+    "syndicated_or_duplicate_claims_absorbed": 1,
+    "skipped_claims": 1,
+    "unresolved_duplicate_candidates": 3,
+    "total_events": 259
+  },
+  "canonical_events_relevant_count": 89,
+  "canonical_events_irrelevant_count": 170,
+  "selected_events": [
+    {
+      "event_id": "EVT_ef32c9c890749bd55d87",
+      "title": "NETFLIX INC 8-K filed 2026-10-20 \u2014 primary document excerpt",
+      "event_category": "earnings_revision",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.35,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "excerpt",
+              "netflix"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "earnings_revision",
+        "materiality_prior": "high",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "verified_primary",
+        "independent_source_count": 1,
+        "primary_claims": 1,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 2,
+          "publishers": [
+            "SEC EDGAR"
+          ],
+          "original_or_primary_sources": [
+            {
+              "publisher": "SEC EDGAR",
+              "source_id": "sec_edgar",
+              "tier": "A",
+              "locator": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm"
+            }
+          ],
+          "independent_source_count": 1,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 2
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EXCERPT_EVSRC_f006eef8bdaefa7aa47a",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "announcement_verified",
+          "accessible": true,
+          "discovery_only": false,
+          "published_at": "2026-10-20T20:01:55Z",
+          "original_title": "NETFLIX INC 8-K filed 2026-10-20 \u2014 primary document excerpt",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        },
+        {
+          "claim_id": "EVSRC_f006eef8bdaefa7aa47a",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-10-20T20:01:55Z",
+          "original_title": "NETFLIX INC 8-K filed 2026-10-20",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [
+        {
+          "source_id": "sec_edgar",
+          "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+          "excerpt": "nflx-20261020 NETFLIX INC 0001065280 false 0001065280 2026-10-20 2026-10-20 UNITED STATES SECURITIES AND EXCHANGE COMMISSION Washington, D.C. 20549 __________________________________ FORM 8-K __________________________________ CURRENT REPORT Pursuant to Section&#160;13 OR 15(d) of the Securities Exchange Act of 1934 Date of Report (Date of earliest event reported): October 20, 2026 __________________________________ "
+        }
+      ],
+      "timeline": {
+        "event_id": "EVT_ef32c9c890749bd55d87",
+        "as_of": null,
+        "event_category": "earnings_revision",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_92bb22d77d8277c2",
+        "related_event_ids": [],
+        "independent_source_count": 1,
+        "timeline": [
+          {
+            "version_id": "EVT_ef32c9c890749bd55d87:v1",
+            "known_at": "2026-12-26T15:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "NETFLIX INC 8-K filed 2026-10-20 \u2014 primary document excerpt",
+              "summary": "NETFLIX INC 8-K filed 2026-10-20; 8-K/6-K filing items: 2.02,9.01",
+              "event_category": "earnings_revision",
+              "event_family": "earnings_revision",
+              "entities": [
+                "0001065280",
+                "NFLX"
+              ],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": "0001065280-26-000290-primary",
+                "form": "8-K",
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 2.19,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 10.666666666666666,
+          "median_duration_months": 6.0,
+          "range_months": [
+            1.0,
+            24.0
+          ],
+          "survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.6666666666666666,
+            "6.0": 0.5,
+            "12.0": 0.3333333333333333
+          },
+          "branches": [
+            {
+              "resolution_month": 1.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 12.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 24.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 2.193548387096774,
+          "survival_probability_to_date": 0.8333333333333333,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.2,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.2,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 12.0,
+              "conditional_weight": 0.2,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.2,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 24.0,
+              "conditional_weight": 0.2,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 12.600000000000001,
+          "conditional_expected_remaining_months": 10.406451612903226,
+          "forward_survival_probabilities": {
+            "1.0": 0.8,
+            "3.0": 0.8,
+            "6.0": 0.6000000000000001,
+            "12.0": 0.4
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 6.0,
+            "range": [
+              1.0,
+              24.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 6.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_ef32c9c890749bd55d87",
+        "company_id": "NETFLIX_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "earnings_revision",
+          "operating_driver": "margin",
+          "financial_line": "margin",
+          "default_direction": "mixed",
+          "mechanism": "reported earnings change relative to expectations"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_72735eab82a6cf08e2e6",
+            "financial_line": "margin",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 49734.63300000001
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_7085745158ec77af7eb2",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 1492.03899,
+                    "cumulative_effect_horizon": 4476.11697,
+                    "cumulative_effect_after_duration": 4476.11697,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 49734.63300000001 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 1492.03899,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 1492.03899,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_72735eab82a6cf08e2e6",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_0f05224b1afd8df853c3",
+      "title": "Netflix set for biggest live sports push with World Cup rights deal",
+      "event_category": "unclassified",
+      "lifecycle_status": "rumored",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: rumored; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.95,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "nflx"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "billion",
+              "its",
+              "netflix",
+              "reports",
+              "that"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "unclassified",
+        "materiality_prior": "medium",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 1,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "Yahoo"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_6832a995d5c6afa4c2be",
+          "source_id": "finnhub",
+          "publisher": "Yahoo",
+          "url": "https://finnhub.io/api/news?id=ecb660015e1bfeb0134eb4e8d6a3251fffacf0568bb96b07ac7b2b52f8cdb7c1",
+          "claim_type": "rumor",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-12-14T18:30:00Z",
+          "original_title": "Netflix set for biggest live sports push with World Cup rights deal",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_0f05224b1afd8df853c3",
+        "as_of": null,
+        "event_category": "unclassified",
+        "lifecycle_status": "rumored",
+        "event_family_id": "FAM_27898080b1dc422a",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_0f05224b1afd8df853c3:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "rumored",
+            "previously_known": {},
+            "newly_known": {
+              "title": "Netflix set for biggest live sports push with World Cup rights deal",
+              "summary": "Netflix Inc (NASDAQ:NFLX, XETRA:NFC) has reportedly acquired US rights to the 2030 and 2034 men\u2019s World Cups, a move that would mark its biggest move into live sports, according to UBS. Press reports put the combined fee at $3.75 billion to $4.00 billion, and UBS estimated the 2030 rights alone...",
+              "event_category": "unclassified",
+              "event_family": "unclassified",
+              "entities": [],
+              "jurisdictions": [
+                "GLOBAL_PARTIAL",
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "rumored",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": null,
+                "form": null,
+                "lifecycle_stage": "rumored"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.39,
+        "lifecycle_status": "rumored",
+        "status_assessment": {
+          "current_legal_and_factual_status": "rumored",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "uncertain_unverified"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 25.166666666666668,
+          "median_duration_months": 9.0,
+          "range_months": [
+            1.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.6666666666666666,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.5
+          },
+          "branches": [
+            {
+              "resolution_month": 1.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 9.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.3870967741935484,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 1.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 9.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 25.166666666666668,
+          "conditional_expected_remaining_months": 24.779569892473116,
+          "forward_survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.6666666666666666,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.5
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 9.0,
+            "range": [
+              1.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 9.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_0f05224b1afd8df853c3",
+        "company_id": "NETFLIX_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "GLOBAL_PARTIAL",
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_5587cffdc42c9e799780",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 49734.63300000001
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_e9d846502e5f5a077c9f",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 1492.03899,
+                    "cumulative_effect_horizon": 4476.11697,
+                    "cumulative_effect_after_duration": 4476.11697,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 49734.63300000001 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 1492.03899,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 1492.03899,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_5587cffdc42c9e799780",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_70a41a05a8acc95f57d9",
+      "title": "NETFLIX INC 10-Q filed 2026-10-21",
+      "event_category": "unclassified",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.35,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "netflix"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "unclassified",
+        "materiality_prior": "medium",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "SEC EDGAR"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_3ff7b65b51fe7b495376",
+          "source_id": "sec_edgar",
+          "publisher": "SEC EDGAR",
+          "url": "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000291/nflx-20260930.htm",
+          "claim_type": "official_statement",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-10-21T20:01:46Z",
+          "original_title": "NETFLIX INC 10-Q filed 2026-10-21",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_70a41a05a8acc95f57d9",
+        "as_of": null,
+        "event_category": "unclassified",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_5a03e9bc911f6450",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_70a41a05a8acc95f57d9:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "NETFLIX INC 10-Q filed 2026-10-21",
+              "summary": "SEC filing metadata only: NETFLIX INC 10-Q filed 2026-10-21",
+              "event_category": "unclassified",
+              "event_family": "unclassified",
+              "entities": [
+                "0001065280"
+              ],
+              "jurisdictions": [
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": "0001065280-26-000291",
+                "form": "10-Q",
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 2.16,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 2.161290322580645,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 25.338709677419352,
+          "forward_survival_probabilities": {
+            "1.0": 0.8333333333333333,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_70a41a05a8acc95f57d9",
+        "company_id": "NETFLIX_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_69546bd3b66b286f8ec8",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 49734.63300000001
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_9573a3c0c9a775a1affc",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 1492.03899,
+                    "cumulative_effect_horizon": 4476.11697,
+                    "cumulative_effect_after_duration": 4476.11697,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 49734.63300000001 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 1492.03899,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 1492.03899,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_69546bd3b66b286f8ec8",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_f2eaa5585b31f67c4293",
+      "title": "Netflix Wins Rights to FIFA Men's World Cup, Outbidding Fox",
+      "event_category": "unclassified",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 1.35,
+        "matches": [
+          {
+            "dimension": "company_identity",
+            "matched": true,
+            "weight": 1.0,
+            "detail": "event names the company"
+          },
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "netflix",
+              "not",
+              "were"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": true,
+        "event_category": "unclassified",
+        "materiality_prior": "medium",
+        "requires_follow_up_research": false,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "Yahoo"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_1cf84b0b36299d6494cd",
+          "source_id": "finnhub",
+          "publisher": "Yahoo",
+          "url": "https://finnhub.io/api/news?id=322bcac9fd70bb7f341613bcfcc790930a919b947109177b46afb1c2fbe00855",
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-12-11T17:16:14Z",
+          "original_title": "Netflix Wins Rights to FIFA Men's World Cup, Outbidding Fox",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_f2eaa5585b31f67c4293",
+        "as_of": null,
+        "event_category": "unclassified",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_27898080b1dc422a",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_f2eaa5585b31f67c4293:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "Netflix Wins Rights to FIFA Men's World Cup, Outbidding Fox",
+              "summary": "Netflix Inc.\u00a0beat out competitors including\u00a0Fox Corp.\u00a0and\u00a0Amazon.com Inc.\u00a0for the media rights to the 2030 and 2034 FIFA Men's World Cup, according to a person familiar with the bidding.\u00a0 Terms were not immediately available. Bloomberg's Randall Williams joins to discuss.",
+              "event_category": "unclassified",
+              "event_family": "unclassified",
+              "entities": [],
+              "jurisdictions": [
+                "GLOBAL_PARTIAL",
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": null,
+                "form": null,
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.48,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.4838709677419355,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 27.01612903225806,
+          "forward_survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_f2eaa5585b31f67c4293",
+        "company_id": "NETFLIX_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "GLOBAL_PARTIAL",
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_829649f65a6213da7729",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 49734.63300000001
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_77a0bf654d658e1c7d52",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 1492.03899,
+                    "cumulative_effect_horizon": 4476.11697,
+                    "cumulative_effect_after_duration": 4476.11697,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 49734.63300000001 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 1492.03899,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 1492.03899,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_829649f65a6213da7729",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_21474c2c6119c6cec858",
+      "title": "The Trade Desk Soars 7% as YouTube Weighs Opening Its Ad Inventory to Outside Platforms",
+      "event_category": "divestiture",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 0.95,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "video"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "its",
+              "reports",
+              "that"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "divestiture",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "Yahoo"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_c86d3528f9c2ef65f104",
+          "source_id": "finnhub",
+          "publisher": "Yahoo",
+          "url": "https://finnhub.io/api/news?id=6e434d8553830a2ac3ee29c42b0fb381c8114449648c9cb77aad13e3befb4b4e",
+          "claim_type": "analyst_interpretation",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-12-04T15:17:11Z",
+          "original_title": "The Trade Desk Soars 7% as YouTube Weighs Opening Its Ad Inventory to Outside Platforms",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_21474c2c6119c6cec858",
+        "as_of": null,
+        "event_category": "divestiture",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_54331879e271c516",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_21474c2c6119c6cec858:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "The Trade Desk Soars 7% as YouTube Weighs Opening Its Ad Inventory to Outside Platforms",
+              "summary": "Key TakeawaysThe Trade Desk shares jumped 7% after reports that Alphabet\u2019s YouTube may let outside platforms sell its ads. YouTube would be The Trade Desk\u2019s biggest new source of premium video.",
+              "event_category": "divestiture",
+              "event_family": "corporate_actions",
+              "entities": [],
+              "jurisdictions": [
+                "GLOBAL_PARTIAL",
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [
+                  "7"
+                ],
+                "document_number": null,
+                "form": null,
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.71,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.7096774193548387,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 26.79032258064516,
+          "forward_survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_21474c2c6119c6cec858",
+        "company_id": "NETFLIX_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "GLOBAL_PARTIAL",
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "event_specific_economic_channel",
+          "operating_driver": "unresolved",
+          "financial_line": "revenue",
+          "default_direction": "mixed",
+          "mechanism": "mechanism must be established from evidence before quantification"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_03cc5789b10c818f2225",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 49734.63300000001
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_2406ac5ee6a11c3d8229",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 1492.03899,
+                    "cumulative_effect_horizon": 4476.11697,
+                    "cumulative_effect_after_duration": 4476.11697,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 49734.63300000001 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 1492.03899,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 1492.03899,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_03cc5789b10c818f2225",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "event_id": "EVT_3b52ff921fa6ec6b7867",
+      "title": "Netflix (NFLX) Loses Deal, Replaces Chair And Cuts 1,000 Jobs",
+      "event_category": "mergers_acquisitions",
+      "lifecycle_status": "announced",
+      "effective_date": null,
+      "expiration_date": null,
+      "current_status_note": "Recorded lifecycle status: announced; effective date: not present in acquired metadata",
+      "relevance": {
+        "level": "material",
+        "score": 0.95,
+        "matches": [
+          {
+            "dimension": "segments_products",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "commodities_inputs",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "customers_suppliers",
+            "matched": true,
+            "weight": 0.6,
+            "overlap": [
+              "nflx"
+            ],
+            "detail": "customers_suppliers overlap"
+          },
+          {
+            "dimension": "geography_exposure",
+            "matched": false,
+            "weight": 0.6,
+            "overlap": []
+          },
+          {
+            "dimension": "business_and_industry",
+            "matched": true,
+            "weight": 0.35,
+            "overlap": [
+              "2026",
+              "international",
+              "its",
+              "netflix",
+              "while"
+            ],
+            "detail": "business_and_industry overlap"
+          }
+        ],
+        "direct_company_mention": false,
+        "event_category": "mergers_acquisitions",
+        "materiality_prior": "high",
+        "requires_follow_up_research": true,
+        "irrelevant_headline_cannot_create_exposure": false
+      },
+      "verification": {
+        "verification_status": "unknown",
+        "independent_source_count": 0,
+        "primary_claims": 0,
+        "requires_additional_corroboration": false,
+        "material_quantitative_claim_rejected_count": 0,
+        "provenance": {
+          "claims": 1,
+          "publishers": [
+            "Yahoo"
+          ],
+          "original_or_primary_sources": [],
+          "independent_source_count": 0,
+          "discovery_only_claims": 0,
+          "traced_locator_claims": 1
+        }
+      },
+      "sources": [
+        {
+          "claim_id": "EVSRC_68d40a56e5163f59325b",
+          "source_id": "finnhub",
+          "publisher": "Yahoo",
+          "url": "https://finnhub.io/api/news?id=1b8630d2d798ed863f15e619ac8c8f4703e604ae684b09ce5e94c434be6c42f3",
+          "claim_type": "management_expectation",
+          "evidence_status": "event_reported",
+          "accessible": false,
+          "discovery_only": false,
+          "published_at": "2026-12-09T15:10:11Z",
+          "original_title": "Netflix (NFLX) Loses Deal, Replaces Chair And Cuts 1,000 Jobs",
+          "language": null,
+          "translation": {
+            "is_translated": false,
+            "original_language": null,
+            "original_text_excerpt": null,
+            "translator": null,
+            "translation_uncertainty": null,
+            "provenance_preserved": true
+          }
+        }
+      ],
+      "raw_excerpts": [],
+      "timeline": {
+        "event_id": "EVT_3b52ff921fa6ec6b7867",
+        "as_of": null,
+        "event_category": "mergers_acquisitions",
+        "lifecycle_status": "announced",
+        "event_family_id": "FAM_54331879e271c516",
+        "related_event_ids": [],
+        "independent_source_count": 0,
+        "timeline": [
+          {
+            "version_id": "EVT_3b52ff921fa6ec6b7867:v1",
+            "known_at": "2026-12-26T00:00:00Z",
+            "relationship": "created",
+            "lifecycle_status": "announced",
+            "previously_known": {},
+            "newly_known": {
+              "title": "Netflix (NFLX) Loses Deal, Replaces Chair And Cuts 1,000 Jobs",
+              "summary": "Netflix (NasdaqGS:NFLX) failed to secure the Warner Bros. Discovery acquisition and will instead receive a large termination fee in 2026. Reed Hastings is being replaced as chair by long-time director Jay Hoag, marking a major leadership reshuffle at the streaming group. Management plans to cut around 1,000 jobs as part of a cost reset while pushing its ad-supported tier into more international markets. The combination of the failed Warner Bros. Discovery deal, leadership changes and job...",
+              "event_category": "mergers_acquisitions",
+              "event_family": "corporate_actions",
+              "entities": [],
+              "jurisdictions": [
+                "GLOBAL_PARTIAL",
+                "US"
+              ],
+              "products": [],
+              "lifecycle_status": "announced",
+              "effective_date": null,
+              "expiration_date": null,
+              "parameters": {
+                "effective_date": null,
+                "expiration_date": null,
+                "percentages": [],
+                "document_number": null,
+                "form": null,
+                "lifecycle_stage": "announced"
+              }
+            },
+            "what_changed_economically": [
+              "effective_date",
+              "event_category",
+              "expiration_date",
+              "jurisdictions",
+              "lifecycle_status",
+              "parameters",
+              "products"
+            ],
+            "conclusions_requiring_update": [
+              "initial_assessment"
+            ],
+            "conclusions_remaining_valid": []
+          }
+        ]
+      },
+      "duration": {
+        "event_age_months": 0.55,
+        "lifecycle_status": "announced",
+        "status_assessment": {
+          "current_legal_and_factual_status": "announced",
+          "anticipated_effects_distinct_from_observed": true,
+          "qualitative_likelihood": "announced_not_yet_effective"
+        },
+        "dimensions": {
+          "formal_effective_duration": null,
+          "legal_expiration": null,
+          "scheduled_review_dates": [],
+          "political_dependencies": [],
+          "implementation_constraints": [],
+          "persistence_of_underlying_incentives": [],
+          "historical_precedents": [],
+          "potential_escalation": [],
+          "potential_reversal": []
+        },
+        "duration_model": {
+          "expected_duration_months": 27.5,
+          "median_duration_months": 18.0,
+          "range_months": [
+            3.0,
+            60.0
+          ],
+          "survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          },
+          "branches": [
+            {
+              "resolution_month": 3.0,
+              "weight": 1.0,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "weight": 1.0,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "weight": 1.0,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "weight": 1.0,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "weight": 1.0,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "weight": 1.0,
+              "label": "structural_regime_change"
+            }
+          ],
+          "survived_months": 0.5483870967741935,
+          "survival_probability_to_date": 1.0,
+          "conditional_branches": [
+            {
+              "resolution_month": 3.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "rapid_normalization"
+            },
+            {
+              "resolution_month": 6.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "temporary_disruption"
+            },
+            {
+              "resolution_month": 18.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "persistent_baseline"
+            },
+            {
+              "resolution_month": 30.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "partial_escalation"
+            },
+            {
+              "resolution_month": 48.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "severe_escalation"
+            },
+            {
+              "resolution_month": 60.0,
+              "conditional_weight": 0.16666666666666666,
+              "label": "structural_regime_change"
+            }
+          ],
+          "conditional_expected_total_months": 27.5,
+          "conditional_expected_remaining_months": 26.951612903225804,
+          "forward_survival_probabilities": {
+            "1.0": 1.0,
+            "3.0": 0.8333333333333333,
+            "6.0": 0.6666666666666666,
+            "12.0": 0.6666666666666666
+          }
+        },
+        "probability_basis": {
+          "type": "unweighted_scenario_paths",
+          "calibrated_empirical_probability": false,
+          "ai_confidence_is_not_probability": true,
+          "branch_basis_labels": [
+            "unweighted_labeled_scenarios"
+          ],
+          "description": "Unweighted labelled scenario paths; weights are deliberately equal rather than unsupported judgments."
+        },
+        "economic_duration": {
+          "event_duration_months": {
+            "median_remaining": 18.0,
+            "range": [
+              3.0,
+              60.0
+            ],
+            "basis": "unweighted_scenario_paths"
+          },
+          "economic_impact_duration_months": 18.0,
+          "inventory_absorption": null,
+          "contractual_protection": null,
+          "customer_substitution": null,
+          "capacity_replacement": null,
+          "supply_chain_adjustment": null,
+          "accounting_recognition_lag": null,
+          "note": "event duration is distinct from economic-impact duration; a temporary disruption can have multi-year consequences and a permanent legal restriction can have diminishing economic effects"
+        },
+        "falsifiers": [
+          "official repeal, suspension, reversal or replacement",
+          "binding legal ruling invalidating the measure",
+          "observed implementation failure contradicting the stated scope"
+        ]
+      },
+      "geopolitical_exposure": {
+        "schema": "m7_5_4b_event_geopolitical_exposure_v1",
+        "event_id": "EVT_3b52ff921fa6ec6b7867",
+        "company_id": "NETFLIX_INC",
+        "geographic_exposure_countries": [],
+        "event_jurisdictions": [
+          "GLOBAL_PARTIAL",
+          "US"
+        ],
+        "jurisdiction_overlap": [],
+        "distinctions": {
+          "geographic_exposure": false,
+          "direct_legal_applicability": null,
+          "indirect_customer_exposure": false,
+          "unresolved_applicability": true
+        },
+        "applicability_status": "unresolved_applicability",
+        "reasons": [],
+        "no_legal_conclusion_fabricated_from_headlines": true,
+        "message": "geographic exposure does not by itself establish that a company's products are legally restricted"
+      },
+      "mechanisms": [
+        {
+          "factor_channel": "acquired_revenue_and_cost",
+          "operating_driver": "volume",
+          "financial_line": "revenue",
+          "default_direction": "positive",
+          "mechanism": "consolidated acquired operations with financing and integration effects"
+        }
+      ],
+      "quantification_hierarchy": {
+        "mechanism_candidates_method_F": [
+          {
+            "relationship_id": "REL_8b6c705207893d4c7fb2",
+            "financial_line": "revenue",
+            "quantitative_allowed": false,
+            "refusals": [
+              "qualitative_relationship_cannot_be_numeric"
+            ]
+          }
+        ],
+        "illustrative_scenario": {
+          "illustrative_only": true,
+          "assumption_range": [
+            0.01,
+            0.05
+          ],
+          "method": "E",
+          "disclosed_fact": false,
+          "scenario_only": true,
+          "transmission": {
+            "components": {
+              "baseline_without_incremental_event_effects": {
+                "revenue": 49734.63300000001
+              },
+              "existing_recognized_event_effects": [],
+              "incremental_event_scenario": {
+                "disclosed_fact_effects": {
+                  "revenue": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "cogs": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "opex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "capex": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "working_capital": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "financing_cost": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
+                  "taxes": [
+                    -0.0,
+                    -0.0,
+                    -0.0
+                  ],
+                  "fcff": [
+                    1492.03899,
+                    1492.03899,
+                    1492.03899
+                  ],
+                  "margin": [
+                    0.03,
+                    0.03,
+                    0.03
+                  ]
+                },
+                "scenario_only_assumption_effects": [
+                  {
+                    "relationship_id": "REL_5c6805874bc89e564f71",
+                    "financial_line": "revenue",
+                    "method": "E",
+                    "evidence_class": "assumption_range",
+                    "scenario_only": true,
+                    "disclosed_fact": false,
+                    "annual_effect_year1": 1492.03899,
+                    "cumulative_effect_horizon": 4476.11697,
+                    "cumulative_effect_after_duration": 4476.11697,
+                    "effective_share_after_hedging_and_locks": 1.0,
+                    "calculation": "baseline_revenue * magnitude * affected_share * (1 - hedged_share) * (1 - contract_lock_share) * duration_fraction = 49734.63300000001 * 0.03 * 1.0 * duration_fraction",
+                    "unit": null,
+                    "tax_basis": null
+                  }
+                ],
+                "any_scenario_only": true
+              },
+              "combined_economic_scenario": {
+                "year1": {
+                  "revenue": 1492.03899,
+                  "cogs": 0.0,
+                  "opex": 0.0,
+                  "capex": 0.0,
+                  "working_capital": 0.0,
+                  "financing_cost": 0.0,
+                  "taxes": -0.0,
+                  "fcff": 1492.03899,
+                  "margin": 0.03
+                },
+                "by_year_fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              },
+              "final_financial_statement_effects": {
+                "revenue": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "cogs": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "opex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "operating_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "margin": [
+                  0.03,
+                  0.03,
+                  0.03
+                ],
+                "capex": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "working_capital": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "financing_cost": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "taxes": [
+                  -0.0,
+                  -0.0,
+                  -0.0
+                ],
+                "net_income": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ],
+                "fcff": [
+                  1492.03899,
+                  1492.03899,
+                  1492.03899
+                ]
+              }
+            },
+            "refusals": [
+              {
+                "relationship_id": "REL_8b6c705207893d4c7fb2",
+                "reason": "not_quantitatively_supported",
+                "method": "F",
+                "refusals": [
+                  "qualitative_relationship_cannot_be_numeric"
+                ]
+              }
+            ],
+            "valuation_impact": null,
+            "valuation_refusal": {
+              "refused": true,
+              "reason": "no_supported_valuation_transmission_coefficient",
+              "detail": "cash-flow effects are reported without fabricating an intrinsic-value or price effect"
+            },
+            "systematic_risk": {
+              "basis": "no_systematic_risk_evidence",
+              "wacc_change_supported": false,
+              "wacc_adjustment_basis_points": 0,
+              "note": "negative event cash-flow effects do not mechanically increase WACC"
+            },
+            "disclosure": {
+              "method_e_scenario_assumptions_disclosed": true,
+              "method_e_promoted_to_disclosed_fact": false,
+              "qualitative_promoted_to_numeric": false
+            }
+          }
+        }
+      }
+    }
+  ],
+  "macro_observations": [],
+  "beneficiary_assessment": {
+    "schema": "m7_5_4b_beneficiary_assessment_v1",
+    "event_id": "EVT_ef32c9c890749bd55d87",
+    "candidates": [],
+    "summary": {
+      "candidates": 0,
+      "supported": 0,
+      "unverified_or_rejected": 0
+    },
+    "note": "generates research candidates only; does not implement a portfolio screener"
+  },
+  "thesis_change": {
+    "schema": "m7_5_4b_thesis_change_v1",
+    "event_id": "EVT_ef32c9c890749bd55d87",
+    "company_id": "NFLX",
+    "classification": "requires_additional_research",
+    "legacy_thesis_evolution": {
+      "evolution": "insufficient_evidence",
+      "price_vs_fundamentals": null,
+      "material_changes": [],
+      "origin": "illustrative_synthetic",
+      "confidence": "low",
+      "claim_category": "unknown"
+    },
+    "origin": "illustrative_synthetic",
+    "origin_preserved": true,
+    "original_thesis_unchanged": true,
+    "previous_belief": "Illustrative thesis used only to validate event-driven thesis-change plumbing; not a user or analyst recommendation.",
+    "new_evidence": [
+      "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm",
+      "https://www.sec.gov/Archives/edgar/data/1065280/000106528026000290/nflx-20261020.htm"
+    ],
+    "affected_assumption": "illustrative exposure assumption",
+    "reason_for_reassessment": "event relevance requires reassessment of affected assumption; no recommendation is generated",
+    "quantitative_impact": null,
+    "quantitative_refusal": "no supported quantitative impact",
+    "confidence": "low",
+    "remaining_uncertainty": [
+      "product-level legal applicability",
+      "affected share of revenue or cost base"
+    ],
+    "next_event_or_evidence_to_monitor": null,
+    "trade_or_order_triggered": false,
+    "red_flag_consequence": {
+      "underlying_event_id": "EVT_ef32c9c890749bd55d87",
+      "dedup_key": "004da9f067955acb3d14",
+      "single_underlying_event_penalized_once": true,
+      "arbitrary_valuation_haircut_applied": false
+    }
+  },
+  "evidence_limits": [
+    "Discovery feeds and financial-news metadata remain leads; no material quantitative claim is asserted from them.",
+    "Company-specific product/geography exposure is often absent from the frozen profile; legal applicability remains unresolved rather than inferred.",
+    "Live acquisition used public bounded requests; GDELT was rate-limited/unavailable during this run and no evidence depended on it.",
+    "No paid AI call was made: deterministic extraction/verification/duration/transmission fully exercises the new methodology, and recorded evidence was sufficient for acceptance without generating new AI interpretations."
+  ]
+}

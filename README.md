@@ -350,3 +350,54 @@ AI). See `docs/audit/m7_5_4a_component_testing.md` for all stage/CLI examples, a
 candidate suggestions from AI remain unverified hypotheses; numerical acquisition/normalization/scoring and
 valuation eligibility are deterministic and auditable. Peer relative valuation is separate from standalone DCF.
 
+## Event intelligence, source routing and portfolio event exposure (Milestone 7.5.4B)
+
+Source-routed news/event research with canonical events, append-only versions, point-in-time reconstruction,
+claim-dependent evidence quality, duration/scenario analysis, evidence-graded economic transmission and a
+deterministic private portfolio event briefing. No full-company analysis is launched and no paid AI is used by
+these commands unless explicitly requested:
+
+```bash
+# Acquisition is cache-only by default; --live permits bounded public HTTP only (no research or AI).
+python scripts/dev.py acquire-news --ticker ASML --source sec_edgar --source federal_register --source google_news_rss --probe
+python scripts/dev.py acquire-news --ticker ASML --cik 937966 --as-of 2026-12-25 --live
+python scripts/dev.py acquire-events --ticker ASML --offline
+
+# Isolated production components on frozen/cached evidence (16 stages, all offline 0 external/0 AI calls).
+python scripts/dev.py run-stage --stage news_discovery --ticker ASML
+python scripts/dev.py run-stage --stage event_deduplication --ticker ASML
+python scripts/dev.py run-stage --stage event_verification --ticker ASML
+python scripts/dev.py run-stage --stage event_duration --ticker ASML
+python scripts/dev.py run-stage --stage geopolitical_exposure --ticker ASML
+python scripts/dev.py run-stage --stage economic_transmission --ticker ASML
+python scripts/dev.py run-stage --stage event_financial_impact --ticker ASML
+python scripts/dev.py run-stage --stage event_valuation_impact --ticker ASML
+python scripts/dev.py run-stage --stage beneficiary_discovery --ticker ASML
+python scripts/dev.py run-stage --stage thesis_changes --ticker ASML
+python scripts/dev.py run-stage --stage event_cache_reuse --ticker ASML
+python scripts/dev.py run-stage --stage event_portfolio_exposure --evidence <portfolio_event_document.json>
+
+# Production CLI
+python -m invest news ASML --evidence .cache/reports/research/asml.json --offline --format json
+python -m invest events ASML --evidence .cache/reports/research/asml.json --offline --format json
+python -m invest portfolio news --portfolio <computed_portfolio.json> --events-file <portfolio_event_assessments.json> --offline
+python -m invest portfolio events --portfolio <computed_portfolio.json> --events-file <portfolio_event_assessments.json> --offline
+python -m invest portfolio thesis-changes --event-driven --portfolio <computed_portfolio.json> --events-file <portfolio_event_assessments.json> --offline
+```
+
+Discovery feeds (GDELT, Google News RSS, provider news metadata) are discovery-only and never establish a
+material quantitative claim on their own. Provider policies and newly added policies (GDELT, Federal Reserve,
+ECB, EIA) run through the existing `CachedHttpClient`; offline cache misses raise `OfflineViolation` explicitly.
+Optional credentials: `FRED_API_KEY`, `FINNHUB_API_KEY`, `FMP_API_KEY`, `ALPHA_VANTAGE_API_KEY`, `EODHD_API_KEY`,
+`EIA_API_KEY`, `EDINET_API_KEY`, `OPENDART_API_KEY` (missing credentials are reported per provider without
+invalidating others; `SEC_USER_AGENT_CONTACT` remains required for SEC requests).
+
+Forecast challenge methodology was corrected: historical peer divergence produces an investigative question, not a
+material contradiction; comparable forward peer evidence or traceable economic evidence is required for a material
+challenge. Optional inputs (`forecast_challenge_inputs` on config/document: `subject_growth_history`,
+`forward_peer_growth`, `comparability`, `competitive_evidence`) feed the corrected classification.
+
+See `docs/audit/m7_5_4b_acceptance.md`, `m7_5_4b_event_case_studies.md`, `m7_5_4b_economic_transmission.md`,
+`m7_5_4b_source_entitlements.md`, `m7_5_4b_component_testing.md`, `m7_5_4b_peer_forecast_reconciliation.md` and
+`m7_5_4b_portfolio_event_briefing.md` for acceptance evidence and limitations. New tests:
+`tests/analysis/test_m7_5_4b_*.py` (98 tests), free of external/AI calls.
