@@ -1975,6 +1975,32 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
             news_assessment["limitations"].append(limitation)
     if isinstance(research.get("news_and_material_developments"), dict):
         research["news_and_material_developments"]["evidence_assessment"] = news_assessment
+    # 7c. Milestone 7.5.4B deterministic canonical event intelligence summary (no extra network/AI calls).
+    try:
+        from .event_pipeline import summarize_company_event_intelligence  # pylint: disable=import-outside-toplevel
+
+        event_intelligence = summarize_company_event_intelligence(
+            {
+                "ticker": ticker,
+                "as_of": as_of.isoformat(),
+                "research_depth": depth,
+                "identity": {**identity, "company_id": company_id, "ticker": ticker},
+                "profile": profile,
+                "research": research,
+                "evidence": evidence,
+                "thesis": research.get("thesis") if isinstance(research.get("thesis"), dict) else None,
+            }
+        )
+    except Exception as exc:  # pylint: disable=broad-except
+        event_intelligence = {
+            "schema": "m7_5_4b_company_event_intelligence_summary_v1",
+            "available": False,
+            "error": f"{type(exc).__name__}: {str(exc)[:200]}",
+            "limitations": ["event intelligence summary unavailable; existing analysis results are unaffected"],
+            "ai_calls": 0,
+            "ai_eur": 0.0,
+        }
+    research["event_intelligence_summary"] = event_intelligence
     # Shared production operating intelligence: cached primary-document operating history,
     # frozen guidance-blind independent forecast and capital-allocation intelligence. The same
     # production functions are used by isolated dev stages (no dev-only parallel implementation).
@@ -2721,6 +2747,7 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         "research_loop": research_loop_artifact,
         "geopolitical_exposure": geopolitical_exposure,
         "news_evidence_assessment": news_assessment,
+        "event_intelligence": event_intelligence,
         "operating_drivers": profile.get("operating_drivers"),
         "operating_history_summary": {
             "schema": operating_history.get("schema"),

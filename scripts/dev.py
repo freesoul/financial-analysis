@@ -529,6 +529,257 @@ def cmd_run_stage(args) -> int:
     return 0
 
 
+
+def _resolve_event_cik(ticker: str | None, evidence: str | None = None) -> str | None:
+    if not ticker:
+        return None
+    candidates = []
+    if evidence:
+        candidates.append(Path(evidence))
+    lower = str(ticker).lower()
+    candidates.extend(
+        [
+            ROOT / ".cache" / "invest" / "analyze" / lower / "analysis.json",
+            ROOT / ".cache" / "reports" / "research" / f"{lower}.json",
+        ]
+    )
+    for path in candidates:
+        if not path.exists():
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:  # pylint: disable=broad-except
+            continue
+        if isinstance(doc, dict) and isinstance(doc.get("results"), list) and doc["results"]:
+            doc = doc["results"][0]
+        identity = doc.get("identity") if isinstance(doc.get("identity"), dict) else {}
+        cik = identity.get("cik") or identity.get("canonical_cik") or doc.get("cik")
+        if cik:
+            return str(cik).lstrip("0") or str(cik)
+    return None
+
+
+def _event_acquisition_requests(args, *, cik: str | None = None) -> list[dict]:
+    ticker = (getattr(args, "ticker", None) or "").strip().upper()
+    queries = [str(query).strip() for query in (getattr(args, "query", None) or []) if str(query).strip()]
+    if not queries:
+        queries = [f'{ticker} OR "{ticker}" regulators OR tariffs OR export controls OR supply OR competitors'.strip() if ticker else "export controls OR tariffs OR central bank OR supply chain"]
+    sources = [str(source).strip().lower() for source in (getattr(args, "source", None) or []) if str(source).strip()]
+    if not sources:
+        sources = ["gdelt", "google_news_rss", "federal_register", "federal_reserve", "ecb"]
+        if ticker:
+            sources.append("finnhub")
+        if cik:
+            sources.append("sec_edgar")
+        if getattr(args, "series", None):
+            sources.append("fred")
+    days = int(getattr(args, "days", 30) or 30)
+    as_of = getattr(args, "as_of", None) or "2026-12-25"
+    max_records = int(getattr(args, "max_records", 25) or 25)
+    requests: list[dict] = []
+    for source in dict.fromkeys(sources):
+        if source == "gdelt":
+            for query in queries[:3]:
+                requests.append({"source_id": "gdelt", "query": query, "days": days, "max_records": max_records})
+        elif source == "google_news_rss":
+            for query in queries[:2]:
+                requests.append({"source_id": "google_news_rss", "query": query, "max_items": min(max_records, 20)})
+        elif source == "federal_register":
+            for query in queries[:2]:
+                requests.append({"source_id": "federal_register", "query": query, "days": max(days, 30), "per_page": min(max_records, 20)})
+        elif source == "federal_reserve":
+            requests.append({"source_id": "federal_reserve", "limit": 20})
+        elif source == "ecb":
+            requests.append({"source_id": "ecb", "limit": 20})
+        elif source == "sec_edgar":
+            if cik:
+                requests.append({"source_id": "sec_edgar", "cik": cik, "days": max(days, 90), "max_filings": min(max_records, 20)})
+        elif source == "finnhub":
+            if ticker:
+                from datetime import date, timedelta
+
+                to_date = str(as_of)[:10]
+                start = (date.fromisoformat(to_date) - timedelta(days=days)).isoformat()
+                requests.append({"source_id": "finnhub", "symbol": ticker, "from_date": start, "to_date": to_date})
+        elif source == "fred":
+            for series_id in (getattr(args, "series", None) or [])[:3]:
+                requests.append({"source_id": "fred", "series_id": series_id, "limit": 60})
+    return requests
+
+
+def _event_http_and_cache(args):
+    from invest.config import env, load_dotenv
+    from invest.data.policies import DEFAULT_PROVIDER_POLICIES
+    from invest.dev.offline import offline_http
+
+    cache_dir = Path(args.cache_dir) if getattr(args, "cache_dir", None) else (ROOT / ".cache" / "invest" / "events")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if getattr(args, "live", False):
+        os.environ.pop("INVEST_OFFLINE", None)
+        load_dotenv()
+        from invest.data.http import CachedHttpClient
+
+        contact = env("SEC_USER_AGENT_CONTACT")
+        user_agent = f"PersonalResearchInvest/0.1 (contact: {contact})" if contact and "@" in contact else "PersonalResearchInvest/0.1"
+        return CachedHttpClient(cache_dir=cache_dir, user_agent=user_agent, min_interval_seconds=0.2, policies=DEFAULT_PROVIDER_POLICIES), cache_dir, "ACQUIRE_LIVE"
+    return offline_http(cache_dir, policies=DEFAULT_PROVIDER_POLICIES), cache_dir, "ACQUIRE_CACHE_ONLY"
+
+
+def cmd_acquire_news(args) -> int:
+    """Acquire routed event/news metadata into the permitted shared HTTP cache without full analysis or AI."""
+    from invest.analysis.event_sources import acquire_source_bundle, probe_source_entitlements
+
+    http, cache_dir, mode = _event_http_and_cache(args)
+    cik = getattr(args, "cik", None) or _resolve_event_cik(getattr(args, "ticker", None), getattr(args, "evidence", None))
+    as_of = getattr(args, "as_of", None) or "2026-12-25"
+    entitlement = probe_source_entitlements(http=http, as_of=as_of) if getattr(args, "probe", False) else None
+    requests = _event_acquisition_requests(args, cik=cik) if not getattr(args, "probe_only", False) else []
+    empty_bundle = {
+        "schema": "m7_5_4b_source_acquisition_v1",
+        "as_of": as_of,
+        "requests": 0,
+        "results": [],
+        "items": [],
+        "summary": {
+            "providers_attempted": 0, "providers_operational": 0, "provider_errors": 0, "http_attempts": 0, "http_successes": 0,
+            "unique_items": 0, "discovery_only_items": 0, "primary_items": 0,
+        },
+    }
+    offline_refusal = None
+    if requests:
+        try:
+            bundle = acquire_source_bundle(http=http, requests=requests, as_of=as_of)
+        except Exception as exc:  # pylint: disable=broad-except
+            if type(exc).__name__ != "OfflineViolation":
+                raise
+            offline_refusal = {"status": "offline_cache_miss", "detail": f"cache-only mode: {exc}", "requests": len(requests)}
+            offline_rows = [
+                {"source_id": req["source_id"], "status": "offline_cache_miss", "http_attempts": 0, "http_successes": 0, "items": [], "error": "no cached response for offline mode"}
+                for req in requests
+            ]
+            bundle = {**empty_bundle, "results": offline_rows}
+    else:
+        bundle = empty_bundle
+    payload = {
+        "schema": "m7_5_4b_news_acquisition_command_v1",
+        "mode": mode,
+        "ticker": (getattr(args, "ticker", None) or "").upper() or None,
+        "cik": cik,
+        "as_of": as_of,
+        "cache_dir": str(cache_dir),
+        "requests": requests,
+        "source_acquisition": bundle,
+        "entitlement_probe": entitlement,
+        "offline_cache_miss": offline_refusal is not None,
+        "offline_refusal": offline_refusal,
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "note": "acquisition only: no research, classification, valuation, forecasting or AI is executed",
+    }
+    out_path = Path(args.out) if getattr(args, "out", None) else (cache_dir / (f"{str(getattr(args, 'ticker', '') or 'global').lower()}_news_acquisition.json"))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2, default=str) + "\n", encoding="utf-8")
+    summary = {
+        "mode": mode,
+        "ticker": payload["ticker"],
+        "cik": cik,
+        "as_of": as_of,
+        "requests": len(requests),
+        "summary": bundle.get("summary") or {},
+        "provider_statuses": {row.get("source_id"): row.get("status") for row in bundle.get("results") or []},
+        "entitlement_summary": (entitlement or {}).get("summary"),
+        "offline_cache_miss": offline_refusal is not None,
+        "out": str(out_path),
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+    }
+    print(json.dumps(summary, indent=2))
+    return 2 if offline_refusal is not None else 0
+
+
+def cmd_acquire_events(args) -> int:
+    """Acquire event evidence (live if requested), deduplicate into the shared registry and persist events.
+
+    Scope is event ingestion only: no full analysis, forecast, valuation or AI execution.
+    """
+    from invest.analysis.event_pipeline import _items_from_document
+    from invest.analysis.event_registry import EventRegistry
+    from invest.analysis.event_sources import acquire_source_bundle
+    from invest.dev.stages import load_evidence
+
+    ticker = str(args.ticker or "").strip().upper()
+    evidence_path = args.evidence
+    document = {}
+    if evidence_path or ticker:
+        if evidence_path:
+            document = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+            if isinstance(document, dict) and isinstance(document.get("results"), list) and document["results"]:
+                document = document["results"][0]
+        else:
+            try:
+                _path, document, _digest = load_evidence(ticker, None)
+            except FileNotFoundError:
+                cached_probe = Path(args.cache_dir) / f"{ticker.lower()}_news_acquisition.json" if getattr(args, "cache_dir", None) else None
+                if cached_probe and cached_probe.exists():
+                    document = {"ticker": ticker}
+                else:
+                    raise
+    http, cache_dir, mode = _event_http_and_cache(args)
+    as_of = getattr(args, "as_of", None) or document.get("as_of") or "2026-12-25"
+    if getattr(args, "live", False):
+        cik = args.cik or _resolve_event_cik(ticker, evidence_path)
+        requests = _event_acquisition_requests(args, cik=cik)
+        bundle = acquire_source_bundle(http=http, requests=requests, as_of=as_of)
+        items = bundle.get("items") or []
+    else:
+        bundle = None
+        # Offline: reuse cached/frozen acquisition bundle if present, else frozen document news/evidence items.
+        cached_acquisition = cache_dir / f"{ticker.lower()}_news_acquisition.json" if ticker else None
+        if cached_acquisition and cached_acquisition.exists():
+            try:
+                cached_payload = json.loads(cached_acquisition.read_text(encoding="utf-8"))
+                bundle = cached_payload.get("source_acquisition")
+            except Exception:  # pylint: disable=broad-except
+                bundle = None
+        items = (bundle or {}).get("items") or _items_from_document(document, as_of=as_of)
+    registry = EventRegistry(cache_dir)
+    ingest = registry.ingest_claims(items, discovered_at=as_of)
+    touched_ids = sorted({*(ingest.get("created_event_ids") or []), *[row.get("event_id") for row in ingest.get("updated_events") or [] if row.get("event_id")]})
+    touched_events = [registry.get(event_id) for event_id in touched_ids if registry.get(event_id) is not None]
+    events_path = cache_dir / (f"{ticker.lower()}_events.json" if ticker else "events_result.json")
+    result = {
+        "schema": "m7_5_4b_events_command_v1",
+        "mode": mode,
+        "ticker": ticker or None,
+        "as_of": as_of,
+        "cache_dir": str(cache_dir),
+        "acquired_items": len(items),
+        "acquisition_summary": (bundle or {}).get("summary"),
+        "ingest": ingest,
+        "events": touched_events,
+        "total_registry_events": len(registry.list_events()),
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "source_acquisition": bundle,
+    }
+    out_path = Path(args.out) if getattr(args, "out", None) else events_path
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(result, indent=2, default=str) + "\n", encoding="utf-8")
+    summary = {
+        "mode": mode,
+        "ticker": ticker or None,
+        "as_of": as_of,
+        "acquired_items": len(items),
+        "ingest_summary": ingest.get("summary"),
+        "events": len(result["events"]),
+        "out": str(out_path),
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+    }
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Fast development commands (offline by default).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -649,6 +900,40 @@ def main(argv=None) -> int:
     p_acq.add_argument("--live", action="store_true", help="Explicitly permit live public primary-source acquisition into the permitted cache")
     p_acq.add_argument("--out", default=None, help="Write the full acquisition result JSON to this path")
     p_acq.set_defaults(func=cmd_acquire_financials)
+
+    p_news = sub.add_parser("acquire-news", help="Acquire routed news/event metadata and probe source entitlements (no full analysis/AI).")
+    p_news.add_argument("--ticker", default=None)
+    p_news.add_argument("--query", action="append", default=[], help="Research query (repeatable)")
+    p_news.add_argument("--source", action="append", default=[], help="Source id from invest.analysis.event_sources.SOURCE_CATALOG")
+    p_news.add_argument("--cik", default=None, help="SEC CIK for SEC filings (identity must be verified, never guessed)")
+    p_news.add_argument("--series", action="append", default=[], help="FRED/ALFRED series_id for macro vintages")
+    p_news.add_argument("--evidence", default=None, help="Frozen analysis/event document used only to resolve a verified CIK")
+    p_news.add_argument("--as-of", default=None)
+    p_news.add_argument("--days", type=int, default=30)
+    p_news.add_argument("--max-records", type=int, default=25, dest="max_records")
+    p_news.add_argument("--probe", action="store_true", help="Probe source entitlements (bounded) in addition to acquisition")
+    p_news.add_argument("--probe-only", action="store_true", dest="probe_only")
+    p_news.add_argument("--cache-dir", default=None, help="Shared permitted cache directory (default .cache/invest/events)")
+    p_news.add_argument("--offline", action="store_true", help="Cache-only (default)")
+    p_news.add_argument("--live", action="store_true", help="Explicitly permit live public HTTP acquisition")
+    p_news.add_argument("--out", default=None)
+    p_news.set_defaults(func=cmd_acquire_news)
+
+    p_events = sub.add_parser("acquire-events", help="Ingest acquired/frozen event evidence into the shared canonical event registry (no full analysis/AI).")
+    p_events.add_argument("--ticker", default=None)
+    p_events.add_argument("--evidence", default=None, help="Frozen analysis document or event bundle JSON")
+    p_events.add_argument("--query", action="append", default=[])
+    p_events.add_argument("--source", action="append", default=[])
+    p_events.add_argument("--cik", default=None)
+    p_events.add_argument("--series", action="append", default=[])
+    p_events.add_argument("--as-of", default=None)
+    p_events.add_argument("--days", type=int, default=30)
+    p_events.add_argument("--max-records", type=int, default=25, dest="max_records")
+    p_events.add_argument("--cache-dir", default=None)
+    p_events.add_argument("--offline", action="store_true", help="Cache/frozen-only (default)")
+    p_events.add_argument("--live", action="store_true", help="Explicitly permit live event acquisition before ingestion")
+    p_events.add_argument("--out", default=None)
+    p_events.set_defaults(func=cmd_acquire_events)
 
     args = parser.parse_args(argv)
     return args.func(args)

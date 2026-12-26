@@ -1078,6 +1078,23 @@ def render_company_report(result: dict) -> str:  # pylint: disable=too-many-loca
             lines.append("- News limitations: " + _readable_list(news_payload.get("limitations"), limit=2) + ".")
     else:
         lines.append("- News evidence assessment unavailable in the result; no material news event is asserted and headlines (if any) would be leads only.")
+    event_intel = _first_dict(result.get("event_intelligence"), research.get("event_intelligence_summary"))
+    if event_intel:
+        lines.append("### Canonical event intelligence")
+        lines.append(
+            f"- Canonical events: {event_intel.get('canonical_event_count', 0)}; verified primary: {(event_intel.get('verification_summary') or {}).get('verified_primary', 0)}; "
+            f"research agenda questions: {(event_intel.get('agenda_summary') or {}).get('questions', 0)}; event AI calls: {event_intel.get('ai_calls', 0)}."
+        )
+        for row in (event_intel.get("events") or [])[:4]:
+            lines.append(
+                f"- [{row.get('lifecycle_status')}] {row.get('event_category')}: {_truncate(row.get('title') or '', 140)} "
+                f"(independent sources {row.get('independent_source_count', 0)}; versions {row.get('version_count', 0)})."
+            )
+        exposures = event_intel.get("geopolitical_exposure_summary") or []
+        if exposures:
+            lines.append("- Event applicability: " + "; ".join(f"{row.get('event_id')}: {row.get('applicability_status')}" for row in exposures[:3]) + ".")
+        if event_intel.get("limitations"):
+            lines.append("- Event limitations: " + _readable_list(event_intel.get("limitations"), limit=2) + ".")
     lines.append("")
 
     # Dependencies

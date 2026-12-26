@@ -376,7 +376,206 @@ def _nearest_strength(context_value, independent_value, guidance_value):
     return "supports_third_scenario"
 
 
-def challenge_independent_forecast(  # pylint: disable=too-many-branches
+FORECAST_CHALLENGE_CLASSIFICATIONS = (
+    "historical_peer_divergence",
+    "historical_peer_consistency",
+    "forward_peer_corroboration",
+    "forward_peer_challenge",
+    "structural_competitive_difference",
+    "potential_market_share_change",
+    "unresolved_disagreement",
+    "insufficient_comparable_evidence",
+    "incompatible_comparison",
+)
+
+_LEGACY_CHALLENGE_CLASSIFICATION = {
+    "historical_peer_consistency": "corroborated",
+    "forward_peer_corroboration": "corroborated",
+    "forward_peer_challenge": "challenged",
+    "historical_peer_divergence": "unresolved",
+    "structural_competitive_difference": "unresolved",
+    "potential_market_share_change": "unresolved",
+    "unresolved_disagreement": "unresolved",
+    "insufficient_comparable_evidence": "insufficient_evidence",
+    "incompatible_comparison": "incompatible",
+}
+
+_HARD_INCOMPATIBILITY_FLAGS = (
+    "period_compatible",
+    "horizon_compatible",
+    "annual_vs_ttm_compatible",
+    "currency_compatible",
+    "organic_vs_inorganic_compatible",
+)
+_INCOMPATIBILITY_REASONS = {
+    "incompatible_period",
+    "incompatible_horizon",
+    "annual_vs_ttm_mixed",
+    "incompatible_currency",
+    "organic_vs_inorganic_mixed",
+    "different_business_model_denominator",
+    "different_fiscal_calendar",
+}
+_SUPPORT_OUTPERFORMANCE = {"supports_subject_outperformance", "supports_outperformance", "supports_independent_forecast", "subject_outperformance"}
+_SUPPORT_UNDERPERFORMANCE = {"supports_subject_underperformance", "supports_underperformance", "supports_lower_growth", "subject_underperformance"}
+_CONTRADICT_FORECAST = {"contradicts_subject_forecast", "contradicts_forecast", "supports_management_guidance", "peer_forward_challenge"}
+_MARKET_SHARE_TYPES = {"market_share_denominator", "market_share_change", "market_share_evidence"}
+
+
+def _normalise_contributing_rows(context: dict | None) -> dict:
+    """Extract comparable peer growth statistics and comparability status from the comparison context."""
+    context = context if isinstance(context, dict) else {}
+    status = context.get("status") or context.get("comparability_status") or "comparable"
+    reasons = [str(item) for item in (context.get("incompatibility_reasons") or []) if item]
+    flags = context.get("comparability_flags") if isinstance(context.get("comparability_flags"), dict) else {}
+    incompatible = (
+        any(flags.get(flag) is False for flag in _HARD_INCOMPATIBILITY_FLAGS)
+        or any(reason in _INCOMPATIBILITY_REASONS for reason in reasons)
+        or str(status) in {"incompatible", "incompatible_comparison"}
+    )
+    growth = context.get("revenue_growth") if isinstance(context.get("revenue_growth"), dict) else {}
+    return {
+        "status": "incompatible_comparison" if incompatible else ("comparable" if growth.get("n") else "insufficient_comparable_evidence"),
+        "incompatible": incompatible,
+        "incompatibility_reasons": reasons,
+        "comparability_flags": flags,
+        "peer_sample_adequate": bool(context.get("peer_sample_adequate")) if context.get("peer_sample_adequate") is not None else None,
+    }
+
+
+def _growth_history_summary(subject_growth_history) -> dict:
+    """Summarise historical subject-vs-peer relative growth without inferring causality."""
+    gaps: list[float] = []
+    if isinstance(subject_growth_history, dict):
+        raw = subject_growth_history.get("relative_gaps") or subject_growth_history.get("periods") or []
+        if isinstance(subject_growth_history.get("median_relative_gap"), (int, float)) and not raw:
+            gaps = [float(subject_growth_history["median_relative_gap"])]
+        else:
+            subject_growth_history = raw
+    if isinstance(subject_growth_history, (list, tuple)):
+        for item in subject_growth_history:
+            if isinstance(item, (int, float)) and not isinstance(item, bool):
+                gaps.append(float(item))
+            elif isinstance(item, dict):
+                gap = item.get("relative_gap")
+                if not isinstance(gap, (int, float)):
+                    subject = item.get("subject_growth")
+                    peer = item.get("peer_median_growth")
+                    if isinstance(subject, (int, float)) and isinstance(peer, (int, float)):
+                        gap = float(subject) - float(peer)
+                if isinstance(gap, (int, float)) and not isinstance(gap, bool):
+                    gaps.append(float(gap))
+    if not gaps:
+        return {"periods_available": 0, "median_relative_gap": None, "mean_relative_gap": None, "persistent_outperformance": False, "persistent_underperformance": False, "consistent": False}
+    median_gap = float(statistics.median(gaps))
+    positive = sum(1 for gap in gaps if gap > 0.01)
+    negative = sum(1 for gap in gaps if gap < -0.01)
+    persistent_outperformance = len(gaps) >= 2 and median_gap >= 0.02 and positive >= max(2, math.ceil(len(gaps) / 2))
+    persistent_underperformance = len(gaps) >= 2 and median_gap <= -0.02 and negative >= max(2, math.ceil(len(gaps) / 2))
+    return {
+        "periods_available": len(gaps),
+        "median_relative_gap": round(median_gap, 6),
+        "mean_relative_gap": round(sum(gaps) / len(gaps), 6),
+        "persistent_outperformance": persistent_outperformance,
+        "persistent_underperformance": persistent_underperformance,
+        "consistent": persistent_outperformance or persistent_underperformance or all(abs(gap) <= 0.02 for gap in gaps),
+    }
+
+
+def _forward_peer_growth_summary(forward_peer_growth, peer_rows: list[dict]) -> dict:
+    """Collect comparable forward peer guidance growth; missing evidence stays missing."""
+    pairs: list[tuple[str, float]] = []
+    rejected: list[dict] = []
+    if isinstance(forward_peer_growth, dict):
+        for ticker, value in forward_peer_growth.items():
+            if isinstance(value, dict):
+                if value.get("comparable") is False or value.get("horizon_compatible") is False:
+                    rejected.append({"ticker": ticker, "reason": "incomparable_forward_evidence"})
+                    continue
+                value = value.get("forward_revenue_growth", value.get("forward_growth"))
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                pairs.append((str(ticker), float(value)))
+    elif isinstance(forward_peer_growth, (list, tuple)):
+        for item in forward_peer_growth:
+            if not isinstance(item, dict):
+                continue
+            ticker = str(item.get("ticker") or item.get("canonical_issuer_key") or "peer")
+            if item.get("comparable") is False or item.get("horizon_compatible") is False:
+                rejected.append({"ticker": ticker, "reason": "incomparable_forward_evidence"})
+                continue
+            value = item.get("forward_revenue_growth", item.get("forward_growth"))
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                pairs.append((ticker, float(value)))
+    for row in peer_rows:
+        ticker = str(row.get("ticker") or row.get("canonical_issuer_key") or "peer")
+        if row.get("forward_comparable") is False or row.get("forward_horizon_compatible") is False:
+            if any(key in row for key in ("forward_revenue_growth", "forward_growth", "revenue_growth_forward")):
+                rejected.append({"ticker": ticker, "reason": "incomparable_forward_evidence"})
+            continue
+        value = row.get("forward_revenue_growth", row.get("forward_growth", row.get("revenue_growth_forward")))
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and ticker not in {t for t, _v in pairs}:
+            pairs.append((ticker, float(value)))
+    values = [value for _ticker, value in pairs]
+    stats = robust_statistics(values)
+    return {
+        "available": len(values) >= 2,
+        "n": len(values),
+        "median": stats.get("median"),
+        "iqr": stats.get("iqr"),
+        "min": min(values) if values else None,
+        "max": max(values) if values else None,
+        "contributors": [ticker for ticker, _value in pairs],
+        "rejected": rejected,
+    }
+
+
+def _competitive_evidence_summary(competitive_evidence) -> dict:
+    """Require traceable locators for affirmative competitive or market-share evidence."""
+    items = competitive_evidence.get("items") if isinstance(competitive_evidence, dict) else competitive_evidence
+    items = items if isinstance(items, (list, tuple)) else []
+    accepted: list[dict] = []
+    rejected: list[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            rejected.append({"reason": "malformed_evidence", "evidence": repr(item)[:120]})
+            continue
+        locator = item.get("evidence_id") or item.get("source_url") or item.get("document_id")
+        if not locator:
+            rejected.append({"type": item.get("type"), "reason": "unsupported_causal_explanation_missing_locator"})
+            continue
+        kind = str(item.get("type") or item.get("kind") or "unspecified")
+        direction = str(item.get("direction") or item.get("supports") or "neutral")
+        entry = {
+            "type": kind,
+            "direction": direction,
+            "evidence_id": item.get("evidence_id"),
+            "source_url": item.get("source_url"),
+            "document_id": item.get("document_id"),
+            "mechanism": item.get("mechanism"),
+            "independent": bool(item.get("independent", True)),
+            "market_denominator": item.get("market_denominator") or item.get("denominator"),
+            "supports_subject_outperformance": direction in _SUPPORT_OUTPERFORMANCE,
+            "supports_subject_underperformance": direction in _SUPPORT_UNDERPERFORMANCE,
+            "contradicts_subject_forecast": direction in _CONTRADICT_FORECAST,
+            "is_market_share": kind in _MARKET_SHARE_TYPES,
+        }
+        accepted.append(entry)
+    market_share = [entry for entry in accepted if entry["is_market_share"]]
+    return {
+        "accepted": accepted,
+        "rejected": rejected,
+        "affirmative_challenge": [entry for entry in accepted if entry["contradicts_subject_forecast"]],
+        "affirmative_structural": [
+            entry
+            for entry in accepted
+            if (entry["supports_subject_outperformance"] or entry["supports_subject_underperformance"]) and not entry["is_market_share"]
+        ],
+        "market_share_with_denominator": [entry for entry in market_share if entry.get("market_denominator")],
+        "market_share_hypotheses_unverified": [entry for entry in market_share if not entry.get("market_denominator")],
+    }
+
+
+def challenge_independent_forecast(  # pylint: disable=too-many-branches,too-many-statements,too-many-locals
     independent_forecast: dict,
     *,
     subject_metrics: dict,
@@ -388,8 +587,17 @@ def challenge_independent_forecast(  # pylint: disable=too-many-branches
     evidence_ids: list[str] | None = None,
     allow_revision: bool = False,
     revision_basis_evidence_ids: list[str] | None = None,
+    subject_growth_history=None,
+    forward_peer_growth=None,
+    comparability: dict | None = None,
+    competitive_evidence=None,
 ) -> dict:
-    """Freeze the standalone forecast before peer challenge; any revision is mechanism/evidence explicit."""
+    """Freeze the standalone forecast before peer challenge; any revision is mechanism/evidence explicit.
+
+    Historical peer divergence is evaluated separately from forward contradictions. A forecast that
+    differs from historical peer growth produces an investigative question, not a material challenge,
+    unless comparable forward evidence or traceable economic evidence contradicts it.
+    """
     frozen = copy.deepcopy(independent_forecast or {})
     frozen_hash = hashlib.sha256(json.dumps(frozen, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     peer_metrics_by_ticker = peer_metrics_by_ticker or {}
@@ -510,32 +718,143 @@ def challenge_independent_forecast(  # pylint: disable=too-many-branches
     if revision is None:
         revision = {"applied": False, "reason": "no explicit deterministic peer-supported revision requested/justified; frozen standalone forecast preserved"}
     growth_stats = peer_stats.get("revenue_growth") or {}
-    if forecast_growth is None or not growth_stats.get("n"):
-        challenge_classification = "insufficient_evidence"
-        challenge_evidence_sufficiency = "insufficient_evidence"
-    else:
-        threshold = min(0.06, max(0.03, 0.5 * (growth_stats.get("iqr") or 0.0)))
-        difference = abs(float(forecast_growth) - float(growth_stats.get("median")))
-        if difference <= threshold:
-            challenge_classification = "corroborated"
-            challenge_evidence_sufficiency = "sufficient_within_peer_dispersion"
-        elif conclusion == "supports_management_guidance":
-            challenge_classification = "challenged"
-            challenge_evidence_sufficiency = "peer_evidence_supports_management_against_independent_forecast"
-        elif conclusion == "supports_independent_forecast":
-            challenge_classification = "unresolved"
-            challenge_evidence_sufficiency = "peer_evidence_supports_independent_vs_guidance_but_forecast_remains_outside_peer_history"
-        elif conclusion == "corroborated_by_peer_history":
-            challenge_classification = "corroborated"
-            challenge_evidence_sufficiency = "peer_history_corroborated"
+    comparability_context = {}
+    if isinstance(peer_comparison, dict):
+        for key in ("status", "comparability_status", "incompatibility_reasons", "comparability_flags", "peer_sample_adequate", "revenue_growth"):
+            if key in peer_comparison:
+                comparability_context[key] = peer_comparison[key]
+    if isinstance(comparability, dict):
+        comparability_context.update(comparability)
+    elif comparability is not None:
+        comparability_context["status"] = str(comparability)
+    comparability_info = _normalise_contributing_rows(comparability_context)
+    history_source = subject_growth_history
+    if history_source is None and isinstance(subject_metrics, dict):
+        history_source = subject_metrics.get("revenue_growth_history") or subject_metrics.get("relative_growth_history")
+    historical_relative = _growth_history_summary(history_source)
+    forward_input = forward_peer_growth
+    if forward_input is None and isinstance(peer_operating_insights, dict):
+        forward_input = peer_operating_insights.get("peer_forward_growth")
+    forward_peers = _forward_peer_growth_summary(forward_input, rows)
+    evidence_summary = _competitive_evidence_summary(competitive_evidence)
+    investigative_questions: list[str] = []
+    required_evidence: list[str] = []
+    market_share_analysis: dict = {
+        "inferred_from_relative_growth": False,
+        "potential_market_share_gain": None,
+        "potential_market_share_loss": None,
+        "requires_market_denominator": True,
+        "verified_with_denominator": bool(evidence_summary["market_share_with_denominator"]),
+    }
+
+    n = int(growth_stats.get("n") or 0)
+    sample_adequate = comparability_info["peer_sample_adequate"] if comparability_info["peer_sample_adequate"] is not None else n >= 3
+    threshold = min(0.06, max(0.03, 0.5 * (growth_stats.get("iqr") or 0.0)))
+    difference_signed = (float(forecast_growth) - float(growth_stats["median"])) if forecast_growth is not None and growth_stats.get("median") is not None else None
+    difference = abs(difference_signed) if difference_signed is not None else None
+    within_threshold = difference is not None and difference <= threshold
+
+    if comparability_info["incompatible"]:
+        forecast_classification = "incompatible_comparison"
+        evidence_sufficiency = "incompatible_period_or_measurement"
+        investigative_questions.append("Reconstruct comparable periods, measurement bases and business scope before comparing the forecast with peers.")
+        required_evidence.append("period-, currency- and scope-comparable peer revenue growth")
+    elif forecast_growth is None or not n or not rows:
+        forecast_classification = "insufficient_comparable_evidence"
+        evidence_sufficiency = "no_eligible_economic_peer_contributors"
+        investigative_questions.append("Acquire economically comparable peers with verified revenue growth before challenging the forecast.")
+    elif not sample_adequate:
+        forecast_classification = "insufficient_comparable_evidence"
+        evidence_sufficiency = "narrow_peer_sample_cannot_establish_strong_challenge"
+        investigative_questions.append(f"A peer sample of {n} is too narrow to establish a material forecast contradiction; expand verified peers.")
+        required_evidence.append("at least three economically comparable peers with verified revenue growth")
+    elif within_threshold:
+        forward_close = forward_peers["available"] and forward_peers.get("median") is not None and abs(float(forecast_growth) - float(forward_peers["median"])) <= max(threshold, 0.03)
+        if forward_close:
+            forecast_classification = "forward_peer_corroboration"
+            evidence_sufficiency = "comparable_forward_peer_evidence_corroborates_forecast"
         else:
-            challenge_classification = "challenged"
-            challenge_evidence_sufficiency = "forecast_outside_peer_history_threshold"
-    if not rows:
-        challenge_classification = "insufficient_evidence"
-        challenge_evidence_sufficiency = "no_eligible_economic_peer_contributors"
+            forecast_classification = "historical_peer_consistency"
+            evidence_sufficiency = "sufficient_within_peer_dispersion"
+    else:
+        # The forecast diverges from historical peer growth. Classify the divergence before deciding
+        # whether it is a forward challenge; historical divergence alone is an investigative question.
+        forward_challenge = False
+        forward_corroboration = False
+        if forward_peers["available"] and forward_peers.get("median") is not None:
+            forward_gap = float(forecast_growth) - float(forward_peers["median"])
+            forward_threshold = max(0.03, min(0.06, 0.5 * (forward_peers.get("iqr") or 0.0)))
+            if abs(forward_gap) > forward_threshold:
+                forward_challenge = True
+            else:
+                forward_corroboration = True
+        expected_outperformance_gap = historical_relative.get("median_relative_gap")
+        persistent_outperformance = bool(historical_relative.get("persistent_outperformance"))
+        persistent_underperformance = bool(historical_relative.get("persistent_underperformance"))
+        consistent_with_history = False
+        if persistent_outperformance and difference_signed is not None and difference_signed > 0 and expected_outperformance_gap is not None:
+            consistent_with_history = difference_signed <= max(2.0 * float(expected_outperformance_gap), 2.0 * threshold + 0.02)
+        if persistent_underperformance and difference_signed is not None and difference_signed < 0 and expected_outperformance_gap is not None:
+            consistent_with_history = abs(difference_signed) <= max(2.0 * abs(float(expected_outperformance_gap)), 2.0 * threshold + 0.02)
+        if forward_challenge:
+            forecast_classification = "forward_peer_challenge"
+            evidence_sufficiency = "comparable_forward_peer_evidence_contradicts_forecast"
+        elif forward_corroboration:
+            forecast_classification = "forward_peer_corroboration"
+            evidence_sufficiency = "comparable_forward_peer_evidence_corroborates_forecast"
+        elif consistent_with_history:
+            forecast_classification = "structural_competitive_difference"
+            evidence_sufficiency = "forecast_consistent_with_historical_relative_outperformance"
+            investigative_questions.append("Verify whether the historical relative outperformance persists or reflects a one-off or acquisition-driven period.")
+        elif evidence_summary["affirmative_challenge"]:
+            forecast_classification = "forward_peer_challenge"
+            evidence_sufficiency = "affirmative_economic_evidence_contradicts_forecast"
+        elif evidence_summary["market_share_with_denominator"]:
+            forecast_classification = "potential_market_share_change"
+            evidence_sufficiency = "market_share_evidence_with_independent_denominator"
+        elif evidence_summary["affirmative_structural"]:
+            forecast_classification = "structural_competitive_difference"
+            evidence_sufficiency = "affirmative_competitive_evidence_supports_structural_difference"
+        elif guidance_implied_growth is not None:
+            peer_median = float(growth_stats["median"])
+            peer_direction = "below" if peer_median < float(forecast_growth) - threshold else ("above" if peer_median > float(forecast_growth) + threshold else "aligned")
+            guidance_value = float(guidance_implied_growth)
+            forecast_value = float(forecast_growth)
+            guidance_direction = "below" if guidance_value < forecast_value - 0.5 * threshold else ("above" if guidance_value > forecast_value + 0.5 * threshold else "aligned")
+            if peer_direction == guidance_direction and peer_direction != "aligned":
+                forecast_classification = "forward_peer_challenge"
+                evidence_sufficiency = "comparable_peer_history_and_management_guidance_both_contradict_forecast"
+            else:
+                forecast_classification = "unresolved_disagreement"
+                evidence_sufficiency = "peer_history_and_management_guidance_disagree_with_each_other_or_with_forecast"
+                investigative_questions.append("Resolve why peer history and management guidance point in opposite directions versus the standalone forecast.")
+        else:
+            forecast_classification = "historical_peer_divergence"
+            evidence_sufficiency = "historical_divergence_without_comparable_forward_contradiction"
+            investigative_questions.append(
+                "Investigate whether the divergence reflects market-share change, structural competitive difference or incompatible peer economics; "
+                "do not treat it as a contradiction without forward evidence."
+            )
+            required_evidence.append("comparable forward peer guidance, market-share denominator evidence or traceable competitive-deterioration evidence")
+        if difference_signed is not None and difference_signed > 0:
+            if float(growth_stats["median"]) <= 0:
+                if evidence_summary["market_share_with_denominator"]:
+                    market_share_analysis["potential_market_share_gain"] = "supported_by_denominator_evidence"
+                else:
+                    market_share_analysis["potential_market_share_gain"] = "hypothesis_unverified_no_market_denominator"
+                    investigative_questions.append("A peer decline with subject growth is only a market-share hypothesis; establish an independent market denominator before concluding share gains.")
+            else:
+                market_share_analysis["potential_market_share_gain"] = "requires_market_denominator_evidence"
+        elif difference_signed is not None and difference_signed < 0:
+            market_share_analysis["potential_market_share_loss"] = "requires_market_denominator_evidence"
+    if evidence_summary["market_share_hypotheses_unverified"]:
+        investigative_questions.append("Market-share evidence without an independent market denominator was recorded as an unverified hypothesis.")
+
+    challenge_classification = _LEGACY_CHALLENGE_CLASSIFICATION[forecast_classification]
+    material_challenge = forecast_classification == "forward_peer_challenge"
     return {
         "schema": "peer_forecast_challenge_v1",
+        "methodology_version": "wp1_historical_divergence_vs_forward_challenge",
         "available": bool(frozen.get("available", True)),
         "frozen_standalone_forecast_hash": frozen_hash,
         "frozen_standalone_forecast_preserved": True,
@@ -549,9 +868,36 @@ def challenge_independent_forecast(  # pylint: disable=too-many-branches
         "peer_evidence": defenses,
         "peer_evidence_supports": conclusion,
         "outcome": conclusion,
+        "forecast_challenge_classification": forecast_classification,
         "challenge_classification": challenge_classification,
-        "challenge_evidence_sufficiency": challenge_evidence_sufficiency,
-        "material_challenge": challenge_classification in {"challenged", "unresolved"} and bool(growth_stats.get("n")),
+        "challenge_evidence_sufficiency": evidence_sufficiency,
+        "material_challenge": material_challenge,
+        "material_challenge_basis": evidence_sufficiency if material_challenge else None,
+        "comparability": {
+            "status": comparability_info["status"],
+            "incompatible": comparability_info["incompatible"],
+            "incompatibility_reasons": comparability_info["incompatibility_reasons"],
+            "comparability_flags": comparability_info["comparability_flags"],
+            "peer_sample_size": n,
+            "peer_sample_adequate": sample_adequate,
+            "dispersion_iqr": growth_stats.get("iqr"),
+            "threshold": threshold,
+            "difference_vs_peer_median": difference_signed,
+        },
+        "historical_relative_growth": historical_relative,
+        "forward_peer_evidence": {**forward_peers, "source": "comparability_verified_peer_forward_guidance"},
+        "competitive_evidence": {
+            "accepted_count": len(evidence_summary["accepted"]),
+            "rejected_count": len(evidence_summary["rejected"]),
+            "rejected": evidence_summary["rejected"],
+            "affirmative_challenge_ids": [entry.get("evidence_id") or entry.get("source_url") or entry.get("document_id") for entry in evidence_summary["affirmative_challenge"]],
+            "affirmative_structural_ids": [entry.get("evidence_id") or entry.get("source_url") or entry.get("document_id") for entry in evidence_summary["affirmative_structural"]],
+            "market_share_evidence": list(evidence_summary["market_share_with_denominator"] + evidence_summary["market_share_hypotheses_unverified"]),
+        },
+        "market_share_analysis": market_share_analysis,
+        "investigative_questions": list(dict.fromkeys(investigative_questions)),
+        "required_evidence_to_resolve": list(dict.fromkeys(required_evidence)),
+        "material_challenge_requires": "comparable forward peer contradiction, traceable economic evidence or corroborated management guidance against a sufficiently broad and comparable peer sample",
         "unsupported_extrapolation": [item for item in exceptional if not item.get("explanation_found")],
         "alternative_scenarios": [{"scenario": "peer-median-operating-convergence", "growth_year1": peer_stats["revenue_growth"]["median"], "management_guidance_growth": guidance_implied_growth}]
         if rows
@@ -562,6 +908,8 @@ def challenge_independent_forecast(  # pylint: disable=too-many-branches
         "double_counting_guard": "peer evidence is challenge-only; no macro/dependency/guidance adjustment is duplicated numerically",
         "limitations": [
             "A superior company may legitimately exceed peer medians; peer evidence does not force convergence",
+            "historical peer divergence is not a forecast contradiction without comparable forward or traceable economic evidence",
+            "market-share changes require an independent market denominator and are never inferred from relative growth alone",
             "any revision requires explicit mechanism, evidence IDs and deterministic calculation; default preserves the standalone forecast",
             "peer operating evidence may challenge intrinsic assumptions, but peer market multiples and analyst targets are excluded from standalone intrinsic valuation",
         ],

@@ -124,6 +124,24 @@ STAGE_ALIASES = {
     "peer_intelligence": "peer_integration",
     "portfolio_coverage": "portfolio_coverage",
     "coverage": "portfolio_coverage",
+    "event_portfolio_exposure": "event_portfolio_exposure",
+    "news_discovery": "news_discovery",
+    "news_acquisition": "news_document_acquisition",
+    "news_source_acquisition": "news_document_acquisition",
+    "news_document_acquisition": "news_document_acquisition",
+    "news_relevance": "news_relevance",
+    "event_extraction": "event_extraction",
+    "event_deduplication": "event_deduplication",
+    "event_verification": "event_verification",
+    "event_timeline": "event_timeline",
+    "event_duration": "event_duration",
+    "geopolitical_exposure": "geopolitical_exposure",
+    "economic_transmission": "economic_transmission",
+    "event_financial_impact": "event_financial_impact",
+    "event_valuation_impact": "event_valuation_impact",
+    "beneficiary_discovery": "beneficiary_discovery",
+    "thesis_changes": "thesis_changes",
+    "event_cache_reuse": "event_cache_reuse",
 }
 
 STAGE_FUNCTIONS = {
@@ -175,6 +193,22 @@ STAGE_FUNCTIONS = {
     "peer_relative_valuation": "analysis.peer_comparison.robust_relative_valuation (robust multiples with minimum-peer refusal)",
     "peer_beta": "analysis.peer_comparison.review_beta_and_cost_of_capital (business-risk beta peer review)",
     "peer_integration": "analysis.peer_intelligence.run_peer_intelligence (integrated peer pipeline, reused core functions)",
+    "news_discovery": "analysis.event_pipeline.news_discovery_stage (dynamic research agenda + source routing)",
+    "news_document_acquisition": "analysis.event_pipeline.news_document_acquisition_stage (bounded primary/document excerpts)",
+    "news_relevance": "analysis.event_pipeline.news_relevance_stage (exposure-dimensional relevance)",
+    "event_extraction": "analysis.event_pipeline.event_extraction_stage (claims, categories, lifecycle, quality)",
+    "event_deduplication": "analysis.event_pipeline.event_deduplication_stage (canonical event registry + dedup)",
+    "event_verification": "analysis.event_pipeline.event_verification_stage (source authority + corroboration)",
+    "event_timeline": "analysis.event_pipeline.event_timeline_stage (version chronology diff)",
+    "event_duration": "analysis.event_pipeline.event_duration_stage (duration + unweighted scenario paths)",
+    "geopolitical_exposure": "analysis.event_pipeline.geopolitical_exposure_stage (legal vs geographic exposure)",
+    "economic_transmission": "analysis.event_pipeline.economic_transmission_stage (exploratory + quantitative graph)",
+    "event_financial_impact": "analysis.event_pipeline.event_financial_impact_stage (evidence-graded financial effects)",
+    "event_valuation_impact": "analysis.event_pipeline.event_valuation_impact_stage (valuation transmission + refusals)",
+    "beneficiary_discovery": "analysis.event_pipeline.beneficiary_discovery_stage (supported potential beneficiaries)",
+    "thesis_changes": "analysis.event_pipeline.thesis_changes_stage (thesis evolution preserving origin)",
+    "event_portfolio_exposure": "analysis.event_pipeline.event_portfolio_exposure_stage (portfolio event exposure briefing)",
+    "event_cache_reuse": "analysis.event_pipeline.event_cache_reuse_stage (cross-company reuse + selective invalidation)",
 }
 
 
@@ -3388,6 +3422,40 @@ def stage_peer_integration(document: dict) -> dict:
     return _impl(document, config=kwargs["config"], cache_dir=kwargs["cache_dir"])
 
 
+
+# Milestone 7.5.4B event-intelligence component stages ---------------------------------------
+
+
+def _event_pipeline_runner(name: str):
+    """Return a stage runner bound to one production event-pipeline component."""
+    from invest.analysis import event_pipeline as _pipeline
+
+    def _runner(document: dict) -> dict:
+        return getattr(_pipeline, name)(document)
+
+    _runner.__name__ = f"stage_{name}"
+    _runner.__doc__ = f"Run production event component {name} on frozen evidence."
+    return _runner
+
+
+stage_news_discovery = _event_pipeline_runner("news_discovery_stage")
+stage_news_document_acquisition = _event_pipeline_runner("news_document_acquisition_stage")
+stage_news_relevance = _event_pipeline_runner("news_relevance_stage")
+stage_event_extraction = _event_pipeline_runner("event_extraction_stage")
+stage_event_deduplication = _event_pipeline_runner("event_deduplication_stage")
+stage_event_verification = _event_pipeline_runner("event_verification_stage")
+stage_event_timeline = _event_pipeline_runner("event_timeline_stage")
+stage_event_duration = _event_pipeline_runner("event_duration_stage")
+stage_geopolitical_exposure = _event_pipeline_runner("geopolitical_exposure_stage")
+stage_economic_transmission = _event_pipeline_runner("economic_transmission_stage")
+stage_event_financial_impact = _event_pipeline_runner("event_financial_impact_stage")
+stage_event_valuation_impact = _event_pipeline_runner("event_valuation_impact_stage")
+stage_beneficiary_discovery = _event_pipeline_runner("beneficiary_discovery_stage")
+stage_thesis_changes = _event_pipeline_runner("thesis_changes_stage")
+stage_event_portfolio_exposure = _event_pipeline_runner("event_portfolio_exposure_stage")
+stage_event_cache_reuse = _event_pipeline_runner("event_cache_reuse_stage")
+
+
 STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "financials": stage_financials,
     "debt": stage_debt,
@@ -3436,6 +3504,22 @@ STAGE_RUNNERS: dict[str, Callable[[dict], dict]] = {
     "peer_relative_valuation": stage_peer_relative_valuation,
     "peer_beta": stage_peer_beta,
     "peer_integration": stage_peer_integration,
+    "news_discovery": stage_news_discovery,
+    "news_document_acquisition": stage_news_document_acquisition,
+    "news_relevance": stage_news_relevance,
+    "event_extraction": stage_event_extraction,
+    "event_deduplication": stage_event_deduplication,
+    "event_verification": stage_event_verification,
+    "event_timeline": stage_event_timeline,
+    "event_duration": stage_event_duration,
+    "geopolitical_exposure": stage_geopolitical_exposure,
+    "economic_transmission": stage_economic_transmission,
+    "event_financial_impact": stage_event_financial_impact,
+    "event_valuation_impact": stage_event_valuation_impact,
+    "beneficiary_discovery": stage_beneficiary_discovery,
+    "thesis_changes": stage_thesis_changes,
+    "event_portfolio_exposure": stage_event_portfolio_exposure,
+    "event_cache_reuse": stage_event_cache_reuse,
 }
 
 
@@ -3473,6 +3557,43 @@ def run_stage(
             "as_of": integrated.get("as_of"),
             "kind": "portfolio_report",
         }
+    elif canonical == "event_portfolio_exposure":
+        explicit = evidence or report
+        if explicit:
+            path = Path(explicit)
+            if not path.exists():
+                raise FileNotFoundError(f"evidence file not found: {path}")
+            raw = path.read_text(encoding="utf-8")
+            portfolio_document = json.loads(raw)
+            if not isinstance(portfolio_document, dict):
+                raise ValueError("event_portfolio_exposure evidence must be a JSON object")
+            results_list = portfolio_document.get("results")
+            if isinstance(results_list, list) and results_list and isinstance(results_list[0], dict) and "positions" in results_list[0]:
+                portfolio_document = results_list[0]
+            payload = stage_event_portfolio_exposure(portfolio_document)
+            source = {
+                "path": str(path),
+                "sha256": _sha256(raw),
+                "ticker": None,
+                "mode": "portfolio_event_exposure",
+                "as_of": portfolio_document.get("as_of"),
+                "kind": "portfolio_or_event_exposure_document",
+            }
+        else:
+            if not ticker:
+                raise ValueError("--evidence or --ticker is required for event_portfolio_exposure")
+            path, document, digest = load_evidence(ticker, evidence)
+            stage_document = dict(document)
+            stage_document["_dev_stage_mode"] = str(mode or "recompute").strip().lower()
+            payload = STAGE_RUNNERS[canonical](stage_document)
+            source = {
+                "path": str(path),
+                "sha256": digest,
+                "ticker": _ticker_of(document) or ticker.upper(),
+                "mode": document.get("mode"),
+                "as_of": document.get("as_of"),
+                "kind": "frozen_company_analysis",
+            }
     else:
         if not ticker:
             raise ValueError("--ticker is required for company component stages")
@@ -3493,7 +3614,7 @@ def run_stage(
         "schema": SCHEMA,
         "stage": canonical,
         "stage_requested": stage,
-        "ticker": (source.get("ticker") or (ticker or "").upper() or None) if canonical != "portfolio_coverage" else None,
+        "ticker": (source.get("ticker") or (ticker or "").upper() or None) if canonical not in {"portfolio_coverage", "event_portfolio_exposure"} else source.get("ticker"),
         "offline": bool(offline),
         "execution_mode": str(mode or "recompute").strip().lower(),
         "elapsed_seconds": elapsed,
@@ -3502,6 +3623,8 @@ def run_stage(
         "ai_calls": 0,
         "ai_eur": 0.0,
         "ai_cost_eur": 0.0,
+        "cache_hits": int(payload.get("cache_hits", ((payload.get("outputs") or {}).get("cache_hits") or 0))),
+        "cache_misses": int(payload.get("cache_misses", ((payload.get("outputs") or {}).get("cache_misses") or 0))),
         "source": source,
         # Expose the required component contract at top level as well as through the runner.
         "inputs": payload.get("inputs") or {},

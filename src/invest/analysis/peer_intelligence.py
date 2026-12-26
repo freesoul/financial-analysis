@@ -650,6 +650,9 @@ def run_peer_intelligence(  # pylint: disable=too-many-locals,too-many-branches,
         if rec_row.get("assumption") == "revenue_growth_year1" and rec_row.get("outcome") in comparable_guidance_outcomes:
             guidance_implied = rec_row.get("management_guidance")
     peer_insights = config.get("peer_operating_insights") or {}
+    challenge_inputs = (config.get("forecast_challenge_inputs") if isinstance(config.get("forecast_challenge_inputs"), dict) else None) or (
+        document.get("forecast_challenge_inputs") if isinstance(document.get("forecast_challenge_inputs"), dict) else {}
+    )
     challenge = challenge_independent_forecast(
         independent,
         subject_metrics=subject_metrics,
@@ -664,6 +667,10 @@ def run_peer_intelligence(  # pylint: disable=too-many-locals,too-many-branches,
         evidence_ids=config.get("forecast_challenge_evidence_ids") or [],
         allow_revision=allow_revision,
         revision_basis_evidence_ids=revision_basis_evidence_ids,
+        subject_growth_history=challenge_inputs.get("subject_growth_history"),
+        forward_peer_growth=challenge_inputs.get("forward_peer_growth"),
+        comparability=challenge_inputs.get("comparability"),
+        competitive_evidence=challenge_inputs.get("competitive_evidence"),
     )
     # Authoritative capital bridge for subject EV valuation. Never fall back to missing=0.
     financial_package = document.get("financial_package") if isinstance(document.get("financial_package"), dict) else {}
@@ -794,6 +801,8 @@ def run_peer_intelligence(  # pylint: disable=too-many-locals,too-many-branches,
             "relative_valuation_refusal_reason": relative.get("refusal_reason"),
             "beta_review_available": beta_review.get("available"),
             "forecast_challenge_outcome": challenge.get("outcome"),
+            "forecast_challenge_classification": challenge.get("forecast_challenge_classification"),
+            "material_forecast_challenge": challenge.get("material_challenge"),
             "cross_company_cache_reuse": reuse_stats,
             "business_descriptions_acquired": sum(1 for item in description_acquisitions if item.get("status") == "acquired"),
             "business_description_acquisition": description_acquisitions,

@@ -537,6 +537,36 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
         sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=False, help="Do not contact the network; use only current cached analyses")
         sub.add_argument("--no-governance", dest="portfolio_governance", action="store_false", default=True, help="Skip governance/filing acquisition")
         sub.add_argument("--max-workers", type=int, default=4, help="Concurrency for company-analysis acquisition (default 4)")
+        if pname == "thesis-changes":
+            sub.add_argument("--event-driven", action="store_true", dest="event_driven", help="Use event-derived thesis changes instead of the red-flag thesis monitor (7.5.4B)")
+            sub.add_argument("--events-file", default=None, dest="events_file", help="Issuer event assessments JSON for --event-driven")
+            sub.add_argument("--output", default=None, help="Write event-driven thesis changes to a file")
+    for pname, help_text in (
+        ("news", "Event/news exposure across the portfolio (7.5.4B)"),
+        ("events", "Aggregated portfolio event exposure, concentration and unresolved priorities (7.5.4B)"),
+    ):
+        sub = portfolio_sub.add_parser(pname, help=help_text)
+        sub.add_argument("--latest", action="store_true", default=True)
+        sub.add_argument("--portfolio", default=None, help="Computed portfolio overview JSON (omit to consolidate the latest synchronized brokers)")
+        sub.add_argument("--portfolio-id", default="default")
+        sub.add_argument("--base-currency", default="EUR")
+        sub.add_argument("--as-of", default=None)
+        sub.add_argument("--events-file", default=None, dest="events_file", help="Issuer event assessments JSON (default .cache/invest/events/portfolio_event_assessments.json)")
+        sub.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
+        sub.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
+        sub.add_argument("--output", default=None)
+        sub.add_argument("--offline", dest="portfolio_offline", action="store_true", default=True)
+    p_event_thesis = portfolio_sub.add_parser("event-thesis-changes", help="Event-driven thesis changes across the portfolio (7.5.4B)")
+    p_event_thesis.add_argument("--latest", action="store_true", default=True)
+    p_event_thesis.add_argument("--portfolio", default=None)
+    p_event_thesis.add_argument("--portfolio-id", default="default")
+    p_event_thesis.add_argument("--base-currency", default="EUR")
+    p_event_thesis.add_argument("--as-of", default=None)
+    p_event_thesis.add_argument("--events-file", default=None, dest="events_file")
+    p_event_thesis.add_argument("--out-dir", default=".cache/invest/events", dest="out_dir")
+    p_event_thesis.add_argument("--format", choices=("text", "json"), default="text", dest="output_format")
+    p_event_thesis.add_argument("--output", default=None)
+    p_event_thesis.add_argument("--offline", dest="portfolio_offline", action="store_true", default=True)
     p_security = portfolio_sub.add_parser("security-assessment", help="Unified security assessment with forward-looking expected returns (7.3A)")
     for sub in (p_security,):
         _add_security_options(sub)
@@ -588,6 +618,29 @@ def build_parser() -> argparse.ArgumentParser:  # pylint: disable=too-many-state
     analyze.add_argument("--no-ai-cache", action="store_true", help="Do not reuse the local AI response cache (fresh provider calls; billable)")
     analyze.add_argument("--max-ai-calls", type=int, default=None, help="Hard cap on AI calls for this run (deterministic refusal beyond it)")
     analyze.add_argument("--offline", action="store_true", help="Use only recorded local caches; any external provider/AI request fails explicitly (never silently live)")
+    news_parser = subparsers.add_parser("news", help="Event/news research entry point: dynamic agenda, source routing and bounded acquisition (7.5.4B)")
+    news_parser.add_argument("ticker", help="Ticker")
+    news_parser.add_argument("--evidence", default=None, help="Optional frozen company analysis document")
+    news_parser.add_argument("--as-of", default=None)
+    news_parser.add_argument("--depth", choices=("quick", "standard", "deep"), default="standard")
+    news_parser.add_argument("--max-questions", type=int, default=8, dest="max_questions")
+    news_parser.add_argument("--cik", default=None, help="Verified SEC CIK for filing events")
+    news_parser.add_argument("--cache-dir", default=None, help="Event cache directory (default .cache/invest/events)")
+    news_parser.add_argument("--offline", action="store_true", help="Cache-only (default)")
+    news_parser.add_argument("--live", action="store_true", help="Explicitly permit bounded live public acquisition")
+    news_parser.add_argument("--format", choices=("text", "json", "markdown"), default="text", dest="output_format")
+    news_parser.add_argument("--output", default=None)
+    events_parser = subparsers.add_parser("events", help="Event intelligence: canonical events, verification, duration, exposure and thesis relevance (7.5.4B)")
+    events_parser.add_argument("ticker", help="Ticker")
+    events_parser.add_argument("--evidence", default=None, help="Optional frozen company analysis document")
+    events_parser.add_argument("--as-of", default=None)
+    events_parser.add_argument("--depth", choices=("quick", "standard", "deep"), default="standard")
+    events_parser.add_argument("--cik", default=None)
+    events_parser.add_argument("--cache-dir", default=None)
+    events_parser.add_argument("--offline", action="store_true", help="Cache/frozen-only (default)")
+    events_parser.add_argument("--live", action="store_true", help="Explicitly permit bounded live public acquisition")
+    events_parser.add_argument("--format", choices=("text", "json", "markdown"), default="json", dest="output_format")
+    events_parser.add_argument("--output", default=None)
     valuation_stock = subparsers.add_parser(
         "valuation-stock",
         help="Generic cold-cache stock valuation for arbitrary SEC-supported tickers using the production engine",
@@ -1888,6 +1941,12 @@ def _portfolio_raw_for_redflags(args) -> dict:
 def _handle_portfolio(args) -> None:  # pylint: disable=too-many-branches,too-many-statements,too-many-return-statements
     """Read-only portfolio import, validation, overview and exposure/inventory views."""
     command = args.portfolio_command
+    if command in {"news", "events", "event-thesis-changes"}:
+        _handle_portfolio_event_command(args, "thesis-changes" if command == "event-thesis-changes" else command)
+        return
+    if command == "thesis-changes" and getattr(args, "event_driven", False):
+        _handle_portfolio_event_command(args, "thesis-changes")
+        return
     if command in {"red-flags", "thesis-changes", "management", "guidance-history"}:
         _handle_portfolio_redflags(args)
         return
@@ -2508,6 +2567,321 @@ def _emit(text: str, output) -> None:
         sys.stdout.write(text if text.endswith("\n") else text + "\n")
 
 
+
+# Milestone 7.5.4B event commands --------------------------------------------------------------
+
+
+def _events_cache_root(args=None) -> Path:
+    explicit = getattr(args, "cache_dir", None) if args is not None else None
+    return Path(explicit) if explicit else (Path(_default_cache_dir()) / "events")
+
+
+def _load_event_document(args, ticker: str) -> dict:
+    evidence = getattr(args, "evidence", None)
+    if evidence:
+        document = json.loads(Path(evidence).read_text(encoding="utf-8"))
+        if isinstance(document, dict) and isinstance(document.get("results"), list) and document["results"]:
+            document = document["results"][0]
+        return document
+    from .analysis.event_pipeline import _items_from_document  # pylint: disable=import-outside-toplevel
+
+    try:
+        from .dev.stages import load_evidence  # pylint: disable=import-outside-toplevel
+
+        _path, document, _digest = load_evidence(ticker, None)
+        return document
+    except Exception:  # pylint: disable=broad-exception-caught
+        return {"ticker": ticker, "research": {}, "news_items": [], "_items_from_document": bool(_items_from_document)}
+
+
+def _event_requests_for(ticker: str, queries: list[str], *, cik: str | None, as_of: str, days: int = 30, max_records: int = 20) -> list[dict]:
+    from datetime import timedelta  # pylint: disable=import-outside-toplevel
+
+    requests: list[dict] = []
+    for query in queries[:2] or [f'"{ticker}" regulator OR tariff OR export controls OR supply OR competition']:
+        requests.append({"source_id": "gdelt", "query": query, "days": days, "max_records": max_records})
+        requests.append({"source_id": "google_news_rss", "query": query, "max_items": max_records})
+        requests.append({"source_id": "federal_register", "query": query, "days": max(days, 30), "per_page": min(max_records, 20)})
+    requests.append({"source_id": "federal_reserve", "limit": 10})
+    requests.append({"source_id": "ecb", "limit": 10})
+    requests.append({"source_id": "finnhub", "symbol": ticker.upper(), "from_date": (date.fromisoformat(as_of[:10]) - timedelta(days=days)).isoformat(), "to_date": as_of[:10]})
+    if cik:
+        requests.append({"source_id": "sec_edgar", "cik": cik, "days": max(days, 90), "max_filings": min(max_records, 20)})
+    return requests
+
+
+def _live_event_bundle(args, ticker: str, queries: list[str], cache: Path, as_of: str) -> dict:
+    from .analysis.event_sources import acquire_source_bundle  # pylint: disable=import-outside-toplevel
+    from .data.policies import DEFAULT_PROVIDER_POLICIES  # pylint: disable=import-outside-toplevel
+
+    document = _load_event_document(args, ticker)
+    cik = getattr(args, "cik", None)
+    if not cik:
+        identity = document.get("identity") if isinstance(document.get("identity"), dict) else {}
+        cik = identity.get("cik") or identity.get("canonical_cik")
+    os.environ.pop("INVEST_OFFLINE", None)
+    user_agent = "PersonalResearchInvest/0.1"
+    contact = env("SEC_USER_AGENT_CONTACT")
+    if contact and "@" in contact:
+        user_agent = f"PersonalResearchInvest/0.1 (contact: {contact})"
+    http = CachedHttpClient(cache_dir=cache, user_agent=user_agent, min_interval_seconds=0.2, policies=DEFAULT_PROVIDER_POLICIES)
+    bundle = acquire_source_bundle(http=http, requests=_event_requests_for(ticker, queries, cik=str(cik) if cik else None, as_of=as_of), as_of=as_of)
+    cache.mkdir(parents=True, exist_ok=True)
+    acquisition_payload = {
+        "schema": "m7_5_4b_news_acquisition_command_v1",
+        "mode": "ACQUIRE_LIVE",
+        "ticker": ticker.upper(),
+        "as_of": as_of,
+        "cache_dir": str(cache),
+        "source_acquisition": bundle,
+    }
+    (cache / f"{ticker.lower()}_news_acquisition.json").write_text(
+        json.dumps(acquisition_payload, indent=2, default=str) + "\n",
+        encoding="utf-8",
+    )
+    return bundle
+
+
+def _cached_event_bundle(_args, ticker: str, cache: Path) -> dict | None:
+    path = cache / f"{ticker.lower()}_news_acquisition.json"
+    if path.exists():
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        acquisition = payload.get("source_acquisition") if isinstance(payload, dict) else None
+        if isinstance(acquisition, dict):
+            return {"as_of": payload.get("as_of") or acquisition.get("as_of"), "source_acquisition": acquisition, "documents": acquisition.get("items") or []}
+    events_path = cache / f"{ticker.lower()}_events.json"
+    if events_path.exists():
+        payload = json.loads(events_path.read_text(encoding="utf-8"))
+        if isinstance(payload, dict) and isinstance(payload.get("events"), list):
+            return {"as_of": payload.get("as_of"), "events": payload.get("events"), "source_acquisition": payload.get("source_acquisition")}
+    return None
+
+
+def _handle_news(args) -> None:
+    """Event/news research entry point: dynamic agenda, source routing and bounded acquisition."""
+    from .analysis.event_intelligence import build_research_agenda, company_context  # pylint: disable=import-outside-toplevel
+
+    ticker = str(args.ticker).strip().upper()
+    cache = _events_cache_root(args)
+    as_of = getattr(args, "as_of", None) or "2026-12-25"
+    document = _load_event_document(args, ticker)
+    context = company_context(document)
+    context.setdefault("company_id", ticker)
+    agenda = build_research_agenda(context, depth=getattr(args, "depth", "standard"), max_questions=int(getattr(args, "max_questions", 8) or 8))
+    queries = [question["query"] for question in agenda["questions"][:3]]
+    bundle = _live_event_bundle(args, ticker, queries, cache, as_of) if getattr(args, "live", False) else _cached_event_bundle(args, ticker, cache)
+    items = (bundle or {}).get("documents") or (bundle or {}).get("items") or []
+    payload = {
+        "schema": "m7_5_4b_news_command_v1",
+        "ticker": ticker,
+        "mode": "ACQUIRE_LIVE" if getattr(args, "live", False) else "ACQUIRE_CACHE_ONLY",
+        "as_of": as_of,
+        "cache_dir": str(cache),
+        "research_agenda": agenda,
+        "source_acquisition_summary": ((bundle or {}).get("source_acquisition") or {}).get("summary"),
+        "item_count": len(items),
+        "items": [
+            {
+                "title": item.get("title"),
+                "source_id": item.get("source_id"),
+                "source_tier": item.get("source_tier"),
+                "published_at": item.get("published_at"),
+                "discovery_only": item.get("discovery_only"),
+                "url": item.get("url"),
+                "claim_type": (item.get("quality") or {}).get("claim_type"),
+                "evidence_status": (item.get("quality") or {}).get("evidence_status"),
+            }
+            for item in items[:50]
+        ],
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "limitations": ["news is discovery/qualitative evidence until underlying primary documents establish a claim", "absence of acquired news is not evidence of absence of risk"],
+    }
+    if getattr(args, "output_format", "text") == "json":
+        text = json.dumps(payload, indent=2, default=str) + "\n"
+    elif getattr(args, "output_format", "text") == "markdown":
+        lines = [f"# News research agenda — {ticker}", "", f"Mode: {payload['mode']}; as of {as_of}; items: {len(items)}.", "", "## Prioritized questions"]
+        lines.extend(f"- [{q['priority']}] {q['dimension']}: {q['query']}" for q in agenda["questions"][:10])
+        lines.extend(["", "## Acquired items"])
+        lines.extend(f"- {row['title'][:180]} ({row['source_id']}, {row['evidence_status']})" for row in payload["items"][:15] if row.get("title"))
+        text = "\n".join(lines) + "\n"
+    else:
+        text = f"News {ticker}: {len(items)} acquired items, {len(agenda['questions'])} prioritized questions; mode={payload['mode']}; ai_calls=0\n"
+    _write_output(text, getattr(args, "output", None))
+
+
+def _handle_events(args) -> None:
+    """Event intelligence entry point: canonical events, verification, duration, exposure and thesis relevance."""
+    from .analysis.event_pipeline import (  # pylint: disable=import-outside-toplevel
+        economic_transmission_stage,
+        event_deduplication_stage,
+        event_duration_stage,
+        event_extraction_stage,
+        event_timeline_stage,
+        event_verification_stage,
+        geopolitical_exposure_stage,
+        news_relevance_stage,
+        thesis_changes_stage,
+    )
+
+    ticker = str(args.ticker).strip().upper()
+    cache = _events_cache_root(args)
+    as_of = getattr(args, "as_of", None) or "2026-12-25"
+    document = _load_event_document(args, ticker)
+    document = {**document, "ticker": ticker}
+    bundle = None
+    if getattr(args, "live", False):
+        from .analysis.event_intelligence import build_research_agenda, company_context  # pylint: disable=import-outside-toplevel
+
+        agenda = build_research_agenda(company_context(document), depth=getattr(args, "depth", "standard"), max_questions=6)
+        _live_event_bundle(args, ticker, [q["query"] for q in agenda["questions"][:3]], cache, as_of)
+    bundle = _cached_event_bundle(args, ticker, cache) or {"as_of": as_of}
+    stage_document = {**document, "event_bundle": bundle}
+    extraction = event_extraction_stage(stage_document)
+    dedup = event_deduplication_stage(stage_document)
+    events = dedup["outputs"]["events"]
+    stage_document = {**stage_document, "event_bundle": {**bundle, "events": events}}
+    verification = event_verification_stage(stage_document)
+    timeline = event_timeline_stage(stage_document)
+    duration = event_duration_stage(stage_document)
+    geography = geopolitical_exposure_stage(stage_document)
+    relevance = news_relevance_stage(stage_document)
+    transmission = economic_transmission_stage(stage_document)
+    thesis = thesis_changes_stage(stage_document)
+    payload = {
+        "schema": "m7_5_4b_events_command_v1",
+        "ticker": ticker,
+        "as_of": as_of,
+        "mode": "ACQUIRE_LIVE" if getattr(args, "live", False) else "ACQUIRE_CACHE_ONLY",
+        "event_count": len(events),
+        "events": [
+            {
+                "event_id": event.get("canonical_event_id"),
+                "event_category": event.get("event_category"),
+                "lifecycle_status": event.get("lifecycle_status"),
+                "summary": (event.get("claims") or [{}])[0].get("title"),
+                "independent_source_count": event.get("independent_source_count"),
+                "versions": len(event.get("versions") or []),
+            }
+            for event in events
+        ],
+        "extraction": extraction["outputs"],
+        "deduplication": dedup["outputs"]["deduplication"],
+        "verification": verification["outputs"],
+        "timeline": timeline["outputs"],
+        "duration": duration["outputs"],
+        "geopolitical_exposure": geography["outputs"],
+        "relevance": relevance["outputs"],
+        "economic_transmission": {"relationships": len(transmission["outputs"]["relationships"]), "graphs": len(transmission["outputs"]["transmission_graphs"])},
+        "thesis_changes": thesis["outputs"],
+        "ai_calls": 0,
+        "ai_eur": 0.0,
+        "limitations": [
+            "events are conditional on acquired/cached evidence",
+            "discovery-only headlines cannot establish material quantitative claims",
+            "duration scenarios are unweighted unless explicitly supported",
+        ],
+    }
+    text = ""
+    if getattr(args, "output_format", "json") == "json":
+        text = json.dumps(payload, indent=2, default=str) + "\n"
+    if getattr(args, "output_format", "json") != "json":
+        lines = [f"# Events — {ticker}", "", f"As of {as_of}; canonical events: {len(events)}; mode={payload['mode']}.", ""]
+        for row in payload["events"][:15]:
+            lines.append(f"- [{row['lifecycle_status']}] {row['event_category']}: {row['summary']} (independent sources: {row['independent_source_count']})")
+        duration_lines = [
+            f"- {row.get('event_id')}: median {row.get('duration_model', {}).get('median_duration_months')} months; basis {row.get('probability_basis', {}).get('type')}"
+            for row in duration["outputs"]["duration_assessments"][:10]
+        ]
+        lines.extend(["", "## Duration", *duration_lines])
+        geography_lines = [f"- {row.get('event_id')}: {row.get('applicability_status')}" for row in geography["outputs"]["exposures"][:10]]
+        lines.extend(["", "## Geopolitical applicability", *geography_lines])
+        text = "\n".join(lines) + "\n"
+    _write_output(text, getattr(args, "output", None))
+
+
+def _load_portfolio_event_assessments(args) -> tuple[list[dict], dict]:
+    explicit = getattr(args, "events_file", None)
+    path = Path(explicit) if explicit else (Path(_default_cache_dir()) / "events" / "portfolio_event_assessments.json")
+    payload = {}
+    if path.exists():
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    elif getattr(args, "portfolio", None):
+        raw = json.loads(Path(args.portfolio).read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("issuer_event_assessments"), list):
+            payload = raw
+    if isinstance(payload, list):
+        return payload, {"source": str(path), "schema": None}
+    assessments = payload.get("issuer_event_assessments") or payload.get("assessments") or []
+    if not isinstance(assessments, list):
+        assessments = []
+    metadata = {
+        "source": str(path) if path.exists() else None,
+        "schema": payload.get("schema") if isinstance(payload, dict) else None,
+        "events": payload.get("events") if isinstance(payload, dict) else None,
+    }
+    return assessments, metadata
+
+
+def _handle_portfolio_event_command(args, command: str) -> None:
+    from .analysis.event_portfolio import aggregate_portfolio_event_exposure, render_event_portfolio_briefing  # pylint: disable=import-outside-toplevel
+
+    portfolio = _portfolio_document_for_redflags(args)
+    assessments, metadata = _load_portfolio_event_assessments(args)
+    report = aggregate_portfolio_event_exposure(portfolio, assessments, events=metadata.get("events") if isinstance(metadata.get("events"), list) else None, include_private_amounts=False)
+    report["input_metadata"] = {"assessments_file": metadata.get("source"), "assessments_count": len(assessments)}
+    out_dir = Path(getattr(args, "out_dir", None) or (Path(_default_cache_dir()) / "events"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    briefing = render_event_portfolio_briefing(report)
+    (out_dir / "portfolio_events_briefing.md").write_text(briefing, encoding="utf-8")
+    payload = report
+    if command == "thesis-changes":
+        rows = []
+        for assessment in assessments:
+            change = assessment.get("thesis_change") if isinstance(assessment.get("thesis_change"), dict) else None
+            if change and change.get("classification") not in {None, "no_material_relevance"}:
+                rows.append(
+                    {
+                        "issuer_id": assessment.get("issuer_id") or assessment.get("company_id"),
+                        "event_id": assessment.get("event_id"),
+                        "classification": change.get("classification"),
+                        "previous_belief": change.get("previous_belief"),
+                        "affected_assumption": change.get("affected_assumption"),
+                        "reason_for_reassessment": change.get("reason_for_reassessment"),
+                        "confidence": change.get("confidence"),
+                        "origin_preserved": change.get("origin_preserved"),
+                        "trade_or_order_triggered": change.get("trade_or_order_triggered", False),
+                    }
+                )
+        payload = {
+            "schema": "m7_5_4b_portfolio_event_thesis_changes_v1",
+            "thesis_changes": rows,
+            "count": len(rows),
+            "original_theses_unchanged": True,
+            "trade_or_order_triggered": False,
+            "ai_calls": 0,
+        }
+        if getattr(args, "output_format", "text") == "json":
+            text = json.dumps(payload, indent=2, default=str) + "\n"
+        else:
+            text_rows = [f"- {row['issuer_id']} / {row['event_id']}: {row['classification']} — {row['reason_for_reassessment']}" for row in rows]
+            text = "\n".join(text_rows) + ("\n" if rows else "No event-driven thesis changes.\n")
+        _write_output(text, getattr(args, "output", None))
+        return
+    if getattr(args, "output_format", "text") == "json":
+        text = json.dumps(payload, indent=2, default=str) + "\n"
+    elif getattr(args, "output_format", "text") == "markdown":
+        text = briefing
+    else:
+        summary = report.get("exposure_summary") or {}
+        text = (
+            f"Portfolio event exposure: NAV potentially exposed {summary.get('nav_pct_potentially_exposed')}%; "
+            f"gross adverse {summary.get('gross_adverse_exposure')}, gross beneficial {summary.get('gross_beneficial_exposure')}, net {summary.get('net_exposure')}; "
+            f"assessments {len(assessments)}; private amounts hidden; ai_calls=0.\n"
+        )
+    _write_output(text, getattr(args, "output", None))
+
+
 def _handle_replay(args) -> None:
     """Replay a saved report according to its manifest milestone."""
     report_path = Path(args.report_file)
@@ -2556,6 +2930,8 @@ def main(argv: list[str] | None = None) -> int:
         "drivers-case": lambda: _handle_drivers_case(args),
         "drivers-research": lambda: _handle_drivers_research(args),
         "analyze": lambda: _handle_analyze(args),
+        "news": lambda: _handle_news(args),
+        "events": lambda: _handle_events(args),
         "portfolio": lambda: _handle_portfolio(args),
         "valuation-case": lambda: _handle_valuation_case(args),
         "valuation-stock": lambda: _handle_valuation_stock(args),
