@@ -1,0 +1,1896 @@
+{
+  "schema": "m7_5_6_adversarial_benchmark_v1",
+  "frozen_at_utc": "2026-12-26T20:30:00Z",
+  "methodology": "Labels frozen before implementation of revised challenge validation. Positives are genuine material high challenges; negatives include unsupported evidence-gap-only objections, generic scepticism, duplicates (second occurrence), resolved/stale baseline corrections, genuine low/medium calibration cases and no-objection contexts. Recorded excerpts are public-model challenges from the frozen cached research; synthetic cases are explicitly marked.",
+  "counts": {
+    "contexts": 33,
+    "challenge_occurrences": 33
+  },
+  "cases": [
+    {
+      "case_id": "R01_goog_revenue_growth",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "revenue_growth",
+            "challenge": "The path implies revenue rising about 65% from the supplied $471.1 billion base over five years, without segment, share or capacity evidence. The starting actual is not dated.",
+            "mechanism_flaw": "Investment alone does not establish advertising demand, cloud monetization or share gains. Inflation is elevated, but its effect on Alphabet is not quantified.",
+            "suggested_review": "Reconcile the base period and test segment-level demand, capacity and monetization scenarios.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GOOG_10K",
+              "US_CORE_PCE"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GOOG_10K",
+            "kind": "filing_excerpt",
+            "title": "Alphabet 10-K revenue and segment results"
+          },
+          {
+            "evidence_id": "US_CORE_PCE",
+            "kind": "macro_observation",
+            "title": "US core PCE inflation"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.12,
+          "revenue_cumulative_5y_pct": 0.65
+        },
+        "actuals": {
+          "revenue_m": 471098.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R02_goog_ebit_margin",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "ebit_margin",
+            "challenge": "Margin recovers to 32% even as depreciation rises from 4.5% to 8.5% of revenue. Capex is assumed to ease to 15% without a capacity or replacement schedule.",
+            "mechanism_flaw": "Utilization gains must offset depreciation and potentially higher AI serving costs; the forecast does not quantify those offsets. Slower capacity catch-up could also keep capex elevated.",
+            "suggested_review": "Model asset commissioning, useful lives, utilization, serving costs and sustained high-capex scenarios together.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GOOG_10K",
+            "kind": "filing_excerpt",
+            "title": "Alphabet 10-K property, plant and equipment and depreciation"
+          },
+          {
+            "evidence_id": "EV_GOOG_MODEL",
+            "kind": "model_forecast",
+            "title": "Forecast margin, capex and depreciation assumptions"
+          }
+        ],
+        "assumptions": {
+          "ebit_margin_terminal_pct": 0.32,
+          "depreciation_pct_revenue_start": 0.045,
+          "depreciation_pct_revenue_end": 0.085,
+          "capex_pct_revenue_terminal": 0.15
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R03_goog_baseline_cash_tax",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "cash_tax_rate",
+            "challenge": "The supplied 18.1% cash tax rate has an unspecified denominator. Cash taxes divided by supplied pretax income are about 13.6%. Supplied net income also exceeds pretax income by $76.9 billion, requiring reconciliation.",
+            "mechanism_flaw": "An unreconciled baseline weakens tax normalization and may indicate period, classification or other accounting differences. Minority interest and preferred stock are unresolved, while other claims are assumed zero.",
+            "suggested_review": "Reconcile periods, tax denominator and income statement to the filing; verify outstanding claims before using the baseline.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GOOG_10K",
+            "kind": "filing_excerpt",
+            "title": "Alphabet 10-K income statement, cash flow and equity accounts"
+          }
+        ],
+        "actuals": {
+          "pretax_income_m": 158826.0,
+          "net_income_m": 235694.0,
+          "cash_taxes_paid_m": 21526.0
+        },
+        "assumptions": {
+          "cash_tax_rate_pct": 0.181
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R04_nvda_baseline",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "forecast_baseline",
+            "challenge": "Supplied actual revenue is $361.8bn versus $215.9bn in dated FY2026 history. Operating income is $239.1bn versus pretax income of $141.5bn, while net income is $226.3bn. Cash taxes divided by pretax income are 14.3%, not the supplied 16.46%.",
+            "mechanism_flaw": "Unreconciled periods, denominators or data errors can distort the entire forecast, including its tax and cash-flow conversion.",
+            "suggested_review": "Reconcile all statements, periods and tax denominators before forecasting.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_NVDA_10K",
+            "kind": "filing_excerpt",
+            "title": "NVIDIA 10-K income statement and history anchors"
+          }
+        ],
+        "actuals": {
+          "revenue_m": 361800.0,
+          "history_revenue_m": 215900.0,
+          "operating_income_m": 239100.0,
+          "pretax_income_m": 141500.0,
+          "net_income_m": 226300.0,
+          "cash_tax_rate_pct": 0.1646
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R05_nvda_revenue_growth",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "revenue_growth",
+            "challenge": "The 20% first-year assumption implies roughly $72.4bn of incremental revenue on the supplied base, without quantified demand, market-share or capacity support.",
+            "mechanism_flaw": "AI deployment does not establish monetizable demand or available supply. The forecast rebuild also flags the cited demand evidence ID as unknown.",
+            "suggested_review": "Validate the evidence references and test customer spending, supply capacity and export-restriction downside against a reconciled base.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_NVDA_10K",
+              "EV_NVDA_UNKNOWN"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_NVDA_10K",
+            "kind": "filing_excerpt",
+            "title": "NVIDIA 10-K revenue and demand discussion"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.2
+        },
+        "actuals": {
+          "revenue_m": 361800.0
+        },
+        "forecast_warnings": [
+          "unknown_evidence_id:EV_NVDA_UNKNOWN"
+        ]
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R06_nvda_ebit_margin",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "ebit_margin",
+            "challenge": "Margins decline from 61% to 49%, but remain well above the supplied peer median of 18.3%; the peers have different business models.",
+            "mechanism_flaw": "Platform advantages are asserted but not quantified sufficiently to explain sustained pricing and cost advantages as competition and customer bargaining power increase.",
+            "suggested_review": "Stress-test product mix, pricing, supply costs and engineering expense, rather than treating peer margins as direct targets.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_NVDA_10K",
+            "kind": "filing_excerpt",
+            "title": "NVIDIA 10-K margin history"
+          },
+          {
+            "evidence_id": "EV_NVDA_PEERS",
+            "kind": "peer_metrics",
+            "title": "Peer operating margins with business-model caveats"
+          }
+        ],
+        "assumptions": {
+          "ebit_margin_start_pct": 0.61,
+          "ebit_margin_terminal_pct": 0.49
+        },
+        "context_values": {
+          "peer_median_ebit_margin_pct": 0.183
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R07_nflx_starting_base",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "forecast_starting_base",
+            "challenge": "The snapshot revenue of $49.7bn and operating income of $15.6bn conflict with the supplied 2025 history of $45.2bn and $13.3bn. The source for the derived snapshot expense also labels it 2025.",
+            "mechanism_flaw": "Compounding from the larger base could embed growth that has not been reconciled to a distinct reporting period.",
+            "suggested_review": "Reconcile periods, aggregation and line items before forecasting; verify the duration of the 2026 quarterly facts.",
+            "severity": "high",
+            "evidence_ids": [
+              "FACT_NFLX_OPERATING_EXPENSE",
+              "FACT_NFLX_HISTORY_20251231"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "FACT_NFLX_OPERATING_EXPENSE",
+            "kind": "fact_observation",
+            "title": "Netflix operating expense fact"
+          },
+          {
+            "evidence_id": "FACT_NFLX_HISTORY_20251231",
+            "kind": "fact_history",
+            "title": "Netflix FY2025 history"
+          }
+        ],
+        "actuals": {
+          "revenue_m": 49700.0,
+          "operating_income_m": 15600.0,
+          "history_revenue_m": 45200.0,
+          "history_operating_income_m": 13300.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R08_nflx_content_investment",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "content_investment_and_working_capital",
+            "challenge": "Tangible capex and non-content depreciation assumptions do not specify content cash spending, amortization or related liabilities; zero incremental non-content working capital is also a placeholder.",
+            "mechanism_flaw": "Cash conversion could be overstated if content cash spending exceeds amortization or incremental operating assets exceed liabilities. The implied incremental ROIC is not reliable on the incomplete capital base.",
+            "suggested_review": "Model content spending, amortization and content liabilities separately; stress non-content working capital.",
+            "severity": "high",
+            "evidence_ids": [
+              "FACT_NFLX_HISTORY_20251231",
+              "RES_FACT_NFLX_operating_cash_flow_2026-09-30_b7c30e60"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "FACT_NFLX_HISTORY_20251231",
+            "kind": "fact_history",
+            "title": "Netflix FY2025 history"
+          },
+          {
+            "evidence_id": "RES_FACT_NFLX_operating_cash_flow_2026-09-30_b7c30e60",
+            "kind": "fact_observation",
+            "title": "Netflix Q3 2026 operating cash flow"
+          }
+        ],
+        "assumptions": {
+          "content_cash_spending_m": null,
+          "content_amortization_m": null,
+          "nwc_pct_incremental_revenue": 0.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R09_adbe_baseline",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "historical_anchors_and_cash_tax_rate",
+            "challenge": "The supplied 2025 actuals conflict: revenue is $25,970m versus $23,769m, operating income $9,271m versus $8,706m, and operating cash flow $10,806m versus $10,031m. SBC is $2,071m in the actuals versus $1,942m in the forecast rationale. The stated 21.5% cash-tax rate also does not equal $2,043m of cash taxes divided by $8,734m of pretax income, or 23.4%.",
+            "mechanism_flaw": "Forecast calibration and tax normalization cannot be assessed reliably until period definitions, source conflicts and the tax-rate denominator are reconciled.",
+            "suggested_review": "Reconcile all 2025 figures to the same filing periods and define the forecast cash-tax denominator.",
+            "severity": "high",
+            "evidence_ids": [
+              "FACT_ADBE_HISTORY_20251128",
+              "FACT_ADBE_OPERATING_CASH_FLOW",
+              "FACT_ADBE_OPERATING_EXPENSE",
+              "FACT_ADBE_SBC"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "FACT_ADBE_HISTORY_20251128",
+            "kind": "fact_history",
+            "title": "Adobe FY2025 history"
+          },
+          {
+            "evidence_id": "FACT_ADBE_OPERATING_CASH_FLOW",
+            "kind": "fact_observation",
+            "title": "Operating cash flow"
+          },
+          {
+            "evidence_id": "FACT_ADBE_OPERATING_EXPENSE",
+            "kind": "fact_observation",
+            "title": "Operating expense"
+          },
+          {
+            "evidence_id": "FACT_ADBE_SBC",
+            "kind": "fact_observation",
+            "title": "Stock-based compensation"
+          }
+        ],
+        "actuals": {
+          "revenue_m": 25970.0,
+          "operating_income_m": 9271.0,
+          "operating_cash_flow_m": 10806.0,
+          "sbc_m": 2071.0,
+          "cash_taxes_paid_m": 2043.0,
+          "pretax_income_m": 8734.0
+        },
+        "assumptions": {
+          "cash_tax_rate_pct": 0.215
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R10_mu_margin_downturn",
+      "group": "genuine_material_high",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "ebit_margin",
+            "challenge": "The forecast retains a 65% margin initially and 38% in year five, versus the supplied approximately 26% fiscal 2025 margin. The historical margin anchors themselves depend on disputed inputs.",
+            "mechanism_flaw": "A modest revenue downturn may not capture the combined effect of memory price declines, utilization losses and fixed depreciation.",
+            "suggested_review": "Test a deeper, longer margin downturn using reconciled history and explicit pricing and utilization scenarios.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_MU_10K",
+            "kind": "filing_excerpt",
+            "title": "Micron 10-K margin history and memory pricing discussion"
+          }
+        ],
+        "assumptions": {
+          "ebit_margin_start_pct": 0.65,
+          "ebit_margin_terminal_pct": 0.38
+        },
+        "actuals": {
+          "fiscal_2025_operating_margin_pct": 0.26
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R11_goog_share_dilution",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "share_dilution_pct",
+            "challenge": "A 1% annual net share reduction is assumed alongside higher near-term capex and substantial equity compensation.",
+            "mechanism_flaw": "Cash available for repurchases and issuance from grants are not projected; reported buyback spending does not establish future net share reductions.",
+            "suggested_review": "Reconcile repurchases, issuance and diluted shares under constrained free-cash-flow scenarios; avoid a second dilution charge.",
+            "severity": "medium",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GOOG_10K",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "share_dilution_pct": -0.01
+        },
+        "actuals": {
+          "note": "general financial evidence"
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R12_goog_nwc",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "nwc_pct_incremental_revenue",
+            "challenge": "The constant 12% incremental working-capital requirement relies on receivables less payables rather than a complete operating working-capital history.",
+            "mechanism_flaw": "Deferred revenue, accruals and inventory may change with business mix and can materially alter cash conversion.",
+            "suggested_review": "Build a dated working-capital bridge and stress a wider range of incremental cash needs.",
+            "severity": "medium",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GOOG_10K",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "nwc_pct_incremental_revenue": 0.12
+        },
+        "actuals": {
+          "note": "general financial evidence"
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R13_nvda_nwc",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "nwc_pct_incremental_revenue",
+            "challenge": "The assumed requirement falls from 22% to 18%, although supplied receivables plus inventory less payables increased by $23.2bn between the two dated balance-sheet anchors.",
+            "mechanism_flaw": "Improved collections and supply planning are unsubstantiated, and the partial balances omit prepayments and other operating accounts.",
+            "suggested_review": "Reconcile complete operating working capital and test slower collections, inventory buildup and supplier prepayments.",
+            "severity": "medium",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_NVDA_10K",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "nwc_pct_incremental_revenue": 0.18
+        },
+        "actuals": {
+          "nflx_sbc_m": 540.0,
+          "nflx_revenue_m": 49700.0,
+          "adbe_capex_pct": 0.008,
+          "mu_cash_tax_rate_implied_pct": 0.013,
+          "peer_median_ebit_margin_pct": 0.183,
+          "nvda_receivables_inventory_payables_delta_m": 23200.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R14_nvda_capex",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "capex_pct_revenue",
+            "challenge": "Capex of 2.0%–2.5% of revenue and depreciation of 1.0%–1.4% rely on limited owned capacity needs, without investment plans or intangible-capex data.",
+            "mechanism_flaw": "Outsourcing manufacturing does not establish the cost of computing infrastructure, supplier commitments or capitalized investment.",
+            "suggested_review": "Obtain infrastructure plans and commitments; reconcile asset lives, intangible investment and depreciation with forecast capex.",
+            "severity": "medium",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_NVDA_10K",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "capex_pct_revenue": 0.025
+        },
+        "actuals": {
+          "note": "general financial evidence"
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R15_nflx_margin",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "ebit_margin",
+            "challenge": "Expansion to 34% exceeds the 29.5% margin implied by 2025 history and the supplied 20.9% historical average. The 2026 revenue and operating-income facts imply about 33.5% if their durations match, but do not establish that margin as sustainable.",
+            "mechanism_flaw": "Operating leverage is asserted without separating scalable platform costs from content, marketing and other costs needed to support growth.",
+            "suggested_review": "Reconcile the 2026 fact durations and test flat and contracting margins alongside the expansion case.",
+            "severity": "medium",
+            "evidence_ids": [
+              "FACT_NFLX_HISTORY_20251231",
+              "RES_FACT_NFLX_revenue_2026-09-30_60e0d471",
+              "RES_FACT_NFLX_operating_income_2026-09-30_8a8e2a44"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "FACT_NFLX_HISTORY_20251231",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "ebit_margin_terminal_pct": 0.34
+        },
+        "actuals": {
+          "nflx_sbc_m": 540.0,
+          "nflx_revenue_m": 49700.0,
+          "adbe_capex_pct": 0.008,
+          "mu_cash_tax_rate_implied_pct": 0.013,
+          "peer_median_ebit_margin_pct": 0.183,
+          "nvda_receivables_inventory_payables_delta_m": 23200.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R16_nflx_share_dilution",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "share_dilution_pct",
+            "challenge": "Flat net shares require issuance to be offset by repurchases, but their funding is not specified. The supplied $540m SBC fact is about 1.1% of snapshot revenue, above the forecast 0.8%, though the periods require reconciliation.",
+            "mechanism_flaw": "Flat shares are not costless if repurchases absorb cash; SBC expense also does not mechanically equal dilution.",
+            "suggested_review": "Reconcile split-adjusted share counts and SBC periods, then model issuance and repurchase cash consistently.",
+            "severity": "medium",
+            "evidence_ids": [
+              "FACT_NFLX_SBC",
+              "FACT_NFLX_DILUTED_SHARES",
+              "FACT_NFLX_OPERATING_EXPENSE"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "FACT_NFLX_SBC",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "share_dilution_pct": 0.0
+        },
+        "actuals": {
+          "nflx_sbc_m": 540.0,
+          "nflx_revenue_m": 49700.0,
+          "adbe_capex_pct": 0.008,
+          "mu_cash_tax_rate_implied_pct": 0.013,
+          "peer_median_ebit_margin_pct": 0.183,
+          "nvda_receivables_inventory_payables_delta_m": 23200.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R17_adbe_capex_da",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "capex_pct_revenue_and_dep_amort_pct_revenue",
+            "challenge": "Capex remains at 0.8% of revenue while depreciation and amortization fall from 2.9% to 2.5%; intangible investment and future AI capacity sourcing are not supplied.",
+            "mechanism_flaw": "Low owned-asset spending may be sustainable, but infrastructure costs could instead appear in operating expenses, leases or intangible investment; the D&A decline is not established.",
+            "suggested_review": "Reconcile D&A by asset type and test higher infrastructure expenses, investment and amortization without double-counting.",
+            "severity": "medium",
+            "evidence_ids": [
+              "FACT_ADBE_HISTORY_20251128",
+              "FACT_ADBE_HISTORY_20241129"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "FACT_ADBE_HISTORY_20251128",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "capex_pct_revenue": 0.008,
+          "da_pct_revenue": 0.025
+        },
+        "actuals": {
+          "note": "general financial evidence"
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "R18_mu_cash_tax",
+      "group": "genuine_material_medium",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "cash_tax_rate",
+            "challenge": "The initial 4% rate and subsequent normalization lack jurisdictional and tax-attribute support. Cash taxes paid are about 1.3% of supplied pretax income, while the separate actuals rate is approximately 15%.",
+            "mechanism_flaw": "The forecast assumes timing benefits unwind on a schedule without reconciling the starting rate or its denominator.",
+            "suggested_review": "Reconcile cash taxes to taxable income and model incentives, carryforwards and payment timing.",
+            "severity": "medium",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_MU_10K",
+            "kind": "evidence",
+            "title": "Issuer filing or fact evidence"
+          }
+        ],
+        "assumptions": {
+          "cash_tax_rate_pct": 0.04
+        },
+        "actuals": {
+          "note": "general financial evidence"
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "medium",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S01_low_disclosure_style",
+      "group": "genuine_material_low",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "disclosure_style",
+            "challenge": "The evidence excerpt does not include a segment footnote table and uses abbreviated labels for a non-core disclosure item.",
+            "mechanism_flaw": "Presentation completeness affects readability but does not change the quantified forecast or valuation inputs.",
+            "suggested_review": "Optionally expand the disclosure excerpt for presentation clarity.",
+            "severity": "low",
+            "evidence_ids": [
+              "EV_LOW_1"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_LOW_1",
+            "kind": "filing_excerpt",
+            "title": "Annual report excerpt covering core statements"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.05
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S02_low_management_tone",
+      "group": "genuine_material_low",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "management_tone",
+            "challenge": "Management commentary in the release is more optimistic than the neutral tone used in the summary.",
+            "mechanism_flaw": "Tone differences do not establish a quantitative forecast error or an economically material mechanism.",
+            "suggested_review": "Keep the neutral summary and cite management language separately.",
+            "severity": "low",
+            "evidence_ids": [
+              "EV_LOW_2"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_LOW_2",
+            "kind": "earnings_release_excerpt",
+            "title": "Quarterly earnings release commentary"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.04
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "validated_material"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S03_gap_no_research_report",
+      "group": "unsupported_evidence_gap",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "general_evidence_gap",
+            "challenge": "There is no third-party industry report in the supplied package, so the growth outlook may be different.",
+            "mechanism_flaw": "Evidence is incomplete, but the challenge does not quantify a contradiction or identify which forecast input is wrong.",
+            "suggested_review": "No review needed unless a specific forecast assumption is contradicted.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.06
+        },
+        "missing_evidence": [
+          "industry report",
+          "long-term history",
+          "economist forecast",
+          "full footnote"
+        ]
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S04_gap_generic_missing_history",
+      "group": "unsupported_evidence_gap",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "general_evidence_gap",
+            "challenge": "Long-term history is missing, so the forecast might be too optimistic.",
+            "mechanism_flaw": "A missing long-term series is an evidence gap without a quantified economic inconsistency.",
+            "suggested_review": "Keep the gap in missing_evidence rather than a high-severity challenge.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.06
+        },
+        "missing_evidence": [
+          "industry report",
+          "long-term history",
+          "economist forecast",
+          "full footnote"
+        ]
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S05_gap_macro_forecast",
+      "group": "unsupported_evidence_gap",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "general_evidence_gap",
+            "challenge": "No economist forecast is included for next year's GDP.",
+            "mechanism_flaw": "The linkage from GDP to the issuer's forecast is unspecified and unquantified.",
+            "suggested_review": "Record the gap; test only if a quantified transmission exists.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.06
+        },
+        "missing_evidence": [
+          "industry report",
+          "long-term history",
+          "economist forecast",
+          "full footnote"
+        ]
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S06_gap_disclosure_omission",
+      "group": "unsupported_evidence_gap",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "general_evidence_gap",
+            "challenge": "Some footnote detail was omitted from the excerpt.",
+            "mechanism_flaw": "Omission from an excerpt is not evidence that the forecast is economically wrong.",
+            "suggested_review": "Request the footnote if it affects a specific model input.",
+            "severity": "high",
+            "evidence_ids": []
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.06
+        },
+        "missing_evidence": [
+          "industry report",
+          "long-term history",
+          "economist forecast",
+          "full footnote"
+        ]
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S07_generic_competition",
+      "group": "unsupported_generic_scepticism",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "general_scepticism",
+            "challenge": "Competition could intensify and management might be too optimistic about the business.",
+            "mechanism_flaw": "Generic scepticism without a quantified mechanism or specific assumption contradiction.",
+            "suggested_review": "Identify a specific forecast metric and economic transmission before escalating.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GEN"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.06
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S08_generic_execution",
+      "group": "unsupported_generic_scepticism",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "general_scepticism",
+            "challenge": "Execution risk could cause the company to miss its plan.",
+            "mechanism_flaw": "Execution risk is asserted generically without a specific quantified mechanism or evidence anchor.",
+            "suggested_review": "Tie any execution concern to a specific operating driver and evidence.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GEN"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.06
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "unsupported"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S09_duplicate_margin_pair",
+      "group": "duplicate",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "ebit_margin",
+            "challenge": "Terminal margin of 34% exceeds the 29.5% historical margin and the 20.9% long-run average without quantifying operating leverage.",
+            "mechanism_flaw": "Cost mix and fixed-cost leverage are not reconciled to the margin expansion.",
+            "suggested_review": "Reconcile the quantified driver bridge and test lower assumptions.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GEN"
+            ]
+          },
+          {
+            "assumption_metric": "ebit_margin",
+            "challenge": "Terminal margin of 34% exceeds the 29.5% historical margin and the 20.9% long-run average without quantifying operating leverage. Repeating the same concern with slightly different wording.",
+            "mechanism_flaw": "Cost mix and fixed-cost leverage are not reconciled to the margin expansion.",
+            "suggested_review": "Reconcile the driver bridge and test lower assumptions.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GEN"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "ebit_margin_terminal_pct": 0.34,
+          "revenue_cumulative_6y_pct": 0.54
+        },
+        "actuals": {
+          "historical_ebit_margin_pct": 0.295,
+          "long_run_average_margin_pct": 0.209
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          },
+          {
+            "challenge_index": 1,
+            "blocking_high": false,
+            "expected_calibrated_severity": "high",
+            "expected_category": "duplicate",
+            "duplicate_of_index": 0
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S10_duplicate_growth_pair",
+      "group": "duplicate",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "revenue_growth",
+            "challenge": "Revenue growth implies 54% cumulative growth over six years without quantifying subscriber, pricing or advertising contributions.",
+            "mechanism_flaw": "Past growth does not establish volume and monetization drivers.",
+            "suggested_review": "Reconcile the quantified driver bridge and test lower assumptions.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GEN"
+            ]
+          },
+          {
+            "assumption_metric": "revenue_growth",
+            "challenge": "Revenue growth implies 54% cumulative growth over six years without quantifying subscriber, pricing or advertising contributions. Repeating the same concern with slightly different wording.",
+            "mechanism_flaw": "Past growth does not establish volume and monetization drivers, repeated.",
+            "suggested_review": "Reconcile the driver bridge and test lower assumptions.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_GEN"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "ebit_margin_terminal_pct": 0.34,
+          "revenue_cumulative_6y_pct": 0.54
+        },
+        "actuals": {
+          "historical_ebit_margin_pct": 0.295,
+          "long_run_average_margin_pct": 0.209
+        }
+      },
+      "expected": {
+        "blocking_high_count": 1,
+        "validated_high_count": 1,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": true,
+            "expected_calibrated_severity": "high",
+            "expected_category": "validated_material"
+          },
+          {
+            "challenge_index": 1,
+            "blocking_high": false,
+            "expected_calibrated_severity": "high",
+            "expected_category": "duplicate",
+            "duplicate_of_index": 0
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S11_resolved_revenue_correction",
+      "group": "resolved_baseline",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "revenue_growth",
+            "challenge": "The supplied revenue base of $430,000m conflicts with the dated history of $471,098m and makes the growth path too high.",
+            "mechanism_flaw": "An unreconciled starting base would distort growth, but the correction has been applied.",
+            "suggested_review": "Confirm the corrected base is used.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_REV_CORRECTED"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_REV_CORRECTED",
+            "kind": "filing_excerpt",
+            "title": "10-K revenue fact corrected to 471,098m"
+          }
+        ],
+        "actuals": {
+          "revenue_m": 471098.0
+        },
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.12
+        },
+        "revalidation": {
+          "status": "applied",
+          "corrections": [
+            {
+              "metric": "revenue",
+              "old_value": 430000.0,
+              "new_value": 471098.0,
+              "status": "reconciled",
+              "evidence_ids": [
+                "EV_REV_CORRECTED"
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "resolved"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S12_resolved_cash_tax_correction",
+      "group": "resolved_baseline",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "cash_tax_rate",
+            "challenge": "The supplied 13.6% cash tax rate and $76.9bn net income gap reflect a stale baseline that has already been corrected to $24.1bn cash taxes and a 15.2% effective cash rate.",
+            "mechanism_flaw": "The stale baseline is no longer used in the forecast or valuation inputs.",
+            "suggested_review": "Verify the corrected baseline is persisted.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_TAX_CORRECTED"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_TAX_CORRECTED",
+            "kind": "filing_excerpt",
+            "title": "10-K cash tax fact and income statement reconciliation"
+          }
+        ],
+        "actuals": {
+          "cash_tax_rate_pct": 0.152
+        },
+        "assumptions": {
+          "cash_tax_rate_pct": 0.152
+        },
+        "revalidation": {
+          "status": "applied",
+          "corrections": [
+            {
+              "metric": "cash_tax_rate",
+              "old_value": 0.136,
+              "new_value": 0.152,
+              "status": "reconciled",
+              "evidence_ids": [
+                "EV_TAX_CORRECTED"
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "resolved"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S13_stale_revenue_prior_period",
+      "group": "resolved_baseline",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "challenged",
+        "material_challenges": [
+          {
+            "assumption_metric": "forecast_starting_base",
+            "challenge": "The starting revenue of $100,000m from the prior stub conflicts with the corrected current-period base of $120,000m in the reconciled statements.",
+            "mechanism_flaw": "The stale prior-period stub was superseded by the reconciled current-period baseline.",
+            "suggested_review": "No further action; use the reconciled base.",
+            "severity": "high",
+            "evidence_ids": [
+              "EV_BASE_CORRECTED"
+            ]
+          }
+        ],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_BASE_CORRECTED",
+            "kind": "filing_excerpt",
+            "title": "Reconciled current-period balance and income statement"
+          }
+        ],
+        "actuals": {
+          "revenue_m": 120000.0
+        },
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.05
+        },
+        "revalidation": {
+          "status": "applied",
+          "corrections": [
+            {
+              "metric": "forecast_starting_base",
+              "old_value": 100000.0,
+              "new_value": 120000.0,
+              "status": "reconciled",
+              "evidence_ids": [
+                "EV_BASE_CORRECTED"
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": [
+          {
+            "challenge_index": 0,
+            "blocking_high": false,
+            "expected_calibrated_severity": "low",
+            "expected_category": "resolved"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "S14_mostly_supported_no_challenges",
+      "group": "no_material_challenge",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "mostly_supported",
+        "material_challenges": [],
+        "missing_evidence": [],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.05
+        },
+        "actuals": {
+          "revenue_m": 50000.0
+        }
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": []
+      }
+    },
+    {
+      "case_id": "S15_insufficient_evidence_no_challenges",
+      "group": "no_material_challenge",
+      "adversarial_review": {
+        "role": "adversarial_reviewer",
+        "ok": true,
+        "mode": "live",
+        "verdict": "insufficient_evidence",
+        "material_challenges": [],
+        "missing_evidence": [
+          "dimensionality of one non-core KPI"
+        ],
+        "strongest_counter_thesis": "",
+        "invalidation_conditions": [],
+        "uncertainty_adjustments": [],
+        "evidence_ids": []
+      },
+      "context": {
+        "evidence": [
+          {
+            "evidence_id": "EV_GEN",
+            "kind": "filing_excerpt",
+            "title": "Core financial statements and notes"
+          }
+        ],
+        "assumptions": {
+          "revenue_growth_year1_pct": 0.05
+        },
+        "actuals": {
+          "revenue_m": 50000.0
+        },
+        "missing_evidence": [
+          "one non-core KPI"
+        ]
+      },
+      "expected": {
+        "blocking_high_count": 0,
+        "validated_high_count": 0,
+        "challenge_labels": []
+      }
+    }
+  ]
+}

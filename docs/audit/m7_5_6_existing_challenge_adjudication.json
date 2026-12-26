@@ -1,0 +1,215 @@
+{
+  "schema": "m7_5_6_existing_challenge_adjudication_v1",
+  "methodology": "Independent offline financial review of all 25 recorded challenges on the five cached reports with a published base value. Cross-check against the report's own SEC annual-plus-YTD bridges, active forecast rows, assumptions and claims. Cached filing-derived data were not re-acquired; statements here describe the supplied snapshots, not current issuer facts. A high requires a substantiated material model error or omission. Sensitivity flags are not standalone allocation vetoes, and removing an objection neither endorses the forecast nor overrides other eligibility gates.",
+  "source_paths": {
+    "challenge_array_under_report": "forecast.adversarial_review.material_challenges",
+    "active_rows_under_report": "forecast.base_forecast.rows",
+    "period_bridge_under_report": "financial_data_quality.interim_reconciliation",
+    "actuals_under_report": "financial_package.company_inputs.actuals"
+  },
+  "index_basis": "Objects keyed by cache document stem and zero-based index in the recorded challenge array.",
+  "decision_definitions": {
+    "keep_high_blocking": "Verified material contradiction or structurally material active-model omission; repair before relying on the point estimate.",
+    "downgrade_medium": "Concrete but nonblocking issue; includes retaining a recorded medium.",
+    "mark_unsupported": "The stated evidence does not establish a like-for-like contradiction or substantiate the objection as presented.",
+    "mark_resolved_or_stale": "The cached trace rebuts the challenged premise or shows the challenged input is not used as alleged; any distinct residual is identified separately.",
+    "needs_manual_review_sensitivity": "Material plausible scenario to quantify, not a confirmed model contradiction or a blocking high by itself."
+  },
+  "summary": {
+    "documents": 5,
+    "recorded_challenges": 25,
+    "by_raw_severity": {"high": 15, "medium": 10},
+    "by_decision": {
+      "keep_high_blocking": 1,
+      "downgrade_medium": 12,
+      "mark_unsupported": 1,
+      "mark_resolved_or_stale": 4,
+      "needs_manual_review_sensitivity": 7
+    }
+  },
+  "documents": {
+    "goog": {
+      "source": ".cache/reports/research/goog.json",
+      "report_pointer": "$",
+      "as_of": "2026-12-23T00:00:00Z",
+      "entries": {
+        "0": {
+          "index": 0, "assumption_metric": "revenue_growth", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "Year 1 grows 14% and the active five-year path compounds to 65.3%. The $471.098bn base is dated TTM to September 2026 in the SEC bridge and used in year 1. Investment and aggregate inflation do not establish ad demand or Cloud monetization, but a large compounded result does not contradict a disclosed constraint.",
+          "minimum_additional_evidence": "A dated Search/YouTube/Cloud volume-price/mix bridge from TTM, with contracted or funded Cloud capacity and a joint monetization/downside scenario."
+        },
+        "1": {
+          "index": 1, "assumption_metric": "ebit_margin", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "The active EBIT margin dips from 32% to 31% then recovers to 32%. Faster depreciation and AI serving costs can absorb operating leverage; declining capex intensity and rising depreciation intensity can coexist as earlier cohorts are commissioned. No quantified evidence rules out the margin recovery.",
+          "minimum_additional_evidence": "A commissioning and asset-life roll-forward tied to depreciation, utilization, unit inference cost and a joint high-capex/lower-margin scenario."
+        },
+        "2": {
+          "index": 2, "assumption_metric": "share_dilution_pct", "raw_severity": "medium", "decision": "mark_resolved_or_stale",
+          "rationale": "The negative 1% path is present in forecast rows but the SBC safeguard says it is not applied to the denominator. The cached FCFF keeps SBC as expense with no addback. This is a disclosure concern, not a funded-buyback benefit embedded in the base valuation.",
+          "minimum_additional_evidence": "None to clear the claimed dynamic share-count benefit; the active SBC/denominator trace suffices. Require a grants, issuance, repurchase and funding roll-forward before enabling such a path."
+        },
+        "3": {
+          "index": 3, "assumption_metric": "nwc_pct_incremental_revenue", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "The 12% incremental cash requirement is exposed to Cloud deferred revenue and changing billing or collection terms. A partial receivables/payables stock is not a suitable direct test of the incremental coefficient; the likely error's direction is not established.",
+          "minimum_additional_evidence": "Matched cash-flow movement in receivables, payables, inventory, accruals and deferred revenue against same-period incremental sales."
+        },
+        "4": {
+          "index": 4, "assumption_metric": "cash_tax_rate", "raw_severity": "high", "decision": "downgrade_medium",
+          "rationale": "The apparent net-income contradiction mixes TTM net income with annual pretax. The bridge shows $287.637bn TTM pretax less $51.943bn tax expense equals $235.694bn net income. The reported 18.1% is consistent with the TTM book tax ratio; the 13.6% calculation is annual cash paid / annual pretax. The active 19% operating cash-tax assumption still needs justification. Unresolved equity claims are a separate claims review.",
+          "minimum_additional_evidence": "Matched-period cash tax payments and taxable operating-income/timing bridge supporting the FCFF rate; separately, filing evidence for any material omitted senior claims."
+        }
+      }
+    },
+    "nvda": {
+      "source": ".cache/reports/research/nvda.json",
+      "report_pointer": "$",
+      "as_of": "2026-12-23T00:00:00Z",
+      "entries": {
+        "0": {
+          "index": 0, "assumption_metric": "forecast_baseline", "raw_severity": "high", "decision": "downgrade_medium",
+          "rationale": "The SEC bridge reconciles $215.938bn annual revenue to $361.808bn October 2026 TTM: $215.938bn + $293.681bn − $147.811bn. The latter is the active base. TTM pretax $270.825bn less $44.568bn tax expense ties to $226.257bn net income; annual pretax is not comparable. The 16.46% figure is consistent with TTM book tax; the 14.3% annual cash/pretax comparison still leaves cash-tax normalization work.",
+          "minimum_additional_evidence": "Matched TTM cash taxes or an explicit annual-to-TTM tax payment bridge, plus an operating tax forecast supporting the active 16–17% rates."
+        },
+        "1": {
+          "index": 1, "assumption_metric": "revenue_growth", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "The $72.36bn increment follows from 20% on the reconciled TTM base; its size and weak demand evidence do not demonstrate unfillable orders or a capacity shortfall. A flagged evidence ID must be verified, not counted as demand proof.",
+          "minimum_additional_evidence": "Traceable bookings and deliveries by accelerator generation, committed packaging/memory capacity and a customer-spending/export downside quantified in units and ASP."
+        },
+        "2": {
+          "index": 2, "assumption_metric": "ebit_margin", "raw_severity": "high", "decision": "mark_unsupported",
+          "rationale": "The 61% to 49% path already fades margins. The 18.3% median of differently structured peers is not a contradiction, and the objection offers no evidence of a pricing or cost shock large enough to invalidate 49%. A competitive sensitivity may still be useful.",
+          "minimum_additional_evidence": "A like-for-like segment cost/price bridge or dated evidence of lost pricing power, mix degradation or a supplier cost shock tied to projected EBIT."
+        },
+        "3": {
+          "index": 3, "assumption_metric": "nwc_pct_incremental_revenue", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "The $23.2bn movement in receivables plus inventory less payables is not itself a 22%/18% incremental ratio. Supplier advances and inventory aging could matter at this scale. The partial historical balances support examining cash conversion, not the claimed direction or magnitude of error.",
+          "minimum_additional_evidence": "Matched dates and incremental sales denominator, plus operating balances and changes including supplier advances, accruals and customer deposits."
+        },
+        "4": {
+          "index": 4, "assumption_metric": "capex_pct_revenue", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "Low owned-asset capex is plausible for a fabless issuer. Supplier capacity commitments and rented or leased infrastructure are economically relevant but need not be own capex; no evidenced omitted amount is given.",
+          "minimum_additional_evidence": "Owned-asset and capitalized development plans, infrastructure lease/purchase commitments and a capex-to-D&A roll-forward, mapped once to opex, capex or cash claims."
+        }
+      }
+    },
+    "NFLX_72g2": {
+      "source": ".cache/reports/research/NFLX_72g2.json",
+      "report_pointer": "$.results[0]",
+      "as_of": "2026-12-24T16:38:49.576187Z",
+      "entries": {
+        "0": {
+          "index": 0, "assumption_metric": "forecast_starting_base", "raw_severity": "high", "decision": "mark_resolved_or_stale",
+          "rationale": "$45.183bn revenue and $13.327bn EBIT are FY2025; the annual + current YTD − prior YTD bridge yields $49.735bn and $15.565bn TTM to September 2026. The active first year uses the TTM revenue, not a second version of FY2025. A derived expense label can mislead but does not disprove that ledger bridge.",
+          "minimum_additional_evidence": "None for the disputed revenue and EBIT baseline; the dated bridge and active row suffice. Trace and relabel the FY2025-tagged derived expense before reusing it for calibration."
+        },
+        "1": {
+          "index": 1, "assumption_metric": "revenue_growth", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "The 10% to 5% path compounds to roughly 54% over six years. That is a projected membership/monetization outcome, not a contradiction with the cached filings; pricing, churn and advertising give it meaningful downside risk.",
+          "minimum_additional_evidence": "Subscriber/net-add and revenue-per-membership or equivalent price-volume bridge with ad monetization, churn and FX separated; quantify a downside."
+        },
+        "2": {
+          "index": 2, "assumption_metric": "ebit_margin", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "FY2025 EBIT margin is about 29.5%; matched TTM values imply about 31.3%. A 34% endpoint remains a meaningful operating-leverage sensitivity, not an implausibility established by the older 20.9% average or the standalone 2026 figure without matching durations.",
+          "minimum_additional_evidence": "Matched-period expense and gross-to-EBIT bridges separating content amortization, acquisition/marketing and scalable costs; quantify a flat-margin case."
+        },
+        "3": {
+          "index": 3, "assumption_metric": "content_investment_and_working_capital", "raw_severity": "high", "decision": "keep_high_blocking",
+          "rationale": "Active year-1 FCFF is $13.92bn from NOPAT plus non-content D&A less tangible capex with zero NWC. EBIT may already include content amortization, but the model has no explicit cash-to-amortization adjustment or evidence that cash paid equals amortization. This omits a core recurring reinvestment mechanism and leaves the direction and size of the cash error unverified; zero non-content NWC alone does not establish high severity.",
+          "minimum_additional_evidence": "Reconcile same-period opening/closing content assets, capitalized additions, amortization, content liabilities and cash payments to operating cash flow. Forecast the resulting content cash-versus-amortization adjustment once, with a separate non-content NWC bridge, or demonstrate immateriality with a documented bound."
+        },
+        "4": {
+          "index": 4, "assumption_metric": "share_dilution_pct", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "The TTM bridge matches $540m of SBC and $49.735bn of revenue (1.09% versus 0.8% modeled). This is a compensation sensitivity. The safeguard does not apply the share path to the denominator and retains SBC expense; no incremental buyback-funded valuation benefit is shown.",
+          "minimum_additional_evidence": "Split-adjusted point-in-time diluted-equivalent share bridge and forward SBC expense/vesting schedule; model repurchase cash only if a share path is used."
+        }
+      }
+    },
+    "ADBE_72g": {
+      "source": ".cache/reports/research/ADBE_72g.json",
+      "report_pointer": "$.results[0]",
+      "as_of": "2026-12-24T16:44:25.088506Z",
+      "entries": {
+        "0": {
+          "index": 0, "assumption_metric": "historical_anchors_and_cash_tax_rate", "raw_severity": "high", "decision": "mark_resolved_or_stale",
+          "rationale": "The August 2026 TTM bridge accounts for $25.970bn revenue, $9.271bn EBIT, $10.806bn operating cash flow and $2.071bn SBC versus annual comparators; year 1 uses the TTM revenue. $2.043bn TTM cash tax divided by $8.734bn annual pretax is mixed-period; against $9.281bn TTM pretax it is 22.0%, consistent with the active first-year 22% assumption. The displayed 21.5% corresponds to TTM book tax, not cash paid.",
+          "minimum_additional_evidence": "None to refute the same-period conflicts. Relabel the book-tax proxy and document the active 22% tax rate on forecast operating EBIT rather than assuming cash/pretax is identical."
+        },
+        "1": {
+          "index": 1, "assumption_metric": "revenue_growth_and_ebit_margin", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "9% fading to 6.5% growth alongside 35.5% to 36.7% EBIT margin is an exposed joint scenario, not a demonstrated contradiction. Competitive pricing and AI inference or compliance costs could offset SaaS operating leverage; the modeled sensitivity is not a measured elasticity.",
+          "minimum_additional_evidence": "Cohort retention and net monetization by product, incremental AI unit costs and revenue uptake, and a joint lower-growth/high-cost valuation."
+        },
+        "2": {
+          "index": 2, "assumption_metric": "capex_pct_revenue_and_dep_amort_pct_revenue", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "D&A above tangible capex can reflect runoff of acquired intangibles, not necessarily underinvestment. However, the active first year shows D&A above capex plus incremental NWC, so sustaining this configuration risks overstating free cash flow if replacement or cloud costs are missing.",
+          "minimum_additional_evidence": "Separate tangible depreciation and acquired-intangible amortization, and trace sustaining investment, capitalized development, leases and contracted cloud costs to the forecast without double counting."
+        },
+        "3": {
+          "index": 3, "assumption_metric": "nwc_pct_incremental_revenue", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "With prepaid subscriptions, NWC can be a funding source or a use if collections or billing cadence change. The 5% of incremental sales is not contradicted by partial balance-sheet data but should not be treated as a calibrated relationship.",
+          "minimum_additional_evidence": "Matched-period receivables/collections, contract assets and deferred revenue roll-forward by billing term, with operating accruals and a cash sensitivity."
+        },
+        "4": {
+          "index": 4, "assumption_metric": "sbc_pct_revenue_and_share_dilution_pct", "raw_severity": "high", "decision": "downgrade_medium",
+          "rationale": "The forecast's negative dilution path is not applied (SBC is expensed). The active static denominator is 427m weighted-average diluted versus 410.5m period-end basic; different definitions alone are not a contradiction, but the approximately 4% share-count difference is worth reconciling for per-share value. Future SBC expense is a separate sensitivity.",
+          "minimum_additional_evidence": "Point-in-time basic shares plus incremental in-the-money and unvested awards under the appropriate method, separately from period-average shares; forward grant expense and funding plan only if forecasting buybacks."
+        }
+      }
+    },
+    "mu": {
+      "source": ".cache/reports/research/mu.json",
+      "report_pointer": "$",
+      "as_of": "2026-12-23T00:00:00Z",
+      "entries": {
+        "0": {
+          "index": 0, "assumption_metric": "revenue_growth", "raw_severity": "high", "decision": "mark_resolved_or_stale",
+          "rationale": "The disputed $133.188bn is annual; adding $63.613bn current YTD and subtracting $13.643bn prior YTD gives $183.158bn TTM to December 2026, the active year-1 base. Annual versus TTM also explains the large scale of profit changes in the bridge. Mixed cash-tax operands and broken citations are not evidence of duplicate same-period revenue.",
+          "minimum_additional_evidence": "None for resolving the annual/TTM revenue dispute within the snapshot. Relink dated filing IDs to the bridge, label the annual numbers in the rationale, and resolve the separate cash-tax issue at index 4."
+        },
+        "1": {
+          "index": 1, "assumption_metric": "ebit_margin", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "65% near-term and 38% in year five are exposed to memory pricing, utilization, mix and depreciation. The supplied 26% prior-year comparison is not a ceiling, and the model already includes a revenue contraction year and margin fade. A deeper or longer downcycle may materially change value, but no dated comparison substantiates its magnitude or disproves the path.",
+          "minimum_additional_evidence": "A full-cycle same-basis DRAM/NAND/HBM price, volume and mix bridge plus fab utilization/fixed depreciation; quantify multi-year downturn and midcycle terminal EBIT margin."
+        },
+        "2": {
+          "index": 2, "assumption_metric": "capex_pct_revenue", "raw_severity": "high", "decision": "needs_manual_review_sensitivity",
+          "rationale": "$30.712bn FY2026 capex / $133.188bn FY2026 revenue is 23.1%; the 16.8% ratio uses TTM revenue against annual capex. That is not evidence that the forecast 25% to 20% fade is wrong. The fade still has material cash-flow and capacity consequences and is not supported by a project schedule.",
+          "minimum_additional_evidence": "Matched TTM capex plus funded equipment/construction cash disbursements, commissioning and capacity/depreciation schedule, with a delayed or higher-capex scenario."
+        },
+        "3": {
+          "index": 3, "assumption_metric": "nwc_pct_incremental_revenue", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "A symmetric 25% coefficient releases about $2.55bn in the model's contraction year. Memory inventories do not necessarily clear when prices fall and lower purchases may reduce payables. This is real cash-conversion risk but no complete bridge establishes how much release is unrealistic.",
+          "minimum_additional_evidence": "Downcycle inventory/receivables/payables and advances history with cash vs write-down separated, and a delayed/no-release cash case."
+        },
+        "4": {
+          "index": 4, "assumption_metric": "cash_tax_rate", "raw_severity": "medium", "decision": "downgrade_medium",
+          "rationale": "$1.254bn cash paid / $99.671bn annual pretax is about 1.3%; the 14.8% proxy matches $21.970bn TTM book expense / $148.851bn TTM pretax. Neither directly tests the forecast FY1 operating cash tax rate of 4% or later 15% normalization. A potentially transitory cash shield deserves explicit sensitivity.",
+          "minimum_additional_evidence": "A dated payment bridge including local cash tax, credits, carryforwards, incentives and reversal timing, tied to taxable operating income and forecast FCFF."
+        }
+      }
+    }
+  },
+  "training_label_observations": {
+    "R01_R02": "Alphabet's growth and margin paths are valuation sensitivities on the facts provided, not evidenced blocking contradictions. R01's undated base is dated and used in the active cached report.",
+    "R03_R04": "Apparent profit identities fail because TTM net income is compared with annual pretax; matched corresponding TTM pretax and tax expense reconcile. A booked tax ratio is not a cash tax ratio. These cases are ambiguous as frozen excerpts and overstate the live blocking cases.",
+    "R06": "The 18.3% peer median does not contradict NVIDIA's 49% forecast terminal EBIT margin. Different business economics and no pricing/cost evidence make the frozen blocking label unsupported.",
+    "R07_R09": "Netflix and Adobe active revenue bases are evidenced TTM bridges rather than alternate FY2025 actuals. The frozen excerpts omit decisive period/application information.",
+    "R08": "A substantiated omission of core content cash investment is a defensible blocking high; the fix must avoid deducting content amortization or cash spending twice.",
+    "R10": "Micron's cyclical margin risk merits a price/utilization stress; the old margin comparison alone does not establish a blocking contradiction.",
+    "R15_vs_S09": "The similar 34%, 29.5%, and 20.9% examples receive medium vs high treatment with no positive contradiction added in S09. R15 also contains recent conditional evidence closer to 34%. S09 correctly tests duplicate linkage, but historical-average comparison and the lack of a leverage bridge do not independently justify its high; both are at most medium absent materially stronger evidence.",
+    "S11_to_S13": "A reconciled ledger row is insufficient ground truth for resolution unless the corrected, like-for-like value reaches all challenged active forecast dependencies. Keep frozen labels unchanged; collect explicit lineage in future sets."
+  },
+  "recommendations_not_implemented": {
+    "validator": [
+      "Require actual evidence content and active-model linkage, not merely a valid ID, numbers or conflict language. Match metric definition, period, consolidation scope, units, denominator and accounting basis before declaring a contradiction.",
+      "Demand substantive corroboration by mechanism: contract/demand and funded capacity for growth; realized pricing, mix, utilization and costs for margins; lender-defined covenant and draw availability for liquidity; cash-vs-book and matched-period operands for tax/NWC; cash and claims lineage for capex, content or other omitted reinvestment. Quantify materiality against cash flow/value or a binding liquidity threshold; separate sensitivities and pure missing evidence from vetoes.",
+      "Deduplicate by same economic event, exposure, period and cash consequence, not metric family or wording alone. Keep the strongest supported representative independent of order; preserve distinct mechanisms even on the same metric.",
+      "Resolve a reconciled correction only if sourced scope and period match and the exact affected active forecast/valuation input and its material dependencies demonstrably use the corrected value. If only a fact table, report narrative or unrelated input contains it, do not mark resolved."
+    ],
+    "evaluator": [
+      "Add exact category accuracy and a category confusion matrix (including unsupported, missing evidence, resolved, duplicate and validated as distinct outputs; explicitly state mapping for the legacy unsupported umbrella). Keep blocking metrics separate.",
+      "Score exact duplicate source-to-representative linkage and retention of the strongest supported challenge; detect over-merges on the same metric and test order invariance. Treat missing and extra indexed rows as errors.",
+      "Score both zero-challenge verdicts and the justified-no-challenge flag, including preservation of missing evidence on insufficient_evidence. Do not equate no blocking objection with investment eligibility; report challenge-driven gating separately from other gates."
+    ]
+  }
+}

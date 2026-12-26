@@ -417,13 +417,38 @@ def _confidence_and_uncertainty(  # pylint: disable=too-many-branches,too-many-s
     if economic_validation.get("revisions"):
         model_score -= min(15.0, 5.0 * len(economic_validation["revisions"]))
         model_issues.append(f"{len(economic_validation['revisions'])} forecasts revised/rejected by economic validation")
-    high_challenges = [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]
-    if high_challenges:
-        model_score -= min(20.0, 7.0 * len(high_challenges))
-        model_issues.append(f"{len(high_challenges)} high-severity adversarial challenges")
-    if adversarial.get("verdict") in {"challenged", "insufficient_evidence"}:
-        model_score -= 8.0
-        model_issues.append(f"adversarial verdict: {adversarial.get('verdict')}")
+    # WP5 (Milestone 7.5.6): penalize validated blocking highs, not raw AI severity claims. When a
+    # deterministic validation (from the production adversarial pass) is present, the verdict
+    # penalty applies only when validated blocking challenges support a challenged verdict;
+    # "mostly_supported" is never penalized. Without validation, legacy raw behavior is preserved.
+    _validation = adversarial.get("validation") if isinstance(adversarial.get("validation"), dict) else None
+    if _validation and _validation.get("schema") == "adversarial_review_validation_v1":
+        _vrows = _validation.get("challenges") if isinstance(_validation.get("challenges"), list) else []
+        _blocking_highs = [row for row in _vrows if isinstance(row, dict) and row.get("blocking")] if _vrows else []
+        _blocking_count = len(_blocking_highs) if _vrows else int(_validation.get("blocking_high_count") or 0)
+        if _blocking_count:
+            model_score -= min(20.0, 7.0 * _blocking_count)
+            model_issues.append(f"{_blocking_count} validated blocking high-severity adversarial challenges")
+        _credible_rows = [row for row in _vrows if isinstance(row, dict) and row.get("credible_unresolved")] if _vrows else []
+        _credible_count = len(_credible_rows) if _vrows else int(_validation.get("credible_unresolved_count") or 0)
+        if _credible_count:
+            # Credible but unproven challenges widen uncertainty/sensitivity without masquerading
+            # as blocking highs; eligibility separately routes them to manual review.
+            model_score -= min(10.0, 4.0 * _credible_count)
+            model_issues.append(f"{_credible_count} credible unresolved adversarial challenges require manual review/sensitivity")
+        if _validation.get("verdict") == "challenged" and _blocking_count:
+            model_score -= 8.0
+            model_issues.append(f"validated adversarial verdict: {_validation.get('verdict')}")
+        elif _validation.get("no_material_challenge_justified"):
+            model_issues.append("adversarial review: no material challenge justified")
+    else:
+        high_challenges = [c for c in (adversarial.get("material_challenges") or []) if isinstance(c, dict) and str(c.get("severity", "")).lower() == "high"]
+        if high_challenges:
+            model_score -= min(20.0, 7.0 * len(high_challenges))
+            model_issues.append(f"{len(high_challenges)} high-severity adversarial challenges")
+        if adversarial.get("verdict") in {"challenged", "insufficient_evidence"}:
+            model_score -= 8.0
+            model_issues.append(f"adversarial verdict: {adversarial.get('verdict')}")
     if not peers.get("baskets") or not any(basket.get("adequate") for basket in (peers.get("baskets") or {}).values()):
         model_score -= 10.0
         model_issues.append("inadequate peer sample")

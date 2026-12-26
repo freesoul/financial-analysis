@@ -305,8 +305,16 @@ def assess_eligibility(  # pylint: disable=too-many-locals
     redflag_consequences: dict | None = None,
     forecast_reconciliation: dict | None = None,
     forecast_adoption_policy: dict | None = None,
+    evidence_by_id=None,
+    adversarial_validation: dict | None = None,
+    adversarial_context: dict | None = None,
+    assumptions=None,
+    actuals=None,
+    revalidation=None,
+    forecast=None,
 ) -> dict:
     """Compute transparent eligibility flags without requiring optional external consensus."""
+    _adversarial_actuals_param = actuals
     actuals = provenance.get("actuals") or {}
     required_actuals_present = all(actuals.get(key) is not None for key in ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares"))
     unresolved_statuses = {
@@ -370,7 +378,66 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         forecast_review_reasons.append("guidance_more_credible_requires_explicit_review")
     if forecast_reconciliation.get("material_unresolved_disagreement") is False and not forecast_review_reasons and forecast_manual_review:
         forecast_review_reasons.append("forecast_manual_review_required")
-    high_challenges = [c for c in adversarial.get("material_challenges", []) if str(c.get("severity", "")).lower() == "high"]
+    raw_high_challenges = [c for c in (adversarial.get("material_challenges") or []) if isinstance(c, dict) and str(c.get("severity", "")).lower() == "high"]
+    # WP5 (Milestone 7.5.6): allocation gating uses deterministically validated blocking highs
+    # (precomputed validation, adversarial["validation"] from the production adversarial pass, or
+    # validator computed here from supplied context / challenge content). Raw counts stay visible.
+    _ctx = adversarial_context if isinstance(adversarial_context, dict) else {}
+    _evidence = evidence_by_id if evidence_by_id is not None else _ctx.get("evidence_by_id", _ctx.get("evidence"))
+    _assumptions = assumptions if assumptions is not None else _ctx.get("assumptions")
+    _actuals_ctx = _adversarial_actuals_param if _adversarial_actuals_param is not None else _ctx.get("actuals", actuals)
+    _revalidation_ctx = revalidation if revalidation is not None else _ctx.get("revalidation")
+    _forecast_ctx = forecast
+    if _forecast_ctx is None:
+        if isinstance(_ctx.get("forecast"), dict):
+            _forecast_ctx = _ctx["forecast"]
+        else:
+            _forecast_ctx = {}
+            if _ctx.get("forecast_warnings"):
+                _forecast_ctx["forecast_warnings"] = _ctx["forecast_warnings"]
+            if _ctx.get("missing_evidence"):
+                _forecast_ctx["missing_evidence"] = _ctx["missing_evidence"]
+    validation = None
+    validation_source = "legacy_raw"
+    _provided = adversarial_validation if isinstance(adversarial_validation, dict) else None
+    _embedded = adversarial.get("validation") if isinstance(adversarial.get("validation"), dict) else None
+    for _candidate, _source in ((_provided, "provided"), (_embedded, "adversarial_validation")):
+        if _candidate and _candidate.get("schema") == "adversarial_review_validation_v1":
+            validation = _candidate
+            validation_source = _source
+            break
+    if validation is None:
+        # Deterministic content-based validation always runs; supplied context (evidence registry,
+        # assumptions, actuals, revalidation corrections) corroborates it when available. A legacy
+        # caller without context therefore still downgrades content-unsupported highs, while
+        # quantified material highs validated from content alone remain blocking.
+        from .economic_validation import validate_adversarial_review  # pylint: disable=import-outside-toplevel
+
+        validation = validate_adversarial_review(
+            adversarial,
+            evidence_by_id=_evidence,
+            assumptions=_assumptions,
+            actuals=_actuals_ctx if _actuals_ctx is not None else actuals,
+            revalidation=_revalidation_ctx,
+            forecast=_forecast_ctx or None,
+        )
+        validation_source = "computed_from_context"
+    if validation is not None:
+        _vrows = validation.get("challenges") if isinstance(validation.get("challenges"), list) else []
+        blocking_high_challenges = [row for row in _vrows if isinstance(row, dict) and row.get("blocking")]
+        blocking_high_count = len(blocking_high_challenges) if _vrows else int(validation.get("blocking_high_count") or 0)
+        validated_high_count = int(validation.get("validated_high_count") or blocking_high_count)
+        # Credible-but-unproven challenges (WP5 fix): validated medium rows the validator flags for
+        # manual review/sensitivity. They are not blocking highs, but they must never read as
+        # harmless: allocation is blocked and manual review is required until resolved with evidence.
+        credible_challenges = [row for row in _vrows if isinstance(row, dict) and row.get("credible_unresolved")]
+        credible_count = len(credible_challenges) if _vrows else int(validation.get("credible_unresolved_count") or 0)
+    else:
+        blocking_high_challenges = raw_high_challenges
+        blocking_high_count = len(raw_high_challenges)
+        validated_high_count = blocking_high_count
+        credible_challenges = []
+        credible_count = 0
     peer_baskets = peers.get("baskets") or {}
     adequate_peer = any(row.get("adequate") for row in peer_baskets.values())
     peer_inadequate = not adequate_peer
@@ -449,8 +516,10 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         flags_for_review.append("forecast_manual_review_required")
     if primary_outside:
         flags_for_review.append("primary_outside_stability_range")
-    if high_challenges:
-        flags_for_review.append(f"adversarial_high_challenges:{len(high_challenges)}")
+    if blocking_high_count:
+        flags_for_review.append(f"adversarial_high_challenges:{blocking_high_count}")
+    if credible_count:
+        flags_for_review.append(f"adversarial_credible_unresolved:{credible_count}")
     if peer_inadequate:
         flags_for_review.append("inadequate_peer_sample")
     if data_quality == "low":
@@ -480,13 +549,407 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         and not forecast_manual_review
         and not primary_outside
         and not short_window_beta
-        and not high_challenges
+        and not blocking_high_count
+        and not credible_count
         and adequate_peer
         and model_uncertainty != "high"
         and data_quality != "low"
         and not reconciliation_warnings
     )
     manual_review = bool((not eligible_risk) or flags_for_review or business_risk == "high")
+
+    # WP7 (Milestone 7.5.6): structured, actionable blocker explanations. Publication, risk/manual
+    # review, expected-return availability and allocation eligibility are reported as separate
+    # decision dimensions and are never conflated into a single flag.
+    blocker_explanations: list[dict] = []
+
+    def _add_blocker(code, category, summary, why_it_blocks, minimum_additional_evidence, affected_decisions):
+        blocker_explanations.append(
+            {
+                "code": str(code),
+                "category": str(category),
+                "summary": str(summary),
+                "why_it_blocks": str(why_it_blocks),
+                "minimum_additional_evidence": list(minimum_additional_evidence or []),
+                "affected_decisions": list(affected_decisions or []),
+            }
+        )
+
+    if not research_available:
+        _research_missing = []
+        if evidence_count < 8:
+            _research_missing.append(f"evidence records: at least 8 required, currently {evidence_count}")
+        if not (research.get("business_model") or {}):
+            _research_missing.append("business_model research section from issuer evidence")
+        if not ((research.get("financial_position") or {}).get("facts")):
+            _research_missing.append("financial_position facts derived from issuer financial evidence")
+        _add_blocker(
+            "research_insufficient",
+            "evidence_gap",
+            "Research evidence is insufficient for a defensible valuation.",
+            "Without sufficient issuer research the valuation cannot be financially defensible or publishable, and allocation is blocked.",
+            _research_missing or ["at least 8 evidence records plus business_model and financial_position facts"],
+            ["publication", "expected_return", "allocation", "risk_analysis"],
+        )
+    if not financially_reconciled:
+        _fin_missing = []
+        _missing_actuals = [key for key in ("revenue", "operating_income", "cash_and_equivalents", "total_debt", "diluted_shares") if actuals.get(key) is None]
+        if _missing_actuals:
+            _fin_missing.append("verified actuals for: " + ", ".join(_missing_actuals))
+        if unresolved_required:
+            _fin_missing.append("resolution of required claims currently unresolved: " + ", ".join(unresolved_required))
+        if interim_gap:
+            _fin_missing.append("newer interim filing reconciled into the TTM anchor")
+        if not has_annual:
+            _fin_missing.append("annual filing anchor (10-K/annual statements) reconciled to the bridge actuals")
+        _add_blocker(
+            "financial_statements_not_reconciled",
+            "evidence_gap",
+            "Financial statements are not reconciled to the valuation bridge.",
+            "An unreconciled anchor undermines every downstream input; publication and allocation are blocked until the statements reconcile.",
+            _fin_missing or ["reconciled annual/interim statements with all required bridge actuals verified"],
+            ["publication", "expected_return", "allocation", "risk_analysis"],
+        )
+    if interim_gap:
+        _add_blocker(
+            "newer_interim_filing_missing_from_anchor",
+            "evidence_gap",
+            "A newer interim filing exists but is not reflected in the anchor.",
+            "The valuation anchor may be stale relative to filed interim statements; manual review is required before allocation.",
+            ["interim reconciliation incorporating the newer filed interim period into the TTM anchor"],
+            ["manual_review", "allocation"],
+        )
+    if point_refused:
+        _claim_items = list(claims_bounds.get("unresolved_items") or [])
+        _add_blocker(
+            "unbounded_senior_claims_point_estimate_refused",
+            "claim_uncertainty",
+            "The point estimate is refused because senior claims are unbounded.",
+            "Assuming an unresolved senior claim is zero would fabricate equity value; no authoritative point estimate or allocation is permitted.",
+            [f"issuer-specific corroborated bound or verified value for each unresolved claim: {', '.join(_claim_items) if _claim_items else 'see claim_bounds.unresolved_items'}"],
+            ["publication", "expected_return", "allocation"],
+        )
+    if material_claim:
+        _claim_items = list(claims_bounds.get("unresolved_items") or [])
+        _add_blocker(
+            "material_bounded_claim_uncertainty",
+            "claim_uncertainty",
+            "Bounded unresolved claims are material relative to equity value.",
+            "A material claim bound can move the equity value enough that a single point estimate and valuation-driven allocation are not defensible.",
+            [
+                f"resolution or immaterial corroborated bounds for unresolved claims: {', '.join(_claim_items) if _claim_items else 'unresolved claim items'}",
+                f"current total claim bound {claims_bounds.get('total_claim_bound')} against the materiality threshold in claim_bounds_validation",
+            ],
+            ["publication", "allocation", "manual_review"],
+        )
+    if bridge_conditional and not bounded_optional_claims:
+        _add_blocker(
+            "conditional_claim_bridge",
+            "claim_uncertainty",
+            "The EV-to-equity claim bridge is conditional and not affirmatively bounded as immaterial.",
+            "Publication as an authoritative point estimate requires validated complete bounds; a conditional bridge keeps the valuation conditional.",
+            [
+                f"complete validated claim bounds satisfying claim_bounds_validation; outstanding blockers: {', '.join(claim_bounds_validation['blockers'][:8]) if claim_bounds_validation['blockers'] else 'claim bridge evidence'}"  # noqa: E501
+            ],
+            ["publication", "allocation", "manual_review"],
+        )
+    if unassessed_unresolved_claims and not (bridge_conditional and not bounded_optional_claims):
+        _add_blocker(
+            "unassessed_unresolved_claims",
+            "claim_uncertainty",
+            "Unresolved claims have no explicit materiality assessment.",
+            "Missing materiality evidence never implies immateriality; the valuation stays conditional until materiality is assessed.",
+            [f"explicit materiality assessment (threshold, basis and computed materiality) for unresolved claims: {', '.join(claims_bounds.get('unresolved_items') or [])}"],
+            ["publication", "allocation"],
+        )
+    if bounded_optional_claims:
+        _add_blocker(
+            "bounded_optional_claim_uncertainty",
+            "claim_uncertainty",
+            "Optional claims are validated as completely and immaterially bounded.",
+            "The estimate is publishable with disclosure, but manual review is required and valuation-driven allocation is not automatic.",
+            [f"analyst confirmation of the bounded range for: {', '.join(claims_bounds.get('unresolved_items') or [])}"],
+            ["manual_review", "allocation"],
+        )
+    if provenance.get("fx_ads_low_confidence"):
+        _add_blocker(
+            "low_confidence_fx_ads_translation",
+            "evidence_gap",
+            "FX/ADS translation confidence is low.",
+            "A low-confidence currency or depositary-receipt translation makes the per-share value conditional and blocks allocation.",
+            ["verified FX rate and, for depositary receipts, a verified ADS conversion ratio in the valuation currency"],
+            ["publication", "allocation"],
+        )
+    if cost_cap_refused:
+        _add_blocker(
+            "cost_of_capital_reliability_refused",
+            "model_uncertainty",
+            "The cost-of-capital reliability check refuses a central estimate.",
+            "Narrow WACC/terminal spreads or excessive terminal sensitivity make a single central value unreliable; only conditional scenarios remain.",
+            ["WACC/terminal-growth sensitivity within reliability thresholds (spread, terminal share and beta reliability), or an explicitly reviewed conditional-scenario treatment"],
+            ["publication", "expected_return", "allocation"],
+        )
+    if valuation.get("refused"):
+        _add_blocker(
+            f"valuation_refused:{valuation.get('refusal_reason') or 'unspecified'}",
+            "intrinsic_valuation",
+            "The intrinsic valuation was refused.",
+            "No authoritative value exists to publish or allocate from until the refusal reason is resolved.",
+            [f"resolution of valuation refusal: {valuation.get('refusal_reason') or 'unspecified'}"],
+            ["publication", "expected_return", "allocation", "risk_analysis"],
+        )
+    elif not valuation_available:
+        _add_blocker(
+            "valuation_unavailable",
+            "intrinsic_valuation",
+            "No usable intrinsic valuation method produced a value.",
+            "Expected returns and allocation require an independently computed valuation; its absence blocks both.",
+            ["at least one applicable independent valuation method producing a value from reconciled actuals"],
+            ["publication", "expected_return", "allocation"],
+        )
+    for _failure in economic_failures:
+        _add_blocker(
+            f"economic_validation:{_failure}",
+            "model_uncertainty",
+            f"Economic validation failed: {_failure}.",
+            "A material economic inconsistency in the forecast means the accepted inputs cannot support an authoritative valuation.",
+            [f"evidence-backed mechanism resolving the material validation failure '{_failure}' (historical/peer-consistent assumption with cited evidence)"],
+            ["publication", "expected_return", "allocation"],
+        )
+    if forecast_material_failure:
+        _add_blocker(
+            "forecast_material_validation_failure",
+            "model_uncertainty",
+            "The forecast could not be reconstructed/re-validated.",
+            "A rebuild failure is a material validation failure; publication is conditional/refused rather than authoritative.",
+            ["a forecast that rebuilds and passes deterministic economic validation with evidence-backed mechanisms"],
+            ["publication", "expected_return", "allocation"],
+        )
+    if unresolved_forecast_disagreement:
+        _add_blocker(
+            "unresolved_forecast_disagreement",
+            "forecast_disagreement",
+            "A material independent-vs-guidance forecast disagreement is unresolved.",
+            "Automatic valuation-driven allocation is not permitted until the disagreement is explicitly reviewed; research remains available.",
+            ["explicit analyst review reconciling the independent forecast against guidance/evidence for the disagreeing metrics"],
+            ["allocation", "manual_review"],
+        )
+    elif forecast_manual_review:
+        _add_blocker(
+            "forecast_manual_review_required",
+            "forecast_disagreement",
+            "Forecast adoption requires explicit manual review.",
+            "Automatic valuation-driven allocation is not permitted until the forecast review is completed.",
+            ["explicit forecast adoption review addressing: " + (", ".join(forecast_review_reasons) if forecast_review_reasons else "forecast_manual_review_required")],
+            ["allocation", "manual_review"],
+        )
+    if blocking_high_count:
+        if validation is not None and isinstance(validation.get("challenges"), list) and validation["challenges"]:
+            _adv_rows = [
+                {
+                    "challenge_index": row.get("challenge_index"),
+                    "assumption_metric": row.get("assumption_metric"),
+                    "effective_severity": row.get("effective_severity"),
+                    "basis_summary": row.get("materiality_basis") or str((row.get("raw") or {}).get("challenge") or "")[:300],
+                    "suggested_review": row.get("suggested_review"),
+                    "evidence_ids_valid": list(row.get("evidence_ids_valid") or []),
+                }
+                for row in validation["challenges"]
+                if isinstance(row, dict) and row.get("blocking")
+            ]
+        else:
+            _adv_rows = [
+                {
+                    "challenge_index": idx,
+                    "assumption_metric": row.get("assumption_metric") or row.get("metric"),
+                    "effective_severity": str(row.get("severity") or "high").lower(),
+                    "basis_summary": str(row.get("challenge") or "")[:300],
+                    "suggested_review": row.get("suggested_review"),
+                    "evidence_ids_valid": list(row.get("evidence_ids") or []),
+                }
+                for idx, row in enumerate(raw_high_challenges)
+            ]
+        _add_blocker(
+            f"adversarial_blocking_high_challenges:{blocking_high_count}",
+            "model_uncertainty",
+            f"{blocking_high_count} validated material high-severity adversarial challenge(s) remain blocking.",
+            "A validated material challenge to a forecast assumption requires manual review and blocks valuation-driven allocation until resolved with evidence.",
+            _adv_rows,
+            ["allocation", "manual_review"],
+        )
+    if credible_count:
+        _credible_rows = [
+            {
+                "challenge_index": row.get("challenge_index"),
+                "assumption_metric": row.get("assumption_metric"),
+                "effective_severity": row.get("effective_severity"),
+                "basis_summary": row.get("materiality_basis") or str((row.get("raw") or {}).get("challenge") or "")[:300],
+                "suggested_review": row.get("suggested_review"),
+                "evidence_ids_valid": list(row.get("evidence_ids_valid") or []),
+            }
+            for row in credible_challenges
+            if isinstance(row, dict)
+        ] or [{"challenge_index": None, "basis_summary": f"{credible_count} credible unresolved adversarial challenge(s)"}]
+        _add_blocker(
+            f"adversarial_credible_unresolved_challenges:{credible_count}",
+            "model_uncertainty",
+            f"{credible_count} credible but unproven adversarial challenge(s) require manual review/sensitivity.",
+            "The challenge is specific and evidence/context-linked but lacks sufficient proof for a blocking high; it must be resolved with evidence or explicit sensitivity before valuation-driven allocation, never silently cleared.",  # noqa: E501
+            _credible_rows,
+            ["allocation", "manual_review"],
+        )
+    if peer_inadequate:
+        _peer_parts = []
+        for _bname, _basket in peer_baskets.items():
+            if isinstance(_basket, dict):
+                _rows = _basket.get("peers") if isinstance(_basket.get("peers"), list) else []
+                _included = sum(1 for _r in _rows if isinstance(_r, dict) and _r.get("included", True)) if _rows else _basket.get("included_count", 0)
+                _peer_parts.append(f"{_bname}: {_included} included peer(s), adequate={bool(_basket.get('adequate'))}")
+        _add_blocker(
+            "inadequate_peer_sample",
+            "peer_coverage",
+            "No adequate peer basket supports relative valuation.",
+            "Without an adequate peer basket the relative-valuation cross-check is unreliable and allocation is blocked.",
+            ["an adequate peer basket under the existing basket adequacy criteria (actual: " + ("; ".join(_peer_parts) if _peer_parts else "no peer baskets") + ")"],
+            ["allocation", "manual_review"],
+        )
+    if critical_causes:
+        _add_blocker(
+            "investment_initiation_blocked",
+            "risk_governance",
+            "Critical red-flag causes block investment initiation.",
+            "A model cannot clear its own critical finding; purchase actions remain blocked pending analyst review.",
+            [f"analyst review resolving critical red-flag causes: {', '.join(str(c) for c in critical_causes)}"],
+            ["allocation", "manual_review", "risk_analysis"],
+        )
+    if review_causes or purchase == "manual_review":
+        _add_blocker(
+            "redflag_manual_review_required",
+            "manual_review",
+            "Red-flag assessment requires manual review before adding capital.",
+            "Manual-review red-flag causes must be reviewed by an analyst before any purchase or allocation increase.",
+            [f"analyst review of red-flag manual-review causes: {', '.join(str(c) for c in (review_causes or [])) or purchase}"],
+            ["allocation", "manual_review"],
+        )
+    if coverage_incomplete:
+        _add_blocker(
+            "redflag_coverage_insufficient",
+            "redflag_coverage",
+            "Red-flag coverage is incomplete or unassessed.",
+            "Incomplete risk coverage cannot be read as healthy; allocation is restricted until coverage is sufficient.",
+            [
+                f"sufficient red-flag coverage (current overall={coverage.get('overall')}, purchase={purchase}, assessed_fraction={coverage.get('assessed_fraction')}); unassessed categories must be assessed from evidence, not assumed clear"  # noqa: E501
+            ],
+            ["allocation", "manual_review", "risk_analysis"],
+        )
+    if material_ai_instability:
+        _add_blocker(
+            "material_ai_instability",
+            "model_uncertainty",
+            "Material AI generation instability was detected.",
+            "Unstable AI inputs cannot support automatic allocation until the unstable metrics are reconciled on evidence.",
+            [
+                "evidence-based reconciliation of unstable AI-generated metrics: " + ", ".join(stability.get("material_unstable_metrics") or [])
+                if stability
+                else "evidence-based reconciliation of unstable AI metrics"
+            ],
+            ["allocation", "manual_review"],
+        )
+    if primary_outside:
+        _add_blocker(
+            "primary_outside_stability_range",
+            "model_uncertainty",
+            "The primary estimate lies outside the observed stability range.",
+            "An out-of-range primary estimate requires evidence-based reconciliation before allocation.",
+            ["evidence-based reconciliation explaining why the primary estimate sits outside the independent-generation range"],
+            ["allocation", "manual_review"],
+        )
+    if short_window_beta:
+        _add_blocker(
+            "short_window_fallback_beta",
+            "model_uncertainty",
+            "A short-window fallback beta was used.",
+            "The fallback beta is low reliability for valuation-driven sizing; allocation requires a verified beta or explicit review.",
+            ["verified beta (full-window/provider beta) or explicit analyst acceptance of the short-window fallback with sensitivity"],
+            ["allocation", "manual_review"],
+        )
+    if data_quality == "low":
+        _add_blocker(
+            "low_financial_data_quality",
+            "evidence_gap",
+            "Financial data quality is assessed low.",
+            "Low-quality financial data undermines the valuation anchor and blocks allocation.",
+            ["reconciled financial data of at least medium assessed quality (complete annual/interim statements)"],
+            ["allocation", "manual_review", "risk_analysis"],
+        )
+    if model_uncertainty == "high":
+        _add_blocker(
+            "high_model_uncertainty",
+            "model_uncertainty",
+            "Model uncertainty is assessed high.",
+            "High model uncertainty blocks valuation-driven allocation until the dominant uncertainty drivers are reduced or explicitly reviewed.",
+            ["reduced or explicitly reviewed dominant model-uncertainty drivers (see confidence.category_assessment.model_uncertainty.issues)"],
+            ["allocation", "manual_review"],
+        )
+    if business_risk == "high":
+        _add_blocker(
+            "high_company_business_risk",
+            "risk_governance",
+            "Company business risk is assessed high.",
+            "High business risk requires manual review before any allocation decision.",
+            ["explicit analyst review of high business-risk drivers (see confidence.category_assessment.company_business_risk.issues)"],
+            ["manual_review", "allocation"],
+        )
+    if reconciliation_warnings:
+        _add_blocker(
+            "reconciliation_warnings",
+            "evidence_gap",
+            f"{len(reconciliation_warnings)} annual reconciliation warning(s) are present.",
+            "Unresolved reconciliation warnings keep the anchor from being clean; allocation requires their resolution or explicit review.",
+            [f"resolution of {len(reconciliation_warnings)} reconciliation warning(s) between SEC filings and provider data"],
+            ["allocation", "manual_review"],
+        )
+    if economic_revisions:
+        _rev_metrics = sorted({str(row.get("metric")) for row in economic_revisions if isinstance(row, dict) and row.get("metric")})
+        _add_blocker(
+            "economic_validation_revisions",
+            "model_uncertainty",
+            "Economic validation revised forecast assumptions.",
+            "Revised assumptions require manual review of the revision basis before valuation-driven allocation.",
+            ["analyst review of economic-validation revisions" + (f" for metrics: {', '.join(_rev_metrics)}" if _rev_metrics else "")],
+            ["allocation", "manual_review"],
+        )
+    _allocation_eligible_final = bool(eligible_allocation and point_estimate_publishable and not manual_review and not valuation.get("refused"))
+    _codes_for = lambda decision: [b["code"] for b in blocker_explanations if decision in b["affected_decisions"]]  # noqa: E731
+    decision_dimensions = {
+        "publication_decision": {
+            "status": "publishable" if point_estimate_publishable else "withheld",
+            "point_estimate_publishable": bool(point_estimate_publishable),
+            "conditional_valuation": bool(conditional_valuation),
+            "reasons": _codes_for("publication"),
+            "analytical_blockers": list(analytical_blockers),
+        },
+        "risk_and_manual_review": {
+            "manual_review_required": bool(manual_review),
+            "eligible_for_portfolio_risk_analysis": bool(eligible_risk),
+            "reasons": _codes_for("manual_review") or _codes_for("risk_analysis"),
+        },
+        "expected_return_availability": {
+            "status": "publishable_valuation_available" if point_estimate_publishable else ("diagnostic_only" if valuation_mathematically_computed else "unavailable"),
+            "valuation_available": bool(valuation_available),
+            "point_estimate_publishable": bool(point_estimate_publishable),
+            "limits": _codes_for("expected_return") or _codes_for("publication"),
+        },
+        "allocation_eligibility": {
+            "eligible_for_valuation_driven_allocation": bool(_allocation_eligible_final),
+            "blocking_codes": _codes_for("allocation"),
+        },
+    }
+    _minimum_all: list = []
+    for _blocker in blocker_explanations:
+        for _item in _blocker["minimum_additional_evidence"]:
+            if _item not in _minimum_all:
+                _minimum_all.append(_item)
     return {
         "execution_completed": True,
         "research_available": research_available,
@@ -553,6 +1016,10 @@ def assess_eligibility(  # pylint: disable=too-many-locals
         "forecast_review_required": forecast_manual_review,
         "forecast_review_reasons": forecast_review_reasons,
         "flags": flags_for_review,
+        "blocker_explanations": blocker_explanations,
+        "decision_dimensions": decision_dimensions,
+        "minimum_additional_evidence": _minimum_all,
+        "adversarial_validation": validation,
         "basis": {
             "required_actuals_present": required_actuals_present,
             "unresolved_required_claims": unresolved_required,
@@ -575,7 +1042,30 @@ def assess_eligibility(  # pylint: disable=too-many-locals
             "short_window_beta": short_window_beta,
             "cost_of_capital_valuation_reliability_refused": cost_cap_refused,
             "cost_of_capital_reliability": valuation_reliability,
-            "high_adversarial_challenges": len(high_challenges),
+            "high_adversarial_challenges": len(raw_high_challenges),
+            "raw_high_adversarial_challenges": len(raw_high_challenges),
+            "validated_high_adversarial_challenges": validated_high_count,
+            "blocking_high_adversarial_challenges": blocking_high_count,
+            "credible_unresolved_adversarial_challenges": credible_count,
+            "manual_review_adversarial_challenges": int((validation or {}).get("manual_review_challenge_count") or (blocking_high_count + credible_count)) if validation else blocking_high_count,
+            "material_high_adversarial_challenges": int((validation or {}).get("material_high_count") or validated_high_count) if validation else blocking_high_count,
+            "adversarial_validation_source": validation_source,
+            "adversarial_validation_summary": (
+                {
+                    "schema": validation.get("schema"),
+                    "raw_verdict": validation.get("raw_verdict"),
+                    "verdict": validation.get("verdict"),
+                    "raw_challenge_count": validation.get("raw_challenge_count"),
+                    "raw_high_count": validation.get("raw_high_count"),
+                    "validated_high_count": validation.get("validated_high_count"),
+                    "blocking_high_count": validation.get("blocking_high_count"),
+                    "credible_unresolved_count": validation.get("credible_unresolved_count", credible_count),
+                    "material_high_count": validation.get("material_high_count"),
+                    "no_material_challenge_justified": validation.get("no_material_challenge_justified"),
+                }
+                if validation
+                else None
+            ),
             "economic_validation_revisions": len(economic_revisions),
             "provenance": provenance,
         },

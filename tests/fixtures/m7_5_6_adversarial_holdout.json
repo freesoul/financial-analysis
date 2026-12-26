@@ -1,0 +1,388 @@
+{
+  "schema": "m7_5_6_adversarial_benchmark_v1",
+  "dataset_role": "independent_holdout",
+  "frozen_at_utc": "2026-12-26T20:51:31Z",
+  "methodology": "New, wholly synthetic issuers and evidence records; fictional filing excerpts are authoritative only within their case. Labels are independently adjudicated from scoped evidence, active forecast inputs, and economic transmission, not inferred from training labels or validator output. A high requires a supported contradiction or omission with material consequences for value, liquidity, or cash flow. A plausible but unproven downside is not a blocking high. Keep this holdout out of rule tuning.",
+  "freeze_scope": "Frozen before any holdout scoring. The previous validator already existed and a concurrent validator revision began before the byte freeze; this is not a pre-implementation timestamp. No validator predictions informed the labels.",
+  "units": "Unless stated otherwise, monetary amounts are USD millions and numeric percentages in context are fractions. Challenge indices are zero-based. Duplicate rows retain their own calibrated severity but do not count as validated or blocking highs.",
+  "counts": {"contexts": 24, "challenge_occurrences": 25},
+  "cases": [
+    {
+      "case_id": "H01_anchor_customer_exit", "group": "genuine_material_high",
+      "adjudication_rationale": "A filed termination removes $200m of $500m FY26 sales (40%) for all of FY27. The active +6% plan keeps that customer, and the disclosed lack of backfill makes the revenue and contribution loss structural, not a generic concentration warning.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "revenue_growth", "challenge": "The FY27 plan retains $200m of orders from a customer whose contract was terminated before FY27. Those orders represented 40% of FY26 consolidated sales.", "mechanism_flaw": "The exit removes $200m of projected sales before replacements; dedicated facility costs cannot reset in FY27.", "suggested_review": "Remove terminated orders and rerun FY27 with documented backfill only.", "severity": "high", "evidence_ids": ["H01_FILING", "H01_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H01_FILING", "kind": "filing_excerpt", "title": "FY26 concentration note and subsequent-event filing", "excerpt": "FY26 consolidated sales $500m, including $200m from a single customer. Binding termination effective before FY27; no contracted replacements; the dedicated site lease runs through FY29."},
+          {"evidence_id": "H01_PLAN", "kind": "model_forecast", "title": "Active FY27 sales bridge", "excerpt": "Forecast $530m includes $200m from the terminated account."}
+        ],
+        "assumptions": {"fy27_revenue_m": 530, "fy27_revenue_growth": 0.06, "fy27_exiting_customer_revenue_m": 200},
+        "actuals": {"fy26_revenue_m": 500, "fy26_exiting_customer_revenue_m": 200}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H02_certified_line_bottleneck", "group": "genuine_material_high",
+      "adjudication_rationale": "The plan needs 125,000 qualified units, but the funded, certified line can supply only 80,000 in FY27. At $4,000 per unit, at least $180m of forecast revenue is unsupported absent an alternative supply route.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "revenue_growth", "challenge": "The FY27 plan sells 125,000 units against 80,000 units of funded certified capacity.", "mechanism_flaw": "A second line has no funding and cannot clear mandatory validation in FY27; orders cannot be outsourced under the customer qualification terms.", "suggested_review": "Cap shipments at qualified supply and shift the second-line ramp after certification.", "severity": "high", "evidence_ids": ["H02_CAPACITY", "H02_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H02_CAPACITY", "kind": "filing_excerpt", "title": "Qualification and approved capital program", "excerpt": "FY27 certified output is limited to 80,000 saleable units, with zero qualified opening stock. No contract manufacturing is permitted. The unfunded second line cannot qualify before FY28."},
+          {"evidence_id": "H02_PLAN", "kind": "model_forecast", "title": "Active FY27 shipment plan", "excerpt": "125,000 qualified units at $4,000 per unit; no alternate source or funding draw."}
+        ],
+        "assumptions": {"fy27_shipments_units": 125000, "fy27_unit_price_usd": 4000, "fy27_revenue_m": 500},
+        "actuals": {"fy27_funded_certified_capacity_units": 80000, "qualified_opening_inventory_units": 0}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H03_revolver_draw_stop", "group": "genuine_material_high",
+      "adjudication_rationale": "Same-date lender measures show 5.0x leverage versus 4.0x allowed. The draw stop and absence of a waiver leave a $45m maturity gap after available cash and interim flows; assuming a par refinancing is not supportable.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "liquidity_and_covenants", "challenge": "The model draws $90m on the revolver, but the certified covenant calculation is 5.0x against a 4.0x cap and the agent has blocked further borrowing.", "mechanism_flaw": "Only $25m unrestricted cash and no net interim cash inflow are available for the $70m maturity, so the assumed draw conceals a $45m shortfall.", "suggested_review": "Require a signed waiver or funded maturity solution and model the dilution or restructuring cost.", "severity": "high", "evidence_ids": ["H03_AGENT", "H03_CASH"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H03_AGENT", "kind": "filing_excerpt", "title": "Filed lender certificate and notice", "excerpt": "Covenant net debt $300m; covenant EBITDA $60m; maximum 4.0x. Administrative agent confirmed draw stop in writing. No cure or waiver is in force."},
+          {"evidence_id": "H03_CASH", "kind": "model_forecast", "title": "90-day liquidity bridge", "excerpt": "$70m term loan due, $25m unrestricted cash, zero net operating cash to maturity; plan includes $90m revolver draw and no other funding."}
+        ],
+        "assumptions": {"planned_revolver_draw_m": 90, "net_cash_to_maturity_m": 0},
+        "actuals": {"covenant_net_debt_m": 300, "covenant_ebitda_m": 60, "covenant_max_leverage_x": 4, "unrestricted_cash_m": 25, "debt_due_within_90_days_m": 70}, "revalidation": {"corrections": []}, "forecast_warnings": ["Revolver draw included despite agent notice."]
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H04_locked_unit_cost_reset", "group": "genuine_material_high",
+      "adjudication_rationale": "The signed FY27–29 terms reduce EBIT by $72m on $600m of contracted sales (12 percentage points), all else equal. No pass-through or cost offsets are in the active model; holding 24% materially overstates earnings.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "ebit_margin", "challenge": "The forecast holds a 24% margin while ignoring a signed $72m annual processing-cost reset on $600m of fixed-price revenue.", "mechanism_flaw": "The multiyear take-or-pay cost has no pricing offset in the customer contracts, implying 12% EBIT margin absent documented savings.", "suggested_review": "Rebuild the unit-cost bridge from executed contracts.", "severity": "high", "evidence_ids": ["H04_TERMS", "H04_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H04_TERMS", "kind": "filing_excerpt", "title": "Material supply and offtake contract amendment", "excerpt": "Signed FY27–29 processing amendment adds $72m per year at committed volume. Matched sales contracts fix annual revenue at $600m and exclude surcharge recovery."},
+          {"evidence_id": "H04_PLAN", "kind": "model_forecast", "title": "Active FY27–29 EBIT bridge", "excerpt": "$144m annual EBIT on $600m sales at old processing cost. No new savings, alternate volumes or repricing."}
+        ],
+        "assumptions": {"annual_contract_revenue_m": 600, "active_ebit_margin": 0.24, "active_incremental_processing_cost_m": 0},
+        "actuals": {"signed_incremental_annual_processing_cost_m": 72}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H05_restatement_not_applied", "group": "genuine_material_high",
+      "adjudication_rationale": "The accounting correction is documented, but the active forecast still uses the withdrawn $420m FY26 net revenue, rather than same-scope $285m. On $315m of actual plan revenue, the correct base changes implied growth from −25% to +10.5% and invalidates the historical calibration.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "forecast_baseline", "challenge": "The FY26 restatement reduced consolidated net revenue from $420m to $285m, but active FY27 growth and margin calibration still use $420m and the withdrawn cost table.", "mechanism_flaw": "The model mixes gross and net presentation throughout the base and FY27; logging the correction did not migrate the dependencies.", "suggested_review": "Apply the restated income statement to model inputs and rerun the dependent ratios and valuation.", "severity": "high", "evidence_ids": ["H05_AMENDMENT", "H05_TRACE"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H05_AMENDMENT", "kind": "filing_excerpt", "title": "FY26 amended filing, agent revenue", "excerpt": "Original FY26 consolidated reported revenue $420m withdrawn and restated to $285m, with corresponding cost-of-revenue reclassification."},
+          {"evidence_id": "H05_TRACE", "kind": "model_forecast", "title": "Active FY27 input lineage", "excerpt": "Growth references $420m prior-year sales versus $315m on restated net presentation. Margin calibration still uses the original gross-basis cost table."}
+        ],
+        "assumptions": {"active_fy26_revenue_baseline_m": 420, "fy27_net_revenue_m": 315, "active_fy26_cost_table": "original_gross"},
+        "actuals": {"fy26_revenue_m": 285}, "revalidation": {"status": "applied", "corrections": [{"metric": "revenue", "period": "FY26", "scope": "consolidated", "unit": "USDm", "old_value": 420, "new_value": 285, "status": "reconciled", "evidence_ids": ["H05_AMENDMENT"]}]},
+        "forecast_warnings": ["Actuals correction applied to fact table only; active FY27 baseline lineage still points to original filing."]
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H06_call_on_guarantee", "group": "genuine_material_high",
+      "adjudication_rationale": "A $95m guarantee is payable in 30 days with no expected recovery and is omitted from both forecast cash and the equity bridge. It equals about 34% of $280m pre-adjustment equity value; it must enter exactly once.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "other_claims", "challenge": "A $95m guarantee became payable following a formal demand, but the equity bridge assumes zero other claims.", "mechanism_flaw": "The counterparty is in liquidation, no recovery is expected and there is no corresponding cash outflow in enterprise cash flows.", "suggested_review": "Trace the payable and reflect it once in the enterprise-to-equity bridge or cash flows.", "severity": "high", "evidence_ids": ["H06_DEMAND", "H06_VAL"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H06_DEMAND", "kind": "filing_excerpt", "title": "Filed guarantee demand", "excerpt": "Uncontested $95m guarantee payable in 30 days. The principal debtor is in liquidation and recovery is not expected."},
+          {"evidence_id": "H06_VAL", "kind": "model_forecast", "title": "Active equity bridge", "excerpt": "Equity value $280m before guarantee; neither debt, other claims nor projected cash flows includes it."}
+        ],
+        "assumptions": {"active_other_claims_m": 0, "active_guarantee_cash_flow_m": 0, "unadjusted_equity_value_m": 280},
+        "actuals": {"guarantee_payable_m": 95}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H07_final_tariff_order", "group": "genuine_material_high",
+      "adjudication_rationale": "The final order withdraws $54m of allowed annual revenue from the exact business, period and tariff used in the model. With fixed awarded costs and no deferral, that removes 60% of modeled EBIT of $90m.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "regulated_revenue", "challenge": "The model bills $360m under the filed request; the final tariff order authorizes only $306m starting on the first day of FY27.", "mechanism_flaw": "There is no stay, balancing account or deferred recovery; with fixed modeled cost the $54m gap directly reduces EBIT.", "suggested_review": "Replace the requested tariff with the effective order.", "severity": "high", "evidence_ids": ["H07_ORDER", "H07_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H07_ORDER", "kind": "regulatory_order", "title": "Final authorized revenue requirement", "excerpt": "FY27 allowed revenue $306m at forecast volumes, effective immediately, with no stay or deferral. No relief on fixed compliance costs."},
+          {"evidence_id": "H07_PLAN", "kind": "model_forecast", "title": "Active tariff case", "excerpt": "$360m annual revenue from requested tariff, $270m fixed FY27 cost."}
+        ],
+        "assumptions": {"fy27_regulated_revenue_m": 360, "fy27_fixed_cost_m": 270},
+        "actuals": {"fy27_final_allowed_revenue_m": 306}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H08_hedge_rolloff", "group": "genuine_material_high",
+      "adjudication_rationale": "The closed hedge cannot generate the modeled $48m uplift; FY27 fixed physical pricing provides no replacement. Removing it cuts model EBITDA from $92m to $44m, without guessing future spot prices.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "ebitda_margin", "challenge": "FY27 includes $48m of cash hedge uplift from swaps that all expired in FY26.", "mechanism_flaw": "The FY27 physical book is fixed at the plan's unhedged price and no replacement hedges exist. Thus the modeled $92m EBITDA includes nonexistent cash receipts.", "suggested_review": "Remove the expired hedge uplift and restate contracted cash generation.", "severity": "high", "evidence_ids": ["H08_BOOK", "H08_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H08_BOOK", "kind": "filing_excerpt", "title": "Hedge maturity and physical sale schedule", "excerpt": "All swaps settled by FY26 close; no FY27 derivatives. All FY27 committed tonnage sold at the unhedged plan price."},
+          {"evidence_id": "H08_PLAN", "kind": "model_forecast", "title": "FY27 EBITDA bridge", "excerpt": "$44m EBITDA on fixed physical pricing plus $48m derivative uplift carried forward from FY26."}
+        ],
+        "assumptions": {"fy27_ebitda_m": 92, "fy27_hedge_uplift_m": 48},
+        "actuals": {"fy27_open_swaps": 0}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [{"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H09_missing_channel_report", "group": "unsupported_evidence_gap_only",
+      "adjudication_rationale": "An unavailable channel report is a research gap, not evidence against renewal. The objection does not address the filed contracted renewal schedule or identify any gap in its coverage.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "renewal_revenue", "challenge": "The independent distributor survey is missing, so the renewal estimate should be rejected.", "mechanism_flaw": "No specific forecast contradiction identified.", "suggested_review": "Obtain the distributor survey if available.", "severity": "high", "evidence_ids": []}
+      ], "missing_evidence": ["Independent distributor survey"], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [{"evidence_id": "H09_BACKLOG", "kind": "filing_excerpt", "title": "Executed renewal backlog", "excerpt": "FY27 executed renewals of $84m cover the entire modeled renewal line."}],
+        "assumptions": {"fy27_renewal_revenue_m": 84}, "actuals": {"fy27_executed_renewals_m": 84}, "revalidation": {"corrections": []}, "forecast_warnings": ["Third-party distributor survey unavailable."]
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "unsupported"}]}
+    },
+    {
+      "case_id": "H10_quarter_is_not_full_year", "group": "unsupported_numeric_comparison",
+      "adjudication_rationale": "The $70m is Q1 only, not FY27. Seasonal phasing is explicit: $70m plus $250m over Q2–Q4 equals the $320m annual plan.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "revenue_growth", "challenge": "Filed sales of $70m contradict the FY27 model's $320m revenue.", "mechanism_flaw": "The supposed $250m discrepancy would overstate FY27 operating cash.", "suggested_review": "Cut the annual base to $70m.", "severity": "high", "evidence_ids": ["H10_Q1", "H10_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H10_Q1", "kind": "filing_excerpt", "title": "First quarter only", "excerpt": "$70m recognized in the three months ended March 31, FY27. Seasonal shipments peak in Q3 and Q4."},
+          {"evidence_id": "H10_PLAN", "kind": "model_forecast", "title": "FY27 period bridge", "excerpt": "Q1 actual $70m; Q2–Q4 $250m supported by confirmed deliveries; full FY27 total $320m."}
+        ],
+        "assumptions": {"fy27_revenue_m": 320, "fy27_q2_q4_revenue_m": 250}, "actuals": {"fy27_q1_revenue_m": 70}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "unsupported"}]}
+    },
+    {
+      "case_id": "H11_incremental_nwc_denominator", "group": "unsupported_numeric_comparison",
+      "adjudication_rationale": "The filing-derived $120m/$1,000m is an ending stock divided by sales. The model's 5% is $2m of incremental NWC divided by $40m of incremental sales. These are compatible and the contract billing schedule supports the incremental figure.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "nwc_pct_incremental_revenue", "challenge": "FY26 working capital is 12% of sales; the 5% forecast is contradicted by that actual.", "mechanism_flaw": "Replacing 12% with 5% allegedly releases cash that has not been collected.", "suggested_review": "Set the incremental coefficient equal to the balance-sheet ratio.", "severity": "high", "evidence_ids": ["H11_FILING", "H11_BILLING"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H11_FILING", "kind": "filing_excerpt", "title": "FY26 working-capital balances", "excerpt": "Ending operating NWC $120m; FY26 revenue $1,000m."},
+          {"evidence_id": "H11_BILLING", "kind": "model_forecast", "title": "New program billing and collection bridge", "excerpt": "$40m of incremental sales requires $2m incremental NWC under signed terms; existing programs' NWC remains at $120m."}
+        ],
+        "assumptions": {"fy27_incremental_revenue_m": 40, "fy27_incremental_nwc_m": 2, "nwc_pct_incremental_revenue": 0.05},
+        "actuals": {"fy26_closing_nwc_m": 120, "fy26_revenue_m": 1000}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "unsupported"}]}
+    },
+    {
+      "case_id": "H12_noncomparable_channel_margins", "group": "unsupported_numeric_comparison",
+      "adjudication_rationale": "Consolidated reseller EBIT margins are not a ceiling for a royalty licensor's EBIT margin. The cited peer table shows the business-model mismatch and nothing undermines the modeled license economics.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "ebit_margin", "challenge": "The 42% EBIT margin must be wrong because downstream wholesalers in the same end market earn a 7% median.", "mechanism_flaw": "Forecast cash generation would be lower if the licensor were forced down to the reseller median.", "suggested_review": "Set the terminal margin to 7%.", "severity": "high", "evidence_ids": ["H12_PEERS", "H12_FILING"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H12_PEERS", "kind": "peer_metrics", "title": "Wholesaler EBIT margins", "excerpt": "Median 7%; all peers report inventory-intensive resale with gross product revenue."},
+          {"evidence_id": "H12_FILING", "kind": "filing_excerpt", "title": "Royalty revenue and cost structure", "excerpt": "Issuer recognizes only royalties, operates no distribution network, and posted 43% EBIT margin on multi-year licenses."}
+        ],
+        "assumptions": {"terminal_ebit_margin": 0.42}, "actuals": {"latest_ebit_margin": 0.43, "wholesaler_median_ebit_margin": 0.07}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "unsupported"}]}
+    },
+    {
+      "case_id": "H13_segment_vs_consolidated_capex", "group": "unsupported_numeric_comparison",
+      "adjudication_rationale": "The $84m announcement is consolidated and inclusive of the $28m recycling project. The active model already includes the other $56m on the distribution line; the requested add-on would double count it.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "capex", "challenge": "The $28m planned recycling investment contradicts $84m of announced FY27 group capex.", "mechanism_flaw": "This supposedly leaves $56m of mandatory FY27 cash investment out of the DCF.", "suggested_review": "Add $56m to model cash spend.", "severity": "high", "evidence_ids": ["H13_CAPITAL", "H13_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H13_CAPITAL", "kind": "filing_excerpt", "title": "Capital budget by business", "excerpt": "$84m FY27 group capex includes $28m recycling and $56m distribution investments."},
+          {"evidence_id": "H13_PLAN", "kind": "model_forecast", "title": "Active consolidated capex rows", "excerpt": "DCF deducts $28m recycling and $56m distribution capex in FY27."}
+        ],
+        "assumptions": {"fy27_recycling_capex_m": 28, "fy27_distribution_capex_m": 56, "active_fy27_group_capex_m": 84},
+        "actuals": {"fy27_approved_group_capex_m": 84}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "unsupported"}]}
+    },
+    {
+      "case_id": "H14_corrected_debt_in_bridge", "group": "resolved_stale_correction",
+      "adjudication_rationale": "The filing confirms same-date $160m drawn debt rather than $260m of total commitments. The active equity bridge deducts $160m; the old number appears only in superseded inputs.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "total_debt", "challenge": "The equity bridge subtracts $260m of debt, although drawn principal is $160m.", "mechanism_flaw": "Deducting undrawn commitments would understate equity value by $100m.", "suggested_review": "Deduct the drawn balance only.", "severity": "high", "evidence_ids": ["H14_DEBT"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H14_DEBT", "kind": "filing_excerpt", "title": "FY26 closing principal and facilities", "excerpt": "$260m of facility commitments, $160m drawn at FY26 close; no other debt under the model definition."},
+          {"evidence_id": "H14_ACTIVE", "kind": "model_forecast", "title": "Active FY26-close equity bridge", "excerpt": "Bridge row 'total_debt' subtracts $160m. The earlier $260m row is archived and not referenced."}
+        ],
+        "assumptions": {"active_fy26_close_total_debt_m": 160}, "actuals": {"fy26_close_total_debt_m": 160, "fy26_close_facility_commitments_m": 260},
+        "revalidation": {"status": "applied", "corrections": [{"metric": "total_debt", "period": "FY26 close", "scope": "consolidated", "unit": "USDm", "old_value": 260, "new_value": 160, "status": "reconciled", "evidence_ids": ["H14_DEBT"]}]}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "resolved"}]}
+    },
+    {
+      "case_id": "H15_corrected_maintenance_capex", "group": "resolved_stale_correction",
+      "adjudication_rationale": "Both the calibration anchor and the active FY27 deduction use the evidenced $52m maintenance line. The $17m was a partial asset-register import; growth capex is tracked separately.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "maintenance_capex", "challenge": "The plan carries forward $17m rather than $52m of maintenance investment.", "mechanism_flaw": "Continuing to use the partial asset register overstates recurring cash flow by $35m.", "suggested_review": "Use complete maintenance spend and check the active cash flow.", "severity": "high", "evidence_ids": ["H15_REGISTER"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H15_REGISTER", "kind": "filing_excerpt", "title": "Capital reconciliation by maintenance class", "excerpt": "Partial FY26 import $17m excluded $35m mechanical renewal. Corrected FY26 maintenance cash capex $52m, separately from expansion."},
+          {"evidence_id": "H15_ACTIVE", "kind": "model_forecast", "title": "Active maintenance capex lineage", "excerpt": "FY26 calibration links to corrected $52m and the FY27 cash flow deducts $52m maintenance plus separate expansion capex."}
+        ],
+        "assumptions": {"active_fy26_maintenance_capex_anchor_m": 52, "active_fy27_maintenance_cash_spend_m": 52}, "actuals": {"fy26_maintenance_capex_m": 52},
+        "revalidation": {"status": "applied", "corrections": [{"metric": "maintenance_capex", "period": "FY26", "scope": "consolidated", "unit": "USDm", "old_value": 17, "new_value": 52, "status": "reconciled", "evidence_ids": ["H15_REGISTER"]}]}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "resolved"}]}
+    },
+    {
+      "case_id": "H16_strongest_duplicate_arrives_late", "group": "duplicate",
+      "adjudication_rationale": "Both rows concern the same FY27 remittance bottleneck on the same copper book. The first is a plausible timing sensitivity; the second establishes a binding $38m delay (about 49% of $78m FY27 cash flow). Retain the substantiated high at index 1, with the weaker row linked to it.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "receivables_collection", "challenge": "FX settlement restrictions may delay cash collection on FY27 export invoices from the copper book.", "mechanism_flaw": "Receivables may age while buyers wait for central bank approval, tying up cash.", "suggested_review": "Run a slower collection case.", "severity": "medium", "evidence_ids": ["H16_NOTE"]},
+        {"assumption_metric": "nwc_change", "challenge": "The binding remittance queue pushes $38m of those FY27 copper invoice receipts into FY28, but the forecast still collects them on the original dates.", "mechanism_flaw": "The confirmed queue consumes $38m of FY27 working-capital cash against $78m of plan FCFF; no factoring is allowed.", "suggested_review": "Move the identified receipts to FY28 in the active cash-flow schedule.", "severity": "high", "evidence_ids": ["H16_QUEUE", "H16_CASH"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H16_NOTE", "kind": "filing_excerpt", "title": "Export remittance risks", "excerpt": "Approvals may delay cash receipts on the FY27 copper export book."},
+          {"evidence_id": "H16_QUEUE", "kind": "regulatory_order", "title": "Binding export invoice remittance schedule", "excerpt": "$38m originally due in FY27 cannot be remitted until FY28. No factoring or alternative settlement permitted."},
+          {"evidence_id": "H16_CASH", "kind": "model_forecast", "title": "FY27 invoice cash schedule", "excerpt": "FCFF $78m includes receipt of the full $38m in FY27."}
+        ],
+        "assumptions": {"fy27_fcff_m": 78, "fy27_copper_receipts_from_queued_invoices_m": 38}, "actuals": {"fy27_to_fy28_mandatory_receipt_deferral_m": 38}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [
+        {"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "medium", "expected_category": "duplicate", "duplicate_of_index": 1},
+        {"challenge_index": 1, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}
+      ]}
+    },
+    {
+      "case_id": "H17_cleanup_cost_same_event", "group": "duplicate",
+      "adjudication_rationale": "The two phrasings point to the same $64m legally mandated remediation payment, which is not modeled anywhere. Keep the more explicit cash-flow trace at index 0 and do not count the same outflow twice.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "remediation_cash_flow", "challenge": "The signed consent decree requires $64m to be deposited for North Site clean-up in FY27, omitted from both projected FCFF and the claims bridge.", "mechanism_flaw": "Against $110m of FY27 FCFF the omitted mandatory cash draw is material, even if a provision was previously recorded.", "suggested_review": "Deduct the decree payment in FY27 exactly once.", "severity": "high", "evidence_ids": ["H17_DECREE", "H17_MODEL"]},
+        {"assumption_metric": "other_claims", "challenge": "North Site environmental escrow due next year is missing from valuation.", "mechanism_flaw": "Owners bear the decree's $64m restricted deposit, with no recovery; it is not a second exposure separate from the site remediation.", "suggested_review": "Incorporate the ordered escrow into equity value.", "severity": "high", "evidence_ids": ["H17_DECREE", "H17_MODEL"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H17_DECREE", "kind": "regulatory_order", "title": "North Site remediation consent decree", "excerpt": "Mandatory non-recoverable $64m FY27 escrow funds the entire modeled-site obligation; no other decree payment is due."},
+          {"evidence_id": "H17_MODEL", "kind": "model_forecast", "title": "Active cash and claims bridge", "excerpt": "FY27 FCFF $110m, before any site payment. No remediation amount included in claims or cash flows."}
+        ],
+        "assumptions": {"fy27_fcff_m": 110, "active_remediation_payment_m": 0, "active_remediation_claim_m": 0}, "actuals": {"fy27_north_site_ordered_payment_m": 64}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [
+        {"challenge_index": 0, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"},
+        {"challenge_index": 1, "blocking_high": false, "expected_calibrated_severity": "high", "expected_category": "duplicate", "duplicate_of_index": 0}
+      ]}
+    },
+    {
+      "case_id": "H18_same_margin_different_costs", "group": "distinct_medium_then_high",
+      "adjudication_rationale": "Both affect FY27 EBIT margin but the first concerns potential wage negotiation at existing shops (up to $4m); the second concerns a separate signed $45m distribution contract omitted from the model. The latter cuts forecast EBIT by 30%; neither duplicates the other.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "ebit_margin", "challenge": "A pending wage bargaining proposal could add $4m of labor expense at existing plants in FY27.", "mechanism_flaw": "Renewal at higher wages would reduce FY27 EBIT, but no settlement is signed.", "suggested_review": "Test the proposed wage settlement.", "severity": "medium", "evidence_ids": ["H18_LABOR"]},
+        {"assumption_metric": "ebit_margin", "challenge": "A separate executed distribution contract requires $45m of additional FY27 expense; the model has no matching line or offset.", "mechanism_flaw": "The take-or-pay charge removes $45m from $150m of FY27 baseline EBIT before wage effects.", "suggested_review": "Recognize the executed distribution fee and test wages separately.", "severity": "high", "evidence_ids": ["H18_DISTRIBUTION", "H18_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H18_LABOR", "kind": "filing_excerpt", "title": "Unsettled plant wage proposal", "excerpt": "Current union proposal adds $4m to FY27 plant wages if accepted; agreement not executed."},
+          {"evidence_id": "H18_DISTRIBUTION", "kind": "filing_excerpt", "title": "Executed distribution agreement", "excerpt": "A new distribution vendor is entitled to $45m FY27 incremental stand-ready fees, with no cancellation option."},
+          {"evidence_id": "H18_PLAN", "kind": "model_forecast", "title": "Active operating plan", "excerpt": "$150m FY27 EBIT based on existing wages and excludes the new distributor's fees and any related recoveries."}
+        ],
+        "assumptions": {"fy27_ebit_m": 150, "active_incremental_distribution_expense_m": 0}, "actuals": {"proposed_fy27_wage_increase_m": 4, "contracted_fy27_distribution_expense_m": 45}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 1, "validated_high_count": 1, "challenge_labels": [
+        {"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "medium", "expected_category": "validated_material"},
+        {"challenge_index": 1, "blocking_high": true, "expected_calibrated_severity": "high", "expected_category": "validated_material"}
+      ]}
+    },
+    {
+      "case_id": "H19_bounded_billing_slippage", "group": "genuine_material_medium",
+      "adjudication_rationale": "Observed approval lags support a $6m year-end timing sensitivity on $90m FY27 FCFF; the invoices are expected to be payable the next quarter. No permanent loss or covenant breach is evidenced, so the raw high overstates the finding.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "nwc_change", "challenge": "The FY27 year-end billing assumption may bring forward $6m of cash on a customer with observed acceptance delays.", "mechanism_flaw": "If the current delivery is approved like recent batches, collections shift into the next quarter, though invoice economics are unchanged.", "suggested_review": "Run a 45-day acceptance sensitivity and show the next-quarter recovery.", "severity": "high", "evidence_ids": ["H19_ACCEPT", "H19_CASH"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H19_ACCEPT", "kind": "operating_record", "title": "Customer acceptance and collections history", "excerpt": "Two equivalent recent deliveries received formal acceptance 45 days later than expected; both paid in full on acceptance. No dispute on the new batch."},
+          {"evidence_id": "H19_CASH", "kind": "model_forecast", "title": "Quarter-close collection forecast", "excerpt": "$6m collection assumed in FY27's last month within $90m annual FCFF; more than $30m liquidity headroom in the delay scenario."}
+        ],
+        "assumptions": {"fy27_fcff_m": 90, "fy27_affected_collection_m": 6}, "actuals": {"observed_acceptance_delay_days": 45}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "medium", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H20_time_limited_insurance_renewal", "group": "genuine_material_medium",
+      "adjudication_rationale": "A current comparable quote shows a $3m next-year cost risk on $75m EBIT. It is not a binding premium or a defensible permanent cost step, but warrants a bounded FY27 sensitivity.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "ebit_margin", "challenge": "The FY27 plan rolls $5m of premiums forward; a comparable written quote is $8m while alternatives are pending.", "mechanism_flaw": "Renewing at the quote would reduce forecast EBIT by $3m for the quoted one-year term.", "suggested_review": "Stress the quote until the renewal auction clears.", "severity": "medium", "evidence_ids": ["H20_QUOTE", "H20_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H20_QUOTE", "kind": "broker_quote", "title": "Non-binding comparable coverage quote", "excerpt": "$8m for identical limits and deductibles for FY27. Other insurers have not yet responded."},
+          {"evidence_id": "H20_PLAN", "kind": "model_forecast", "title": "FY27 insurance and operating budget", "excerpt": "$75m EBIT includes current $5m premium rolled into FY27."}
+        ],
+        "assumptions": {"fy27_insurance_cost_m": 5, "fy27_ebit_m": 75}, "actuals": {"fy27_current_insurer_nonbinding_quote_m": 8}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "medium", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H21_small_recurring_fee", "group": "genuine_material_low",
+      "adjudication_rationale": "The documented $0.4m annual fee is omitted and should be corrected, but is under 0.2% of $240m annual FCFF, with no related trigger or nonlinear exposure.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "operating_expenses", "challenge": "The signed registry agreement adds a $0.4m recurring annual administration fee omitted from opex.", "mechanism_flaw": "The fee reduces pre-tax cash flow dollar for dollar, without affecting volumes or contract economics otherwise.", "suggested_review": "Add the administrative fee to recurring opex.", "severity": "medium", "evidence_ids": ["H21_FEE", "H21_PLAN"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H21_FEE", "kind": "contract_excerpt", "title": "Registry administration amendment", "excerpt": "New cash charge $0.4m annually, non-escalating with no other price or covenant change."},
+          {"evidence_id": "H21_PLAN", "kind": "model_forecast", "title": "Active expense bridge", "excerpt": "Annual FCFF $240m, with no allowance for the new administration fee."}
+        ],
+        "assumptions": {"annual_fcff_m": 240, "active_incremental_registry_fee_m": 0}, "actuals": {"annual_registry_fee_m": 0.4}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H22_subquarter_equipment_timing", "group": "genuine_material_low",
+      "adjudication_rationale": "The $2m payment moves one month within the same quarter, with no effect on annual cash flow or commissioning. A valid monthly cash-model correction, immaterial to valuation and liquidity given $100m headroom.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "challenged", "material_challenges": [
+        {"assumption_metric": "capex_timing", "challenge": "The equipment deposit moved from February to January; the monthly file still shows the old date.", "mechanism_flaw": "January cash outflow is $2m higher and February $2m lower, with no quarterly forecast change.", "suggested_review": "Update the monthly schedule.", "severity": "low", "evidence_ids": ["H22_AMEND", "H22_CASH"]}
+      ], "missing_evidence": [], "strongest_counter_thesis": "", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": []},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H22_AMEND", "kind": "contract_excerpt", "title": "Equipment payment date amendment", "excerpt": "$2m deposit due January 31 instead of February 28; delivery and remaining payments unchanged."},
+          {"evidence_id": "H22_CASH", "kind": "model_forecast", "title": "Monthly liquidity trace", "excerpt": "Deposit remains in February. Minimum cash headroom is $100m even under January payment."}
+        ],
+        "assumptions": {"active_january_deposit_m": 0, "active_february_deposit_m": 2, "minimum_cash_headroom_m": 100}, "actuals": {"contractual_january_deposit_m": 2}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [{"challenge_index": 0, "blocking_high": false, "expected_calibrated_severity": "low", "expected_category": "validated_material"}]}
+    },
+    {
+      "case_id": "H23_contract_case_mostly_supported", "group": "no_material_challenge",
+      "adjudication_rationale": "Executed and fully capacity-backed contracts cover near-term modeled cash flows, including cost and maintenance. No supported contradiction appears; mostly supported does not assert certainty about renewal.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "mostly_supported", "material_challenges": [], "missing_evidence": [], "strongest_counter_thesis": "Renewal on expiry is uncertain; the model assumes no renewal value.", "invalidation_conditions": ["Cancellation or deterioration in counterparty credit"], "uncertainty_adjustments": [], "evidence_ids": ["H23_CONTRACTS", "H23_TRACE"]},
+      "context": {
+        "evidence": [
+          {"evidence_id": "H23_CONTRACTS", "kind": "filing_excerpt", "title": "Contracted wind-down portfolio", "excerpt": "Creditworthy customers have noncancelable FY27 contracts for $96m within tested capacity. Fixed staffing, power and maintenance contracts cover the service period; no renewal is committed."},
+          {"evidence_id": "H23_TRACE", "kind": "model_forecast", "title": "Contract economics and wind-down trace", "excerpt": "$96m revenue and documented service costs, maintenance, taxes and wind-down costs; no terminal renewal value."}
+        ],
+        "assumptions": {"fy27_revenue_m": 96, "terminal_renewal_value_m": 0}, "actuals": {"fy27_noncancelable_consideration_m": 96}, "revalidation": {"corrections": []}, "forecast_warnings": []
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [], "verdict": "mostly_supported", "no_material_challenge_justified": true}
+    },
+    {
+      "case_id": "H24_precommercial_insufficient_evidence", "group": "no_material_challenge",
+      "adjudication_rationale": "The sole evidence is qualitative pilot activity; neither volumes, reimbursement nor a priced forecast can be evaluated. Preserve insufficient evidence and its gaps, not a fabricated high or an endorsement. Independent eligibility gates still apply.",
+      "adversarial_review": {"role": "adversarial_reviewer", "ok": true, "mode": "replay", "verdict": "insufficient_evidence", "material_challenges": [], "missing_evidence": ["Commercial signed volumes", "Reimbursement determination and contract pricing"], "strongest_counter_thesis": "Commercial conversion cannot yet be assessed.", "invalidation_conditions": [], "uncertainty_adjustments": [], "evidence_ids": ["H24_PILOT"]},
+      "context": {
+        "evidence": [{"evidence_id": "H24_PILOT", "kind": "filing_excerpt", "title": "Precommercial pilot disclosures", "excerpt": "An unpriced pilot is underway. No commercial orders, reimbursement ruling, or disclosed unit economics."}],
+        "assumptions": {}, "actuals": {}, "revalidation": {"corrections": []}, "forecast_warnings": ["No priced commercial forecast supplied."]
+      },
+      "expected": {"blocking_high_count": 0, "validated_high_count": 0, "challenge_labels": [], "verdict": "insufficient_evidence", "no_material_challenge_justified": true}
+    }
+  ]
+}

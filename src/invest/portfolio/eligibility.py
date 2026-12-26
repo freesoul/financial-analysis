@@ -232,18 +232,67 @@ def action_permissions(
     expected = assessment.get("expected_return_bounded") or {}
     expected_available = bool(expected.get("available")) and expected.get("expected_return") is not None
 
+    # WP7 (Milestone 7.5.6): structured blocker explanations carried from eligibility assessment.
+    # Publication permission and allocation eligibility remain distinct decision dimensions.
+    structured_blockers = [b for b in (eligibility.get("blocker_explanations") or []) if isinstance(b, dict)] if isinstance(eligibility.get("blocker_explanations"), list) else []
+    _action_decisions = {
+        "portfolio_risk_analysis": {"risk_analysis"},
+        "existing_position_assessment": {"risk_analysis", "manual_review", "publication"},
+        "maintain_existing_position": {"manual_review"},
+        "increase_existing_position": {"allocation", "publication", "expected_return", "manual_review"},
+        "open_new_position": {"allocation", "publication", "expected_return", "manual_review"},
+        "valuation_driven_optimization": {"allocation", "publication", "expected_return"},
+        "mandatory_manual_review": {"manual_review"},
+        "restricted_or_inaccessible": {"allocation", "manual_review"},
+    }
+
+    def _relevant_blockers(action: str) -> list[dict]:
+        decisions = _action_decisions.get(action, set())
+        return [b for b in structured_blockers if set(b.get("affected_decisions") or []) & decisions]
+
+    if restricted:
+        structured_blockers = [
+            *structured_blockers,
+            {
+                "code": "restricted_or_inaccessible_holding",
+                "category": "other",
+                "summary": "Holding is restricted/inaccessible.",
+                "why_it_blocks": "Restricted holdings may be assessed and maintained but are never funding sources and are excluded from optimization.",
+                "minimum_additional_evidence": ["the holding becoming unrestricted/accessible (explicit tradability confirmation)"],
+                "affected_decisions": ["allocation", "manual_review"],
+            },
+        ]
+
+    def _minimum_for(action: str) -> list:
+        minimum: list = []
+        for blocker in _relevant_blockers(action):
+            for item in blocker.get("minimum_additional_evidence") or []:
+                if item not in minimum:
+                    minimum.append(item)
+        return minimum
+
     # Base permissions before overrides.
     perms: dict[str, dict] = {}
 
     def set_perm(action: str, state: str, reason: str) -> None:
-        perms[action] = {"permission": state, "reason": reason}
+        perm: dict = {"permission": state, "reason": reason}
+        if state != PERMITTED:
+            perm["blocker_explanations"] = _relevant_blockers(action)
+            perm["minimum_additional_evidence"] = _minimum_for(action)
+        perms[action] = perm
 
     if restricted:
         for action in ACTIONS:
             set_perm(action, BLOCKED, "holding is restricted/inaccessible; it may be assessed and maintained but is never a funding source and is excluded from optimization.")
         set_perm("maintain_existing_position", PERMITTED_WITH_CONDITIONS, "restricted holding may be held; no action available.")
         set_perm("restricted_or_inaccessible", BLOCKED, "explicitly flagged as restricted/inaccessible.")
-        return {"actions": perms, "restricted": True, "note": "Restricted/inaccessible holdings are never funding sources and never optimized."}
+        return {
+            "actions": perms,
+            "restricted": True,
+            "blocker_explanations": structured_blockers,
+            "minimum_additional_evidence": _minimum_for("increase_existing_position"),
+            "note": "Restricted/inaccessible holdings are never funding sources and never optimized.",
+        }
 
     # Assessment and risk analysis are permitted unless the issuer is entirely unknown.
     set_perm(
@@ -332,11 +381,20 @@ def action_permissions(
                 "permission": upgraded_state,
                 "reason": f"analyst-review decision {override.get('decision_id')} ({override.get('analyst')}) applied; expiring {override.get('expires_at')}.",
                 "override": override.get("decision_id"),
+                "blocker_explanations": list(current.get("blocker_explanations") or []),
+                "minimum_additional_evidence": list(current.get("minimum_additional_evidence") or []),
             }
             applied.append({"action": target_action, "decision_id": override.get("decision_id")})
+    _minimum_all: list = []
+    for _blocker in structured_blockers:
+        for _item in _blocker.get("minimum_additional_evidence") or []:
+            if _item not in _minimum_all:
+                _minimum_all.append(_item)
     return {
         "actions": perms,
         "restricted": False,
+        "blocker_explanations": structured_blockers,
+        "minimum_additional_evidence": _minimum_all,
         "review_overrides_applied": applied,
         "note": "Action-specific permissions. A model cannot clear its own critical finding; missing evidence is never health; manual review never forces liquidation.",
     }

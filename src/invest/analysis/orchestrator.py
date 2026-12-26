@@ -1460,6 +1460,42 @@ def _enrich_dependency_lifecycle(dependencies: dict, valuation: dict, isolated_i
     )
 
 
+def _acquire_guidance_release_evidence(
+    *,
+    identity: dict,
+    financial_package: dict,
+    acquisition: dict,
+    http: CachedHttpClient,
+    as_of: datetime,
+    company_id: str,
+    existing_evidence_ids: set[str],
+) -> tuple[dict, int, str | None]:
+    """Merge bounded, point-in-time SEC earnings-release guidance evidence into acquisition evidence."""
+    try:
+        from ..redflags.promise_ledger import acquire_guidance_evidence  # pylint: disable=import-outside-toplevel
+
+        result = acquire_guidance_evidence(
+            identity["cik"],
+            http_client=http,
+            as_of=as_of.date().isoformat(),
+            max_releases=12,
+            max_documents=30,
+            company_id=company_id,
+            metrics_series=_guidance_metrics_series(financial_package["company_inputs"].get("history") or []),
+            currency=financial_package.get("reporting_currency"),
+        )
+    except (ProviderError, ValidationError, KeyError, TypeError, ValueError, OSError) as exc:
+        return {}, 0, f"{type(exc).__name__}: {exc}"
+    added = 0
+    for record in result.get("evidence") or []:
+        record_id = str(record.get("evidence_id") or "")
+        if record_id and record_id not in existing_evidence_ids:
+            acquisition["evidence"].append(record)
+            existing_evidence_ids.add(record_id)
+            added += 1
+    return result, added, None
+
+
 def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-many-branches
     ticker: str,
     *,
@@ -1740,6 +1776,42 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         _xbrl_evidence_added += 1
     if _xbrl_evidence_added:
         interventions.append(f"inline_xbrl_evidence:{_xbrl_evidence_added} records")
+    # 4d. Free SEC earnings-release guidance evidence (8-K Item 2.02 / 6-K) merged into the shared
+    # evidence store. Uses the same bounded acquisition/ledger parser as isolated dev stages and
+    # respects point-in-time cutoffs and the offline cache guard.
+    if offline_mode_requested():
+        # Offline replay must not attempt SEC release requests. Existing evidence is used as-is;
+        # persisted live analyses retain their acquired guidance evidence/documents.
+        financial_package["guidance_acquisition"] = {
+            "diagnostics": {"skipped": "offline_mode"},
+            "limitations": ["guidance release acquisition skipped in offline replay; cached evidence only"],
+            "evidence_merged": 0,
+        }
+    else:
+        _guidance_acq, _guidance_added, _guidance_error = _acquire_guidance_release_evidence(
+            identity=identity,
+            financial_package=financial_package,
+            acquisition=acquisition,
+            http=http,
+            as_of=as_of,
+            company_id=company_id,
+            existing_evidence_ids=_existing_evidence_ids,
+        )
+        if _guidance_error:
+            financial_package["guidance_acquisition"] = {
+                "diagnostics": {},
+                "limitations": [f"guidance release acquisition unavailable: {_guidance_error}"],
+                "evidence_merged": 0,
+            }
+            interventions.append(f"guidance_release_acquisition_unavailable:{_guidance_error.split(':', 1)[0]}")
+        else:
+            financial_package["guidance_acquisition"] = {
+                "diagnostics": _guidance_acq.get("diagnostics") or {},
+                "limitations": _guidance_acq.get("limitations") or [],
+                "evidence_merged": _guidance_added,
+            }
+            if _guidance_added:
+                interventions.append(f"guidance_release_evidence:{_guidance_added}")
 
     # 5. Recursive dependency research (M5.1 planner + deterministic estimator + shared scenarios).
     dependencies = run_generic_dependency_research(
@@ -2970,6 +3042,10 @@ def analyze_ticker(  # pylint: disable=too-many-locals,too-many-statements,too-m
         redflag_consequences=result["redflag_consequences"],
         forecast_reconciliation=guidance_reconciliation,
         forecast_adoption_policy=final_adoption,
+        evidence_by_id=evidence_by_id,
+        assumptions=final_base_assumptions,
+        actuals=profile.get("actuals"),
+        forecast={"warnings": list(economic_validation.get("warnings") or [])},
     )
     result["translation_treatment"] = translation_treatment
     result["accounting_bridge"] = accounting_bridge

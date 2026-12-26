@@ -35,6 +35,37 @@ def revalidate_components(document: dict) -> dict:
         valuation=valuation,
         document=document,
     )
+    # WP5 (Milestone 7.5.6): supply the frozen document evidence registry and any reconciled
+    # corrections available in the document so eligibility validates adversarial challenges
+    # deterministically (resolved baselines and unsupported highs do not block).
+    _evidence_by_id = {record["evidence_id"]: record for record in (document.get("evidence") or []) if isinstance(record, dict) and record.get("evidence_id")}
+    _revalidation_ctx = _extract_revalidation_context(document, forecast, fp)
+    _adv_assumptions = forecast.get("assumptions") or (forecast.get("economic_validation") or {}).get("accepted_assumptions") or document.get("assumptions") or []
+    _adv_actuals = dict((profile.get("actuals") or {}) or ((fp.get("company_inputs") or {}).get("actuals") or {}))
+    # Matched-period bridge context for adversarial validation: expose each interim
+    # reconciliation quadruple (annual + current YTD - prior YTD = TTM) as keyed actuals so the
+    # validator can verify like-for-like period comparisons against the active model instead of
+    # treating annual-vs-TTM differences as contradictions.
+    _interim = fdq.get("interim_reconciliation") or {}
+    if isinstance(_interim, dict):
+        for _row in _interim.get("reconciliation") or []:
+            if not isinstance(_row, dict) or not _row.get("metric"):
+                continue
+            _metric = str(_row["metric"])
+            for _field, _prefix in (
+                ("annual_anchor_m", "bridge_annual_"),
+                ("ytd_current_m", "bridge_ytd_current_"),
+                ("ytd_prior_m", "bridge_ytd_prior_"),
+                ("ttm_m", "bridge_ttm_"),
+            ):
+                _val = _row.get(_field)
+                if isinstance(_val, (int, float)) and not isinstance(_val, bool):
+                    _adv_actuals[f"{_prefix}{_metric}_m"] = float(_val)
+    _adv_forecast_rows = [
+        {k: v for k, v in row.items() if isinstance(v, (int, float, str)) and not isinstance(v, bool)}
+        for row in (((forecast.get("base_forecast") or {}).get("rows")) or [])[:3]
+        if isinstance(row, dict)
+    ]
     eligibility = assess_eligibility(
         evidence_count=len(document.get("evidence") or []),
         research=document.get("research") or {},
@@ -50,6 +81,14 @@ def revalidate_components(document: dict) -> dict:
         redflag_consequences=document.get("redflag_consequences"),
         forecast_reconciliation=(forecast.get("guidance_reconciliation") or document.get("guidance_reconciliation") or {}),
         forecast_adoption_policy=(forecast.get("final_adoption_policy") or (document.get("production_integration") or {}).get("final_adoption_policy") or {}),
+        evidence_by_id=_evidence_by_id,
+        assumptions=_adv_assumptions,
+        actuals=_adv_actuals,
+        revalidation=_revalidation_ctx,
+        forecast={
+            "missing_evidence": ((forecast.get("adversarial_review") or {}).get("missing_evidence") or []),
+            "rows": _adv_forecast_rows,
+        },
     )
     compatibility = _financial_input_compatibility(document)
     publication_blockers = _publication_blockers(eligibility, provenance, claims_bounds)
@@ -60,6 +99,7 @@ def revalidate_components(document: dict) -> dict:
     corrected["translation_treatment"] = translation_treatment
     return {
         "claims_bounds": claims_bounds,
+        "adversarial_validation": eligibility.get("adversarial_validation"),
         "eligibility": eligibility,
         "provenance": {
             "fx_ads_low_confidence": provenance["fx_ads_low_confidence"],
@@ -79,6 +119,26 @@ def revalidate_components(document: dict) -> dict:
         "allocation_blockers": allocation_blockers,
         "corrected_document": corrected,
     }
+
+
+def _extract_revalidation_context(document: dict, forecast: dict, financial_package: dict) -> dict | None:
+    """Return {corrections:[...]} from wherever a frozen document recorded reconciled corrections."""
+    candidates = [
+        forecast.get("revalidation"),
+        document.get("revalidation"),
+        (document.get("financial_evidence_recovery") or {}),
+        (financial_package.get("financial_evidence_recovery") or {}),
+        forecast.get("financial_evidence_recovery"),
+        document.get("financial_evidence_recovery"),
+    ]
+    for candidate in candidates:
+        if isinstance(candidate, dict) and isinstance(candidate.get("corrections"), list) and candidate["corrections"]:
+            return {"corrections": [row for row in candidate["corrections"] if isinstance(row, dict)]}
+        if isinstance(candidate, list) and candidate:
+            rows = [row for row in candidate if isinstance(row, dict)]
+            if rows:
+                return {"corrections": rows}
+    return None
 
 
 def _financial_input_compatibility(document: dict) -> dict:
@@ -153,21 +213,26 @@ def _allocation_blockers(eligibility: dict) -> list[str]:
         blockers.append("manual_review_required")
     flags = list(eligibility.get("flags") or [])
     for flag in flags:
-        if flag.startswith("adversarial_high_challenges") or flag in {
-            "redflag_coverage_insufficient",
-            "inadequate_peer_sample",
-            "high_model_uncertainty",
-            "low_financial_data_quality",
-            "short_window_beta",
-            "cost_of_capital_valuation_reliability_refused",
-            "primary_outside_stability_range",
-            "material_ai_instability",
-            "unresolved_forecast_disagreement",
-            "forecast_manual_review_required",
-            "economic_validation_revisions",
-            "material_bounded_claim_uncertainty",
-            "bounded_optional_claim_uncertainty",
-        }:
+        if (
+            flag.startswith("adversarial_high_challenges")
+            or flag.startswith("adversarial_credible_unresolved")
+            or flag
+            in {
+                "redflag_coverage_insufficient",
+                "inadequate_peer_sample",
+                "high_model_uncertainty",
+                "low_financial_data_quality",
+                "short_window_beta",
+                "cost_of_capital_valuation_reliability_refused",
+                "primary_outside_stability_range",
+                "material_ai_instability",
+                "unresolved_forecast_disagreement",
+                "forecast_manual_review_required",
+                "economic_validation_revisions",
+                "material_bounded_claim_uncertainty",
+                "bounded_optional_claim_uncertainty",
+            }
+        ):
             blockers.append(flag)
     if eligibility.get("conditional_valuation"):
         blockers.append("conditional_valuation")
