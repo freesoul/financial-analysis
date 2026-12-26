@@ -1909,7 +1909,18 @@ def stage_independent_operating_forecast(document: dict) -> dict:
         "forecast_years": forecast.get("forecast_years"),
         "currency": forecast.get("currency"),
         "basis_kind": forecast.get("basis_kind"),
+        "forecast_classification": forecast.get("forecast_classification"),
+        "is_independent_operating_forecast": forecast.get("is_independent_operating_forecast"),
         "mechanism": forecast.get("mechanism"),
+        "identity_formula": forecast.get("identity_formula"),
+        "economic_perimeter": forecast.get("economic_perimeter"),
+        "historical_reconciliation": forecast.get("historical_reconciliation"),
+        "unresolved_differences": forecast.get("unresolved_differences"),
+        "factor_freshness": forecast.get("factor_freshness"),
+        "latest_joint_comparable_period": forecast.get("latest_joint_comparable_period"),
+        "effective_forecast_evidence_freshness": forecast.get("effective_forecast_evidence_freshness"),
+        "rejected_forecast_candidates": forecast.get("rejected_forecast_candidates"),
+        "reliability": forecast.get("reliability"),
         "revenue_growth": forecast.get("revenue_growth"),
         "operating_margin": forecast.get("operating_margin"),
         "margin_basis_kind": forecast.get("margin_basis_kind"),
@@ -1918,6 +1929,9 @@ def stage_independent_operating_forecast(document: dict) -> dict:
         "growth_observation_count": forecast.get("growth_observation_count"),
         "observation_count": forecast.get("observation_count"),
         "confidence": forecast.get("confidence"),
+        "historical_sample_quality": forecast.get("historical_sample_quality"),
+        "scope_reliability": forecast.get("scope_reliability"),
+        "forecast_method_reliability": forecast.get("forecast_method_reliability"),
         "latest_observation_lag_days": forecast.get("latest_observation_lag_days"),
         "uncertainty": forecast.get("uncertainty"),
         "series_used": forecast.get("series_used"),
@@ -1989,10 +2003,14 @@ def stage_forecast_comparison(document: dict) -> dict:
         "independent_forecast_summary": {
             "available": independent.get("available"),
             "basis_kind": independent.get("basis_kind"),
+            "forecast_classification": independent.get("forecast_classification"),
+            "is_independent_operating_forecast": independent.get("is_independent_operating_forecast"),
+            "effective_forecast_evidence_freshness": independent.get("effective_forecast_evidence_freshness"),
             "base_year": independent.get("base_year"),
             "revenue_growth": independent.get("revenue_growth"),
             "operating_margin": independent.get("operating_margin"),
             "confidence": independent.get("confidence"),
+            "reliability": independent.get("reliability"),
             "refusal": independent.get("refusal"),
         },
         "guidance_commitment_count": len(guidance.get("commitments") or []),
@@ -2434,6 +2452,7 @@ def stage_valuation_attribution(document: dict) -> dict:
     from invest.analysis.independent_forecast import compute_independent_operating_forecast, reconcile_independent_with_guidance
     from invest.analysis.operating_drivers import apply_driver_forecast, propose_driver_forecast
     from invest.analysis.operating_history import acquire_operating_history
+    from invest.analysis.operating_intelligence import select_final_forecast_driver  # pylint: disable=import-outside-toplevel
     from invest.cases.stock_valuation import GENERIC_SCENARIOS
     from invest.valuation.engine import value_company
 
@@ -2558,54 +2577,27 @@ def stage_valuation_attribution(document: dict) -> dict:
             }
     add_variant("guidance_extrapolated", "D: management guidance extrapolated across horizon (comparison only)", guidance_driver)
 
-    # E: final adopted policy — independent remains default; guidance only if explicitly more credible.
-    final_driver = copy.deepcopy(independent_driver)
-    final_adoption = {"policy": "independent forecast remains default; management guidance never automatically replaces it; mechanical averaging forbidden", "adopted_variant": "independent_operating"}
+    # E: final adopted policy — shared production policy; independent remains adopted base.
+    # Management guidance is never automatically adopted, even when classified more credible.
     if independent.get("available"):
-        # If reconciliation explicitly evaluated guidance as more credible for a comparable assumption,
-        # adopt that assumption only (still recorded explicitly). Otherwise keep independent.
-        rows = {row.get("assumption"): row for row in (reconciliation.get("rows") or [])}
-        adopted_guidance_revenue = False
-        adopted_guidance_margin = False
-        if rows.get("revenue_growth_year1", {}).get("outcome") == "guidance_more_credible":
-            final_driver["revenue_growth"] = list(final_driver.get("revenue_growth") or [])
-            if final_driver["revenue_growth"]:
-                # Apply guidance difference as a persistent level shift for year 1 only; subsequent growth
-                # remains independent (not extrapolated guidance).
-                final_driver["revenue_growth"][0] = float(rows["revenue_growth_year1"]["management_guidance"])
-            adopted_guidance_revenue = True
-        if rows.get("operating_margin_year1", {}).get("outcome") == "guidance_more_credible":
-            final_driver["operating_margin"] = list(final_driver.get("operating_margin") or [])
-            if final_driver["operating_margin"]:
-                final_driver["operating_margin"][0] = float(rows["operating_margin_year1"]["management_guidance"])
-            adopted_guidance_margin = True
-        final_driver["basis_kind"] = "independent_operating_forecast_reconciled"
-        final_driver["source_kind"] = "evidence_reconciled_final"
-        final_adoption.update(
-            {
-                "independent_used": True,
-                "guidance_adopted_for_revenue": adopted_guidance_revenue,
-                "guidance_adopted_for_margin": adopted_guidance_margin,
-                "reconciliation_outcomes": reconciliation.get("outcomes"),
-                "reason": (
-                    "material independent-vs-guidance disagreement retained with independent forecast as base assumption; uncertainty widened by scenario ranges"
-                    if reconciliation.get("material_unresolved_disagreement")
-                    else "independent forecast retained; guidance corroborates, is incompatible/stale, or is insufficient rather than overriding the independent view"
-                ),
-            }
-        )
+        final_driver, final_adoption = select_final_forecast_driver(independent, reconciliation, guidance_driver)
+        final_adoption = dict(final_adoption)
     elif guidance_driver is not None:
         final_driver = guidance_driver
-        final_adoption.update(
-            {
-                "adopted_variant": "guidance_extrapolated_fallback",
-                "independent_used": False,
-                "reason": "no independent operating forecast was available; existing guidance path retained with its limitations",
-            }
-        )
+        final_adoption = {
+            "policy": "independent forecast remains default; management guidance never automatically replaces it; mechanical averaging forbidden",
+            "adopted_variant": "guidance_extrapolated_fallback",
+            "independent_used": False,
+            "reason": "no independent operating forecast was available; existing guidance path retained with its limitations",
+        }
     else:
         final_driver = None
-        final_adoption.update({"adopted_variant": "historical_baseline", "independent_used": False, "reason": "neither independent forecast nor applicable guidance path available"})
+        final_adoption = {
+            "policy": "independent forecast remains default; management guidance never automatically replaces it; mechanical averaging forbidden",
+            "adopted_variant": "historical_baseline",
+            "independent_used": False,
+            "reason": "neither independent forecast nor applicable guidance path available",
+        }
     add_variant("evidence_reconciled_final", "E: evidence-reconciled final forecast (independent default; explicit reconciliation policy)", final_driver)
 
     valuations = {key: evaluate(assumptions_for_variant) for key, assumptions_for_variant in variants.items()}

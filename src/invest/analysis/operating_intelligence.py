@@ -25,6 +25,7 @@ def build_operating_history_for_document(
     ticker: str | None = None,
     max_documents: int = 400,
 ) -> dict:
+    """Acquire cutoff-aware historical operating observations through the production acquisition service."""
     return acquire_operating_history(document, cache_dir=cache_dir, as_of=as_of, ticker=ticker, max_documents=max_documents)
 
 
@@ -34,6 +35,7 @@ def build_independent_forecast_for_document(
     history_data: dict,
     horizon: int = 5,
 ) -> dict:
+    """Compute the frozen guidance-blind independent forecast from supplied operating history."""
     return compute_independent_operating_forecast(document, history_data=history_data, horizon=horizon)
 
 
@@ -46,6 +48,7 @@ def build_independent_forecast_from_cache(
     horizon: int = 5,
     history_data: dict | None = None,
 ) -> tuple[dict, dict]:
+    """Build history when needed and return the independent forecast plus the history bundle."""
     if history_data is None:
         history_data = build_operating_history_for_document(document, cache_dir=cache_dir, as_of=as_of, ticker=ticker)
     forecast = build_independent_forecast_for_document(document, history_data=history_data, horizon=horizon)
@@ -115,6 +118,10 @@ def independent_forecast_as_driver(independent: dict | None) -> dict:
     return {
         "available": bool(independent.get("available") and independent.get("revenue_growth")),
         "basis_kind": independent.get("basis_kind"),
+        "forecast_classification": independent.get("forecast_classification"),
+        "is_independent_operating_forecast": independent.get("is_independent_operating_forecast"),
+        "effective_forecast_evidence_freshness": independent.get("effective_forecast_evidence_freshness"),
+        "reliability": independent.get("reliability"),
         "revenue_growth": independent.get("revenue_growth"),
         "operating_margin": independent.get("operating_margin") or None,
         "margin_basis_kind": independent.get("margin_basis_kind"),
@@ -135,42 +142,45 @@ def select_final_forecast_driver(
 ) -> tuple[dict | None, dict]:
     """Shared final-adoption policy used by ordinary analysis and attribution stages.
 
-    Independent forecast remains the default. Management guidance is only adopted for a comparable
-    assumption when reconciliation explicitly marks it ``guidance_more_credible``; otherwise any
-    disagreement is retained, uncertainty is widened by scenario ranges, and guidance is never
-    mechanically averaged into the independent view.
+    The frozen independent forecast remains the adopted base. Management guidance is never
+    automatically adopted, even when reconciliation classifies it as more credible; such a
+    classification is surfaced as a recommendation requiring explicit review. Disagreement is
+    retained, uncertainty is widened by scenario ranges, and guidance is never mechanically
+    averaged into the independent view.
     """
     independent = independent if isinstance(independent, dict) else {}
     reconciliation = reconciliation if isinstance(reconciliation, dict) else {}
     if independent.get("available"):
         driver = independent_forecast_as_driver(independent)
         rows = {row.get("assumption"): row for row in reconciliation.get("rows") or []}
-        adopted_revenue = False
-        adopted_margin = False
-        if rows.get("revenue_growth_year1", {}).get("outcome") == "guidance_more_credible":
-            driver["revenue_growth"] = list(driver.get("revenue_growth") or [])
-            if driver["revenue_growth"]:
-                driver["revenue_growth"][0] = float(rows["revenue_growth_year1"]["management_guidance"])
-            adopted_revenue = True
-        if rows.get("operating_margin_year1", {}).get("outcome") == "guidance_more_credible":
-            driver["operating_margin"] = list(driver.get("operating_margin") or [])
-            if driver["operating_margin"]:
-                driver["operating_margin"][0] = float(rows["operating_margin_year1"]["management_guidance"])
-            adopted_margin = True
+        guidance_recommended_revenue = rows.get("revenue_growth_year1", {}).get("outcome") == "guidance_more_credible"
+        guidance_recommended_margin = rows.get("operating_margin_year1", {}).get("outcome") == "guidance_more_credible"
         driver["basis_kind"] = "independent_operating_forecast_reconciled"
         driver["source_kind"] = "evidence_reconciled_final"
+        manual_review_required = bool(
+            guidance_recommended_revenue or guidance_recommended_margin or reconciliation.get("manual_review_required") or reconciliation.get("material_unresolved_disagreement")
+        )
         meta = {
             "adopted_variant": "evidence_reconciled_final",
             "independent_used": True,
-            "guidance_adopted_for_revenue": adopted_revenue,
-            "guidance_adopted_for_margin": adopted_margin,
+            "guidance_adopted_for_revenue": False,
+            "guidance_adopted_for_margin": False,
+            "guidance_recommended_for_revenue": guidance_recommended_revenue,
+            "guidance_recommended_for_margin": guidance_recommended_margin,
+            "manual_review_required": manual_review_required,
             "reconciliation_outcomes": reconciliation.get("outcomes"),
             "material_unresolved_disagreement": bool(reconciliation.get("material_unresolved_disagreement")),
-            "policy": "independent forecast remains default; management guidance never automatically replaces it; mechanical averaging forbidden",
+            "policy": (
+                "independent forecast remains the adopted base; management guidance never automatically replaces it; "
+                "guidance_more_credible is a recommendation for explicit review; mechanical averaging forbidden"
+            ),
             "reason": (
-                "material independent-vs-guidance disagreement retained with independent forecast as base assumption; uncertainty widened by scenario ranges"
+                "guidance was assessed more credible for at least one assumption, but adoption requires explicit review; "
+                "the frozen independent forecast remains the adopted base and the competing management view is preserved"
+                if (guidance_recommended_revenue or guidance_recommended_margin)
+                else ("material independent-vs-guidance disagreement retained with the independent forecast as the adopted base assumption; uncertainty widened by scenario ranges")
                 if reconciliation.get("material_unresolved_disagreement")
-                else "independent forecast retained; guidance corroborates, is incompatible/stale, or is insufficient rather than overriding the independent view"
+                else ("independent forecast retained; guidance corroborates, is incompatible/stale, or is insufficient rather than overriding the independent view")
             ),
         }
         return driver, meta
